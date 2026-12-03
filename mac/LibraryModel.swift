@@ -1,0 +1,265 @@
+import AppKit
+import SwiftUI
+
+struct Capture: Codable, Identifiable, Equatable {
+    let id: String
+    let title: String
+    let kind: String
+    let body: String
+    let url: String?
+    let space: String?
+    let spaces: [String]
+    let triage: String
+    let due_at: Int?
+    let tags: [String]
+    let preference: String
+    let favorite: Bool
+    let inbox: Bool
+    let trashed: Bool
+    let created_at: Int
+    let file: String?
+}
+
+struct LibraryFailure: LocalizedError {
+    var errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+enum VaultRPC {
+    static var helper: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable")
+    }
+
+    static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
+        let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
+        return try await Task.detached(priority: .userInitiated) {
+            let process = Process()
+            let stdin = Pipe(), stdout = Pipe()
+            // RPC writes a result to stdout on success and a diagnostic to stderr on failure.
+            process.standardInput = stdin
+            process.standardOutput = stdout
+            process.standardError = stdout
+            process.executableURL = helper
+            process.arguments = ["rpc", "--vault", vault.path]
+            try process.run()
+            let writer = Task.detached {
+                defer { try? stdin.fileHandleForWriting.close() }
+                try stdin.fileHandleForWriting.write(contentsOf: input)
+            }
+            let output = try stdout.fileHandleForReading.readToEnd() ?? Data()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else {
+                let message = String(decoding: output.prefix(4096), as: UTF8.self)
+                throw LibraryFailure(message.isEmpty ? "Library command failed." : message)
+            }
+            try await writer.value
+            return output
+        }.value
+    }
+}
+
+@MainActor
+final class LibraryModel: ObservableObject {
+    @Published var items: [Capture] = []
+    @Published var spaces: [String] = []
+    @Published var tags: [String] = []
+    @Published var areas: [String] = []
+    @Published var spaceAreas: [String: String] = [:]
+    @Published var query = "" { didSet { if oldValue != query { scheduleRefresh() } } }
+    @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
+    @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
+    @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
+    @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
+    @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
+    @Published var sort = "newest" { didSet { if oldValue != sort { scheduleRefresh() } } }
+    @Published var shuffleSeed = 0 { didSet { if oldValue != shuffleSeed { scheduleRefresh() } } }
+    @Published private(set) var totalCount = 0
+    @Published var incomingDraft: [String: String]?
+    @Published var error: String?
+    @Published private(set) var loading = false
+    @Published private(set) var hasMore = false
+    @Published private(set) var vault: URL
+    private let pageSize = 60
+    private var reload: Task<Void, Never>?
+    private var generation = 0
+
+    init() {
+        let fallback = URL.applicationSupportDirectory.appendingPathComponent("Scrollable/Library")
+        let path = ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"]
+            ?? UserDefaults.standard.string(forKey: "libraryPath")
+        vault = path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fallback
+    }
+
+    func chooseVault() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Open Library"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switchVault(url)
+    }
+
+    func switchVault(_ url: URL) {
+        vault = url
+        UserDefaults.standard.set(url.path, forKey: "libraryPath")
+        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil
+        items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]
+        refresh()
+    }
+
+    func refresh() { scheduleRefresh(delay: false) }
+
+    private func scheduleRefresh(delay: Bool = true) {
+        generation += 1
+        reload?.cancel()
+        loading = true
+        let number = generation
+        reload = Task {
+            if delay { try? await Task.sleep(nanoseconds: 140_000_000) }
+            guard !Task.isCancelled else { return }
+            await fetchPage(number: number, append: false)
+        }
+    }
+
+    func loadMore() {
+        guard !loading, hasMore else { return }
+        loading = true
+        let number = generation
+        Task { await fetchPage(number: number, append: true) }
+    }
+
+    private func fetchPage(number: Int, append: Bool) async {
+        let target = vault
+        var args: [String: Any] = ["scope": scope, "sort": sort, "seed": shuffleSeed, "limit": pageSize, "offset": append ? items.count : 0]
+        if !query.isEmpty { args["query"] = query }
+        args["space"] = space; args["tag"] = tag; args["kind"] = kind; args["preference"] = preference
+        do {
+            let page = try JSONDecoder().decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
+            guard generation == number else { return }
+            if append {
+                let known = Set(items.map(\.id))
+                items.append(contentsOf: page.filter { !known.contains($0.id) })
+            } else { items = page }
+            hasMore = page.count == pageSize
+            if !append {
+                let names = try JSONDecoder().decode([String].self, from: await VaultRPC.call("spaces", [:], vault: target))
+                let labels = try JSONDecoder().decode([String].self, from: await VaultRPC.call("tags", [:], vault: target))
+                guard generation == number else { return }
+                let groups = try JSONDecoder().decode([Area].self, from: await VaultRPC.call("areas", [:], vault: target))
+                guard generation == number else { return }
+                let count = try JSONDecoder().decode(Int.self, from: await VaultRPC.call("count", args, vault: target))
+                guard generation == number else { return }
+                totalCount = count
+                spaces = names; tags = labels; areas = groups.map(\.name)
+                spaceAreas = Dictionary(uniqueKeysWithValues: groups.flatMap { area in area.spaces.map { ($0, area.name) } })
+            }
+        } catch {
+            guard generation == number else { return }
+            self.error = error.localizedDescription
+        }
+        if generation == number { loading = false }
+    }
+
+    func save(_ fields: [String: Any]) {
+        let target = vault
+        Task {
+            var values = fields
+            if let raw = fields["url"] as? String, let url = URL(string: raw),
+               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+               (fields["body"] as? String ?? "").isEmpty,
+               let extracted = try? await ContentExtraction.fields(forLink: url) {
+                values = extracted.merging(fields) { fetched, entered in
+                    (entered as? String)?.isEmpty == true ? fetched : entered
+                }
+                if (fields["title"] as? String) == raw { values["title"] = extracted["title"] ?? raw }
+            }
+            await perform("save", values, at: target)
+        }
+    }
+
+    func update(_ id: String, _ fields: [String: Any]) {
+        var args = fields; args["id"] = id
+        let target = vault
+        Task { await perform("update", args, at: target) }
+    }
+
+    func addSpace(_ name: String) {
+        let target = vault
+        Task { await perform("add_space", ["name": name], at: target) }
+    }
+
+    private struct Area: Decodable {
+        let name: String
+        let spaces: [String]
+    }
+
+    func addArea(_ name: String) { change("add_area", ["name": name]) }
+    func setSpaceArea(_ space: String, _ area: String?) {
+        change("add_space", ["name": space, "area": area as Any? ?? NSNull()])
+    }
+    func renameSpace(_ old: String, _ new: String) {
+        let wasSelected = space == old
+        change("rename_space", ["name": old, "new_name": new]) {
+            if wasSelected && self.space == old { self.space = new }
+        }
+    }
+    func deleteSpace(_ name: String) {
+        change("delete_space", ["name": name]) {
+            if self.space == name { self.space = nil }
+        }
+    }
+    private func change(_ op: String, _ args: [String: Any], completion: (() -> Void)? = nil) {
+        let target = vault
+        Task {
+            do {
+                _ = try await VaultRPC.call(op, args, vault: target)
+                if target == vault { completion?(); refresh() }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func perform(_ op: String, _ args: [String: Any], at target: URL) async {
+        do {
+            _ = try await VaultRPC.call(op, args, vault: target)
+            if target == vault { refresh() }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func importFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Import"
+        if panel.runModal() == .OK { importFiles(panel.urls) }
+    }
+
+    func importFiles(_ urls: [URL]) {
+        let target = vault, destination = space
+        Task {
+            var failures: [String] = []
+            for url in urls {
+                do {
+                    var fields = try await ContentExtraction.fields(for: url)
+                    fields["space"] = destination
+                    _ = try await VaultRPC.call("save", fields, vault: target)
+                } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+            }
+            if target == vault { refresh() }
+            if !failures.isEmpty { error = failures.joined(separator: "\n") }
+        }
+    }
+}
+
+extension LibraryModel {
+    func importTemporary(_ url: URL) async {
+        // Only the capture menu supplies its own temporary files here.
+        defer { try? FileManager.default.removeItem(at: url) }
+        let target = vault
+        do {
+            var fields = try await ContentExtraction.fields(for: url)
+            fields["space"] = space
+            _ = try await VaultRPC.call("save", fields, vault: target)
+            if target == vault { refresh() }
+        } catch { self.error = error.localizedDescription }
+    }
+}

@@ -1,7 +1,10 @@
 //! Local capture store used by the Scrollable RPC and MCP frontends.
 //!
 //! Lists exclude trash by default and sort newest first with an insertion-order
-//! tie breaker. Search matches every whitespace-separated term as a literal
+//! tie breaker. List takes `sort` (newest, oldest, title, or shuffle) and a
+//! signed integer `seed` for shuffle (default 0). Pages default to 100 rows,
+//! with an explicit maximum of 1000. `count` uses the same filters and returns
+//! the total before pagination. Search matches every whitespace-separated term as a literal
 //! prefix phrase. Omitted update fields keep their values. JSON null clears
 //! `url`, `space`, `file`, and `due_at`. Capture `spaces` is ordered, and its
 //! first entry is returned in the legacy `space` field. An explicit `spaces`
@@ -14,6 +17,16 @@
 //! `areas` and `list_areas` return [{name, spaces}]; `add_area {name}` returns
 //! the same shape. `add_space {name, area?}` groups or moves a space. Pass a null
 //! area to ungroup it. Space operations return the legacy flat name list.
+//!
+//! `annotations {id}` lists annotations in creation order. `add_annotation`
+//! accepts the capture ID, kind (highlight or comment), text, and optional page,
+//! start, length, and quote. The reader uses zero-based pages and UTF-16 ranges.
+//! `delete_annotation {id, key}` returns null on success.
+//! `backup {path}` creates a new vault directory and returns its absolute path
+//! and the number of attachments copied. The destination parent must exist.
+
+mod annotations;
+mod backup;
 
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::types::Value as SqlValue;
@@ -24,6 +37,9 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tempfile::NamedTempFile;
+
+const DEFAULT_PAGE_SIZE: i64 = 100;
+const MAX_PAGE_SIZE: i64 = 1000;
 
 const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     c.preference, c.favorite, c.inbox, c.trashed, c.created_at, c.file, c.triage, c.due_at,
@@ -71,7 +87,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 2 {
+        if version(&db)? < 3 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -79,10 +95,13 @@ impl Store {
             if version(&tx)? == 1 {
                 tx.execute_batch(include_str!("store_v2.sql"))?;
             }
+            if version(&tx)? == 2 {
+                tx.execute_batch(include_str!("store_v3.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 2, "unsupported vault schema version {version}");
+        ensure!(version == 3, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -91,11 +110,22 @@ impl Store {
         let args = args.as_object().context("args must be a JSON object")?;
         match op {
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
+            "count" => {
+                let (filter, values) = Self::capture_filter(args)?;
+                let count: i64 = self.db.query_row(
+                    &format!("SELECT count(*) FROM captures c {filter}"),
+                    params_from_iter(values),
+                    |row| row.get(0),
+                )?;
+                Ok(Value::from(count))
+            }
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
             "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
             "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),
+            "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
+            "backup" => self.backup(required(args, "path")?),
             "tags" => {
                 let mut statement = self.db.prepare(
                     "SELECT DISTINCT tag FROM capture_tags ORDER BY tag COLLATE NOCASE, tag",
@@ -139,7 +169,7 @@ impl Store {
         })
     }
 
-    fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
+    fn capture_filter(args: &Map<String, Value>) -> Result<(String, Vec<SqlValue>)> {
         let scope = optional(args, "scope")?.unwrap_or("all");
         let scope_sql = match scope {
             "all" => "c.trashed = 0",
@@ -150,7 +180,7 @@ impl Store {
             "favorites" => "c.trashed = 0 AND c.favorite = 1",
             _ => bail!("unknown scope {scope}"),
         };
-        let mut sql = format!("SELECT {COLUMNS} FROM captures c WHERE {scope_sql}");
+        let mut sql = format!("WHERE {scope_sql}");
         let mut values = Vec::new();
         if let Some(query) = optional(args, "query")? {
             ensure!(!query.contains('\0'), "query contains a null character");
@@ -190,10 +220,40 @@ impl Store {
             sql.push_str(" AND c.due_at <= ?");
             values.push(due_before.into());
         }
-        sql.push_str(" ORDER BY c.created_at DESC, c.seq DESC LIMIT ? OFFSET ?");
-        values.push(page_number(args, "limit", -1)?.into());
-        values.push(page_number(args, "offset", 0)?.into());
+        Ok((sql, values))
+    }
 
+    fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
+        let (filter, mut values) = Self::capture_filter(args)?;
+        let seed = optional_integer(args, "seed")?.unwrap_or(0);
+        let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
+        ensure!(
+            limit <= MAX_PAGE_SIZE,
+            "limit must be at most {MAX_PAGE_SIZE}"
+        );
+        let offset = page_number(args, "offset", 0)?;
+        let order = match optional(args, "sort")?.unwrap_or("newest") {
+            "newest" => "c.created_at DESC, c.seq DESC",
+            "oldest" => "c.created_at ASC, c.seq ASC",
+            "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
+            "shuffle" => {
+                use rusqlite::functions::FunctionFlags;
+                self.db.create_scalar_function(
+                    "capture_shuffle",
+                    2,
+                    FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+                    |context| Ok(shuffle_key(context.get(0)?, context.get(1)?)),
+                )?;
+                values.push(seed.into());
+                "capture_shuffle(c.seq, ?) ASC, c.seq ASC"
+            }
+            sort => bail!("unknown sort {sort}"),
+        };
+        values.push(limit.into());
+        values.push(offset.into());
+
+        let sql =
+            format!("SELECT {COLUMNS} FROM captures c {filter} ORDER BY {order} LIMIT ? OFFSET ?");
         let mut statement = self.db.prepare(&sql)?;
         let rows = statement.query_map(params_from_iter(values), |row| self.capture(row))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -453,6 +513,14 @@ impl Store {
         tx.commit()?;
         Ok(serde_json::to_value(areas)?)
     }
+}
+
+// SplitMix64's mixing function produces a repeatable rank for an insertion ID and seed.
+fn shuffle_key(sequence: i64, seed: i64) -> i64 {
+    let mut value = (sequence as u64).wrapping_add((seed as u64).wrapping_mul(0x9e3779b97f4a7c15));
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+    (value ^ (value >> 31)) as i64
 }
 
 fn json_strings(row: &Row<'_>, index: usize) -> rusqlite::Result<Vec<String>> {

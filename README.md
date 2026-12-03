@@ -1,0 +1,43 @@
+# Scrollable
+
+A local inspiration library for macOS. Save references, group them into spaces, record what you like or dislike, and let an agent retrieve that context over MCP.
+
+The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
+
+## Build and open
+
+On macOS, install a Rust toolchain and Xcode, then run:
+
+```sh
+./scripts/build-mac.sh
+open dist/Scrollable.app
+```
+
+The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
+
+On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders.
+
+## Give an agent context
+
+Open **Scrollable → Connect AI Agents…** for the paths to the running app and its current vault. For a local MCP client that accepts JSON, use absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "scrollable": {
+      "command": "/absolute/path/to/Scrollable.app/Contents/Helpers/scrollable",
+      "args": ["mcp", "serve", "--vault", "/absolute/path/to/your/library"]
+    }
+  }
+}
+```
+
+A read-only connection can search captures, read details, and list spaces and tags. For example, ask the agent to search a project's space twice, once with `preference: "like"` and once with `preference: "dislike"`, then cite the matching captures when explaining your preferences. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
+
+## Test
+
+Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. The [reference matrix](docs/parity.md) lists the evidence for each comparison.
+
+## Browser capture
+
+Load the `browser` directory as an unpacked Chromium extension. With the Mac app open, use the toolbar button to review the current page title and add a note. The extension opens a local Scrollable draft. Save it in the app. The context menu also accepts a link or selected text.

@@ -1,0 +1,229 @@
+import SwiftUI
+
+struct ReaderAnnotation: Codable, Identifiable, Equatable {
+    let key: String
+    let kind: String
+    let text: String
+    let page: Int?
+    let start: Int?
+    let length: Int?
+    let quote: String?
+
+    var id: String { key }
+    var anchor: ReaderAnchor? {
+        guard let start, let length, let quote else { return nil }
+        return ReaderAnchor(page: page, range: NSRange(location: start, length: length), quote: quote)
+    }
+
+    var color: NSColor {
+        (kind == "comment" ? NSColor.systemOrange : NSColor.systemYellow).withAlphaComponent(0.45)
+    }
+}
+
+struct ReaderAnchor: Equatable {
+    // Page indexes are zero-based. Ranges use UTF-16 offsets in the page or article.
+    let page: Int?
+    let range: NSRange
+    let quote: String
+
+    init(page: Int?, range: NSRange, quote: String) {
+        self.page = page
+        self.range = range
+        self.quote = quote
+    }
+
+    init?(page: Int?, range: NSRange, source: String) {
+        let text = source as NSString
+        guard Self.isValid(range, in: text) else { return nil }
+        let quote = text.substring(with: range)
+        guard !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.init(page: page, range: range, quote: quote)
+    }
+
+    func resolved(in source: String) -> NSRange? {
+        guard range.location >= 0, range.length > 0, !quote.isEmpty else { return nil }
+        let text = source as NSString
+        if Self.isValid(range, in: text), text.substring(with: range) == quote { return range }
+        // Reattach shifted text only when the quote uniquely identifies the passage.
+        let first = text.range(of: quote, options: .literal)
+        guard Self.isValid(first, in: text) else { return nil }
+        let end = first.location + 1
+        let remainder = NSRange(location: end, length: text.length - end)
+        return text.range(of: quote, options: .literal, range: remainder).location == NSNotFound ? first : nil
+    }
+
+    private static func isValid(_ range: NSRange, in text: NSString) -> Bool {
+        range.location >= 0 && range.location < text.length &&
+        range.length > 0 && range.length <= text.length - range.location &&
+        text.rangeOfComposedCharacterSequences(for: range) == range
+    }
+}
+
+struct ReaderAnnotationJump {
+    let token = UUID()
+    let annotation: ReaderAnnotation
+}
+
+struct AnnotatedReader<Surface: View>: View {
+    let itemID: String
+    let vault: URL
+    let surface: ([ReaderAnnotation], ReaderAnnotationJump?, @escaping (ReaderAnchor?) -> Void) -> Surface
+    @State private var annotations: [ReaderAnnotation] = []
+    @State private var selection: ReaderAnchor?
+    @State private var jump: ReaderAnnotationJump?
+    @State private var draft: String?
+    @State private var draftAnchor: ReaderAnchor?
+    @State private var showAnnotations = false
+    @State private var ready = false
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Highlight", systemImage: "highlighter") {
+                    if let selection { add(kind: "highlight", text: "", anchor: selection) }
+                }
+                .disabled(selection == nil || !ready || busy)
+                .help("Select text to highlight it")
+
+                Button("Add Note", systemImage: "note.text.badge.plus") {
+                    error = nil
+                    draftAnchor = selection
+                    draft = ""
+                }
+                .disabled(!ready || busy)
+                .help("Select text to attach a note, or add a note for the whole capture")
+
+                Button("Annotations (\(annotations.count))", systemImage: "list.bullet") {
+                    showAnnotations.toggle()
+                }
+                .popover(isPresented: $showAnnotations, arrowEdge: .bottom) { annotationList }
+            }
+            if let error {
+                HStack {
+                    Text(error).foregroundStyle(.red).textSelection(.enabled)
+                    if !ready {
+                        Button("Retry") { Task { await load() } }.disabled(busy)
+                    }
+                }
+                .font(.callout)
+            }
+            surface(annotations, jump) { selection = $0 }
+        }
+        .task { await load() }
+        .sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 && !busy { draft = nil } })) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Add Note").font(.headline)
+                if let quote = draftAnchor?.quote {
+                    Text(quote).foregroundStyle(.secondary).lineLimit(3)
+                }
+                TextEditor(text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
+                    .frame(minHeight: 100)
+                    .accessibilityLabel("Annotation note")
+                if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { draft = nil }.keyboardShortcut(.cancelAction).disabled(busy)
+                    Button("Save") {
+                        let text = (draft ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !text.isEmpty else { return }
+                        add(kind: "comment", text: text, anchor: draftAnchor)
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(busy || (draft ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding()
+            .frame(width: 360)
+        }
+    }
+
+    private var annotationList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if annotations.isEmpty {
+                    Text("No annotations yet.").foregroundStyle(.secondary)
+                }
+                ForEach(annotations) { annotation in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(annotation.kind == "comment" ? "Note" : "Highlight")
+                                .font(.caption.weight(.semibold))
+                            if !annotation.text.isEmpty {
+                                Text(annotation.text).textSelection(.enabled)
+                            }
+                            if let quote = annotation.quote {
+                                Button {
+                                    showAnnotations = false
+                                    jump = ReaderAnnotationJump(annotation: annotation)
+                                } label: {
+                                    Text(quote).lineLimit(3).multilineTextAlignment(.leading)
+                                }
+                                .buttonStyle(.link)
+                                .help("Go to annotated text")
+                            }
+                        }
+                        Spacer()
+                        Button(role: .destructive) { remove(annotation) } label: {
+                            Image(systemName: "trash").accessibilityLabel("Delete annotation")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(busy)
+                    }
+                }
+            }
+            .padding()
+        }
+        .frame(width: 320, height: 230)
+    }
+
+    private func load() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let data = try await VaultRPC.call("annotations", ["id": itemID], vault: vault)
+            try Task.checkCancellation()
+            annotations = try JSONDecoder().decode([ReaderAnnotation].self, from: data)
+            ready = true
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = "Could not load annotations. \(error.localizedDescription)"
+        }
+    }
+
+    private func add(kind: String, text: String, anchor: ReaderAnchor?) {
+        var args: [String: Any] = ["id": itemID, "kind": kind, "text": text]
+        if let anchor {
+            args["page"] = anchor.page
+            args["start"] = anchor.range.location
+            args["length"] = anchor.range.length
+            args["quote"] = anchor.quote
+        }
+        mutate(errorPrefix: "Could not save annotation.") {
+            let data = try await VaultRPC.call("add_annotation", args, vault: vault)
+            annotations.append(try JSONDecoder().decode(ReaderAnnotation.self, from: data))
+            if kind == "comment" { draft = nil }
+        }
+    }
+
+    private func remove(_ annotation: ReaderAnnotation) {
+        mutate(errorPrefix: "Could not delete annotation.") {
+            _ = try await VaultRPC.call("delete_annotation", ["id": itemID, "key": annotation.key], vault: vault)
+            annotations.removeAll { $0.id == annotation.id }
+        }
+    }
+
+    private func mutate(errorPrefix: String, _ operation: @escaping () async throws -> Void) {
+        guard ready, !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do { try await operation() }
+            catch { self.error = "\(errorPrefix) \(error.localizedDescription)" }
+        }
+    }
+}

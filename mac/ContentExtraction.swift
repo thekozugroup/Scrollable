@@ -1,0 +1,234 @@
+import Foundation
+import ImageIO
+import libxml2
+import PDFKit
+import UniformTypeIdentifiers
+import Vision
+
+enum ContentExtraction {
+    private static let byteLimit = 2 * 1024 * 1024
+    private static let codeExtensions: Set<String> = [
+        "c", "cc", "cpp", "cs", "css", "go", "h", "hpp", "html", "java", "js", "json",
+        "jsx", "kt", "php", "py", "rb", "rs", "sh", "sql", "swift", "toml", "ts", "tsx",
+        "xml", "yaml", "yml", "zsh"
+    ]
+
+    static func fields(for file: URL) async throws -> [String: Any] {
+        guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let access = file.startAccessingSecurityScopedResource()
+        defer { if access { file.stopAccessingSecurityScopedResource() } }
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .contentTypeKey])
+        guard values.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
+
+        let kind = attachmentKind(for: file, type: values.contentType)
+        var title = file.deletingPathExtension().lastPathComponent
+        let body: String
+
+        switch kind {
+        case "pdf":
+            guard let pdf = PDFDocument(url: file) else { throw CocoaError(.fileReadCorruptFile) }
+            if let name = pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
+               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            var pages: [String] = []
+            var remaining = byteLimit
+            // shortcut: Index up to 2 MiB of PDF text, revisit for page-level indexing.
+            for index in 0..<pdf.pageCount where remaining > 0 {
+                try Task.checkCancellation()
+                if let page = pdf.page(at: index)?.string, !page.isEmpty {
+                    let text = String(decoding: page.utf8.prefix(remaining), as: UTF8.self)
+                    pages.append(text)
+                    remaining -= text.utf8.count + 2
+                }
+            }
+            body = pages.joined(separator: "\n\n")
+        case "image":
+            body = try recognizeText(in: file)
+        case "markdown", "text", "code":
+            body = try readText(file)
+        default:
+            body = ""
+        }
+
+        return ["title": title, "kind": kind, "body": body, "file": file.path]
+    }
+
+    static func attachmentKind(for file: URL, type: UTType? = nil) -> String {
+        let ext = file.pathExtension.lowercased()
+        let type = type ?? UTType(filenameExtension: ext)
+        if type?.conforms(to: .pdf) == true { return "pdf" }
+        if type?.conforms(to: .image) == true { return "image" }
+        if type?.conforms(to: .audio) == true { return "audio" }
+        if type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true { return "video" }
+        if ["md", "markdown", "mdown"].contains(ext) { return "markdown" }
+        if codeExtensions.contains(ext) || type?.conforms(to: .sourceCode) == true { return "code" }
+        if type?.conforms(to: .text) == true { return "text" }
+        return "file"
+    }
+
+    static func fields(forLink url: URL) async throws -> [String: Any] {
+        guard isWebURL(url) else { throw URLError(.unsupportedURL) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 30
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+
+        var request = URLRequest(url: url)
+        request.setValue("text/html, application/xhtml+xml, text/plain", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects())
+        guard let response = response as? HTTPURLResponse,
+              let finalURL = response.url, isWebURL(finalURL),
+              (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+
+        let mime = response.mimeType?.lowercased()
+        let isHTML = mime == "text/html" || mime == "application/xhtml+xml"
+        guard isHTML || mime == "text/plain" else { throw URLError(.cannotDecodeContentData) }
+        guard response.expectedContentLength <= Int64(byteLimit) else { throw URLError(.dataLengthExceedsMaximum) }
+
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+
+        let fallbackTitle = finalURL.host ?? finalURL.absoluteString
+        let result = try isHTML ? article(from: data, encoding: response.textEncodingName, fallbackTitle: fallbackTitle) :
+            (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)))
+        guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
+        return ["title": result.0, "kind": "link", "body": result.1, "url": url.absoluteString]
+    }
+
+    static func isWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else { return false }
+        return (scheme == "http" || scheme == "https") && url.user == nil && url.password == nil
+    }
+
+    static func readText(_ file: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        // shortcut: Read the first 2 MiB of text, revisit for a paged reader.
+        return decode(try handle.read(upToCount: byteLimit) ?? Data(), encoding: nil)
+    }
+
+    private static func recognizeText(in file: URL) throws -> String {
+        // shortcut: OCR the first frame at up to 4096 pixels, revisit for multipage images or tiny text.
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 4096
+              ] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+
+    private static func decode(_ data: Data, encoding: String?) -> String {
+        if let encoding {
+            let cfEncoding = CFStringConvertIANACharSetNameToEncoding(encoding as CFString)
+            if cfEncoding != kCFStringEncodingInvalidId,
+               let text = String(data: data, encoding: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))) {
+                return text
+            }
+        }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
+           let text = String(data: data, encoding: .utf16) { return text }
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+            return String(decoding: data.dropFirst(3), as: UTF8.self)
+        }
+        return String(data: data, encoding: .utf8) ??
+            String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
+    }
+
+    private static func article(from data: Data, encoding: String?, fallbackTitle: String) throws -> (String, String) {
+        // A static HTML parser with network access disabled preserves semantic HTML elements.
+        let utf8 = encoding != nil || String(data: data, encoding: .utf8) != nil
+        let html = utf8 ? Data(decode(data, encoding: encoding).utf8) : data
+        let options = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
+        let document = html.withUnsafeBytes { bytes in
+            htmlReadMemory(bytes.baseAddress?.assumingMemoryBound(to: CChar.self), Int32(bytes.count),
+                           nil, utf8 ? "UTF-8" : nil, Int32(options))
+        }
+        guard let document else { throw URLError(.cannotDecodeContentData) }
+        defer { xmlFreeDoc(document) }
+
+        var title = ""
+        var body = ""
+        var main = ""
+        collect(from: xmlDocGetRootElement(document), text: &body, title: &title, main: &main)
+        // shortcut: Prefer semantic article and main elements, revisit for site-specific boilerplate.
+        let article = normalize(main)
+        title = normalize(title)
+        return (title.isEmpty ? fallbackTitle : title, article.isEmpty ? normalize(body) : article)
+    }
+
+    private static let discardedElements: Set<String> = [
+        "script", "style", "noscript", "template", "iframe", "object", "svg",
+        "nav", "footer", "aside", "form"
+    ]
+    private static let blockElements: Set<String> = [
+        "article", "blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6",
+        "li", "main", "p", "pre", "section", "td", "th", "tr"
+    ]
+
+    private static func collect(
+        from first: xmlNodePtr?, text: inout String, title: inout String, main: inout String
+    ) {
+        var current = first
+        while let node = current {
+            current = node.pointee.next
+            if node.pointee.type == XML_TEXT_NODE, let content = node.pointee.content {
+                let value = String(cString: content)
+                text += value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                continue
+            }
+            guard node.pointee.type == XML_ELEMENT_NODE, let name = node.pointee.name else { continue }
+            let tag = String(cString: name)
+            guard !discardedElements.contains(tag) else { continue }
+            if tag == "title" {
+                if title.isEmpty, let content = xmlNodeGetContent(node) {
+                    title = String(cString: content)
+                    xmlFree(content)
+                }
+                continue
+            }
+            if tag == "head" {
+                var ignored = ""
+                collect(from: node.pointee.children, text: &ignored, title: &title, main: &main)
+                continue
+            }
+            if tag == "article" || tag == "main" {
+                var candidate = ""
+                collect(from: node.pointee.children, text: &candidate, title: &title, main: &main)
+                if candidate.utf8.count > main.utf8.count { main = candidate }
+                text += "\n" + candidate + "\n"
+                continue
+            }
+            let block = blockElements.contains(tag)
+            if block { text += "\n" }
+            collect(from: node.pointee.children, text: &text, title: &title, main: &main)
+            if block { text += "\n" }
+        }
+    }
+
+    private static func normalize(_ string: String) -> String {
+        string.split(whereSeparator: \.isNewline)
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    private final class WebRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            guard let url = request.url, ContentExtraction.isWebURL(url) else { return nil }
+            return request
+        }
+    }
+}

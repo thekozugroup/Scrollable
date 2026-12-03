@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+
+@main
+struct ScrollableApp: App {
+    @StateObject private var model = LibraryModel()
+    @AppStorage("finishedWelcome") private var finishedWelcome = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("appearanceMode") private var appearance = "system"
+    @State private var shortcuts: CaptureShortcuts?
+
+    var body: some Scene {
+        Window("Scrollable", id: "library") {
+            Group {
+                if finishedWelcome {
+                    LibraryView(model: model)
+                        .frame(minWidth: 760, minHeight: 500)
+                        .onAppear { model.refresh() }
+                } else {
+                    WelcomeView(model: model) { finishedWelcome = true }
+                        .frame(width: 820, height: 580)
+                }
+            }
+            .environmentObject(model)
+            .background(WindowStyle(welcome: !finishedWelcome))
+            .onChange(of: appearance, initial: true) { _, value in
+                NSApp.appearance = value == "system" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
+            }
+            .onAppear {
+                NSApp.setActivationPolicy(.regular)
+                if shortcuts == nil { shortcuts = CaptureShortcuts(model: model) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                if finishedWelcome { model.refresh() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableShowLibrary"))) { _ in
+                openWindow(id: "library")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .onOpenURL { url in
+                guard url.scheme?.lowercased() == "scrollable" else { return }
+                if url.host == "search" {
+                    model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
+                    openWindow(id: "library")
+                } else if url.host == "capture" {
+                    let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    var draft: [String: String] = [:]
+                    for entry in fields where ["url", "title", "body"].contains(entry.name) {
+                        if let value = entry.value { draft[entry.name] = String(value.prefix(16_384)) }
+                    }
+                    if let raw = draft["url"], URL(string: raw).map(ContentExtraction.isWebURL) != true {
+                        model.error = "The capture link must use HTTP or HTTPS."
+                        return
+                    }
+                    model.incomingDraft = draft
+                    openWindow(id: "library")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
+            .alert("Library", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+                Button("OK") { model.error = nil }
+            } message: { Text(model.error ?? "") }
+        }
+        .defaultSize(width: 1280, height: 800)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Capture…") { showLibrary("ScrollableNewCapture") }
+                    .keyboardShortcut("n")
+                    .disabled(!finishedWelcome)
+                Button("Import Files…", action: model.importFiles)
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(!finishedWelcome)
+                Button("Open Library Folder…", action: model.chooseVault)
+                    .keyboardShortcut("o", modifiers: [.command, .option])
+            }
+            CommandGroup(after: .toolbar) {
+                Button("Search Library") { showLibrary("ScrollableSearch") }
+                    .keyboardShortcut("f")
+                Button("Show Assistant") { openWindow(id: "assistant") }.keyboardShortcut("j")
+                Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
+            }
+            CommandGroup(after: .appSettings) {
+                Button("Connect AI Agents…") {
+                    UserDefaults.standard.set("agents", forKey: "settingsPane")
+                    openSettings()
+                }
+            }
+        }
+
+        Window("Assistant", id: "assistant") {
+            AssistantView(model: model)
+        }
+        .defaultSize(width: 760, height: 560)
+
+        Settings {
+            ScrollableSettings(model: model)
+        }
+
+        MenuBarExtra("Scrollable", systemImage: "square.stack.3d.up") {
+            QuickCaptureMenu(model: model)
+        }
+    }
+
+    private func showLibrary(_ notification: String) {
+        openWindow(id: "library")
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .init(notification), object: nil)
+        }
+    }
+}
+
+private struct WindowStyle: NSViewRepresentable {
+    var welcome: Bool
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            let changing = window.titleVisibility != (welcome ? .hidden : .visible)
+            window.titleVisibility = welcome ? .hidden : .visible
+            window.titlebarAppearsTransparent = welcome
+            if welcome {
+                window.styleMask.insert(.fullSizeContentView)
+                if window.frame.width != 820 { window.setContentSize(.init(width: 820, height: 580)); window.center() }
+            } else if changing {
+                window.setContentSize(.init(width: 1280, height: 800))
+                window.center()
+            }
+        }
+    }
+}

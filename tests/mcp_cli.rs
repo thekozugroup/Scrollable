@@ -76,3 +76,85 @@ fn rpc_and_mcp_read_preferences_and_enforce_permissions() {
         .contains("example"));
     assert_eq!(responses[4]["error"]["code"], -32602);
 }
+
+#[test]
+fn live_permissions_revoke_and_write_ceiling_is_enforced() {
+    use std::io::{BufRead, BufReader};
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let permissions = vault.path().join("agent-permissions.json");
+    std::fs::write(&permissions, r#"{"add":true,"organize":true,"trash":true}"#).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args([
+            "mcp",
+            "serve",
+            "--vault",
+            path,
+            "--allow-write",
+            "--allow-add",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut call = |id, name: &str, args: Value| -> Value {
+        writeln!(input, "{}", json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}})).unwrap();
+        input.flush().unwrap();
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    let rejected = call(1, "save", json!({"title":"unsafe","file":"/etc/passwd"}));
+    assert_eq!(rejected["error"]["code"], -32602);
+    let saved = call(2, "save", json!({"title":"allowed"}));
+    assert!(saved["result"]["isError"].is_null());
+    let capture: Value =
+        serde_json::from_str(saved["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        call(3, "update", json!({"id":capture["id"],"favorite":true}))["error"]["code"],
+        -32602
+    );
+    std::fs::write(
+        &permissions,
+        r#"{"add":false,"organize":true,"trash":true}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        call(4, "save", json!({"title":"revoked"}))["error"]["code"],
+        -32602
+    );
+    drop(call);
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    let disabled = run(&["mcp", "serve", "--vault", path, "--allow-add"], &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save","arguments":{"title":"blocked"}}}).to_string());
+    let response: Value = serde_json::from_slice(&disabled.stdout).unwrap();
+    assert_eq!(response["error"]["code"], -32602);
+}
+
+#[test]
+fn human_commands_support_basic_capture_flow() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let note = run(
+        &[
+            "note", "--vault", path, "--title", "Idea", "--body", "hello",
+        ],
+        "",
+    );
+    assert!(
+        note.status.success(),
+        "{}",
+        String::from_utf8_lossy(&note.stderr)
+    );
+    let capture: Value = serde_json::from_slice(&note.stdout).unwrap();
+    let id = capture["id"].as_str().unwrap();
+    assert!(run(&["read", id, "--vault", path], "").status.success());
+    let found = run(&["find", "Idea", "--vault", path], "");
+    assert!(String::from_utf8(found.stdout).unwrap().contains("Idea"));
+    assert!(run(&["link", "https://example.com", "--vault", path], "")
+        .status
+        .success());
+    assert!(run(&["--help"], "").status.success());
+}

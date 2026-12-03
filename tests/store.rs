@@ -270,3 +270,219 @@ fn memberships_areas_and_triage_merge_transactionally() -> Result<()> {
     assert_eq!(updated["spaces"], json!([]));
     Ok(())
 }
+
+#[test]
+fn annotations_migrate_and_concurrent_adds_preserve_capture() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
+    db.execute_batch(include_str!("../src/store.sql"))?;
+    db.execute_batch(include_str!("../src/store_v2.sql"))?;
+    db.execute_batch(
+        "INSERT INTO captures(id,title,kind,body,tags,preference)
+         VALUES ('existing','Title','note','Body','[]','like')",
+    )?;
+    drop(db);
+
+    let store = Store::open(vault.path())?;
+    let before = store.call("read", &json!({"id":"existing"}))?;
+    let barrier = std::sync::Barrier::new(2);
+    let comment = std::thread::scope(|threads| -> Result<_> {
+        let other = Store::open(vault.path())?;
+        let worker_barrier = &barrier;
+        let worker = threads.spawn(move || {
+            worker_barrier.wait();
+            other.call(
+                "add_annotation",
+                &json!({"id":"existing","kind":"comment","text":"Comment"}),
+            )
+        });
+        barrier.wait();
+        store.call("add_annotation", &json!({
+            "id":"existing","kind":"highlight","text":"","quote":"Body","page":0,"start":0,"length":4
+        }))?;
+        worker.join().unwrap()
+    })?;
+    assert!(store
+        .call(
+            "add_annotation",
+            &json!({
+                "id":"existing","kind":"comment","text":"Bad range","start":0
+            })
+        )
+        .is_err());
+    assert!(store
+        .call(
+            "add_annotation",
+            &json!({
+                "id":"missing","kind":"comment","text":"Missing capture"
+            })
+        )
+        .is_err());
+    drop(store);
+
+    let store = Store::open(vault.path())?;
+    let annotations = store.call("annotations", &json!({"id":"existing"}))?;
+    assert_eq!(annotations.as_array().unwrap().len(), 2);
+    assert_eq!(store.call("read", &json!({"id":"existing"}))?, before);
+    assert!(store
+        .call(
+            "delete_annotation",
+            &json!({"id":"other","key":comment["key"]})
+        )
+        .is_err());
+    assert!(store
+        .call(
+            "delete_annotation",
+            &json!({"id":"existing","key":comment["key"]})
+        )?
+        .is_null());
+    let remaining = store.call("annotations", &json!({"id":"existing"}))?;
+    assert_eq!(remaining[0]["quote"], "Body");
+    assert_eq!(remaining.as_array().unwrap().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn backup_restores_snapshot_with_attachments_and_annotations() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source.txt");
+    fs::write(&source, b"original")?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let capture = store.call("save", &json!({"title":"Backup search","file":source}))?;
+    let id = &capture["id"];
+    let annotation = store.call(
+        "add_annotation",
+        &json!({"id":id,"kind":"comment","text":"Saved"}),
+    )?;
+    let destination = root.path().join("backup");
+    assert_eq!(
+        store.call("backup", &json!({"path":destination}))?["attachments"],
+        1
+    );
+    assert!(store.call("backup", &json!({"path":destination})).is_err());
+    assert!(store
+        .call("backup", &json!({"path":vault.join("nested")}))
+        .is_err());
+    store.call("update", &json!({"id":id,"title":"Changed","file":null}))?;
+    store.call(
+        "delete_annotation",
+        &json!({"id":id,"key":annotation["key"]}),
+    )?;
+
+    let restored = Store::open(&destination)?;
+    let matches = restored.call("list", &json!({"query":"backup"}))?;
+    assert_eq!(matches[0]["id"], *id);
+    assert_eq!(matches[0]["title"], "Backup search");
+    let file = Path::new(matches[0]["file"].as_str().unwrap());
+    assert!(file.starts_with(destination.canonicalize()?));
+    assert_eq!(fs::read(file)?, b"original");
+    assert_eq!(
+        restored.call("annotations", &json!({"id":id}))?,
+        json!([annotation])
+    );
+
+    let second = store.call("save", &json!({"title":"Missing attachment","file":source}))?;
+    fs::remove_file(second["file"].as_str().unwrap())?;
+    let failed = root.path().join("failed");
+    assert!(store.call("backup", &json!({"path":failed})).is_err());
+    assert!(!failed.exists());
+    assert!(fs::read_dir(root.path())?.all(|entry| !entry
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".scrollable-backup-")));
+    Ok(())
+}
+
+#[test]
+fn backup_attachment_matches_concurrent_capture_version() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let source = root.path().join("data.txt");
+    fs::write(&source, "before")?;
+    let store = Store::open(&vault)?;
+    let saved = store.call("save", &json!({"title":"before","file":source}))?;
+    let id = &saved["id"];
+    fs::write(&source, "after")?;
+    let destination = root.path().join("backup");
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|threads| -> Result<()> {
+        let writer = Store::open(&vault)?;
+        let worker_barrier = &barrier;
+        let source = &source;
+        let worker = threads.spawn(move || {
+            worker_barrier.wait();
+            writer.call("update", &json!({"id":id,"title":"after","file":source}))
+        });
+        barrier.wait();
+        store.call("backup", &json!({"path":destination}))?;
+        worker.join().unwrap()?;
+        Ok(())
+    })?;
+    let copy = Store::open(&destination)?.call("read", &json!({"id":id}))?;
+    assert_eq!(
+        fs::read_to_string(copy["file"].as_str().unwrap())?,
+        copy["title"].as_str().unwrap()
+    );
+    Ok(())
+}
+
+#[test]
+fn vault_sort_count_and_page_limits() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let mut saved = Vec::new();
+    for index in 0..105 {
+        let capture = store.call(
+            "save",
+            &json!({
+                "title":format!("Title {:03}", 104 - index),
+                "tags":[if index % 2 == 0 { "even" } else { "odd" }]
+            }),
+        )?;
+        saved.push(capture);
+    }
+    let newest = store.call("list", &json!({}))?;
+    assert_eq!(newest.as_array().unwrap().len(), 100);
+    assert_eq!(newest[0], saved[104]);
+    assert_eq!(
+        store.call("list", &json!({"sort":"oldest","limit":2}))?,
+        json!([saved[0], saved[1]])
+    );
+    assert_eq!(
+        store.call("list", &json!({"sort":"title","limit":2}))?,
+        json!([saved[104], saved[103]])
+    );
+    assert_eq!(
+        store.call(
+            "count",
+            &json!({"query":"title","tag":"even","limit":1,"offset":99})
+        )?,
+        53
+    );
+    assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
+    assert!(store.call("list", &json!({"limit":1001})).is_err());
+
+    let shuffled = store.call("list", &json!({"sort":"shuffle","seed":-19,"limit":105}))?;
+    drop(store);
+    let store = Store::open(vault.path())?;
+    let mut paged = Vec::new();
+    for offset in (0..105).step_by(17) {
+        let page = store.call(
+            "list",
+            &json!({"sort":"shuffle","seed":-19,"limit":17,"offset":offset}),
+        )?;
+        paged.extend(page.as_array().unwrap().iter().cloned());
+    }
+    assert_eq!(shuffled, json!(paged));
+    assert_ne!(
+        shuffled,
+        store.call("list", &json!({"sort":"shuffle","seed":20,"limit":105}))?
+    );
+    assert_eq!(
+        store.call("list", &json!({"sort":"shuffle","limit":2}))?,
+        store.call("list", &json!({"sort":"shuffle","seed":0,"limit":2}))?
+    );
+    Ok(())
+}

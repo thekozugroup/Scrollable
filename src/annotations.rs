@@ -1,0 +1,93 @@
+use super::{optional, optional_integer, required, string, Store};
+use anyhow::{ensure, Result};
+use rusqlite::{params, Row};
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+const FIELDS: &str = "key, capture_id, kind, text, page, start, length, quote, created_at";
+
+#[derive(Serialize)]
+struct Annotation {
+    key: String,
+    capture_id: String,
+    kind: String,
+    text: String,
+    page: Option<i64>,
+    start: Option<i64>,
+    length: Option<i64>,
+    quote: Option<String>,
+    created_at: i64,
+}
+
+impl Annotation {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            key: row.get(0)?,
+            capture_id: row.get(1)?,
+            kind: row.get(2)?,
+            text: row.get(3)?,
+            page: row.get(4)?,
+            start: row.get(5)?,
+            length: row.get(6)?,
+            quote: row.get(7)?,
+            created_at: row.get(8)?,
+        })
+    }
+}
+
+impl Store {
+    pub(super) fn annotations(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        let id = required(args, "id")?;
+        match op {
+            "add_annotation" => {
+                let kind = required(args, "kind")?;
+                ensure!(
+                    matches!(kind, "highlight" | "comment"),
+                    "invalid annotation kind"
+                );
+                let text = string(args, "text")?;
+                let quote = optional(args, "quote")?;
+                ensure!(
+                    !text.trim().is_empty()
+                        || (kind == "highlight"
+                            && quote.is_some_and(|quote| !quote.trim().is_empty())),
+                    "annotation text is empty"
+                );
+                let page = optional_integer(args, "page")?;
+                let start = optional_integer(args, "start")?;
+                let length = optional_integer(args, "length")?;
+                ensure!(page.is_none_or(|n| n >= 0), "page must be nonnegative");
+                match (start, length) {
+                    (None, None) => {}
+                    (Some(start), Some(length))
+                        if start >= 0 && length > 0 && start.checked_add(length).is_some() => {}
+                    _ => anyhow::bail!("start and length must form a valid range"),
+                }
+                let annotation = self.db.query_row(
+                    &format!("INSERT INTO annotations(capture_id, kind, text, page, start, length, quote)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING {FIELDS}"),
+                    params![id, kind, text, page, start, length, quote],
+                    Annotation::from_row,
+                )?;
+                Ok(serde_json::to_value(annotation)?)
+            }
+            "delete_annotation" => {
+                let count = self.db.execute(
+                    "DELETE FROM annotations WHERE capture_id = ? AND key = ?",
+                    params![id, required(args, "key")?],
+                )?;
+                ensure!(count == 1, "annotation not found");
+                Ok(Value::Null)
+            }
+            _ => {
+                let mut query = self.db.prepare(&format!(
+                    "SELECT {FIELDS} FROM annotations WHERE capture_id = ? ORDER BY seq"
+                ))?;
+                let annotations = query
+                    .query_map([id], Annotation::from_row)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(serde_json::to_value(annotations)?)
+            }
+        }
+    }
+}
