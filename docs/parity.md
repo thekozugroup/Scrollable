@@ -25,8 +25,8 @@ Evidence labels: **Measured** means directly checked against the supplied bundle
 - [Publisher Inbox screenshot](https://resurf.so/guides/shots/inbox%402x.webp): actual public image linked from the [Inbox guide](https://resurf.so/guides/inbox); the guide identifies a list, capture preview and triage bar. It is not established as build 144.
 - Parent-owned interactive comparison is required for build-144 screenshots. No GUI was launched in this analysis, and public images must not be copied into the project as assets.
 
-## Method and remaining checks
+## Follow-up checks
 
-Inspected bundle version metadata and shipped CLI help; ran one non-interactive query against an explicitly selected empty synthetic directory. No command was directed to a real library. Removed the empty directory afterward. No static disassembly or decompilation was needed for the findings above.
+The first inspection covered help output and rejection of an empty synthetic directory. Later QA produced a valid disposable reference vault from the empty backup exported by build 144. Direct MCP discovery, basic search and read, and an archive mutation were exercised there. All five write tools were subsequently exercised in a separate disposable copy. See [protocol observations](agent-qa.md) and [write operations](qa/agent-writes.md).
 
-A valid synthetic vault was not available or initialized, so create, update, search, spaces, persistence, and error behavior beyond the missing-manifest case remain untested. First launch, screenshots, capture interactions, layout geometry, reader, settings, accessibility, trash recovery, and the complete capture-to-space-to-agent flow require independent interactive checks. Current web documentation can describe later releases and cannot by itself prove behavior of 2.16.0 (144).
+The six onboarding screens, Library and Inbox counts, empty Starred, the Display popover, the five-action capture picker, the in-place note editor, and deletion into Trash were observed in the supplied app. Refer to [native QA](qa/native.md), [onboarding](onboarding.md) and the [current coverage ledger](coverage.md) for the scope of those observations. The matrix above records the initial inventory.

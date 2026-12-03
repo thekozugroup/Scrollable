@@ -19,3 +19,11 @@ The first native run crashed when SwiftUI proposed an infinite width to the maso
 ## Scope
 
 This verifies one native-to-agent workflow. Scrollable's original note editor and card inspector still differ visibly from the reference. Microphone recording, cross-device sync, remote AI responses, and every keyboard shortcut have not been verified on the reference.
+
+## Released preview
+
+The tagged preview opened the synthetic vault on Apple silicon. Its empty Starred view and the original window both measured 1280 × 800 points. Both accessibility trees reported a 220-point sidebar. The original uses a tinted canvas, a shallower content header and icon-only bottom controls. The preview still had a taller header and visible Sort and Display labels.
+
+The original selected the first Inbox row and displayed a 640-point preview beside it, including its note body. Scrollable opened a list. Selecting a row revealed its inspector, Like/Dislike and reader actions. The synthetic quote retained Dislike when moved to Trash. Restoring it returned the Trash count to zero. In the original, deleting the single test note changed the Inbox count to zero, displayed Undo and eventually showed the note in Trash with 30 days remaining.
+
+The reference Later picker offered four numbered choices at the time of the test: 6 pm today, 9 am tomorrow, Saturday at 9 am and Monday at 9 am. Custom date selection was also offered. Preview 1 has a date picker. Notification delivery and natural-language date entry remain unverified.

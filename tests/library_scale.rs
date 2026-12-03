@@ -24,6 +24,8 @@ fn sparse_reference_is_retrievable_beyond_the_first_page() {
     let result = store.call("list", &filter).unwrap();
     assert_eq!(result.as_array().unwrap().len(), 1);
     assert_eq!(result[0]["title"], "Reference 02317");
-    let page = store.call("list", &json!({"sort":"oldest","offset":11980,"limit":20})).unwrap();
+    let page = store
+        .call("list", &json!({"sort":"oldest","offset":11980,"limit":20}))
+        .unwrap();
     assert_eq!(page[19]["title"], "Reference 12000");
 }

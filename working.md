@@ -33,3 +33,25 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 - Commit `96a7829` added reference-driven capture screens, local search, CSV transfer, and screen QA notes. Implemented local replicas, conflict handling, bulk organization, and agent-side attachment and comment handling in the following checkpoint.
 - Tested two local replicas for independent edits, trash, annotations, attachment transfer and retry. With 12,001 captures and one 64 MiB attachment, initial replication took 104.5 seconds; five warmed unchanged checks took 553 ms combined on the development Mac. Actual iCloud delivery remains unverified.
 - Confirmed both Apple Rust target toolchains are installed. Public preview packaging targets Apple silicon and Intel with ad-hoc signatures; there is no Developer ID signing identity on the build host.
+
+## Preview 1 checkpoint
+
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.1). The release was built from `7858544`. Its ZIP is 6,664,747 bytes with SHA-256 `36306c5f0bbf120c51d51429103c8c07d2636da8a9195ba00e9e6d59883d9af2`. The public download matched the packaged archive byte for byte.
+
+| Preview milestone | Evidence |
+| --- | --- |
+| Publish original source | Public repository and release tag |
+| Capture and organize on macOS | Created a space and saved a tagged note in the packaged app |
+| Retrieve preferences through MCP | Read back the liked note and its tags, saved a disliked quote, verified persistence after restart |
+| Exercise storage at scale | 12,000 synthetic captures, filtered search and deep pagination |
+| Compare agent retrieval with build 144 | Both helpers found and read the same synthetic note in isolated vaults |
+| Verify the universal bundle | Inspected both slices in the app and helper, checked bundle signatures and ran the helper on Apple silicon |
+| Verify the published preview | Downloaded the public ZIP, compared bytes and rechecked the extracted signature |
+
+Preview checkpoints progressed from **5/7 (71%)** to **6/7 (86%)** to **7/7 (100%)**. At release, 28 Rust tests passed with the reference differential enabled. The scale replication benchmark is opt-in and was run separately. Physical Intel execution and Apple notarization remain unverified.
+
+**Full-area parity is 0/13 (0%).** Each area in the [coverage ledger](docs/coverage.md) still has at least one open comparison. This measure counts completed areas, not lines of code or partial implementations. Source and preview feature sets may differ after the release commit.
+
+On the released build, the Starred window measured 1280 × 800 points and the sidebar reported 220 points. Compared the Inbox, selected capture, Trash and restore flows. The original showed a 640-point reader automatically at this width. Scrollable required selecting a row, then showed its metadata inspector. The original displayed an Undo action after deletion and reported 30 days remaining in Trash. In Scrollable, Restore from Trash removed the synthetic quote from Trash and its Dislike survived the deletion. Later presets and remaining differences are tracked in [native QA](docs/qa/native.md).
+
+Craft Anything 0.6.1 was used for limited reference inspection. Rust Anything was reviewed but was not used to generate or translate the implementation. The storage, index, CLI and MCP server are independently written Rust.
