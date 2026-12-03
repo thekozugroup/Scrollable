@@ -807,10 +807,16 @@ fn resources_discover_and_read_local_captures_and_report_handoff_errors() {
         responses[1]["result"]["resources"][0]["uri"],
         "scrollable://skill"
     );
-    assert_eq!(
-        responses[2]["result"]["resourceTemplates"][0]["uriTemplate"],
-        "scrollable://open/{id}"
-    );
+    assert!(responses[2]["result"]["resourceTemplates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["uriTemplate"] == "scrollable://open/{id}"));
+    assert!(responses[2]["result"]["resourceTemplates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["uriTemplate"] == "scrollable://handoff/{id}"));
     assert!(responses[3]["result"]["contents"][0]["text"]
         .as_str()
         .unwrap()
@@ -828,4 +834,81 @@ fn resources_discover_and_read_local_captures_and_report_handoff_errors() {
     assert_eq!(responses[6]["error"]["code"], -32602);
     assert_eq!(responses[7]["error"]["code"], -32002);
     assert_eq!(responses[8]["error"]["code"], -32602);
+}
+
+#[test]
+fn handoffs_are_vault_scoped_ordered_live_and_expire() {
+    let vault = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let mut ids = Vec::new();
+    for (title, preference) in [("First", "like"), ("Second", "dislike")] {
+        let result = run(
+            &["rpc", "--vault", path],
+            &json!({"op":"save","args":{"title":title,"preference":preference}}).to_string(),
+        );
+        ids.push(
+            serde_json::from_slice::<Value>(&result.stdout).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let created = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"create_handoff","args":{"ids":[ids[1],ids[0]]}}).to_string(),
+    );
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let handoff: Value = serde_json::from_slice(&created.stdout).unwrap();
+    let uri = handoff["uri"].as_str().unwrap();
+    let update = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"update","args":{"id":ids[0],"title":"Updated","trashed":true}}).to_string(),
+    );
+    assert!(update.status.success());
+    let call = |vault: &str, method: &str, params: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string();
+        serde_json::from_slice(&run(&["mcp", "--vault", vault], &request).stdout).unwrap()
+    };
+    let response = call(path, "resources/read", json!({"uri":uri}));
+    let markdown = response["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(markdown.find("Second").unwrap() < markdown.find("Updated").unwrap());
+    assert!(
+        markdown.contains("dislike") && markdown.contains("like") && markdown.contains("Trash")
+    );
+    let tool = call(
+        path,
+        "tools/call",
+        json!({"name":"scrollable_read","arguments":{"uri":uri}}),
+    );
+    assert_eq!(tool["result"]["content"][0]["text"], markdown);
+    assert_eq!(
+        call(
+            other.path().to_str().unwrap(),
+            "resources/read",
+            json!({"uri":uri})
+        )["error"]["code"],
+        -32002
+    );
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3")).unwrap();
+    db.execute("DELETE FROM captures WHERE id = ?", [&ids[1]])
+        .unwrap();
+    let missing = call(path, "resources/read", json!({"uri":uri}));
+    assert!(missing["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("is missing"));
+    db.execute(
+        "UPDATE agent_handoffs SET created_at = unixepoch() - 2592000 WHERE id = ?",
+        [handoff["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    assert_eq!(
+        call(path, "resources/read", json!({"uri":uri}))["error"]["code"],
+        -32002
+    );
 }

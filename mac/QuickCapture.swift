@@ -64,11 +64,7 @@ struct QuickCaptureMenu: View {
 
     private func media() {
         NSApp.activate(ignoringOtherApps: true)
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.prompt = "Import"
-        if panel.runModal() == .OK, !panel.urls.isEmpty { model.importFiles(panel.urls) }
+        model.reviewMediaCapture()
     }
 
     static func screenshot(model: LibraryModel) {

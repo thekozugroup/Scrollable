@@ -1,15 +1,7 @@
 import AppKit
 import SwiftUI
 
-struct PostAttachment: Codable, Equatable {
-    let path: String
-    let kind: String
-
-    var fileURL: URL? {
-        guard path.hasPrefix("/") else { return nil }
-        return URL(fileURLWithPath: path)
-    }
-
+extension PostAttachment {
     static func ordered(_ files: [URL]) throws -> [PostAttachment] {
         try files.map { file in
             let values = try file.resourceValues(forKeys: [.isRegularFileKey, .contentTypeKey])

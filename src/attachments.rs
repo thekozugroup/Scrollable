@@ -8,6 +8,8 @@ pub(super) const MAX_ATTACHMENTS: usize = 64;
 pub(super) struct Attachment {
     pub path: PathBuf,
     pub kind: String,
+    #[serde(default)]
+    pub original_filename: Option<String>,
 }
 
 pub(super) fn validate_kind(kind: &str) -> Result<()> {
@@ -23,13 +25,13 @@ impl Store {
         &self,
         tx: &Transaction<'_>,
         id: &str,
-        files: &[(String, NamedTempFile)],
+        files: &[(String, NamedTempFile, Option<String>)],
     ) -> Result<Capture> {
         let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [id], |row| {
             row.get(0)
         })?;
         tx.execute("DELETE FROM capture_attachments WHERE capture = ?", [seq])?;
-        for (position, (kind, file)) in files.iter().enumerate() {
+        for (position, (kind, file, original)) in files.iter().enumerate() {
             validate_kind(kind)?;
             let name = file
                 .path()
@@ -37,19 +39,50 @@ impl Store {
                 .and_then(|name| name.to_str())
                 .context("invalid managed file name")?;
             tx.execute(
-                "INSERT INTO capture_attachments VALUES (?,?,?,?)",
-                params![seq, position, name, kind],
+                "INSERT INTO capture_attachments VALUES (?,?,?,?,?)",
+                params![seq, position, name, kind, original],
             )?;
         }
         let primary = files
             .first()
-            .and_then(|(_, file)| file.path().file_name())
+            .and_then(|(_, file, _)| file.path().file_name())
             .and_then(|name| name.to_str());
         // This update also advances the capture revision, even when only a secondary file changed.
         tx.execute(
-            "UPDATE captures SET file = ? WHERE seq = ?",
-            params![primary, seq],
+            "UPDATE captures SET file = ?, original_filename = ? WHERE seq = ?",
+            params![
+                primary,
+                files.first().and_then(|(_, _, name)| name.as_deref()),
+                seq
+            ],
         )?;
         self.read(tx, id)
     }
+}
+
+pub(super) fn validate_display_name(name: Option<&str>) -> Result<Option<&str>> {
+    if let Some(name) = name {
+        ensure!(
+            !name.trim().is_empty()
+                && name.len() <= 1024
+                && name != "."
+                && name != ".."
+                && !name.contains(['/', '\\'])
+                && !name.chars().any(char::is_control),
+            "invalid original filename"
+        );
+    }
+    Ok(name)
+}
+
+pub(super) fn source_name(path: &Path) -> Option<&str> {
+    validate_display_name(path.file_name().and_then(|part| part.to_str()))
+        .ok()
+        .flatten()
+}
+
+pub(super) fn display_name(name: Option<&str>, source: &Path) -> Result<Option<String>> {
+    Ok(validate_display_name(name)?
+        .or_else(|| source_name(source))
+        .map(str::to_owned))
 }

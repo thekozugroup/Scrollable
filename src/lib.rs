@@ -37,6 +37,7 @@ mod annotations;
 mod attachments;
 mod authors;
 mod backup;
+mod handoffs;
 mod organization;
 mod replica;
 mod resurf_import;
@@ -67,8 +68,8 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
             AS author_json
         FROM authors a JOIN capture_authors ca ON ca.author = a.id
         WHERE ca.capture = c.seq ORDER BY a.name COLLATE NOCASE, a.name
-    )), (SELECT json_group_array(json_object('path', file, 'kind', kind)) FROM
-        (SELECT file, kind FROM capture_attachments WHERE capture = c.seq ORDER BY position))";
+    )), (SELECT json_group_array(json_object('path', file, 'kind', kind, 'original_filename', original_filename)) FROM
+        (SELECT file, kind, original_filename FROM capture_attachments WHERE capture = c.seq ORDER BY position)), c.original_filename";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -123,7 +124,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 7 {
+        if version(&db)? < 8 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -146,10 +147,13 @@ impl Store {
             if version(&tx)? == 6 {
                 tx.execute_batch(include_str!("store_v7.sql"))?;
             }
+            if version(&tx)? == 7 {
+                tx.execute_batch(include_str!("store_v8.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 7, "unsupported vault schema version {version}");
+        ensure!(version == 8, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -160,6 +164,7 @@ impl Store {
             self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
         }
         match op {
+            "create_handoff" | "read_handoff" => self.handoff(op, args),
             "pending_reminders" => {
                 let mut statement = self.db.prepare(
                     "SELECT id, title, due_at FROM captures WHERE triage = 'later' AND trashed = 0 AND due_at > unixepoch() ORDER BY due_at, id LIMIT 65",
@@ -218,9 +223,7 @@ impl Store {
             "resurf_preview" | "resurf_import" => {
                 self.resurf_transfer(op, Path::new(required(args, "path")?))
             }
-            "csv_preview" | "csv_import" | "csv_export" => {
-                self.transfer(op, required(args, "path")?)
-            }
+            "csv_preview" | "csv_import" | "csv_export" => self.transfer(op, args),
             "sync" => self.sync(Path::new(required(args, "path")?)),
             "backup" => self.backup(required(args, "path")?),
             "tags" => {
@@ -263,6 +266,7 @@ impl Store {
                 attachments.push(attachments::Attachment {
                     path: path.clone(),
                     kind: kind.clone(),
+                    original_filename: row.get(18)?,
                 });
             }
         } else {
@@ -455,13 +459,15 @@ impl Store {
             let mut staged = Vec::with_capacity(supplied.len());
             for item in supplied {
                 attachments::validate_kind(&item.kind)?;
-                staged.push((item.kind, self.copy_attachment(&item.path)?));
+                let name =
+                    attachments::display_name(item.original_filename.as_deref(), &item.path)?;
+                staged.push((item.kind, self.copy_attachment(&item.path)?, name));
             }
             let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
             let capture = self.write_capture(&tx, op, args, None, None)?;
             let capture = self.write_attachment_set(&tx, &capture.id, &staged)?;
             tx.commit()?;
-            for (_, mut file) in staged {
+            for (_, mut file, _) in staged {
                 file.disable_cleanup(true);
             }
             return Ok(capture);
@@ -600,6 +606,24 @@ impl Store {
             tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)", [&id])?;
 
             capture.file = attachment.map(|file| file.path().to_path_buf());
+            let original_filename = if attachment.is_some() {
+                match args.get("original_filename") {
+                    Some(Value::Null) => None,
+                    Some(value) => attachments::validate_display_name(Some(
+                        value
+                            .as_str()
+                            .context("original_filename must be a string or null")?,
+                    ))?,
+                    None => optional(args, "file")?
+                        .and_then(|source| attachments::source_name(Path::new(source))),
+                }
+            } else {
+                None
+            };
+            tx.execute(
+                "UPDATE captures SET original_filename = ? WHERE id = ?",
+                params![original_filename, id],
+            )?;
         }
         let stored_file = capture
             .file

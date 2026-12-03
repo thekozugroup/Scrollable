@@ -72,9 +72,9 @@ fn preview_reports_invalid_rows_and_retry_is_transactional() -> Result<()> {
     fs::write(folder.join("note.md"), "# UTF-8 note\n")?;
     fs::write(folder.join("bad.md"), [0xFF])?;
     let path = folder.join("captures.csv");
-    let valid = "note,Good,,note.md,,2024-03-01T09:30:00+01:00,";
+    let valid = "note,Good,,note.md,,2024-03-01T09:30:00+01:00,,cap_fixture";
     fs::write(&path, format!(
-        "\u{feff}type,title,asset_path,note_path,asset_url,created_at,deleted_at\n{valid}\n{valid}\nfile,Escape,escape.txt,,,,\nfile,Traverse,../outside.txt,,,,\nfile,Remote,,,https://example.org/a,,\nnote,Bad utf8,,bad.md,,,\nnote,Deleted,,,,,2024-01-01T01:02:03Z\n"
+        "\u{feff}type,title,asset_path,note_path,asset_url,created_at,deleted_at,capture_id\n{valid}\n{valid}\nfile,Escape,escape.txt,,,,,\nfile,Traverse,../outside.txt,,,,,\nfile,Remote,,,https://example.org/a,,,\nnote,Bad utf8,,bad.md,,,,\nnote,Deleted,,,,,2024-01-01T01:02:03Z,\n"
     ))?;
     let vault = root.path().join("vault");
     let store = Store::open(&vault)?;
@@ -105,5 +105,45 @@ fn preview_reports_invalid_rows_and_retry_is_transactional() -> Result<()> {
     let result = store.call("list", &json!({}))?;
     assert_eq!(result[0]["body"], "# UTF-8 note\n");
     assert_eq!(result[0]["created_at"], 1709281800);
+    Ok(())
+}
+
+#[test]
+fn csv_identity_duplicate_modes_and_missing_spaces() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("vault"))?;
+    let path = root.path().join("captures.csv");
+    let args = json!({"path":path});
+    fs::write(&path, "type,title\nnote,Anonymous\nnote,Anonymous\n")?;
+    assert_eq!(store.call("csv_preview", &args)?["valid"], 2);
+    for _ in 0..2 {
+        assert_eq!(store.call("csv_import", &args)?["imported"], 2);
+    }
+    let old = store.call("save", &json!({"title":"Original","body":"Keep body","preference":"dislike","tags":["detail"],"spaces":["Research"]}))?;
+    let id = old["id"].as_str().unwrap();
+    fs::write(
+        &path,
+        format!("type,capture_id,title,spaces\nnote,{id},Edited,research;Unknown\n"),
+    )?;
+    assert_eq!(store.call("csv_preview", &args)?["skipped"], 1);
+    let update = json!({"path":path,"duplicates":"update","create_spaces":false});
+    assert_eq!(store.call("csv_preview", &update)?["valid"], 1);
+    assert_eq!(store.call("csv_import", &update)?["imported"], 1);
+    let edited = store.call("read", &json!({"id":id}))?;
+    assert_eq!(edited["body"], "Keep body");
+    assert_eq!(edited["preference"], "dislike");
+    assert_eq!(edited["tags"], json!(["detail"]));
+    assert_eq!(edited["title"], "Edited");
+    assert_eq!(edited["spaces"], json!(["Research"]));
+    for options in [
+        json!({"path":path,"duplicates":"copy"}),
+        json!({"path":path,"preserve_ids":false}),
+    ] {
+        assert_eq!(store.call("csv_import", &options)?["imported"], 1);
+    }
+    assert_eq!(store.call("count", &json!({}))?, 7);
+    assert!(store
+        .call("csv_import", &json!({"path":path,"duplicates":"unknown"}))
+        .is_err());
     Ok(())
 }

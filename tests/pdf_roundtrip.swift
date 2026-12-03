@@ -1,0 +1,60 @@
+// Compile with LibraryModel.swift, ContentExtraction.swift, LaterNotifications.swift,
+// ReaderAnnotations.swift, and ReaderAnnotationSurfaces.swift. Run the executable
+// with the Scrollable helper path and a new disposable scratch directory.
+import AppKit
+import CoreText
+import PDFKit
+import Foundation
+
+@main
+struct PDFRoundTrip {
+    static func main() throws {
+        precondition(CommandLine.arguments.count == 3)
+        let helper = URL(fileURLWithPath: CommandLine.arguments[1])
+        let root = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let pdf = root.appendingPathComponent("synthetic.pdf")
+        var bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        guard let context = CGContext(pdf as CFURL, mediaBox: &bounds, nil) else { fatalError("PDF context") }
+        for index in 0..<80 {
+            context.beginPDFPage(nil)
+            let text = NSAttributedString(string: "Page \(index + 1): synthetic anchor passage", attributes: [.font: NSFont.systemFont(ofSize: 18)])
+            let line = CTLineCreateWithAttributedString(text)
+            context.textPosition = CGPoint(x: 50, y: 700)
+            CTLineDraw(line, context)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let vault = root.appendingPathComponent("vault", isDirectory: true)
+        func rpc(_ op: String, _ args: [String: Any]) throws -> Data {
+            let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+            process.executableURL = helper
+            process.arguments = ["rpc", "--vault", vault.path]
+            process.standardInput = input; process.standardOutput = output; process.standardError = errors
+            try process.run()
+            try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: ["op": op, "args": args]))
+            try input.fileHandleForWriting.close()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { fatalError(String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)) }
+            return data
+        }
+        func object(_ data: Data) throws -> [String: Any] { try JSONSerialization.jsonObject(with: data) as! [String: Any] }
+        let saved = try object(rpc("save", ["title": "Synthetic thin PDF", "kind": "pdf"]))
+        let id = saved["id"] as! String
+        let repaired = try object(rpc("update", ["id": id, "file": pdf.path, "kind": "pdf"]))
+        let managed = URL(fileURLWithPath: repaired["file"] as! String)
+        guard let document = PDFDocument(url: managed), document.pageCount == 80,
+              let page = document.page(at: 70), let text = page.string else { fatalError("PDF reopen") }
+        let range = (text as NSString).range(of: "synthetic anchor passage")
+        precondition(range.location != NSNotFound)
+        let original = try object(rpc("add_annotation", ["id": id, "kind": "highlight", "text": "", "page": 70, "start": range.location, "length": range.length, "quote": "synthetic anchor passage"]))
+        let annotations = try JSONDecoder().decode([ReaderAnnotation].self, from: rpc("annotations", ["id": id]))
+        guard let annotation = annotations.first(where: { $0.key == original["key"] as? String }),
+              let reopened = PDFDocument(url: managed),
+              let selection = CapturePDFView.selection(for: annotation, in: reopened) else { fatalError("annotation restore") }
+        precondition(selection.string == "synthetic anchor passage")
+        precondition(selection.pages.count == 1 && reopened.index(for: selection.pages[0]) == 70)
+        print("PDF repair and page 71 selection roundtrip passed")
+    }
+}

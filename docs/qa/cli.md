@@ -26,4 +26,4 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 
 ## Verification
 
-`cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The full suite is blocked by overflowing integer literals in `tests/store.rs`. A separate transfer run reached an unrelated CSV triage round-trip assertion in `tests/transfer.rs`.
+`cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).

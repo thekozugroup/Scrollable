@@ -19,7 +19,6 @@ struct LibraryView: View {
     @State private var displaySettings = false
     @State private var showingSearch = false
     @State private var showingCommandBar = false
-    @State private var showingMediaWidget = false
     @State private var pendingCommand: LibraryCommand?
     @State private var backStack: [Destination] = []
     @State private var forwardStack: [Destination] = []
@@ -240,6 +239,8 @@ struct LibraryView: View {
                 }
                 .frame(minWidth: 330)
                 .background(librarySurface)
+                // AppKit split panes inherit the titlebar inset separately from the library root.
+                .ignoresSafeArea(.container, edges: .top)
                 if isInbox, inboxPreviewVisible, geometry.size.width >= 750, let selected {
                     VStack(spacing: 0) {
                         HStack {
@@ -255,9 +256,11 @@ struct LibraryView: View {
                         CaptureReader(item: selected, onNavigate: { selectOnly($0) }).id(selected.id)
                     }
                     .frame(minWidth: 320, idealWidth: min(640, geometry.size.width - 330))
+                    .ignoresSafeArea(.container, edges: .top)
                 } else if !isInbox, inspectorVisible, let selected {
                     inspector(selected)
                         .frame(minWidth: 235, idealWidth: 290, maxWidth: 440)
+                        .ignoresSafeArea(.container, edges: .top)
                 }
             }
             }
@@ -268,18 +271,6 @@ struct LibraryView: View {
         .ignoresSafeArea(.container, edges: .top)
         .sheet(isPresented: $showingCommandBar, onDismiss: runPendingCommand) {
             LibraryCommandBar(scopeTitle: title, run: deferCommand, cancel: { showingCommandBar = false })
-        }
-        .sheet(isPresented: $showingMediaWidget, onDismiss: runPendingCommand) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Capture Media").font(.headline)
-                Button("Add Media", systemImage: "photo.on.rectangle") { deferCommand(.media) }
-                Button("Screenshot", systemImage: "camera.viewfinder") { deferCommand(.screenshot) }
-                Button("Record", systemImage: "mic") { deferCommand(.record) }
-                Button("Cancel", role: .cancel) { showingMediaWidget = false }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(18)
-            .frame(minWidth: 230, alignment: .leading)
         }
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
@@ -639,7 +630,6 @@ struct LibraryView: View {
     private func deferCommand(_ action: LibraryCommand) {
         pendingCommand = action
         showingCommandBar = false
-        showingMediaWidget = false
     }
 
     private func runPendingCommand() {
@@ -663,9 +653,8 @@ struct LibraryView: View {
         case .note: newCapture(prefill: ["kind": "note"])
         case .link: newCapture(prefill: ["kind": "link"])
         case .record: QuickCaptureMenu.recordVoice(model: model)
-        case .media: model.importFiles()
+        case .media, .mediaWidget: model.reviewMediaCapture()
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
-        case .mediaWidget: showingMediaWidget = true
         case let .go(name): openDestination(name)
         case .general:
             UserDefaults.standard.set("general", forKey: "settingsPane")
@@ -1269,6 +1258,7 @@ struct LibraryView: View {
             .disabled(bulkBusy)
         }
         Button("Copy for Agent") { copyForAgent(selectionIDsForCopy) }
+        Button("Copy Agent Handoff Link") { copyAgentHandoff(selectionIDsForCopy) }
     }
 
     private func organize(_ action: String, ids: [String], name: String? = nil) {
@@ -1329,6 +1319,25 @@ struct LibraryView: View {
     private var selectionIDsForCopy: [String] {
         let loaded = visibleCaptures.map(\.id).filter(selectedIDs.contains)
         return loaded + selectedIDs.subtracting(loaded).sorted()
+    }
+
+    private func copyAgentHandoff(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        let vault = model.vault
+        let clipboard = NSPasteboard.general
+        let changeCount = clipboard.changeCount
+        Task {
+            do {
+                let data = try await VaultRPC.call("create_handoff", ["ids": ids], vault: vault)
+                guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let uri = result["uri"] as? String else { throw LibraryFailure("Invalid handoff response.") }
+                guard model.vault == vault, clipboard.changeCount == changeCount else { return }
+                clipboard.clearContents()
+                if !clipboard.setString(uri, forType: .string) { throw LibraryFailure("Could not copy the handoff link.") }
+            } catch {
+                if model.vault == vault { model.error = error.localizedDescription }
+            }
+        }
     }
 
     private func copyForAgent(_ ids: [String] = [], space: String? = nil) {
@@ -1578,7 +1587,14 @@ struct LibraryView: View {
     private func gridTile(_ item: Capture, active: Bool) -> some View {
         let ext = item.file.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
         let suffix = ext.isEmpty ? "" : "." + ext
-        let filename = item.title.lowercased().hasSuffix(suffix.lowercased()) ? item.title : item.title + suffix
+        let filename: String
+        if item.kind == "post" {
+            filename = item.title
+        } else if let original = item.attachments?.first?.original_filename {
+            filename = original
+        } else {
+            filename = item.title.lowercased().hasSuffix(suffix.lowercased()) ? item.title : item.title + suffix
+        }
         return VStack(spacing: 0) {
             Color.clear.aspectRatio(LibraryWallGeometry.gridAspect, contentMode: .fit)
                 .overlay { preview(item) }
@@ -1752,6 +1768,7 @@ struct LibraryView: View {
         Button("Open in Reader") { reader = item }
         Button("Edit…") { editor = CaptureDraft(item) }
         Button("Copy for Agent") { copyForAgent([item.id]) }
+        Button("Copy Agent Handoff Link") { copyAgentHandoff([item.id]) }
         if showStacks, let stack = stacks[item.id], stackCounts[stack, default: 0] > 1 {
             Button(expandedStacks.contains(stack) ? "Collapse Stack" : "Open Stack") { toggleStack(item) }
         }

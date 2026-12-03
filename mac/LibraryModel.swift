@@ -1,6 +1,18 @@
 import AppKit
 import SwiftUI
 
+struct PostAttachment: Codable, Equatable {
+    let path: String
+    let kind: String
+    var original_filename: String?
+
+    var fileURL: URL? {
+        guard path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+}
+
 struct Capture: Codable, Identifiable, Equatable {
     let id: String
     let title: String
@@ -19,6 +31,7 @@ struct Capture: Codable, Identifiable, Equatable {
     let trashed: Bool
     let created_at: Int
     let file: String?
+    var attachments: [PostAttachment]?
 }
 
 struct LibraryFailure: LocalizedError {

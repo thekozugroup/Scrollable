@@ -33,6 +33,18 @@ struct DataSettings: View {
     @ObservedObject var model: LibraryModel
     @StateObject private var status = DataSettingsStatus()
     @State private var confirmingResurf = false
+    @State private var duplicates = "skip"
+    @State private var preserveIDs = true
+    @State private var createSpaces = true
+
+    private func transferFields(_ url: URL, isResurf: Bool) -> [String: Any] {
+        if isResurf { return ["path": url.path] }
+        return ["path": url.path, "duplicates": duplicates, "preserve_ids": preserveIDs, "create_spaces": createSpaces]
+    }
+
+    private func refreshCSVPreview() {
+        if !status.working, !status.isResurf, let url = status.source { previewTransfer(url, isResurf: false) }
+    }
 
     var body: some View {
         Form {
@@ -48,6 +60,20 @@ struct DataSettings: View {
                     Button("Export CSV…") { exportCSV() }
                 }
                 .disabled(status.working)
+                Group {
+                    Picker("Duplicates", selection: $duplicates) {
+                        Text("Skip").tag("skip")
+                        Text("Update").tag("update")
+                        Text("Copy").tag("copy")
+                    }
+                    .disabled(!preserveIDs)
+                    Toggle("Create missing spaces", isOn: $createSpaces)
+                    Toggle("Preserve capture IDs", isOn: $preserveIDs)
+                }
+                .disabled(status.working)
+                .onChange(of: duplicates) { _, _ in refreshCSVPreview() }
+                .onChange(of: createSpaces) { _, _ in refreshCSVPreview() }
+                .onChange(of: preserveIDs) { _, _ in refreshCSVPreview() }
                 if !status.isResurf, let preview = status.preview {
                     Text("\(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
                     ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
@@ -113,10 +139,11 @@ struct DataSettings: View {
         status.previewVault = nil
         status.message = nil
         status.working = true
+        let fields = transferFields(url, isResurf: isResurf)
         Task {
             defer { status.working = false }
             do {
-                let data = try await VaultRPC.call(isResurf ? "resurf_preview" : "csv_preview", ["path": url.path], vault: vault)
+                let data = try await VaultRPC.call(isResurf ? "resurf_preview" : "csv_preview", fields, vault: vault)
                 let preview = try JSONDecoder().decode(CSVPreview.self, from: data)
                 guard model.vault == vault else { return }
                 status.preview = preview
@@ -131,13 +158,14 @@ struct DataSettings: View {
 
     private func importTransfer() {
         guard let url = status.source, let vault = status.previewVault, vault == model.vault else { return }
+        let fields = transferFields(url, isResurf: status.isResurf)
         let operation = status.isResurf ? "resurf_import" : "csv_import"
         status.working = true
         status.message = nil
         Task {
             defer { status.working = false }
             do {
-                let data = try await VaultRPC.call(operation, ["path": url.path], vault: vault)
+                let data = try await VaultRPC.call(operation, fields, vault: vault)
                 let result = try JSONDecoder().decode(CSVImportResult.self, from: data)
                 status.preview = nil
                 status.source = nil

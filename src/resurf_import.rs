@@ -270,6 +270,7 @@ fn parse_record(
     let mut note_hash = None;
     let mut primary = None;
     let mut asset_hash = None;
+    let mut original_filename = None;
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -293,6 +294,8 @@ fn parse_record(
             );
             let hash = file_hash(&resolved)?;
             verify_file(record, &resolved, &hash)?;
+            original_filename =
+                super::attachments::display_name(optional(record, "originalFilename")?, &resolved)?;
             primary = Some(resolved);
             asset_hash = Some(hash);
         }
@@ -384,7 +387,7 @@ fn parse_record(
     );
     let fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
         "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
-        "due_at":due,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
+        "due_at":due,"original_filename":original_filename,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],

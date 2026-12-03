@@ -44,6 +44,8 @@ struct Payload {
 struct Asset {
     hash: String,
     extension: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_filename: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -138,13 +140,17 @@ impl Store {
                         .map(|item| {
                             Ok(PostAsset {
                                 kind: item.kind.clone(),
-                                asset: local_asset(&item.path)?,
+                                asset: local_asset(&item.path, item.original_filename.clone())?,
                             })
                         })
                         .collect::<Result<Vec<_>>>()?,
                 );
             } else {
-                payload.asset = capture.file.as_deref().map(local_asset).transpose()?;
+                payload.asset = capture
+                    .attachments
+                    .first()
+                    .map(|item| local_asset(&item.path, item.original_filename.clone()))
+                    .transpose()?;
             }
             let payload_hash = payload.hash()?;
             let parent = baseline.as_ref().and_then(|(head, _)| head.clone());
@@ -264,6 +270,7 @@ impl Store {
                                     Ok((
                                         item.kind.clone(),
                                         self.stage_replica_asset(&replica, &item.asset)?,
+                                        item.asset.original_filename.clone(),
                                     ))
                                 })
                                 .collect::<Result<Vec<_>>>()
@@ -309,7 +316,7 @@ impl Store {
             tx.commit()?;
             for (_, _, _, attachment, files) in &mut staged {
                 if let Some(files) = files {
-                    for (_, file) in files {
+                    for (_, file, _) in files {
                         file.disable_cleanup(true);
                     }
                 }
@@ -364,6 +371,9 @@ impl Store {
             "favorite": payload.favorite, "trashed": payload.trashed,
             "due_at": payload.due_at, "file": null
         });
+        if let Some(asset) = &payload.asset {
+            args["original_filename"] = serde_json::to_value(&asset.original_filename)?;
+        }
         if let Some(authors) = &payload.authors {
             args["authors"] = serde_json::to_value(authors)?;
             args["attribution"] = serde_json::to_value(&payload.attribution)?;
@@ -548,6 +558,7 @@ impl Revision {
             );
             for item in assets {
                 super::attachments::validate_kind(&item.kind)?;
+                super::attachments::validate_display_name(item.asset.original_filename.as_deref())?;
                 ensure!(
                     is_hash(&item.asset.hash) && safe_extension(&item.asset.extension),
                     "invalid attachment reference"
@@ -555,6 +566,7 @@ impl Revision {
             }
         }
         if let Some(asset) = &payload.asset {
+            super::attachments::validate_display_name(asset.original_filename.as_deref())?;
             ensure!(
                 is_hash(&asset.hash) && safe_extension(&asset.extension),
                 "invalid attachment reference"
@@ -763,7 +775,7 @@ fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bo
     }
 }
 
-fn local_asset(file: &Path) -> Result<Asset> {
+fn local_asset(file: &Path, original_filename: Option<String>) -> Result<Asset> {
     let hash = copy_hash(&mut regular_file(file)?, &mut std::io::sink())?;
     let extension = file
         .extension()
@@ -771,6 +783,7 @@ fn local_asset(file: &Path) -> Result<Asset> {
         .unwrap_or("");
     Ok(Asset {
         hash,
+        original_filename,
         extension: if safe_extension(extension) {
             extension.to_owned()
         } else {

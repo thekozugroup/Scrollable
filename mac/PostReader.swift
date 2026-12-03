@@ -69,6 +69,6 @@ struct PostReader<Media: View>: View {
     }
 
     private func name(_ attachment: PostAttachment) -> String {
-        attachment.fileURL?.lastPathComponent ?? "Attachment"
+        attachment.original_filename ?? attachment.fileURL?.lastPathComponent ?? "Attachment"
     }
 }

@@ -3,8 +3,8 @@ use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
 use csv::StringRecord;
 use rusqlite::{Transaction, TransactionBehavior};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -13,19 +13,44 @@ use std::{
 
 const HEADERS: &str = "capture_id,external_id,schema_version,type,title,description,user_note,source_kind,source_url,domain,source_app,source_file_name,tags,spaces,space_ids,primary_space,primary_space_id,created_at,updated_at,device_name,pinned_at,later_at,deleted_at,note_path,note_url,asset_path,asset_url,mime_type,original_filename,source_json,organization_json,state_json,content_json,files_json,comments_json,ai_suggested_title,ai_suggested_tags,ai_suggested_spaces,ai_tldr,ai_source_fingerprint,ai_processor_version,ai_generated_at";
 
+#[derive(Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum DuplicateAction {
+    #[default]
+    Skip,
+    Update,
+    Copy,
+}
+
+#[derive(Deserialize)]
+struct ImportOptions {
+    #[serde(default)]
+    duplicates: DuplicateAction,
+    #[serde(default = "enabled")]
+    preserve_ids: bool,
+    #[serde(default = "enabled")]
+    create_spaces: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
 struct ImportRow {
-    id: String,
+    id: Option<String>,
     created_at: Option<i64>,
     fields: Map<String, Value>,
     attachment: Option<PathBuf>,
+    omitted: Vec<&'static str>,
 }
 
 impl Store {
-    pub(super) fn transfer(&self, op: &str, path: &str) -> Result<Value> {
-        let path = Path::new(path);
+    pub(super) fn transfer(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        let path = Path::new(super::required(args, "path")?);
         if op == "csv_export" {
             return self.export_csv(path);
         }
+        let options: ImportOptions = serde_json::from_value(Value::Object(args.clone()))?;
         let csv_path = if path.is_dir() {
             path.join("captures.csv")
         } else {
@@ -64,11 +89,18 @@ impl Store {
                 parse_row(&record, &columns, root)
             });
             match parsed {
-                Ok(Some(row)) => {
+                Ok(Some(mut row)) => {
+                    if !options.preserve_ids {
+                        row.id = None;
+                    }
                     let accepted = if preview {
-                        !has_capture(&self.db, &row.id)? && seen.insert(row.id)
+                        if let (DuplicateAction::Skip, Some(id)) = (&options.duplicates, &row.id) {
+                            !has_capture(&self.db, id)? && seen.insert(id.clone())
+                        } else {
+                            true
+                        }
                     } else {
-                        self.import_csv_row(row)?
+                        self.import_csv_row(row, &options)?
                     };
                     if accepted {
                         valid += 1
@@ -92,37 +124,57 @@ impl Store {
         }
     }
 
-    fn import_csv_row(&self, mut row: ImportRow) -> Result<bool> {
-        if has_capture(&self.db, &row.id)? {
-            return Ok(false);
-        }
+    fn import_csv_row(&self, mut row: ImportRow, options: &ImportOptions) -> Result<bool> {
         let mut attachment = row
             .attachment
             .as_deref()
             .map(|path| self.copy_attachment(path))
             .transpose()?;
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        if has_capture(&tx, &row.id)? {
+        let exists = row
+            .id
+            .as_ref()
+            .map(|id| has_capture(&tx, id))
+            .transpose()?
+            .unwrap_or(false);
+        if exists && options.duplicates == DuplicateAction::Skip {
             return Ok(false);
         }
-        let spaces = row.fields["spaces"].as_array_mut().unwrap();
-        for space in spaces.iter_mut() {
-            let name = space.as_str().unwrap();
+        let updating = exists && options.duplicates == DuplicateAction::Update;
+        let id: String = match row.id {
+            Some(id) if !exists || updating => id,
+            _ => tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?,
+        };
+        let spaces = row.fields["spaces"]
+            .as_array_mut()
+            .context("invalid CSV spaces")?;
+        let mut matched_spaces = Vec::with_capacity(spaces.len());
+        for space in spaces.iter() {
+            let name = space.as_str().context("invalid space name")?;
             use rusqlite::OptionalExtension;
             let existing: Option<String> = tx.query_row(
                 "SELECT name FROM spaces WHERE name = ? COLLATE NOCASE ORDER BY (name = ?) DESC, name LIMIT 1",
                 [name, name], |row| row.get(0),
             ).optional()?;
             if let Some(existing) = existing {
-                *space = Value::String(existing);
+                matched_spaces.push(Value::String(existing));
+            } else if options.create_spaces {
+                matched_spaces.push(space.clone());
+            }
+        }
+        *spaces = matched_spaces;
+        if updating {
+            row.fields.insert("id".into(), Value::String(id.clone()));
+            for field in row.omitted {
+                row.fields.remove(field);
             }
         }
         self.write_capture(
             &tx,
-            "save",
+            if updating { "update" } else { "save" },
             &row.fields,
             attachment.as_ref(),
-            Some((&row.id, row.created_at)),
+            (!updating).then_some((&id, row.created_at)),
         )?;
         tx.commit()?;
         if let Some(file) = &mut attachment {
@@ -177,11 +229,10 @@ impl Store {
             let mut asset_path = String::new();
             let mut original_filename = String::new();
             if let Some(file) = &capture.file {
-                original_filename = file
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("")
-                    .to_owned();
+                original_filename = capture.attachments[0]
+                    .original_filename
+                    .clone()
+                    .unwrap_or_default();
                 let extension = file.extension().and_then(|ext| ext.to_str()).unwrap_or("");
                 asset_path = if extension.is_empty() {
                     format!("assets/{exported}")
@@ -346,18 +397,55 @@ fn parse_row(
         ensure!(value.is_null() || value.is_string(), "invalid attribution");
         fields["attribution"] = value.clone();
     }
-    let mut id = field("capture_id").to_owned();
-    if id.is_empty() {
-        let identity = serde_json::to_vec(&(&fields, created_at))?;
-        let mut digest = Sha256::new();
-        digest.update(Sha256::digest(identity));
-        if let Some(asset) = &attachment {
-            std::io::copy(&mut fs::File::open(asset)?, &mut digest)?;
-        }
-        id = format!("csv-{:x}", digest.finalize());
+    if let Some(path) = &attachment {
+        let supplied = field("original_filename");
+        fields["original_filename"] = json!(super::attachments::display_name(
+            (!supplied.is_empty()).then_some(supplied),
+            path
+        )?);
     }
+    let id = field("capture_id");
     Ok(Some(ImportRow {
-        id,
+        id: (!id.is_empty()).then(|| id.to_owned()),
+        omitted: [
+            (
+                "body",
+                !field("note_path").is_empty()
+                    || !field("user_note").is_empty()
+                    || !field("description").is_empty(),
+            ),
+            ("title", !field("title").is_empty()),
+            (
+                "favorite",
+                columns.contains_key("pinned_at") || state.get("favorite").is_some(),
+            ),
+            (
+                "preference",
+                columns.contains_key("preference") || state.get("preference").is_some(),
+            ),
+            (
+                "triage",
+                columns.contains_key("later_at") || state.get("triage").is_some(),
+            ),
+            (
+                "due_at",
+                columns.contains_key("later_at") || state.get("due_at").is_some(),
+            ),
+            ("url", columns.contains_key("source_url")),
+            (
+                "tags",
+                columns.contains_key("tags") || organization.get("tags").is_some(),
+            ),
+            (
+                "spaces",
+                columns.contains_key("spaces")
+                    || columns.contains_key("primary_space")
+                    || organization.get("spaces").is_some(),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(name, provided)| (!provided).then_some(name))
+        .collect(),
         created_at,
         fields: fields.as_object().unwrap().clone(),
         attachment,
