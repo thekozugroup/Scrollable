@@ -63,3 +63,9 @@ The [fixed acceptance sample](docs/qa/acceptance.md) has **18/52 checks passed (
 A packaged development build opened the selected Inbox quote and its full body automatically with ⌘2. Its Library and Inbox sidebar badges read two and one. Pressing the second Later shortcut placed that quote in Later and returned the Inbox badge to zero. ⌘6 opened Spaces, and ⌘3 opened Starred. Display initially selected Masonry and exposed the four layouts and both sliders. Switching to List disabled tile size and spacing. The original was observed separately in the same session. Inbox reader proportions and the styling of both apps still differ.
 
 The Rust suite passed 39 tests with the live reference read fixture enabled. Scoped author metadata, membership deltas, CLI aliases, cursor validation and full-library selection have tests. The ad-hoc-signed Share extension passed bundle and synthetic handoff checks. Actual Share-menu invocation remains open.
+
+## Preview 2 release
+
+Published [preview 2](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.2) from `ad409cb`, following implementation commit `84638da`. The 7,287,419-byte universal archive has SHA-256 `9c695d9b950158ff643b15bc0fa3494d674655c04cfed23a45a254775d3d8f1c`. Verified the app, helper and Share extension architectures, matched the downloaded archive byte for byte, and rechecked its signatures. A synthetic schema-3 vault migrated to schema 5, preserved its ID, title, kind, body, preference, triage and tags, and passed SQLite integrity checking.
+
+A three-note query identified a ranking difference. For `celad` and `celadon`, build 144 ranked a title match first and two body matches afterward. Preview 2 returned all three in creation order. The reference command bar also offered type filters, capture actions and all six navigation destinations. The inventory and work following the tag retain these as open checks until both implementations are exercised.
