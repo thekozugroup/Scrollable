@@ -34,7 +34,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         tool("spaces", "List spaces.", json!({}), &[]),
         tool("tags", "List tags.", json!({}), &[]),
     ];
-    list.push(tool("scrollable_find", "Search local captures using multiple types, tags, and spaces.", json!({"query":{"type":"string"},"types":{"type":"array","items":{"type":"string"}},"tags":{"type":"array","items":{"type":"string"}},"spaces":{"type":"array","items":{"type":"string"}},"tag_match":{"type":"string","enum":["all","any"]},"space_match":{"type":"string","enum":["all","any"]},"state":{"type":"string","enum":["active","deleted"]},"scope":{"type":"string","enum":["all","inbox","later","archive","trash","favorites"]},"triage":{"type":"string","enum":["inbox","later","archived"]},"preference":{"type":"string","enum":["neutral","like","dislike"]},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1}}), &[]));
+    list.push(tool("scrollable_find", "Search local captures using multiple types, tags, and spaces.", json!({"query":{"type":"string"},"types":{"type":"array","items":{"type":"string"}},"tags":{"type":"array","items":{"type":"string"}},"spaces":{"type":"array","items":{"type":"string"}},"tag_match":{"type":"string","enum":["all","any"]},"space_match":{"type":"string","enum":["all","any"]},"state":{"type":"string","enum":["active","deleted"]},"scope":{"type":"string","enum":["all","inbox","later","archive","trash","favorites"]},"triage":{"type":"string","enum":["inbox","later","archived"]},"preference":{"type":"string","enum":["neutral","like","dislike"]},"offset":{"type":"integer","minimum":0},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}}), &[]));
     list.push(tool(
         "scrollable_get",
         "Read local captures by ID.",
@@ -47,6 +47,14 @@ fn tools(p: Permissions) -> Vec<Value> {
         json!({"uri":{"type":"string"}}),
         &["uri"],
     ));
+    for definition in &mut list {
+        if matches!(
+            definition["name"].as_str(),
+            Some("scrollable_find" | "scrollable_get")
+        ) {
+            definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
+        }
+    }
     if p.add {
         list.push(tool("scrollable_submit", "Submit up to 100 text or link items; returns a result for each item. Optional item retry_key prevents duplicate captures. Files and remote assets are unsupported.", json!({"request":{"type":"object"}}), &["request"]));
         list.push(tool(
@@ -58,7 +66,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         list.push(tool("scrollable_create", "Create a local note or link; arbitrary file paths are not accepted.", json!({"title":{"type":"string"},"markdown":{"type":"string"},"url":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}}), &[]));
     }
     if p.organize {
-        let properties = json!({"id":{"type":"string"},"pin":{"type":"boolean"},"triage":{"type":"string","enum":["inbox","later","archived"]},"add_tags":{"type":"array","items":{"type":"string"}},"remove_tags":{"type":"array","items":{"type":"string"}},"add_spaces":{"type":"array","items":{"type":"string"}},"remove_spaces":{"type":"array","items":{"type":"string"}}});
+        let properties = json!({"id":{"type":"string"},"pin":{"type":"boolean"},"triage":{"type":"string","enum":["inbox","later","archived"]},"due_at":{"type":"integer"},"add_tags":{"type":"array","items":{"type":"string"}},"remove_tags":{"type":"array","items":{"type":"string"}},"add_spaces":{"type":"array","items":{"type":"string"}},"remove_spaces":{"type":"array","items":{"type":"string"}}});
         list.push(tool(
             "scrollable_organize",
             "Set pin, triage, tags, and spaces on a capture.",
@@ -207,6 +215,33 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn envelope(command: &str, data: Value, page: Value) -> Value {
+    json!({"schemaVersion":"scrollable.cli/v1","command":command,"ok":true,"data":data,"page":page,"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION"),"vaultEnvironment":"custom"}})
+}
+
+fn structured(id: Value, value: Value) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":value.to_string()}],"isError":value["ok"] == false,"structuredContent":value}})
+}
+
+fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Value {
+    let value = json!({"schemaVersion":"scrollable.cli/v1","command":command,"ok":false,"error":{"code":code,"message":message,"retryable":false},"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION")}});
+    structured(id, value)
+}
+
+fn capture_id(value: &str) -> Option<&str> {
+    let id = value
+        .strip_prefix("scrollable://open/")
+        .or_else(|| value.strip_prefix("resurf://open/"))
+        .or_else(|| value.strip_prefix("https://resurf.so/open#"))
+        .unwrap_or(value);
+    (!id.is_empty()
+        && !id.contains('/')
+        && !id.contains('?')
+        && !id.contains('#')
+        && !id.contains(':'))
+    .then_some(id)
+}
+
 fn error(id: Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
@@ -298,10 +333,33 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                     if out.remove("state") == Some(json!("deleted")) {
                         out.insert("scope".into(), json!("trash"));
                     }
-                    let offset = out.remove("offset").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let cursor = out.remove("cursor");
+                    if cursor.is_some() && out.contains_key("offset") {
+                        return Some(error(id, -32602, "Use cursor or offset, not both"));
+                    }
+                    let mut offset = out.remove("offset").and_then(|v| v.as_u64()).unwrap_or(0);
                     let limit = out.remove("limit").and_then(|v| v.as_u64()).unwrap_or(20);
-                    if limit > 1000 {
-                        return Some(error(id, -32602, "limit must be at most 1000"));
+                    if limit > 200 {
+                        return Some(error(id, -32602, "limit must be at most 200"));
+                    }
+                    use sha2::{Digest, Sha256};
+                    let fingerprint = format!("{:x}", Sha256::digest(json!({"filters":out,"types":types,"tags":tags,"spaces":spaces,"tag_any":tag_any,"space_all":space_all,"limit":limit}).to_string().as_bytes()));
+                    if let Some(cursor) = cursor {
+                        let valid = cursor
+                            .as_str()
+                            .and_then(|s| s.strip_prefix("s1:"))
+                            .and_then(|s| s.split_once(':'))
+                            .filter(|(_, hash)| *hash == fingerprint)
+                            .and_then(|(n, _)| n.parse::<u64>().ok());
+                        let Some(value) = valid else {
+                            return Some(structured_error(
+                                id,
+                                "capture.find",
+                                "invalid_input",
+                                "The cursor is invalid or came from an incompatible query.",
+                            ));
+                        };
+                        offset = value;
                     }
                     let mut found = Vec::new();
                     let mut scanned = 0u64;
@@ -340,14 +398,38 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                                 matched += 1;
                             }
                         }
-                        if rows.len() < 1000 || found.len() == limit as usize {
+                        if rows.len() < 1000 {
                             break;
                         }
                         scanned += rows.len() as u64;
                     }
-                    return Some(
-                        json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":Value::Array(found).to_string()}]}}),
-                    );
+                    let returned = found.len() as u64;
+                    let has_more = offset.saturating_add(returned) < matched;
+                    let next = if has_more {
+                        Some(format!("s1:{}:{}", offset + returned, fingerprint))
+                    } else {
+                        None
+                    };
+                    let items: Vec<Value> = found
+                        .into_iter()
+                        .map(|mut capture| {
+                            capture["uri"] = json!(format!(
+                                "scrollable://open/{}",
+                                capture["id"].as_str().unwrap()
+                            ));
+                            capture["type"] = capture["kind"].clone();
+                            capture
+                        })
+                        .collect();
+                    let data = json!({"items":items});
+                    return Some(structured(
+                        id,
+                        envelope(
+                            "capture.find",
+                            data,
+                            json!({"hasMore":has_more,"nextCursor":next,"returned":returned,"total":matched}),
+                        ),
+                    ));
                 }
                 "scrollable_get" => {
                     let ids = arguments["ids"].as_array().unwrap();
@@ -355,8 +437,11 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                         return Some(error(id, -32602, "ids must contain 1 to 50 IDs"));
                     }
                     let mut items = Vec::new();
-                    for capture_id in ids {
-                        let capture_id = capture_id.as_str().unwrap();
+                    for item_id in ids {
+                        let original = item_id.as_str().unwrap();
+                        let Some(capture_id) = capture_id(original) else {
+                            return Some(error(id, -32602, "Invalid capture ID or URI"));
+                        };
                         match store.call("read", &json!({"id":capture_id})) {
                             Ok(mut capture) => {
                                 if capture["file"].is_string() {
@@ -370,18 +455,22 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                                 }
                                 items.push(json!({"id":capture_id,"ok":true,"capture":capture}))
                             }
-                            Err(e) if arguments["require_all"] == true => {
-                                return Some(
-                                    json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":format!("{e:#}")}],"isError":true}}),
-                                )
+                            Err(_) if arguments["require_all"] == true => {
+                                return Some(structured_error(id, "capture.get", "not_found", &format!("No capture with the ID ‘{capture_id}’ exists in this vault.")));
                             }
-                            Err(_) => items.push(json!({"id":capture_id,"ok":false})),
+                            Err(_) => items.push(json!({"id":capture_id,"ok":false,"error":{"code":"not_found","message":format!("No capture with the ID ‘{capture_id}’ exists in this vault."),"retryable":false,"details":{"id":capture_id}}})),
                         }
                     }
-                    let value = json!({"items":items});
-                    return Some(
-                        json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":value.to_string()}],"structuredContent":value}}),
-                    );
+                    let missing = items
+                        .iter()
+                        .find(|item| item["ok"] == false)
+                        .map(|item| item["error"].clone());
+                    let mut value = envelope("capture.get", json!({"items":items}), Value::Null);
+                    if let Some(error) = missing {
+                        value["ok"] = json!(false);
+                        value["error"] = error;
+                    }
+                    return Some(structured(id, value));
                 }
                 "scrollable_read" => {
                     let uri = arguments["uri"].as_str().unwrap();
@@ -400,14 +489,24 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                             }
                         });
                     }
-                    let Some(capture_id) = uri
-                        .strip_prefix("scrollable://open/")
-                        .filter(|v| !v.is_empty() && !v.contains('/'))
-                    else {
-                        return Some(error(id, -32602, "Expected scrollable://open/<id>"));
+                    if !(uri.starts_with("scrollable://open/")
+                        || uri.starts_with("resurf://open/")
+                        || uri.starts_with("https://resurf.so/open#"))
+                    {
+                        return Some(error(id, -32602, "Expected an open URI"));
+                    }
+                    let Some(capture_id) = capture_id(uri) else {
+                        return Some(error(id, -32602, "Invalid capture URI"));
                     };
-                    mapped = json!({"id":capture_id});
-                    "read"
+                    return Some(match store.call("read", &json!({"id":capture_id})) {
+                        Ok(capture) => {
+                            let text = format!("## {}\n\n- ID: `{}`\n- Type: {}\n- Resource: scrollable://open/{}\n\n### Text context\n\n{}", capture["title"].as_str().unwrap_or(""), capture_id, capture["kind"].as_str().unwrap_or(""), capture_id, capture["body"].as_str().unwrap_or(""));
+                            json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}],"isError":false}})
+                        }
+                        Err(_) => {
+                            json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":format!("No capture {capture_id} in this Scrollable library.")}],"isError":true}})
+                        }
+                    });
                 }
                 "scrollable_comment" => {
                     let text = arguments["text"].as_str().unwrap();
@@ -500,46 +599,7 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                     "save"
                 }
                 "scrollable_organize" | "scrollable_update" => {
-                    let mut capture = match store.call("read", &json!({"id":arguments["id"]})) {
-                        Ok(capture) => capture,
-                        Err(e) => {
-                            return Some(
-                                json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":format!("{e:#}")}],"isError":true}}),
-                            )
-                        }
-                    };
                     let out = mapped.as_object_mut().unwrap();
-                    for (add, remove, field) in [
-                        ("add_tags", "remove_tags", "tags"),
-                        ("add_spaces", "remove_spaces", "spaces"),
-                    ] {
-                        let additions = out.remove(add);
-                        let removals = out.remove(remove);
-                        if additions.is_some() || removals.is_some() {
-                            let values = capture[field].as_array_mut().unwrap();
-                            if let Some(removed) = removals {
-                                values.retain(|v| {
-                                    !removed.as_array().unwrap().iter().any(|r| {
-                                        v.as_str()
-                                            .unwrap()
-                                            .eq_ignore_ascii_case(r.as_str().unwrap())
-                                    })
-                                });
-                            }
-                            if let Some(added) = additions {
-                                for value in added.as_array().unwrap() {
-                                    if !values.iter().any(|v| {
-                                        v.as_str()
-                                            .unwrap()
-                                            .eq_ignore_ascii_case(value.as_str().unwrap())
-                                    }) {
-                                        values.push(value.clone());
-                                    }
-                                }
-                            }
-                            out.insert(field.into(), capture[field].clone());
-                        }
-                    }
                     if let Some(url) = out.remove("source_url") {
                         out.insert("url".into(), if url == "" { Value::Null } else { url });
                     }

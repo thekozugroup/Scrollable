@@ -71,8 +71,10 @@ final class LibraryModel: ObservableObject {
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
     @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
+    @Published var createdSince: Int? { didSet { if oldValue != createdSince { scheduleRefresh() } } }
     @Published var sort = "newest" { didSet { if oldValue != sort { scheduleRefresh() } } }
     @Published var shuffleSeed = 0 { didSet { if oldValue != shuffleSeed { scheduleRefresh() } } }
+    @Published private(set) var scopeCounts: [String: Int] = [:]
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
     @Published var incomingDraft: [String: String]?
@@ -83,12 +85,16 @@ final class LibraryModel: ObservableObject {
     private let pageSize = 60
     private var reload: Task<Void, Never>?
     private var generation = 0
+    private var reminderTimer: Timer?
 
     init() {
         let fallback = URL.applicationSupportDirectory.appendingPathComponent("Scrollable/Library")
         let path = ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"]
             ?? UserDefaults.standard.string(forKey: "libraryPath")
         vault = path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fallback
+        reminderTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
     }
 
     func chooseVault() {
@@ -104,7 +110,7 @@ final class LibraryModel: ObservableObject {
     func switchVault(_ url: URL) {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
-        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil
+        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil
         items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]
         refresh()
     }
@@ -130,11 +136,29 @@ final class LibraryModel: ObservableObject {
         Task { await fetchPage(number: number, append: true) }
     }
 
+    var captureFilter: [String: String] {
+        var filter = ["scope": scope, "sort": sort, "seed": String(shuffleSeed)]
+        filter["query"] = query.isEmpty ? nil : query
+        filter["space"] = space
+        filter["tag"] = tag
+        filter["kind"] = kind
+        filter["preference"] = preference
+        filter["created_since"] = createdSince.map(String.init)
+        return filter
+    }
+
+    var captureArguments: [String: Any] {
+        var args: [String: Any] = captureFilter
+        args["seed"] = shuffleSeed
+        args["created_since"] = createdSince
+        return args
+    }
+
     private func fetchPage(number: Int, append: Bool) async {
         let target = vault
-        var args: [String: Any] = ["scope": scope, "sort": sort, "seed": shuffleSeed, "limit": pageSize, "offset": append ? items.count : 0]
-        if !query.isEmpty { args["query"] = query }
-        args["space"] = space; args["tag"] = tag; args["kind"] = kind; args["preference"] = preference
+        var args = captureArguments
+        args["limit"] = pageSize
+        args["offset"] = append ? items.count : 0
         do {
             let page = try JSONDecoder().decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
             guard generation == number else { return }
@@ -151,6 +175,9 @@ final class LibraryModel: ObservableObject {
                 guard generation == number else { return }
                 let count = try JSONDecoder().decode(Int.self, from: await VaultRPC.call("count", args, vault: target))
                 guard generation == number else { return }
+                let counts = try JSONDecoder().decode([String: Int].self, from: await VaultRPC.call("scope_counts", [:], vault: target))
+                guard generation == number else { return }
+                scopeCounts = counts
                 totalCount = count
                 spaces = names; tags = labels; areas = groups.map(\.name)
                 spaceAreas = Dictionary(uniqueKeysWithValues: groups.flatMap { area in area.spaces.map { ($0, area.name) } })

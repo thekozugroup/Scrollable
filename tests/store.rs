@@ -216,7 +216,7 @@ fn memberships_areas_and_triage_merge_transactionally() -> Result<()> {
         "save",
         &json!({
             "title":"Scheduled task","spaces":["Primary","Secondary","Primary"],
-            "triage":"later","due_at":123
+            "triage":"later","due_at":4102444800_i64
         }),
     )?;
     let id = &saved["id"];
@@ -224,10 +224,13 @@ fn memberships_areas_and_triage_merge_transactionally() -> Result<()> {
     assert_eq!(saved["spaces"], json!(["Primary", "Secondary"]));
     assert_eq!(saved["inbox"], false);
     assert_eq!(store.call("list", &json!({
-        "scope":"later","query":"scheduled","area":"Work","space":"Secondary","due_before":123
+        "scope":"later","query":"scheduled","area":"Work","space":"Secondary","due_before":4102444800_i64
     }))?, json!([saved]));
     assert_eq!(
-        store.call("list", &json!({"triage":"later","due_before":122}))?,
+        store.call(
+            "list",
+            &json!({"triage":"later","due_before":4102444799_i64})
+        )?,
         json!([])
     );
     assert!(store

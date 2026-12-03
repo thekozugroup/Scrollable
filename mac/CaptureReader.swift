@@ -5,6 +5,7 @@ import SwiftUI
 struct CaptureReader: View {
     @EnvironmentObject private var model: LibraryModel
     let item: Capture
+    var onNavigate: ((String) -> Void)? = nil
 
     @State private var selectedID: Capture.ID?
 
@@ -12,7 +13,9 @@ struct CaptureReader: View {
         let items = model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
         let neighbors = ReaderNeighbors(id: current.id, in: items)
-        CaptureReaderContent(item: current, neighbors: neighbors) { selectedID = $0 }
+        CaptureReaderContent(item: current, neighbors: neighbors) { id in
+            if let onNavigate { onNavigate(id) } else { selectedID = id }
+        }
             .id(ReaderIdentity(item: current.id, vault: model.vault))
             .onChange(of: item.id) { _, _ in selectedID = nil }
             .onChange(of: model.vault) { _, _ in selectedID = nil }
@@ -143,7 +146,19 @@ private struct CaptureReaderContent: View {
                 .id(model.vault)
             }
         case "note", "markdown", "md":
-            savedText(for: kind == "note" ? nil : file, markdown: true)
+            let text = item.body.isEmpty && kind != "note"
+                ? file.flatMap { try? ContentExtraction.readText($0) } ?? ""
+                : item.body
+            AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
+                ReaderNoteSurface(text: text, label: kind == "note" ? "Saved note" : "Saved Markdown",
+                                  annotations: annotations, jump: jump, selectionChanged: selectionChanged)
+                    .overlay(alignment: .topLeading) {
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("No text was saved.").foregroundStyle(.secondary)
+                        }
+                    }
+            }
+            .id(model.vault)
         case "text", "code":
             savedText(for: file, monospaced: kind == "code")
         default:
@@ -172,16 +187,13 @@ private struct CaptureReaderContent: View {
     }
 
     private func savedText(
-        for attachment: URL? = nil, markdown: Bool = false, monospaced: Bool = false,
+        for attachment: URL? = nil, monospaced: Bool = false,
         emptyMessage: String = "No text was saved."
     ) -> some View {
         let text = item.body.isEmpty ? attachment.flatMap { try? ContentExtraction.readText($0) } ?? "" : item.body
         return ScrollView {
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(emptyMessage).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if markdown {
-                CaptureMarkdownView(text: text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text(verbatim: text)

@@ -31,6 +31,10 @@ struct Payload {
     created_at: i64,
     asset: Option<Asset>,
     annotations: Vec<Annotation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    authors: Option<Vec<super::authors::Author>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    attribution: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -300,13 +304,17 @@ impl Store {
         payload: &Payload,
         attachment: Option<&NamedTempFile>,
     ) -> Result<()> {
-        let args = json!({
+        let mut args = json!({
             "id": id, "title": payload.title, "body": payload.body, "kind": payload.kind,
             "url": payload.url, "spaces": payload.spaces, "tags": payload.tags,
             "preference": payload.preference, "triage": payload.triage,
             "favorite": payload.favorite, "trashed": payload.trashed,
             "due_at": payload.due_at, "file": null
         });
+        if let Some(authors) = &payload.authors {
+            args["authors"] = serde_json::to_value(authors)?;
+            args["attribution"] = serde_json::to_value(&payload.attribution)?;
+        }
         let exists = capture_exists(tx, id)?;
         let op = if exists { "update" } else { "save" };
         self.write_capture(
@@ -484,6 +492,9 @@ impl Revision {
                 "invalid attachment reference"
             );
         }
+        if let Some(authors) = &payload.authors {
+            super::authors::validate(authors)?;
+        }
         let mut keys = HashSet::new();
         for annotation in &payload.annotations {
             ensure!(
@@ -546,6 +557,8 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         created_at: capture.created_at,
         asset: None,
         annotations,
+        authors: Some(capture.authors.clone()),
+        attribution: capture.attribution.clone(),
     })
 }
 

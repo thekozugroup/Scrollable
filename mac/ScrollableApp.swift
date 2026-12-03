@@ -81,6 +81,7 @@ struct ScrollableApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
         .commands {
+            LibraryNavigation()
             CommandGroup(replacing: .newItem) {
                 Button("New Capture…") { showLibrary("ScrollableNewCapture") }
                     .keyboardShortcut("n")

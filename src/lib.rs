@@ -6,7 +6,9 @@
 //! with an explicit maximum of 1000. `count` uses the same filters and returns
 //! the total before pagination. Search matches every whitespace-separated term as a literal
 //! prefix phrase. Omitted update fields keep their values. JSON null clears
-//! `url`, `space`, `file`, and `due_at`. Capture `spaces` is ordered, and its
+//! `url`, `space`, `file`, and `due_at`. Updates can merge
+//! `add_tags`, `remove_tags`, `add_spaces`, and `remove_spaces` arrays in
+//! one transaction, applying removals before additions. Capture `spaces` is ordered, and its
 //! first entry is returned in the legacy `space` field. An explicit `spaces`
 //! array replaces all memberships and takes precedence over `space`; a legacy
 //! `space` patch sets or removes the primary membership and keeps the others.
@@ -32,6 +34,7 @@
 //! contains immutable capture revisions and content-addressed attachments.
 
 mod annotations;
+mod authors;
 mod backup;
 mod organization;
 mod replica;
@@ -39,6 +42,7 @@ mod submissions;
 mod transfer;
 
 use anyhow::{bail, ensure, Context, Result};
+use organization::apply_membership_delta;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
@@ -54,7 +58,14 @@ const MAX_PAGE_SIZE: i64 = 1000;
 const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     c.preference, c.favorite, c.inbox, c.trashed, c.created_at, c.file, c.triage, c.due_at,
     (SELECT json_group_array(space) FROM
-        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position))";
+        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position)), c.attribution, (SELECT json_group_array(json(author_json)) FROM (
+        SELECT json_object('name', a.name, 'aliases',
+            (SELECT json_group_array(display) FROM
+                (SELECT display FROM author_names WHERE author = a.id AND alias = 1 ORDER BY normalized)))
+            AS author_json
+        FROM authors a JOIN capture_authors ca ON ca.author = a.id
+        WHERE ca.capture = c.seq ORDER BY a.name COLLATE NOCASE, a.name
+    ))";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -65,6 +76,8 @@ pub struct Store {
 #[derive(Serialize)]
 struct Capture {
     id: String,
+    authors: Vec<authors::Author>,
+    attribution: Option<String>,
     title: String,
     kind: String,
     body: String,
@@ -97,7 +110,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 4 {
+        if version(&db)? < 5 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -111,18 +124,47 @@ impl Store {
             if version(&tx)? == 3 {
                 tx.execute_batch(include_str!("store_v4.sql"))?;
             }
+            if version(&tx)? == 4 {
+                tx.execute_batch(include_str!("store_v5.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 4, "unsupported vault schema version {version}");
+        ensure!(version == 5, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
     /// Calls one operation with a JSON object and returns its raw JSON result.
     pub fn call(&self, op: &str, args: &Value) -> Result<Value> {
         let args = args.as_object().context("args must be a JSON object")?;
+        if matches!(op, "list" | "list_ids" | "read_batch" | "count" | "read") {
+            self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
+        }
         match op {
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
+            "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
+            "read_batch" => self.read_batch(args),
+            "scope_counts" => {
+                let keys = ["all", "inbox", "later", "archive", "favorites", "trash"];
+                let counts = self.db.query_row(
+                    "SELECT count(*) FILTER (WHERE NOT trashed),
+                            count(*) FILTER (WHERE NOT trashed AND triage = 'inbox'),
+                            count(*) FILTER (WHERE NOT trashed AND triage = 'later'),
+                            count(*) FILTER (WHERE NOT trashed AND triage = 'archive'),
+                            count(*) FILTER (WHERE NOT trashed AND favorite),
+                            count(*) FILTER (WHERE trashed) FROM captures",
+                    [],
+                    |row| {
+                        keys.iter()
+                            .enumerate()
+                            .map(|(i, key)| {
+                                Ok(((*key).to_owned(), Value::from(row.get::<_, i64>(i)?)))
+                            })
+                            .collect::<rusqlite::Result<Map<String, Value>>>()
+                    },
+                )?;
+                Ok(counts.into())
+            }
             "count" => {
                 let (filter, values) = Self::capture_filter(args)?;
                 let count: i64 = self.db.query_row(
@@ -131,6 +173,9 @@ impl Store {
                     |row| row.get(0),
                 )?;
                 Ok(Value::from(count))
+            }
+            "authors" | "capture_authors" | "add_author" | "link_author" | "unlink_author" => {
+                self.author_operation(op, args)
             }
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
@@ -170,6 +215,17 @@ impl Store {
         let spaces = json_strings(row, 14)?;
         Ok(Capture {
             id: row.get(0)?,
+            attribution: row.get(15)?,
+            authors: {
+                let value: String = row.get(16)?;
+                serde_json::from_str(&value).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        16,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?
+            },
             title: row.get(1)?,
             kind: row.get(2)?,
             body: row.get(3)?,
@@ -211,9 +267,15 @@ impl Store {
                 .collect();
             if !terms.is_empty() {
                 sql.push_str(
-                    " AND c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)",
+                    " AND (c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
+                        OR c.seq IN (SELECT ca.capture FROM capture_authors ca
+                            JOIN author_names n ON n.author = ca.author
+                            WHERE n.normalized >= ? AND n.normalized < ?))",
                 );
                 values.push(SqlValue::from(terms.join(" AND ")));
+                let author = authors::name_key(query);
+                values.push(author.clone().into());
+                values.push(format!("{author}\u{10ffff}").into());
             }
         }
         for (key, clause) in [
@@ -237,6 +299,13 @@ impl Store {
                 values.push(SqlValue::from(value.to_owned()));
             }
         }
+        if let Some(author) = optional(args, "author")? {
+            sql.push_str(
+                " AND c.seq IN (SELECT ca.capture FROM capture_authors ca
+                JOIN author_names n ON n.author = ca.author WHERE n.normalized = ?)",
+            );
+            values.push(authors::name_key(author).into());
+        }
         if let Some(created_since) = optional_integer(args, "created_since")? {
             sql.push_str(" AND c.created_at >= ?");
             values.push(created_since.into());
@@ -248,16 +317,14 @@ impl Store {
         Ok((sql, values))
     }
 
-    fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
-        let (filter, mut values) = Self::capture_filter(args)?;
+    fn capture_order(
+        &self,
+        args: &Map<String, Value>,
+        values: &mut Vec<SqlValue>,
+    ) -> Result<&'static str> {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
-        let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
-        ensure!(
-            limit <= MAX_PAGE_SIZE,
-            "limit must be at most {MAX_PAGE_SIZE}"
-        );
-        let offset = page_number(args, "offset", 0)?;
-        let order = match optional(args, "sort")?.unwrap_or("newest") {
+        Ok(match optional(args, "sort")?.unwrap_or("newest") {
+            "newest" if optional(args, "scope")? == Some("inbox") => "(c.triage = 'inbox' AND c.due_at IS NOT NULL AND c.due_at <= unixepoch()) DESC, CASE WHEN c.due_at <= unixepoch() THEN c.due_at END DESC, c.created_at DESC, c.seq DESC",
             "newest" => "c.created_at DESC, c.seq DESC",
             "oldest" => "c.created_at ASC, c.seq ASC",
             "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
@@ -273,7 +340,18 @@ impl Store {
                 "capture_shuffle(c.seq, ?) ASC, c.seq ASC"
             }
             sort => bail!("unknown sort {sort}"),
-        };
+        })
+    }
+
+    fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
+        let (filter, mut values) = Self::capture_filter(args)?;
+        let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
+        ensure!(
+            limit <= MAX_PAGE_SIZE,
+            "limit must be at most {MAX_PAGE_SIZE}"
+        );
+        let offset = page_number(args, "offset", 0)?;
+        let order = self.capture_order(args, &mut values)?;
         values.push(limit.into());
         values.push(offset.into());
 
@@ -360,7 +438,6 @@ impl Store {
                 capture.spaces.insert(0, name.to_owned());
             }
         }
-        capture.space = capture.spaces.first().cloned();
         if let Some(value) = args.get("inbox") {
             let inbox = value.as_bool().context("inbox must be a boolean")?;
             if inbox {
@@ -388,6 +465,10 @@ impl Store {
                 .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
                 .collect();
         }
+        let spaces_changed =
+            apply_membership_delta(args, "add_spaces", "remove_spaces", &mut capture.spaces)?;
+        apply_membership_delta(args, "add_tags", "remove_tags", &mut capture.tags)?;
+        capture.space = capture.spaces.first().cloned();
         for (key, field) in [
             ("favorite", &mut capture.favorite),
             ("trashed", &mut capture.trashed),
@@ -429,7 +510,7 @@ impl Store {
                 id
             ],
         )?;
-        if args.contains_key("space") || args.contains_key("spaces") {
+        if spaces_changed || args.contains_key("space") || args.contains_key("spaces") {
             let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [&id], |row| {
                 row.get(0)
             })?;
@@ -441,6 +522,38 @@ impl Store {
                     params![seq, space, position],
                 )?;
             }
+        }
+        if args.contains_key("attribution") {
+            let attribution = optional(args, "attribution")?
+                .map(str::trim)
+                .filter(|name| !name.is_empty());
+            tx.execute(
+                "UPDATE captures SET attribution = ? WHERE id = ?",
+                params![attribution, id],
+            )?;
+        }
+        if let Some(value) = args.get("authors") {
+            let authors: Vec<authors::Author> = serde_json::from_value(value.clone())
+                .context("authors must be an array of {name, aliases?}")?;
+            authors::replace(tx, &id, &authors, imported.is_none())?;
+        } else if op == "save" && capture.kind == "quote" {
+            if let Some(name) = optional(args, "attribution")?
+                .map(str::trim)
+                .filter(|name| !name.is_empty() && !name.contains("://"))
+            {
+                authors::replace(
+                    tx,
+                    &id,
+                    &[authors::Author {
+                        name: name.to_owned(),
+                        aliases: Vec::new(),
+                    }],
+                    true,
+                )?;
+            }
+        }
+        if args.contains_key("attribution") || args.contains_key("authors") {
+            return self.read(tx, &id);
         }
         Ok(capture)
     }

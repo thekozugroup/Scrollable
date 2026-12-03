@@ -27,3 +27,9 @@ The tagged preview opened the synthetic vault on Apple silicon. Its empty Starre
 The original selected the first Inbox row and displayed a 640-point preview beside it, including its note body. Scrollable opened a list. Selecting a row revealed its inspector, Like/Dislike and reader actions. The synthetic quote retained Dislike when moved to Trash. Restoring it returned the Trash count to zero. In the original, deleting the single test note changed the Inbox count to zero, displayed Undo and eventually showed the note in Trash with 30 days remaining.
 
 The reference Later picker offered four numbered choices at the time of the test: 6 pm today, 9 am tomorrow, Saturday at 9 am and Monday at 9 am. Custom date selection was also offered. Preview 1 has a date picker. Notification delivery and natural-language date entry remain unverified.
+
+## Post-preview packaged build
+
+At 1280 × 800 points, ⌘2 selected the first Inbox capture and displayed its saved body beside the list without a second click. The sidebar showed two library items and one Inbox item. Selecting Tomorrow with key 2 removed the quote from Inbox. Later showed the same quote and its body. The numbered preset choices matched the four times observed in build 144. ⌘6 opened the Spaces directory and ⌘3 opened Starred. The original's Go menu included all six destinations and back, forward, next and previous navigation.
+
+The Display popover initially selected Masonry, offered Grid, Masonry, Justified and List, and exposed tile size, names, file type and gap. Selecting List disabled both tile sliders. Matched control availability is one acceptance check. Matching populated wall geometry and reader width still require side-by-side measurements.

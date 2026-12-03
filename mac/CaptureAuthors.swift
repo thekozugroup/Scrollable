@@ -1,0 +1,134 @@
+import SwiftUI
+
+struct CaptureAuthor: Decodable, Identifiable {
+    let name: String
+    let aliases: [String]
+    var id: String { name }
+}
+
+private struct CaptureAuthorDetails: Decodable {
+    let authors: [CaptureAuthor]
+    let attribution: String?
+}
+
+/// Embed in the inspector and key the view by the selected vault and capture.
+struct CaptureAuthorsView: View {
+    let captureID: String
+    let vault: URL
+    var onChange: () -> Void = {}
+
+    @State private var details: CaptureAuthorDetails?
+    @State private var showingPicker = false
+    @State private var query = ""
+    @State private var matches: [CaptureAuthor] = []
+    @State private var error: String?
+    @State private var working = false
+
+    private var name: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Authors").font(.headline)
+                Spacer()
+                Button("Add", systemImage: "plus") { showingPicker.toggle() }
+                    .labelStyle(.iconOnly)
+                    .help("Add author")
+                    .disabled(working || details == nil)
+                    .popover(isPresented: $showingPicker) { picker }
+            }
+            ForEach(details?.authors ?? []) { author in
+                HStack {
+                    Text(author.name)
+                    Spacer()
+                    Button("Remove \(author.name)", systemImage: "xmark") {
+                        change("unlink_author", author.name)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(working)
+                }
+            }
+            if let attribution = details?.attribution, !attribution.contains("://"),
+               !(details?.authors ?? []).contains(where: {
+                   ([$0.name] + $0.aliases).contains { $0.caseInsensitiveCompare(attribution) == .orderedSame }
+               }) {
+                Button("Make \(attribution) an author") { change("link_author", attribution) }
+                    .disabled(working)
+            }
+            if let error {
+                Text(error).font(.caption).foregroundStyle(.secondary)
+                if details == nil {
+                    Button("Retry") { Task { await load() } }
+                }
+            }
+        }
+        .task(id: "\(vault.path):\(captureID)") { await load() }
+    }
+
+    private var picker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Find or create an author", text: $query)
+                .onSubmit { if !name.isEmpty && !working { change("link_author", name) } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(matches) { author in
+                        Button(author.name) { change("link_author", author.name) }
+                            .disabled(working)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 200)
+            if !name.isEmpty && !matches.contains(where: { author in
+                ([author.name] + author.aliases).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+            }) {
+                Button("Create author “\(name)”") { change("link_author", name) }
+                    .disabled(working)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding()
+        .frame(width: 290)
+        .task(id: query) {
+            do {
+                let data = try await VaultRPC.call("authors", ["query": name], vault: vault)
+                try Task.checkCancellation()
+                matches = try JSONDecoder().decode([CaptureAuthor].self, from: data)
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    @MainActor private func load() async {
+        details = nil
+        error = nil
+        do {
+            let data = try await VaultRPC.call("capture_authors", ["id": captureID], vault: vault)
+            try Task.checkCancellation()
+            details = try JSONDecoder().decode(CaptureAuthorDetails.self, from: data)
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    @MainActor private func change(_ op: String, _ name: String) {
+        working = true
+        error = nil
+        Task {
+            defer { working = false }
+            do {
+                let data = try await VaultRPC.call(op, ["id": captureID, "name": name], vault: vault)
+                details = try JSONDecoder().decode(CaptureAuthorDetails.self, from: data)
+                showingPicker = false
+                query = ""
+                onChange()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}

@@ -15,7 +15,7 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
             "title":"  A \"quote\",\nsecond line  ", "body":"# café\n\ntext\n",
             "url":"https://example.org", "file":attachment,"kind":"custom",
             "spaces":["one","two;three"],"tags":["a;b","c"],"preference":"like",
-            "triage":"later","due_at":123,"favorite":true
+            "triage":"later","due_at":4102444800_i64,"favorite":true
         }),
     )?;
     let folder = root.path().join("export");

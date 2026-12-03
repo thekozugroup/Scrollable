@@ -1,0 +1,31 @@
+# Build 144 acceptance sample
+
+These 52 checks sample four behaviors in each of the 13 areas in the [coverage ledger](../coverage.md). They provide a repeatable checkpoint percentage while the full feature inventory remains open. A check passes only after the observable behavior has been exercised in both apps. Passing one check gives no credit for the other three checks in its area. All checks have equal weight. The sample percentage is not an estimate of total engineering effort, screen similarity, or complete product parity.
+
+| Area | Check 1 | Check 2 | Check 3 | Check 4 |
+| --- | --- | --- | --- | --- |
+| First launch | Open an 820 × 580 welcome window | Complete capture tutorial using the shortcut | Skip AI setup without credentials | Compare the final onboarding screen |
+| Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | Navigate back and forward using both keyboard shortcuts |
+| Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | Save a link with redirected source and offline content | Save multiple files as one post |
+| Menu bar and voice | Invoke a global capture shortcut from another app | Save a selected screen region | Save a recording after microphone approval | Recover after microphone denial |
+| Organization | File one capture into two spaces in the native interface | PASS — Later offers the same four weekday presets and custom date | PASS — a deleted capture appears in Trash and leaves Inbox | Restore the same capture in both apps and confirm memberships |
+| Library presentation | PASS — Masonry is the initial library layout | PASS — Display offers Grid, Masonry, Justified and List | PASS — Display exposes tile size, names, file type and gap | Compare filled image grids at two window sizes |
+| Retrieval | PASS — exact text search returns the known synthetic note | PASS — the CLI can filter a synthetic note by tag and space | Compare ordering for partial words with multiple results | Compare semantic search using a fixed corpus |
+| Readers | PASS — show the saved note body in the library or reader | Recover the same selection in a long PDF after reopening | Retain a Unicode text highlight after editing its source | Seek in a movie and resume after reopening |
+| AI | Configure all five providers in their native settings | Submit reviewed source to a live provider | Accept title, tag and space suggestions independently | Recover from a real provider failure without losing saved data |
+| Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | Match all write permission and revocation paths |
+| Transfer and backup | PASS — create a local backup from the app or its vault service | Compare a reference CSV import with a round-trip export | Restore a backup containing several media types | Import an older reference library without modifying it |
+| Sync | Compare first replication across physical Macs | Reconcile edits made offline on both Macs | Recover an interrupted attachment transfer across devices | Change accounts without exposing a previous vault |
+| Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | Share from a real host app on macOS | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
+
+## Evidence
+
+- [Native screens, capture, reminders and recovery](native.md)
+- [Onboarding observations](../onboarding.md)
+- [Agent protocol and differential tests](../agent-qa.md)
+- [Reference write operations](agent-writes.md)
+- [CLI comparisons against synthetic vaults](cli.md)
+- [Vault-wide selection, filtering and stacks](library-organization.md)
+- [Source, release and artifact verification](../../working.md)
+
+Full-area closure additionally requires resolving the outstanding comparisons in the coverage ledger. This sample omits some private provider, license and device workflows covered there.

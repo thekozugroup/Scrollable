@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
     @AppStorage("libraryTileSize") private var tileSize = 155.0
@@ -19,7 +20,9 @@ struct LibraryView: View {
     @State private var forwardStack: [Destination] = []
     @FocusState private var searchFocused: Bool
     @FocusState private var resultsFocused: Bool
-    @State private var showingTags = false
+    private enum Directory { case spaces }
+    @State private var directory: Directory?
+    @State private var showingTagBrowser = false
     @State private var collapsedAreas: Set<String> = []
     @State private var peeking = false
     @State private var organization: OrganizationAction?
@@ -27,6 +30,7 @@ struct LibraryView: View {
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
     @State private var anchor: String?
+    @State private var selectAllTask: Task<Void, Never>?
     @State private var stacks: [String: String] = [:]
     @State private var expandedStacks: Set<String> = []
     @State private var stackRevision = 0
@@ -35,6 +39,7 @@ struct LibraryView: View {
     @State private var newTag = ""
     @State private var dateFilter: Int?
     @State private var aiCapture: Capture?
+    @State private var inboxPreviewVisible = true
     @State private var inspectorVisible = true
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
@@ -49,11 +54,11 @@ struct LibraryView: View {
         var scope = "all"
         var space: String?
         var tag: String?
-        var tagsDirectory = false
+        var directory: Directory?
     }
 
     private var destination: Destination {
-        Destination(scope: model.scope, space: model.space, tag: model.tag, tagsDirectory: showingTags)
+        Destination(scope: model.scope, space: model.space, tag: model.tag, directory: directory)
     }
 
     private var selected: Capture? {
@@ -61,34 +66,27 @@ struct LibraryView: View {
         return model.items.first { $0.id == selection }
     }
 
-    private var selectedCaptures: [Capture] {
-        filteredCaptures.filter { selectedIDs.contains($0.id) }
-    }
-
     private var showStacks: Bool {
         model.scope == "all" && model.tag == nil && model.query.isEmpty
-            && model.kind == nil && model.preference == nil && dateFilter == nil
-    }
-
-    // shortcut: filter loaded captures until LibraryModel forwards the saved-date filter to list and count.
-    private var filteredCaptures: [Capture] {
-        guard let days = dateFilter,
-              let start = Calendar.current.date(byAdding: .day, value: -days, to: Date())
-        else { return model.items }
-        return model.items.filter { Double($0.created_at) >= start.timeIntervalSince1970 }
+            && model.kind == nil && model.preference == nil && model.createdSince == nil
     }
 
     private var stackCounts: [String: Int] {
-        Dictionary(grouping: filteredCaptures.compactMap { stacks[$0.id] }, by: { $0 }).mapValues(\.count)
+        Dictionary(grouping: model.items.compactMap { stacks[$0.id] }, by: { $0 }).mapValues(\.count)
+    }
+
+    private func visibleIDs(_ ids: [String]) -> [String] {
+        guard showStacks else { return ids }
+        var seen: Set<String> = []
+        return ids.filter { id in
+            guard let stack = stacks[id], !expandedStacks.contains(stack) else { return true }
+            return seen.insert(stack).inserted
+        }
     }
 
     private var visibleCaptures: [Capture] {
-        guard showStacks else { return filteredCaptures }
-        var seen: Set<String> = []
-        return filteredCaptures.filter { item in
-            guard let stack = stacks[item.id], !expandedStacks.contains(stack) else { return true }
-            return seen.insert(stack).inserted
-        }
+        let ids = Set(visibleIDs(model.items.map(\.id)))
+        return model.items.filter { ids.contains($0.id) }
     }
 
     private enum NameAction {
@@ -127,9 +125,9 @@ struct LibraryView: View {
     }
 
     private var title: String {
-        if showingTags { return "Tags" }
-        if let space = model.space { return space }
+        if directory == .spaces { return "Spaces" }
         if let tag = model.tag { return "#\(tag)" }
+        if let space = model.space { return space }
         switch model.scope {
         case "inbox": return "Inbox"
         case "favorites": return "Starred"
@@ -140,37 +138,59 @@ struct LibraryView: View {
         }
     }
 
+    private var librarySurface: Color {
+        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.96)
+    }
+
+    private var sidebarSurface: Color {
+        colorScheme == .dark ? Color(nsColor: .underPageBackgroundColor) : Color(white: 0.93)
+    }
+
+    private var displayedSidebarWidth: Double {
+        // The previous width cap saved 320 points. Bring that legacy width back to the default.
+        sidebarWidth == 320 ? 220 : min(280, max(180, sidebarWidth))
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 VStack(spacing: 0) {
-                    HStack(spacing: 10) {
+                    HStack {
                         Spacer(minLength: 78)
-                        Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
-                            .popover(isPresented: $createPicker) { capturePicker }
-                        Button { sidebarVisible = false } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
-                            .keyboardShortcut("b")
+                        HStack(spacing: 10) {
+                            Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
+                                .popover(isPresented: $createPicker) { capturePicker }
+                            Button { sidebarVisible = false } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
+                                .keyboardShortcut("b")
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(.quaternary.opacity(0.4), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.quaternary))
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .padding(.trailing, 14).frame(height: 52)
+                    .padding(.trailing, 8)
+                    .frame(height: 52)
                     sidebar
                 }
-                .frame(width: min(280, max(180, sidebarWidth)))
-                .background(.bar)
+                .frame(width: displayedSidebarWidth)
+                .background(sidebarSurface)
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
                     .overlay {
                         Color.clear.frame(width: 10).contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
                                 .onChanged { value in
-                                    if dragStart == nil { dragStart = min(280, max(180, sidebarWidth)) }
+                                    if dragStart == nil { dragStart = displayedSidebarWidth }
                                     sidebarWidth = min(280, max(180, (dragStart ?? 220) + value.translation.width))
                                 }.onEnded { _ in dragStart = nil })
                             .onTapGesture(count: 2) { sidebarWidth = 220 }
                     }
                     .accessibilityLabel("Resize sidebar")
-                    .accessibilityValue("\(Int(sidebarWidth)) points")
+                    .accessibilityValue("\(Int(displayedSidebarWidth)) points")
                     .accessibilityAdjustableAction { direction in
-                        sidebarWidth = min(280, max(180, sidebarWidth + (direction == .increment ? 10 : -10)))
+                        sidebarWidth = min(280, max(180, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
                     }
             }
             if let draft = editor {
@@ -179,12 +199,13 @@ struct LibraryView: View {
                 }
                 .id(draft.id)
             } else {
+            GeometryReader { geometry in
             HSplitView {
                 VStack(spacing: 0) {
                     header
                     Divider()
-                    if showingTags {
-                        tagsDirectory
+                    if directory == .spaces {
+                        spacesDirectory
                     } else {
                         ScrollViewReader { scroll in
                             results
@@ -192,19 +213,41 @@ struct LibraryView: View {
                                     if let id { scroll.scrollTo(id) }
                                 }
                         }
-                        if selectedIDs.count > 1 { selectionBar } else { displayBar }
-                        if isInbox && selectedIDs.count <= 1 { inboxBar }
+                        if selectedIDs.count > 1 {
+                            selectionBar
+                        } else if isInbox {
+                            inboxBar
+                        } else {
+                            displayBar
+                        }
                     }
                 }
                 .frame(minWidth: 330)
-                .background(Color(nsColor: .windowBackgroundColor))
-                if inspectorVisible, let selected {
+                .background(librarySurface)
+                if isInbox, inboxPreviewVisible, geometry.size.width >= 750, let selected {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Button("Close Preview", systemImage: "xmark") { inboxPreviewVisible = false }
+                            Button("Open Capture", systemImage: "arrow.up.left.and.arrow.down.right") { reader = selected }
+                            Spacer()
+                            Menu { itemActions(selected) } label: { Label("Capture Actions", systemImage: "ellipsis.circle") }
+                                .menuStyle(.borderlessButton).fixedSize()
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .padding(.horizontal, 14).frame(height: 52)
+                        Divider()
+                        CaptureReader(item: selected, onNavigate: { selectOnly($0) }).id(selected.id)
+                    }
+                    .frame(minWidth: 320, idealWidth: min(640, geometry.size.width - 330))
+                } else if !isInbox, inspectorVisible, let selected {
                     inspector(selected)
                         .frame(minWidth: 235, idealWidth: 290, maxWidth: 440)
                 }
             }
             }
+            }
         }
+        .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil && aiCapture == nil ? goActions : nil)
         .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $reader) { item in
@@ -307,11 +350,11 @@ struct LibraryView: View {
             }
         }
         .task(id: model.vault) { await loadStacks() }
-        .onChange(of: visibleCaptures.map(\.id)) { _, ids in
-            selectedIDs.formIntersection(ids)
-            if let selection, !selectedIDs.contains(selection) {
-                self.selection = ids.first(where: selectedIDs.contains)
-            }
+        .onChange(of: model.captureFilter) { _, _ in selectOnly(nil) }
+        .onChange(of: model.loading) { _, loading in
+            guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
+            selectOnly(first.id)
+            resultsFocused = true
         }
         .onChange(of: model.vault) { _, _ in
             stacks = [:]
@@ -319,8 +362,9 @@ struct LibraryView: View {
             aiCapture = nil
             reader = nil
             newTagIDs = []
+            showingTagBrowser = false
             selectOnly(nil)
-            showingTags = false
+            directory = nil
             backStack.removeAll()
             forwardStack.removeAll()
         }
@@ -329,13 +373,14 @@ struct LibraryView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                destination("Library", icon: "square.stack", active: !showingTags && model.scope == "all" && model.space == nil && model.tag == nil) { navigate("all") }
-                destination("Inbox", icon: "tray", active: isInbox) { navigate("inbox") }
-                destination("Starred", icon: "bookmark.fill", active: model.scope == "favorites") { navigate("favorites") }
-                destination("Tags", icon: "tag.fill", active: showingTags || model.tag != nil) {
-                    navigate("all", tagsDirectory: true)
+                destination("Library", icon: "square.stack", active: directory == nil && model.scope == "all" && model.space == nil && model.tag == nil, count: model.scopeCounts["all"]) { navigate("all") }
+                destination("Inbox", icon: "tray", active: isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
+                destination("Starred", icon: "bookmark.fill", active: model.scope == "favorites", count: model.scopeCounts["favorites"]) { navigate("favorites") }
+                destination("Tags", icon: "tag.fill", active: showingTagBrowser || model.tag != nil) {
+                    showingTagBrowser.toggle()
                 }
-                destination("Trash", icon: "trash", active: model.scope == "trash") { navigate("trash") }
+                .popover(isPresented: $showingTagBrowser, arrowEdge: .trailing) { tagBrowser }
+                destination("Trash", icon: "trash", active: model.scope == "trash", count: model.scopeCounts["trash"]) { navigate("trash") }
 
                 HStack {
                     Text("Spaces")
@@ -410,15 +455,19 @@ struct LibraryView: View {
         }
     }
 
-    private func destination(_ name: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+    private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(name, systemImage: icon)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Label(name, systemImage: icon).lineLimit(1)
+                Spacer(minLength: 2)
+                if let count, count > 0 {
+                    Text(count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
                 .padding(.horizontal, 8)
                 .foregroundStyle(active ? .primary : .secondary)
                 .padding(.vertical, 9)
-                .background(active ? Color.primary.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(active ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -448,22 +497,37 @@ struct LibraryView: View {
         nameAction = action
     }
 
-    private var tagsDirectory: some View {
-        ScrollView {
-            LazyVStack(spacing: 5) {
-                let tags = model.tags.filter { model.query.isEmpty || $0.localizedCaseInsensitiveContains(model.query) }
-                if tags.isEmpty {
-                    Text(model.query.isEmpty ? "No tags" : "No matching tags")
-                        .foregroundStyle(.secondary).padding()
+    private var spacesDirectory: some View {
+        Group {
+            if model.spaces.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "folder.fill").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("No spaces yet").font(.headline)
+                    Button("New Space") { editName(.space) }
                 }
-                ForEach(tags, id: \.self) { tag in
-                    destination(tag, icon: "tag", active: false) {
-                        model.query = ""
-                        navigate("all", tag: tag)
-                    }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(model.spaces.filter { model.query.isEmpty || $0.localizedCaseInsensitiveContains(model.query) }, id: \.self) { space in
+                            spaceRow(space)
+                        }
+                    }.padding(14)
                 }
             }
-            .padding(14)
+        }
+    }
+
+    private var tagBrowser: some View {
+        TagBrowser(tags: model.tags, activeTag: model.tag, select: applyTag)
+    }
+
+    private func applyTag(_ tag: String?) {
+        showingTagBrowser = false
+        if directory == .spaces {
+            navigate("all", tag: tag)
+        } else {
+            navigate(model.scope, space: model.space, tag: tag)
         }
     }
 
@@ -479,6 +543,10 @@ struct LibraryView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .fixedSize()
+                Button {
+                    inboxPreviewVisible.toggle()
+                } label: { Label("Toggle Inbox Preview", systemImage: "rectangle.righthalf.inset.filled") }
+                .labelStyle(.iconOnly)
                 Spacer()
                 if let selected {
                     if !model.spaces.isEmpty {
@@ -507,8 +575,8 @@ struct LibraryView: View {
         }
     }
 
-    private func navigate(_ scope: String, space: String? = nil, tag: String? = nil, tagsDirectory: Bool = false) {
-        let next = Destination(scope: scope, space: space, tag: tag, tagsDirectory: tagsDirectory)
+    private func navigate(_ scope: String, space: String? = nil, tag: String? = nil, directory: Directory? = nil) {
+        let next = Destination(scope: scope, space: space, tag: tag, directory: directory)
         guard next != destination else { return }
         backStack.append(destination)
         forwardStack.removeAll()
@@ -518,11 +586,37 @@ struct LibraryView: View {
     private func show(_ next: Destination) {
         selectOnly(nil)
         peeking = false
-        showingTags = next.tagsDirectory
+        inboxPreviewVisible = true
+        showingTagBrowser = false
+        directory = next.directory
         model.scope = next.scope
         model.space = next.space
         model.tag = next.tag
-        if !searchFocused { resultsFocused = !showingTags }
+        if !searchFocused { resultsFocused = next.directory == nil }
+    }
+
+    private var goActions: LibraryGoActions {
+        var back: (() -> Void)?
+        var forward: (() -> Void)?
+        if !backStack.isEmpty { back = { goBack() } }
+        if !forwardStack.isEmpty { forward = { goForward() } }
+        return LibraryGoActions(open: openDestination, back: back, forward: forward, step: stepCapture)
+    }
+
+    private func openDestination(_ name: String) {
+        switch name {
+        case "Inbox": navigate("inbox")
+        case "Starred": navigate("favorites")
+        case "Trash": navigate("trash")
+        case "Tags": showingTagBrowser.toggle()
+        case "Spaces": navigate("all", directory: .spaces)
+        default: navigate("all")
+        }
+    }
+
+    private func stepCapture(_ step: Int) {
+        guard directory == nil else { return }
+        _ = handleLibraryKey(step > 0 ? .downArrow : .upArrow, extending: false)
     }
 
     private func goBack() {
@@ -538,7 +632,7 @@ struct LibraryView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 ZStack {
                     heading.padding(.horizontal, 135)
@@ -556,26 +650,33 @@ struct LibraryView: View {
                     toolbarControls
                 }
             }
+            .frame(height: 52)
             if showingSearch || !model.query.isEmpty {
                 searchField
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(minHeight: 52)
+        .padding(.horizontal, 10)
+        .padding(.bottom, showingSearch || !model.query.isEmpty ? 8 : 0)
     }
 
     private var heading: some View {
-        let count = showingTags ? model.tags.count : dateFilter == nil ? model.totalCount : filteredCaptures.count
+        let count = directory == .spaces ? model.spaces.count : model.totalCount
         return HStack(spacing: 7) {
             Text(title).font(.headline).foregroundStyle(.secondary).lineLimit(1)
+            if model.tag != nil {
+                Button("Clear Tag Filter", systemImage: "xmark.circle.fill") { applyTag(nil) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Clear Tag Filter")
+            }
             Text("\(count)")
                 .font(.caption.monospacedDigit())
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .foregroundStyle(.secondary)
                 .background(.quaternary, in: Capsule())
-                .accessibilityLabel(showingTags ? "\(count) tags" : "\(count) captures")
+                .accessibilityLabel(directory == .spaces ? "\(count) spaces" : "\(count) captures")
         }
     }
 
@@ -595,7 +696,7 @@ struct LibraryView: View {
     private var searchField: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(showingTags ? "Search tags" : "Search captures", text: $model.query)
+            TextField(directory == .spaces ? "Search spaces" : "Search captures", text: $model.query)
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
@@ -614,12 +715,15 @@ struct LibraryView: View {
     private var toolbarControls: some View {
         HStack(spacing: 10) {
             if !sidebarVisible {
+                Button { showingTagBrowser.toggle() } label: { Label("Tags", systemImage: "tag") }
+                    .help("Tags")
+                    .popover(isPresented: $showingTagBrowser) { tagBrowser }
                 Button { sidebarVisible = true } label: { Label("Show Sidebar", systemImage: "sidebar.left") }
                     .keyboardShortcut("b")
                 Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
                     .popover(isPresented: $createPicker) { capturePicker }
             }
-            if !showingTags { filterMenu }
+            if directory == nil { filterMenu }
             Button {
                 showingSearch = true
                 searchFocused = true
@@ -639,7 +743,7 @@ struct LibraryView: View {
                 }
                 .help("AI Actions")
             }
-            if !showingTags {
+            if directory == nil {
                 Button {
                     inspectorVisible.toggle()
                 } label: {
@@ -666,21 +770,30 @@ struct LibraryView: View {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
-            Picker("Saved", selection: $dateFilter) {
+            Picker("Saved", selection: Binding(
+                get: { model.createdSince == nil ? nil : dateFilter },
+                set: { days in
+                    dateFilter = days
+                    model.createdSince = days.flatMap {
+                        Calendar.current.date(byAdding: .day, value: -$0, to: Date())
+                    }.map { Int($0.timeIntervalSince1970) }
+                }
+            )) {
                 Text("Any Date").tag(nil as Int?)
                 Text("Last 7 Days").tag(Optional(7))
                 Text("Last 30 Days").tag(Optional(30))
                 Text("Last 365 Days").tag(Optional(365))
             }
-            if model.kind != nil || model.preference != nil || dateFilter != nil {
+            if model.kind != nil || model.preference != nil || model.createdSince != nil {
                 Button("Clear Filters") {
                     model.kind = nil
                     model.preference = nil
                     dateFilter = nil
+                    model.createdSince = nil
                 }
             }
         } label: {
-            Label("Filters", systemImage: model.kind == nil && model.preference == nil && dateFilter == nil
+            Label("Filters", systemImage: model.kind == nil && model.preference == nil && model.createdSince == nil
                   ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .labelStyle(.iconOnly)
@@ -691,7 +804,7 @@ struct LibraryView: View {
 
     private var displayBar: some View {
         ZStack {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 Menu {
                     Picker("Sort", selection: $model.sort) {
                         Text("Newest First").tag("newest")
@@ -703,7 +816,12 @@ struct LibraryView: View {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
                 .menuStyle(.borderlessButton)
-                .fixedSize()
+                .menuIndicator(.hidden)
+                .accessibilityLabel("Sort")
+                .help("Sort")
+                .frame(width: 34, height: 34)
+
+                Divider().frame(height: 16)
 
                 Button {
                     displaySettings.toggle()
@@ -711,11 +829,14 @@ struct LibraryView: View {
                     Label("Display", systemImage: layout.wrappedValue.icon)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Display")
+                .help("Display")
+                .frame(width: 34, height: 34)
                 .popover(isPresented: $displaySettings, arrowEdge: .bottom) { displayOptions }
             }
-            .frame(height: 34)
-            .padding(.horizontal, 12)
-            .background(.regularMaterial, in: Capsule())
+            .labelStyle(.iconOnly)
+            .foregroundStyle(.secondary)
+            .background(.quaternary.opacity(0.4), in: Capsule())
             .overlay(Capsule().strokeBorder(.quaternary))
             HStack {
                 Button {
@@ -727,7 +848,8 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.borderless)
                 .frame(width: 34, height: 34)
-                .background(.regularMaterial, in: Circle())
+                .foregroundStyle(.secondary)
+                .background(.quaternary.opacity(0.4), in: Circle())
                 .overlay(Circle().strokeBorder(.quaternary))
                 .disabled(model.totalCount < 2)
                 Spacer()
@@ -738,21 +860,33 @@ struct LibraryView: View {
     }
 
     private var displayOptions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Layout", selection: layout) {
-                ForEach(LibraryLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        let currentLayout = layout.wrappedValue
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Layout").font(.headline).accessibilityAddTraits(.isHeader)
+                Picker("Layout", selection: layout) {
+                    ForEach(LibraryLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Layout")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            Slider(value: $tileSize, in: 120...280, step: 4) { Text("Tile Size") }
-                .disabled(layout.wrappedValue == .list)
-            Toggle("Show Names", isOn: $showNames)
-            Toggle("Show File Type", isOn: $showFileType)
-            Slider(value: $tileGap, in: 4...44, step: 2) { Text("Gap") }
-                .disabled(layout.wrappedValue == .list)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
+                Slider(value: $tileSize, in: 120...280, step: 4) { Text("Tile size") }
+                    .disabled(currentLayout == .list)
+                Toggle("Show names", isOn: $showNames)
+                Toggle("Show file type", isOn: $showFileType)
+            }
+            .toggleStyle(.checkbox)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
+                Slider(value: $tileGap, in: 4...44, step: 2) { Text("Masonry and Justified spacing") }
+                    .disabled(!currentLayout.usesAdjustableGap)
+            }
         }
         .padding(16)
-        .frame(width: 310)
+        .frame(width: 330)
     }
 
     private var kinds: [String] {
@@ -776,7 +910,7 @@ struct LibraryView: View {
                                 ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                             }
                         case .grid:
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: tileGap)], spacing: tileGap) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: 16)], spacing: 16) {
                                 ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                             }
                         case .masonry, .justified:
@@ -824,8 +958,8 @@ struct LibraryView: View {
                     selectAllVisible()
                     return .handled
                 case "v": return pasteCaptures() ? .handled : .ignored
-                case "c" where !selectedCaptures.isEmpty:
-                    copyForAgent(selectedCaptures)
+                case "c" where !selectedIDs.isEmpty:
+                    copyForAgent(selectionIDsForCopy)
                     return .handled
                 default: return .ignored
                 }
@@ -837,15 +971,18 @@ struct LibraryView: View {
 
     private var emptyResults: some View {
         let unfilteredLibrary = model.scope == "all" && model.space == nil && model.tag == nil
-            && model.query.isEmpty && model.kind == nil && model.preference == nil && dateFilter == nil
-        return VStack(spacing: 16) {
-            Image(systemName: unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
-                .font(.system(size: unfilteredLibrary ? 38 : 30, weight: .medium))
+            && model.query.isEmpty && model.kind == nil && model.preference == nil && model.createdSince == nil
+        let starred = model.scope == "favorites" && model.query.isEmpty
+            && model.kind == nil && model.preference == nil && model.createdSince == nil
+        return VStack(spacing: 8) {
+            Image(systemName: starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
+                .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
+                .padding(.bottom, 8)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
-            if model.scope == "favorites", model.query.isEmpty {
+            if starred {
                 Text("Star a capture to keep it here.").foregroundStyle(.secondary)
             }
             if unfilteredLibrary {
@@ -881,14 +1018,27 @@ struct LibraryView: View {
     }
 
     private func selectAllVisible() {
-        let ids = visibleCaptures.map(\.id)
-        selectedIDs = Set(ids)
-        selection = ids.last
-        anchor = ids.first
-        peeking = false
+        selectAllTask?.cancel()
+        let vault = model.vault
+        let filter = model.captureFilter
+        let args = model.captureArguments
+        selectAllTask = Task {
+            do {
+                let data = try await VaultRPC.call("list_ids", args, vault: vault)
+                guard !Task.isCancelled, model.vault == vault, model.captureFilter == filter else { return }
+                let ids = visibleIDs(try JSONDecoder().decode([String].self, from: data))
+                selectedIDs = Set(ids)
+                selection = ids.first
+                anchor = ids.first
+                peeking = false
+            } catch {
+                if !Task.isCancelled, model.vault == vault { model.error = error.localizedDescription }
+            }
+        }
     }
 
     private func selectOnly(_ id: String?) {
+        selectAllTask?.cancel()
         selection = id
         anchor = id
         selectedIDs = id.map { [$0] } ?? []
@@ -896,6 +1046,7 @@ struct LibraryView: View {
     }
 
     private func pick(_ id: String, extending: Bool, toggling: Bool = false) {
+        selectAllTask?.cancel()
         peeking = false
         if extending, let anchor {
             let ids = visibleCaptures.map(\.id)
@@ -919,24 +1070,24 @@ struct LibraryView: View {
     private var selectionBar: some View {
         HStack {
             Menu("\(selectedIDs.count) selected") {
-                bulkActions(selectedCaptures)
+                bulkActions(selectedIDs.sorted())
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             if model.scope == "trash" {
                 Button("Restore Selection", systemImage: "arrow.uturn.backward") {
-                    organize("restore", captures: selectedCaptures)
+                    organize("restore", ids: selectedIDs.sorted())
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .disabled(bulkBusy)
             } else {
-                Button("Star Selection", systemImage: "star") { organize("star", captures: selectedCaptures) }
+                Button("Star Selection", systemImage: "star") { organize("star", ids: selectedIDs.sorted()) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .disabled(bulkBusy)
             }
-            Button("Copy for Agent", systemImage: "doc.on.doc") { copyForAgent(selectedCaptures) }
+            Button("Copy for Agent", systemImage: "doc.on.doc") { copyForAgent(selectionIDsForCopy) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
             Button("Clear Selection", systemImage: "xmark") { selectOnly(nil) }
@@ -951,8 +1102,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func bulkActions(_ captures: [Capture]) -> some View {
-        let ids = captures.map(\.id)
+    private func bulkActions(_ ids: [String]) -> some View {
         if model.scope == "trash" {
             Button("Restore from Trash") { organize("restore", ids: ids) }
                 .disabled(bulkBusy)
@@ -966,7 +1116,7 @@ struct LibraryView: View {
                     }
                 }
                 .disabled(model.spaces.isEmpty)
-                let spaces = Set(captures.flatMap(\.spaces)).sorted()
+                let spaces = model.spaces
                 Menu("Remove from Space") {
                     ForEach(spaces, id: \.self) { space in
                         Button(space) { organize("remove_space", ids: ids, name: space) }
@@ -982,7 +1132,7 @@ struct LibraryView: View {
                         Button(tag) { organize("add_tag", ids: ids, name: tag) }
                     }
                 }
-                let tags = Set(captures.flatMap(\.tags)).sorted()
+                let tags = model.tags
                 Menu("Remove Tag") {
                     ForEach(tags, id: \.self) { tag in
                         Button(tag) { organize("remove_tag", ids: ids, name: tag) }
@@ -1000,11 +1150,7 @@ struct LibraryView: View {
             }
             .disabled(bulkBusy)
         }
-        Button("Copy for Agent") { copyForAgent(captures) }
-    }
-
-    private func organize(_ action: String, captures: [Capture]) {
-        organize(action, ids: captures.map(\.id))
+        Button("Copy for Agent") { copyForAgent(selectionIDsForCopy) }
     }
 
     private func organize(_ action: String, ids: [String], name: String? = nil) {
@@ -1023,9 +1169,13 @@ struct LibraryView: View {
                 _ = try await VaultRPC.call(operation, fields, vault: vault)
                 guard model.vault == vault else { return }
                 if operation == "bulk_organize" {
+                    if let action = fields["action"] as? String, ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar"].contains(action) {
+                        selectOnly(nil)
+                    }
                     model.refresh()
                 } else {
                     await loadStacks()
+                    if operation == "create_stack" { selectOnly(nil) }
                 }
             } catch {
                 if model.vault == vault { model.error = error.localizedDescription }
@@ -1051,28 +1201,44 @@ struct LibraryView: View {
 
     private func toggleStack(_ item: Capture) {
         guard let stack = stacks[item.id] else { return }
-        if expandedStacks.remove(stack) == nil { expandedStacks.insert(stack) }
+        if expandedStacks.remove(stack) == nil {
+            expandedStacks.insert(stack)
+        } else {
+            selectOnly(visibleCaptures.first { stacks[$0.id] == stack }?.id)
+        }
     }
 
-    private func copyForAgent(_ captures: [Capture] = [], space: String? = nil) {
+    private var selectionIDsForCopy: [String] {
+        let loaded = visibleCaptures.map(\.id).filter(selectedIDs.contains)
+        return loaded + selectedIDs.subtracting(loaded).sorted()
+    }
+
+    private func copyForAgent(_ ids: [String] = [], space: String? = nil) {
         let vault = model.vault
         let clipboard = NSPasteboard.general
         let changeCount = clipboard.changeCount
         Task {
-            var items = captures
             do {
-                if let space {
-                    let limit = 1000
-                    while true {
-                        let data = try await VaultRPC.call("list",
-                            ["space": space, "offset": items.count, "limit": limit], vault: vault)
-                        let page = try JSONDecoder().decode([Capture].self, from: data)
-                        items += page
-                        if page.count < limit { break }
+                let markdown = try await Task.detached(priority: .userInitiated) {
+                    var ids = ids
+                    if let space {
+                        let data = try await VaultRPC.call("list_ids", ["space": space], vault: vault)
+                        ids = try JSONDecoder().decode([String].self, from: data)
                     }
-                }
-                guard model.vault == vault, clipboard.changeCount == changeCount, !items.isEmpty else { return }
-                let markdown = LibraryClipboard.markdown(items, space: space)
+                    guard !ids.isEmpty else { return "" }
+                    var markdown = space.map {
+                        "# \($0.components(separatedBy: .newlines).joined(separator: " "))\n\n"
+                    } ?? ""
+                    for start in stride(from: 0, to: ids.count, by: 16) {
+                        let batch = Array(ids[start..<min(start + 16, ids.count)])
+                        let data = try await VaultRPC.call("read_batch", ["ids": batch], vault: vault)
+                        let items = try JSONDecoder().decode([Capture].self, from: data)
+                        if start > 0 { markdown += "\n\n---\n\n" }
+                        markdown += LibraryClipboard.markdown(items)
+                    }
+                    return markdown
+                }.value
+                guard model.vault == vault, clipboard.changeCount == changeCount, !markdown.isEmpty else { return }
                 clipboard.clearContents()
                 if !clipboard.setString(markdown, forType: .string) {
                     throw LibraryFailure("Could not copy captures to the clipboard.")
@@ -1162,7 +1328,7 @@ struct LibraryView: View {
             return .handled
         }
         if key == .delete, !selectedIDs.isEmpty, model.scope != "trash" {
-            organize("trash", captures: selectedCaptures)
+            organize("trash", ids: selectedIDs.sorted())
             return .handled
         }
         guard let selected else { return .ignored }
@@ -1256,7 +1422,7 @@ struct LibraryView: View {
         .id(item.id)
         .contextMenu {
             if active && selectedIDs.count > 1 {
-                bulkActions(selectedCaptures)
+                bulkActions(selectedIDs.sorted())
             } else {
                 itemActions(item)
             }
@@ -1376,6 +1542,8 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     Divider()
+                    CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
+                        .id(model.vault.appendingPathComponent(item.id))
                     LabeledContent("Kind", value: item.kind.capitalized)
                     LabeledContent("Saved", value: Date(timeIntervalSince1970: Double(item.created_at)).formatted(date: .abbreviated, time: .omitted))
                     if !item.spaces.isEmpty {
@@ -1428,7 +1596,7 @@ struct LibraryView: View {
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
         Button("Edit…") { editor = CaptureDraft(item) }
-        Button("Copy for Agent") { copyForAgent([item]) }
+        Button("Copy for Agent") { copyForAgent([item.id]) }
         if showStacks, let stack = stacks[item.id], stackCounts[stack, default: 0] > 1 {
             Button(expandedStacks.contains(stack) ? "Collapse Stack" : "Open Stack") { toggleStack(item) }
         }
@@ -1704,34 +1872,41 @@ private struct SpaceAssignment: View {
 private struct LaterEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
+    @State private var choosingDate = false
     let dueAt: Int?
     let save: (Date?) -> Void
 
     init(dueAt: Int?, save: @escaping (Date?) -> Void) {
         self.dueAt = dueAt
         self.save = save
-        _date = State(initialValue: dueAt.map { Date(timeIntervalSince1970: Double($0)) } ?? .now.addingTimeInterval(86400))
+        _date = State(initialValue: dueAt.map { Date(timeIntervalSince1970: Double($0)) } ?? LaterPreset.choices().first?.date ?? .now)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Save for Later").font(.headline)
-            DatePicker("Due Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-            HStack {
-                if dueAt != nil {
-                    Button("Return Now") {
-                        save(nil)
-                        dismiss()
+            ForEach(LaterPreset.choices(), id: \.key) { preset in
+                Button { save(preset.date); dismiss() } label: {
+                    HStack {
+                        Text(preset.title)
+                        Spacer()
+                        Text(preset.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                        Text(preset.key).foregroundStyle(.secondary)
                     }
                 }
+                .keyboardShortcut(KeyEquivalent(Character(preset.key)), modifiers: [])
+            }
+            Button("Pick a date…") { choosingDate = true }
+            if choosingDate {
+                DatePicker("Due Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                Button("Schedule") { save(date); dismiss() }
+                    .disabled(date <= .now)
+                    .keyboardShortcut(.defaultAction)
+            }
+            HStack {
+                if dueAt != nil { Button("Return Now") { save(nil); dismiss() } }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Schedule") {
-                    save(date)
-                    dismiss()
-                }
-                .disabled(date <= .now)
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -1741,6 +1916,8 @@ private struct LaterEditor: View {
 
 private enum LibraryLayout: String, Codable, CaseIterable {
     case grid = "Grid", masonry = "Masonry", justified = "Justified", list = "List"
+
+    var usesAdjustableGap: Bool { self == .masonry || self == .justified }
 
     var icon: String {
         switch self {

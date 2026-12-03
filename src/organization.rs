@@ -3,6 +3,29 @@
 use super::*;
 
 impl Store {
+    pub(super) fn list_ids(&self, args: &Map<String, Value>) -> Result<Vec<String>> {
+        let (filter, mut values) = Self::capture_filter(args)?;
+        let order = self.capture_order(args, &mut values)?;
+        let mut statement = self.db.prepare(&format!(
+            "SELECT c.id FROM captures c {filter} ORDER BY {order}"
+        ))?;
+        let rows = statement.query_map(params_from_iter(values), |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub(super) fn read_batch(&self, args: &Map<String, Value>) -> Result<Value> {
+        let ids: Vec<String> =
+            serde_json::from_value(args.get("ids").cloned().context("ids are required")?)?;
+        ensure!(ids.len() <= 16, "read_batch accepts at most 16 IDs");
+        let tx = self.db.unchecked_transaction()?;
+        let captures = ids
+            .iter()
+            .map(|id| self.read(&tx, id))
+            .collect::<Result<Vec<_>>>()?;
+        tx.commit()?;
+        Ok(serde_json::to_value(captures)?)
+    }
+
     pub(super) fn organize(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
         // This independent table deliberately does not participate in sync schema versioning.
         if op == "list_stacks" {
@@ -43,6 +66,29 @@ impl Store {
             } else {
                 None
             };
+            let simple_update = match action {
+                "star" => Some("UPDATE captures SET favorite = 1 WHERE id = ?"),
+                "unstar" => Some("UPDATE captures SET favorite = 0 WHERE id = ?"),
+                "trash" => Some("UPDATE captures SET trashed = 1 WHERE id = ?"),
+                "restore" => Some("UPDATE captures SET trashed = 0 WHERE id = ?"),
+                "archive" => Some(
+                    "UPDATE captures SET triage = 'archive', inbox = 0, due_at = NULL WHERE id = ?",
+                ),
+                "inbox" => Some(
+                    "UPDATE captures SET triage = 'inbox', inbox = 1, due_at = NULL WHERE id = ?",
+                ),
+                _ => None,
+            };
+            if let Some(sql) = simple_update {
+                {
+                    let mut statement = tx.prepare(sql)?;
+                    for id in ids {
+                        ensure!(statement.execute([&id])? == 1, "capture {id} is missing");
+                    }
+                }
+                tx.commit()?;
+                return Ok(Value::Null);
+            }
             for id in ids {
                 let capture = self.read(&tx, &id)?;
                 let mut fields = Map::new();
@@ -69,16 +115,6 @@ impl Store {
                         }
                         fields.insert(key.into(), serde_json::to_value(values)?);
                     }
-                    "star" | "unstar" => {
-                        fields.insert("favorite".into(), (action == "star").into());
-                    }
-                    "trash" | "restore" => {
-                        fields.insert("trashed".into(), (action == "trash").into());
-                    }
-                    "archive" | "inbox" => {
-                        fields.insert("triage".into(), action.into());
-                        fields.insert("due_at".into(), Value::Null);
-                    }
                     _ => bail!("unknown organization action {action}"),
                 }
                 self.write_capture(&tx, "update", &fields, None, None)?;
@@ -103,8 +139,12 @@ impl Store {
             };
             for id in ids {
                 if let Some(stack) = &stack {
-                    let capture = self.read(&tx, &id)?;
-                    ensure!(!capture.trashed, "cannot stack a trashed capture");
+                    let trashed: bool = tx
+                        .query_row("SELECT trashed FROM captures WHERE id = ?", [&id], |row| {
+                            row.get(0)
+                        })
+                        .with_context(|| format!("read capture {id}"))?;
+                    ensure!(!trashed, "cannot stack a trashed capture");
                     tx.execute(
                         "INSERT INTO library_stack_members(capture_id, stack) VALUES (?, ?)
                          ON CONFLICT(capture_id) DO UPDATE SET stack = excluded.stack",
@@ -127,4 +167,37 @@ impl Store {
         tx.commit()?;
         Ok(Value::Null)
     }
+}
+
+/// Applies case-insensitive removals before additions, retaining existing order.
+pub(super) fn apply_membership_delta(
+    args: &Map<String, Value>,
+    add: &str,
+    remove: &str,
+    values: &mut Vec<String>,
+) -> Result<bool> {
+    let names = |key| -> Result<Vec<String>> {
+        let Some(value) = args.get(key) else {
+            return Ok(Vec::new());
+        };
+        let names: Vec<String> = serde_json::from_value(value.clone())
+            .with_context(|| format!("{key} must be an array of strings"))?;
+        Ok(names
+            .into_iter()
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .collect())
+    };
+    let removals = names(remove)?;
+    let additions = names(add)?;
+    let original_len = values.len();
+    values.retain(|value| !removals.iter().any(|name| name.eq_ignore_ascii_case(value)));
+    let mut changed = values.len() != original_len;
+    for name in additions {
+        if !values.iter().any(|value| name.eq_ignore_ascii_case(value)) {
+            values.push(name);
+            changed = true;
+        }
+    }
+    Ok(changed)
 }

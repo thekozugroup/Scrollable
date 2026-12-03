@@ -125,7 +125,6 @@ fn live_permissions_revoke_and_write_ceiling_is_enforced() {
         call(4, "save", json!({"title":"revoked"}))["error"]["code"],
         -32602
     );
-    drop(call);
     drop(input);
     assert!(child.wait().unwrap().success());
     let disabled = run(&["mcp", "serve", "--vault", path, "--allow-add"], &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save","arguments":{"title":"blocked"}}}).to_string());
@@ -228,7 +227,7 @@ fn scrollable_agent_tools_are_local_and_permission_scoped() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert!(
-        responses[0]["result"]["structuredContent"]["items"][0]["capture"]["body"]
+        responses[0]["result"]["structuredContent"]["data"]["items"][0]["capture"]["body"]
             == "local content"
     );
     assert!(responses[1]["result"]["content"][0]["text"]
@@ -391,8 +390,7 @@ fn managed_binary_and_multiple_filters() {
     let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_find","arguments":{"types":["file","note"],"tags":["one","two"],"spaces":["A","B"],"space_match":"all","limit":1,"offset":1}}});
     let result: Value =
         serde_json::from_slice(&run(&["mcp", "--vault", path], &req.to_string()).stdout).unwrap();
-    let captures: Value =
-        serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let captures = &result["result"]["structuredContent"]["data"]["items"];
     assert_eq!(captures.as_array().unwrap().len(), 1);
 }
 
@@ -499,7 +497,6 @@ fn differential_reference_find_get_read() {
             "{local_result}"
         );
     }
-    drop(reference_call);
     drop(input);
     assert!(reference.wait().unwrap().success());
 }
@@ -574,5 +571,150 @@ fn bulk_retry_keys_are_atomic_across_processes_and_restarts() {
     assert_ne!(
         response["result"]["structuredContent"]["items"][0]["capture"]["id"],
         response["result"]["structuredContent"]["items"][1]["capture"]["id"]
+    );
+}
+
+#[test]
+fn prefixed_pagination_envelopes_and_open_uris() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let mut ids = Vec::new();
+    for title in ["First", "Second", "Third"] {
+        let saved = run(
+            &["rpc", "--vault", path],
+            &json!({"op":"save","args":{"title":title,"body":"test body"}}).to_string(),
+        );
+        ids.push(
+            serde_json::from_slice::<Value>(&saved.stdout).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let call = |name: &str, arguments: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap()
+    };
+    let first = call("scrollable_find", json!({"limit":1}));
+    let envelope = &first["result"]["structuredContent"];
+    assert_eq!(envelope["schemaVersion"], "scrollable.cli/v1");
+    assert_eq!(envelope["command"], "capture.find");
+    assert_eq!(envelope["page"]["total"], 3);
+    assert_eq!(envelope["page"]["hasMore"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(first["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap(),
+        *envelope
+    );
+    let cursor = envelope["page"]["nextCursor"].as_str().unwrap();
+    let second = call("scrollable_find", json!({"limit":1,"cursor":cursor}));
+    assert_ne!(
+        envelope["data"]["items"][0]["id"],
+        second["result"]["structuredContent"]["data"]["items"][0]["id"]
+    );
+    assert_eq!(
+        call("scrollable_find", json!({"limit":2,"cursor":cursor}))["result"]["isError"],
+        true
+    );
+    for uri in [
+        format!("scrollable://open/{}", ids[0]),
+        format!("resurf://open/{}", ids[0]),
+        format!("https://resurf.so/open#{}", ids[0]),
+    ] {
+        let get = call("scrollable_get", json!({"ids":[uri]}));
+        assert_eq!(
+            get["result"]["structuredContent"]["data"]["items"][0]["capture"]["id"],
+            ids[0]
+        );
+        let read = call("scrollable_read", json!({"uri":uri}));
+        assert!(read["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("test body"));
+    }
+    assert_eq!(
+        call(
+            "scrollable_get",
+            json!({"ids":["missing"],"require_all":true})
+        )["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(
+        call("scrollable_read", json!({"uri":"resurf://open/missing"}))["result"]["isError"],
+        true
+    );
+}
+
+#[test]
+fn concurrent_mcp_clients_merge_atomic_organization_updates() {
+    use std::io::{BufRead, BufReader};
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    std::fs::write(
+        vault.path().join("agent-permissions.json"),
+        r#"{"organize":true}"#,
+    )
+    .unwrap();
+    let saved = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"save","args":{"title":"Before","tags":["Old"],"spaces":["Old"]}}).to_string(),
+    );
+    let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    let id = capture["id"].as_str().unwrap();
+    let mut clients: Vec<_> = (0..2)
+        .map(|_| {
+            Command::new(env!("CARGO_BIN_EXE_scrollable"))
+                .args(["mcp", "serve", "--vault", path, "--allow-write"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let requests = [
+        json!({"name":"scrollable_organize","arguments":{"id":id,"add_tags":["Alpha"],"add_spaces":["A"],"remove_tags":["Old"],"pin":true}}),
+        json!({"name":"scrollable_update","arguments":{"id":id,"add_tags":["Beta"],"add_spaces":["B"],"remove_spaces":["Old"],"title":"After"}}),
+    ];
+    for (client, request) in clients.iter_mut().zip(requests) {
+        let input = client.stdin.as_mut().unwrap();
+        writeln!(
+            input,
+            "{}",
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":request})
+        )
+        .unwrap();
+        input.flush().unwrap();
+    }
+    for client in &mut clients {
+        let mut line = String::new();
+        BufReader::new(client.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response["result"]["isError"].is_null(), "{response}");
+        drop(client.stdin.take());
+        assert!(client.wait().unwrap().success());
+    }
+    let read = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"read","args":{"id":id}}).to_string(),
+    );
+    let result: Value = serde_json::from_slice(&read.stdout).unwrap();
+    assert_eq!(result["title"], "After");
+    assert_eq!(result["favorite"], true);
+    for (field, expected) in [("tags", ["Alpha", "Beta"]), ("spaces", ["A", "B"])] {
+        let mut values: Vec<_> = result[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        values.sort_unstable();
+        assert_eq!(values, expected);
+    }
+    let denied = run(&["mcp","serve","--vault",path], &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_organize","arguments":{"id":id,"add_tags":["Denied"]}}}).to_string());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&denied.stdout).unwrap()["error"]["code"],
+        -32602
     );
 }

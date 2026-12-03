@@ -199,7 +199,7 @@ impl Store {
                 "triage":capture.triage,"due_at":capture.due_at,"favorite":capture.favorite}})
             .to_string();
             let organization =
-                json!({"scrollable":{"tags":capture.tags,"spaces":capture.spaces}}).to_string();
+                json!({"scrollable":{"tags":capture.tags,"spaces":capture.spaces,"authors":capture.authors,"attribution":capture.attribution}}).to_string();
             writer.write_record(headers.iter().map(|header| match *header {
                 "capture_id" => capture.id.as_str(),
                 "type" => public_kind(&capture.kind, capture.file.is_some()),
@@ -327,8 +327,17 @@ fn parse_row(
         .as_str()
         .filter(|kind| !kind.trim().is_empty())
         .unwrap_or(kind);
-    let fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
+    let mut fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
         "spaces":spaces,"tags":tags,"preference":preference,"triage":triage,"due_at":due_at,"favorite":favorite});
+    if let Some(value) = organization.get("authors") {
+        let authors: Vec<super::authors::Author> = serde_json::from_value(value.clone())?;
+        super::authors::validate(&authors)?;
+        fields["authors"] = value.clone();
+    }
+    if let Some(value) = organization.get("attribution") {
+        ensure!(value.is_null() || value.is_string(), "invalid attribution");
+        fields["attribution"] = value.clone();
+    }
     let mut id = field("capture_id").to_owned();
     if id.is_empty() {
         let identity = serde_json::to_vec(&(&fields, created_at))?;

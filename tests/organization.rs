@@ -91,3 +91,139 @@ fn saved_date_applies_to_list_and_count() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn selection_and_copy_reach_all_pages_with_real_capture_content() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let first = store.call(
+        "save",
+        &json!({
+            "title":"First record", "space":"Research", "body":"A real source excerpt.",
+            "url":"https://example.org/source", "preference":"like"
+        }),
+    )?;
+    for index in 0..1001 {
+        store.call(
+            "save",
+            &json!({
+                "title":format!("Reference {index}"), "space":"Research",
+                "body":format!("Unique reference excerpt {index}."), "tags":["reference"]
+            }),
+        )?;
+    }
+    let other = store.call(
+        "save",
+        &json!({"title":"Outside Research", "body":"Other content"}),
+    )?;
+    let args = json!({"space":"Research","limit":60,"created_since":first["created_at"]});
+    let ids = store.call("list_ids", &args)?;
+    let ids = ids.as_array().unwrap();
+    assert_eq!(ids.len(), 1002);
+    assert_eq!(ids.last(), Some(&first["id"]));
+    assert!(ids.iter().all(|id| id.is_string()));
+    assert_eq!(store.call("count", &args)?, json!(1002));
+    let mut copied = 0;
+    for batch in ids.chunks(16) {
+        let captures = store.call("read_batch", &json!({"ids":batch}))?;
+        for (capture, id) in captures.as_array().unwrap().iter().zip(batch) {
+            assert_eq!(&capture["id"], id);
+            assert!(!capture["body"].as_str().unwrap().is_empty());
+            if id == &first["id"] {
+                assert_eq!(capture["body"], first["body"]);
+                assert_eq!(capture["url"], first["url"]);
+                assert_eq!(capture["preference"], first["preference"]);
+            }
+            copied += 1;
+        }
+    }
+    assert_eq!(copied, ids.len());
+    store.call("bulk_organize", &json!({"ids":ids,"action":"star"}))?;
+    assert_eq!(
+        store.call("count", &json!({"space":"Research","scope":"favorites"}))?,
+        json!(1002)
+    );
+    assert_eq!(
+        store.call("read", &json!({"id":other["id"]}))?["favorite"],
+        false
+    );
+    Ok(())
+}
+
+#[test]
+fn concurrent_membership_deltas_merge_under_the_write_transaction() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let first = Store::open(vault.path())?;
+    let second = Store::open(vault.path())?;
+    let saved = first.call(
+        "save",
+        &json!({
+            "title":"Keep title", "spaces":["Keep","Old Space"], "tags":["Old Tag","Keep"]
+        }),
+    )?;
+    let id = &saved["id"];
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| -> Result<()> {
+        let start = &barrier;
+        let worker = scope.spawn(move || {
+            start.wait();
+            second.call(
+                "update",
+                &json!({
+                    "id":id,"add_tags":["Beta","KEEP"],"add_spaces":["B","KEEP"],
+                    "remove_tags":["old tag"],"remove_spaces":["old space"]
+                }),
+            )
+        });
+        barrier.wait();
+        first.call(
+            "update",
+            &json!({"id":id,"add_tags":["Alpha"],"add_spaces":["A"]}),
+        )?;
+        worker.join().unwrap()?;
+        Ok(())
+    })?;
+    let result = first.call("read", &json!({"id":id}))?;
+    assert_eq!(result["title"], "Keep title");
+    assert_eq!(result["space"], "Keep");
+    for (field, expected) in [
+        ("tags", ["Alpha", "Beta", "Keep"]),
+        ("spaces", ["A", "B", "Keep"]),
+    ] {
+        let mut names: Vec<_> = result[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, expected);
+    }
+    assert!(first
+        .call(
+            "update",
+            &json!({"id":id,"add_tags":["Rollback"],"remove_spaces":true})
+        )
+        .is_err());
+    assert_eq!(first.call("read", &json!({"id":id}))?, result);
+    Ok(())
+}
+
+#[test]
+fn scope_badges_match_filtered_counts() -> anyhow::Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    for fields in [
+        json!({"title":"one","favorite":true}),
+        json!({"title":"two","triage":"archive"}),
+        json!({"title":"three","triage":"later","due_at":4102444800_i64}),
+        json!({"title":"four","favorite":true,"trashed":true}),
+    ] {
+        store.call("save", &fields)?;
+    }
+    let counts = store.call("scope_counts", &json!({}))?;
+    for scope in ["all", "inbox", "later", "archive", "favorites", "trash"] {
+        assert_eq!(counts[scope], store.call("count", &json!({"scope":scope}))?);
+    }
+    Ok(())
+}
