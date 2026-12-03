@@ -13,6 +13,7 @@ private struct CSVImportResult: Decodable {
     let imported: Int
     let skipped: Int
     let invalid: Int
+    let problems: [String]?
 }
 
 private struct CSVExportResult: Decodable {
@@ -23,13 +24,15 @@ private final class DataSettingsStatus: ObservableObject {
     @Published var working = false
     @Published var message: String?
     @Published var preview: CSVPreview?
-    var csv: URL?
+    var source: URL?
+    var isResurf = false
     var previewVault: URL?
 }
 
 struct DataSettings: View {
     @ObservedObject var model: LibraryModel
     @StateObject private var status = DataSettingsStatus()
+    @State private var confirmingResurf = false
 
     var body: some View {
         Form {
@@ -45,12 +48,25 @@ struct DataSettings: View {
                     Button("Export CSV…") { exportCSV() }
                 }
                 .disabled(status.working)
-                if let preview = status.preview {
+                if !status.isResurf, let preview = status.preview {
                     Text("\(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
                     ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
                         Text(problem).textSelection(.enabled)
                     }
-                    Button("Import Valid Rows") { importCSV() }
+                    Button("Import Valid Rows") { importTransfer() }
+                        .disabled(status.working || preview.valid == 0 || status.previewVault != model.vault)
+                }
+            }
+            Section("Resurf 2.x vault") {
+                Text("Choose an unzipped Resurf vault folder. Scrollable previews supported captures and copies them into this library.")
+                Button("Choose Resurf Vault…") { chooseResurf() }
+                    .disabled(status.working)
+                if status.isResurf, let preview = status.preview {
+                    Text("\(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                    ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
+                        Text(problem).textSelection(.enabled)
+                    }
+                    Button("Import Valid Captures…") { confirmingResurf = true }
                         .disabled(status.working || preview.valid == 0 || status.previewVault != model.vault)
                 }
             }
@@ -58,9 +74,15 @@ struct DataSettings: View {
             if let message = status.message { Text(message).textSelection(.enabled) }
         }
         .padding()
+        .confirmationDialog("Import Resurf Captures?", isPresented: $confirmingResurf) {
+            Button("Import Valid Captures") { importTransfer() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Copy \(status.preview?.valid ?? 0) supported captures into this Scrollable library. The original vault stays read-only.")
+        }
         .onChange(of: model.vault) { _, _ in
             status.preview = nil
-            status.csv = nil
+            status.source = nil
             status.previewVault = nil
         }
     }
@@ -70,20 +92,35 @@ struct DataSettings: View {
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        previewTransfer(url, isResurf: false)
+    }
+
+    private func chooseResurf() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Unzipped Resurf Vault"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        previewTransfer(url, isResurf: true)
+    }
+
+    private func previewTransfer(_ url: URL, isResurf: Bool) {
         let vault = model.vault
+        status.isResurf = isResurf
         status.preview = nil
-        status.csv = nil
+        status.source = nil
         status.previewVault = nil
         status.message = nil
         status.working = true
         Task {
             defer { status.working = false }
             do {
-                let data = try await VaultRPC.call("csv_preview", ["path": url.path], vault: vault)
+                let data = try await VaultRPC.call(isResurf ? "resurf_preview" : "csv_preview", ["path": url.path], vault: vault)
                 let preview = try JSONDecoder().decode(CSVPreview.self, from: data)
                 guard model.vault == vault else { return }
                 status.preview = preview
-                status.csv = url
+                status.source = url
                 status.previewVault = vault
                 status.message = "Preview: \(url.lastPathComponent)"
             } catch {
@@ -92,24 +129,26 @@ struct DataSettings: View {
         }
     }
 
-    private func importCSV() {
-        guard let url = status.csv, let vault = status.previewVault, vault == model.vault else { return }
+    private func importTransfer() {
+        guard let url = status.source, let vault = status.previewVault, vault == model.vault else { return }
+        let operation = status.isResurf ? "resurf_import" : "csv_import"
         status.working = true
         status.message = nil
         Task {
             defer { status.working = false }
             do {
-                let data = try await VaultRPC.call("csv_import", ["path": url.path], vault: vault)
+                let data = try await VaultRPC.call(operation, ["path": url.path], vault: vault)
                 let result = try JSONDecoder().decode(CSVImportResult.self, from: data)
                 status.preview = nil
-                status.csv = nil
+                status.source = nil
                 status.previewVault = nil
-                status.message = "Imported \(result.imported); skipped \(result.skipped); invalid \(result.invalid)."
+                status.message = (["Imported \(result.imported); skipped \(result.skipped); invalid \(result.invalid)."] +
+                    (result.problems ?? [])).joined(separator: "\n")
                 if model.vault == vault { model.refresh() }
             } catch {
-                status.message = "Import failed: \(error.localizedDescription). Preview the CSV again before retrying."
+                status.message = "Import failed: \(error.localizedDescription). Preview the source again before retrying."
                 status.preview = nil
-                status.csv = nil
+                status.source = nil
                 status.previewVault = nil
             }
         }

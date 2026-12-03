@@ -6,6 +6,7 @@ struct Capture: Codable, Identifiable, Equatable {
     let title: String
     let kind: String
     let body: String
+    var attribution: String?
     let url: String?
     let space: String?
     let spaces: [String]
@@ -69,10 +70,12 @@ final class LibraryModel: ObservableObject {
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
+    @Published var source: String? { didSet { if oldValue != source { scheduleRefresh() } } }
+    @Published var pinnedOnly = false { didSet { if oldValue != pinnedOnly { scheduleRefresh() } } }
     @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
     @Published var createdSince: Int? { didSet { if oldValue != createdSince { scheduleRefresh() } } }
-    @Published var sort = "newest" { didSet { if oldValue != sort { scheduleRefresh() } } }
+    @Published var sort = "relevance" { didSet { if oldValue != sort { scheduleRefresh() } } }
     @Published var shuffleSeed = 0 { didSet { if oldValue != shuffleSeed { scheduleRefresh() } } }
     @Published private(set) var scopeCounts: [String: Int] = [:]
     @Published private(set) var totalCount = 0
@@ -110,12 +113,15 @@ final class LibraryModel: ObservableObject {
     func switchVault(_ url: URL) {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
-        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil
+        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
         items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]
         refresh()
     }
 
-    func refresh() { scheduleRefresh(delay: false) }
+    func refresh() {
+        scheduleRefresh(delay: false)
+        LaterNotifications.shared.reconcile()
+    }
 
     private func scheduleRefresh(delay: Bool = true) {
         generation += 1
@@ -142,6 +148,8 @@ final class LibraryModel: ObservableObject {
         filter["space"] = space
         filter["tag"] = tag
         filter["kind"] = kind
+        filter["source"] = source
+        filter["pinned"] = pinnedOnly ? "true" : nil
         filter["preference"] = preference
         filter["created_since"] = createdSince.map(String.init)
         return filter
@@ -150,6 +158,7 @@ final class LibraryModel: ObservableObject {
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
         args["seed"] = shuffleSeed
+        args["pinned"] = pinnedOnly ? true : nil
         args["created_since"] = createdSince
         return args
     }

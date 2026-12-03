@@ -227,3 +227,35 @@ fn scope_badges_match_filtered_counts() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn command_filters_respect_scope_and_match_youtube_authorities() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let save = |url: &str, favorite, scope| {
+        store.call(
+            "save",
+            &json!({
+                "title":url, "body":"Clip", "kind":"link", "url":url,
+                "favorite":favorite, "triage":scope, "space":"Research"
+            }),
+        )
+    };
+    let intended = save("https://WWW.YouTube.com/watch?v=abc", true, "inbox")?;
+    let short = save("https://youtu.be?v=abc", false, "inbox")?;
+    save("https://youtube.com@other.example/", true, "inbox")?;
+    save("https://evil-youtube.com/watch", true, "inbox")?;
+    save("https://youtube.com.evil.example/watch", true, "inbox")?;
+    save("https://example.com/youtube.com", true, "inbox")?;
+    save("https://youtube.com/watch", true, "archive")?;
+    let args = json!({"scope":"inbox","space":"Research","source":"youtube","pinned":true,"kind":"link","query":"Clip"});
+    assert_eq!(store.call("count", &args)?, json!(1));
+    assert_eq!(store.call("list_ids", &args)?, json!([intended["id"]]));
+    assert_eq!(store.call("list", &args)?, json!([intended]));
+    let unpinned = json!({"scope":"inbox","source":"youtube"});
+    assert_eq!(
+        store.call("list_ids", &unpinned)?,
+        json!([short["id"], intended["id"]])
+    );
+    Ok(())
+}

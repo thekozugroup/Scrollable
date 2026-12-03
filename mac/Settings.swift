@@ -73,6 +73,7 @@ struct ScrollableSettings: View {
                     }.formStyle(.grouped)
                 default:
                     Form {
+                        LaterNotificationSettings()
                         LabeledContent("Library folder") {
                             Text(model.vault.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                         }

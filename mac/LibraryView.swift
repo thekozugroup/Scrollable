@@ -10,12 +10,16 @@ struct LibraryView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @AppStorage("libraryTileSize") private var tileSize = 155.0
     @AppStorage("libraryTileGap") private var tileGap = 32.0
     @AppStorage("libraryShowNames") private var showNames = true
     @AppStorage("libraryShowFileType") private var showFileType = true
     @State private var displaySettings = false
     @State private var showingSearch = false
+    @State private var showingCommandBar = false
+    @State private var showingMediaWidget = false
+    @State private var pendingCommand: LibraryCommand?
     @State private var backStack: [Destination] = []
     @State private var forwardStack: [Destination] = []
     @FocusState private var searchFocused: Bool
@@ -68,7 +72,7 @@ struct LibraryView: View {
 
     private var showStacks: Bool {
         model.scope == "all" && model.tag == nil && model.query.isEmpty
-            && model.kind == nil && model.preference == nil && model.createdSince == nil
+            && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
     }
 
     private var stackCounts: [String: Int] {
@@ -250,6 +254,21 @@ struct LibraryView: View {
         .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil && aiCapture == nil ? goActions : nil)
         .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $showingCommandBar, onDismiss: runPendingCommand) {
+            LibraryCommandBar(scopeTitle: title, run: deferCommand, cancel: { showingCommandBar = false })
+        }
+        .sheet(isPresented: $showingMediaWidget, onDismiss: runPendingCommand) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Capture Media").font(.headline)
+                Button("Add Media", systemImage: "photo.on.rectangle") { deferCommand(.media) }
+                Button("Screenshot", systemImage: "camera.viewfinder") { deferCommand(.screenshot) }
+                Button("Record", systemImage: "mic") { deferCommand(.record) }
+                Button("Cancel", role: .cancel) { showingMediaWidget = false }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(18)
+            .frame(minWidth: 230, alignment: .leading)
+        }
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
                 HStack {
@@ -600,7 +619,45 @@ struct LibraryView: View {
         var forward: (() -> Void)?
         if !backStack.isEmpty { back = { goBack() } }
         if !forwardStack.isEmpty { forward = { goForward() } }
-        return LibraryGoActions(open: openDestination, back: back, forward: forward, step: stepCapture)
+        return LibraryGoActions(open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture)
+    }
+
+    private func deferCommand(_ action: LibraryCommand) {
+        pendingCommand = action
+        showingCommandBar = false
+        showingMediaWidget = false
+    }
+
+    private func runPendingCommand() {
+        guard let action = pendingCommand else { return }
+        pendingCommand = nil
+        switch action {
+        case let .search(query):
+            if directory != nil { navigate("all") }
+            model.query = query
+            showingSearch = true
+            searchFocused = true
+        case let .kind(kind):
+            if directory != nil { navigate("all") }
+            model.kind = kind
+        case .youtube:
+            if directory != nil { navigate("all") }
+            model.source = "youtube"
+        case .pinned:
+            if directory != nil { navigate("all") }
+            model.pinnedOnly = true
+        case .note: newCapture(prefill: ["kind": "note"])
+        case .link: newCapture(prefill: ["kind": "link"])
+        case .record: QuickCaptureMenu.recordVoice(model: model)
+        case .media: model.importFiles()
+        case .screenshot: QuickCaptureMenu.screenshot(model: model)
+        case .mediaWidget: showingMediaWidget = true
+        case let .go(name): openDestination(name)
+        case .general:
+            UserDefaults.standard.set("general", forKey: "settingsPane")
+            openSettings()
+        case .space: editName(.space)
+        }
     }
 
     private func openDestination(_ name: String) {
@@ -784,16 +841,23 @@ struct LibraryView: View {
                 Text("Last 30 Days").tag(Optional(30))
                 Text("Last 365 Days").tag(Optional(365))
             }
-            if model.kind != nil || model.preference != nil || model.createdSince != nil {
+            Picker("Source", selection: $model.source) {
+                Text("Any Source").tag(nil as String?)
+                Text("YouTube").tag(Optional("youtube"))
+            }
+            Toggle("Pinned Only", isOn: $model.pinnedOnly)
+            if model.kind != nil || model.preference != nil || model.createdSince != nil || model.source != nil || model.pinnedOnly {
                 Button("Clear Filters") {
                     model.kind = nil
                     model.preference = nil
                     dateFilter = nil
                     model.createdSince = nil
+                    model.source = nil
+                    model.pinnedOnly = false
                 }
             }
         } label: {
-            Label("Filters", systemImage: model.kind == nil && model.preference == nil && model.createdSince == nil
+            Label("Filters", systemImage: model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
                   ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .labelStyle(.iconOnly)
@@ -807,6 +871,7 @@ struct LibraryView: View {
             HStack(spacing: 0) {
                 Menu {
                     Picker("Sort", selection: $model.sort) {
+                        Text("Relevance").tag("relevance")
                         Text("Newest First").tag("newest")
                         Text("Oldest First").tag("oldest")
                         Text("Title").tag("title")
@@ -971,9 +1036,9 @@ struct LibraryView: View {
 
     private var emptyResults: some View {
         let unfilteredLibrary = model.scope == "all" && model.space == nil && model.tag == nil
-            && model.query.isEmpty && model.kind == nil && model.preference == nil && model.createdSince == nil
+            && model.query.isEmpty && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
         let starred = model.scope == "favorites" && model.query.isEmpty
-            && model.kind == nil && model.preference == nil && model.createdSince == nil
+            && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
         return VStack(spacing: 8) {
             Image(systemName: starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
                 .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
@@ -1733,6 +1798,7 @@ private struct CaptureDraft: Identifiable {
     var url: String
     var spaces: [String]
     var tags: String
+    var attribution: String
 
     init(_ item: Capture? = nil) {
         captureID = item?.id
@@ -1743,6 +1809,7 @@ private struct CaptureDraft: Identifiable {
         url = item?.url ?? ""
         spaces = item?.spaces ?? []
         tags = item?.tags.joined(separator: ", ") ?? ""
+        attribution = item?.attribution ?? ""
     }
 
     var cleanedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -1763,6 +1830,10 @@ private struct CaptureDraft: Identifiable {
             "body": body,
             "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         ]
+        if kind == "quote" {
+            let source = attribution.trimmingCharacters(in: .whitespacesAndNewlines)
+            fields["attribution"] = source.isEmpty ? NSNull() as Any : source
+        }
         fields["spaces"] = spaces
         if captureID == nil && !spaces.isEmpty { fields["triage"] = "archive" }
         if !cleanedURL.isEmpty { fields["url"] = cleanedURL }
@@ -1784,6 +1855,7 @@ private struct CaptureEditor: View {
             Text(draft.captureID == nil ? "New " + draft.kind.capitalized : "Edit Capture").font(.title2.weight(.semibold))
             Form {
                 TextField("Title", text: $draft.title)
+                if draft.kind == "quote" { TextField("Attribution", text: $draft.attribution) }
                 if draft.kind == "link" || !draft.url.isEmpty { TextField("URL", text: $draft.url) }
                 if !spaces.isEmpty || !draft.spaces.isEmpty {
                     LabeledContent("Spaces") {

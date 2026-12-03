@@ -22,7 +22,8 @@ struct ScrollableApp: App {
                         .onAppear { model.refresh() }
                 } else {
                     WelcomeView(model: model) { finishedWelcome = true }
-                        .frame(width: 820, height: 580)
+                        .frame(width: 820, height: 548)
+                        .ignoresSafeArea(.container, edges: .top)
                 }
             }
             .environmentObject(model)
@@ -32,6 +33,7 @@ struct ScrollableApp: App {
             }
             .onAppear {
                 NSApp.setActivationPolicy(.regular)
+                LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil { shortcuts = CaptureShortcuts(model: model, activate: showLibrary) }
                 if captureService == nil {
                     captureService = CaptureService(model: model) {
@@ -137,23 +139,39 @@ struct ScrollableApp: App {
 
 private struct WindowStyle: NSViewRepresentable {
     var welcome: Bool
-    final class Coordinator { var previousWelcome: Bool? }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            let previous = context.coordinator.previousWelcome
-            context.coordinator.previousWelcome = welcome
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            if welcome {
+    final class SizingView: NSView {
+        var welcome: Bool?
+        private var applied: Bool?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applied = nil
+            scheduleSizing()
+        }
+
+        func scheduleSizing() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window, let welcome, applied != welcome else { return }
+                let wasWelcome = applied
+                applied = welcome
+                window.titleVisibility = .hidden
+                window.titlebarAppearsTransparent = true
                 window.styleMask.insert(.fullSizeContentView)
-                if window.frame.width != 820 { window.setContentSize(.init(width: 820, height: 580)); window.center() }
-            } else if previous == true || (previous == nil && abs(window.frame.width - 820) < 1) {
-                window.setContentSize(.init(width: 1280, height: 800))
-                window.center()
+                if welcome {
+                    window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 820, height: 580)), display: true)
+                    window.center()
+                } else if wasWelcome == true || (wasWelcome == nil && abs(window.frame.width - 820) < 1) {
+                    window.setContentSize(NSSize(width: 1280, height: 800))
+                    window.center()
+                }
             }
         }
+    }
+
+    func makeNSView(context: Context) -> SizingView { SizingView() }
+
+    func updateNSView(_ view: SizingView, context: Context) {
+        view.welcome = welcome
+        view.scheduleSizing()
     }
 }

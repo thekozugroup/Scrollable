@@ -10,6 +10,7 @@ enum LibraryClipboard {
                 "Capture: scrollable://open/\(encodedID)",
                 "Preference: \(capture.preference)"
             ]
+            if let attribution = capture.attribution, !attribution.isEmpty { lines.append("Attribution: \(attribution)") }
             if let url = capture.url, !url.isEmpty { lines.append("Source: \(url)") }
             if let file = capture.file {
                 lines.append("Attachment: \(URL(fileURLWithPath: file).lastPathComponent)")

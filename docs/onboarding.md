@@ -41,3 +41,7 @@ The finish and skip actions use the same store check. Scrollable switches to the
 - Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.
 - Try a folder the store cannot open. Verify the error remains visible and use **Change folder** to recover.
 - On a fresh setup, use **Skip to library** and verify that it opens the default vault.
+
+## Packaged verification
+
+The generated window initially measured 820 × 612 points because the native titlebar added height. A subsequent build measured 1640 × 1160 pixels on the 2× display. Skip to library then produced a 2560 × 1600-pixel library. The capture tutorial, screen-access status, optional provider pane, skip-without-credentials and local folder confirmation were exercised without requesting new permission. A simulated global capture shortcut produced no visible tutorial acknowledgment in that run. The shortcut check remains open.

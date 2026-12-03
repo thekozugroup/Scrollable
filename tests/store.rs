@@ -489,3 +489,36 @@ fn vault_sort_count_and_page_limits() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn search_relevance_is_stable_for_pages_and_select_all() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let title = store.call("save", &json!({"title":"Celadon ceramic","body":"pottery"}))?;
+    let older = store.call(
+        "save",
+        &json!({"title":"Glaze study","body":"celadon glaze"}),
+    )?;
+    let newer = store.call(
+        "save",
+        &json!({"title":"Surface finish","body":"celadon finish"}),
+    )?;
+    for query in ["celad", "celadon"] {
+        let expected = json!([title["id"], newer["id"], older["id"]]);
+        assert_eq!(store.call("list_ids", &json!({"query":query}))?, expected);
+        let first = store.call("list", &json!({"query":query,"limit":1}))?;
+        let rest = store.call("list", &json!({"query":query,"limit":2,"offset":1}))?;
+        assert_eq!(first[0]["id"], title["id"]);
+        assert_eq!(rest[0]["id"], newer["id"]);
+        assert_eq!(rest[1]["id"], older["id"]);
+        assert_eq!(
+            store.call("list_ids", &json!({"query":query,"sort":"newest"}))?,
+            json!([newer["id"], older["id"], title["id"]])
+        );
+        assert_eq!(
+            store.call("list_ids", &json!({"query":query,"sort":"oldest"}))?,
+            json!([title["id"], older["id"], newer["id"]])
+        );
+    }
+    Ok(())
+}

@@ -98,7 +98,7 @@ struct WelcomeView: View {
             .frame(width: 291)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 820, height: 580)
+        .frame(width: 820)
         .disabled(opening)
         .onChange(of: step) { _, current in
             if current == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }

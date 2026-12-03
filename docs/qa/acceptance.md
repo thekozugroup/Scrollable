@@ -4,13 +4,13 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
-| First launch | Open an 820 × 580 welcome window | Complete capture tutorial using the shortcut | Skip AI setup without credentials | Compare the final onboarding screen |
+| First launch | PASS — open an 820 × 580 welcome window | Complete capture tutorial using the shortcut | PASS — skip AI setup without credentials | Compare the final onboarding screen |
 | Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | Navigate back and forward using both keyboard shortcuts |
 | Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | Save a link with redirected source and offline content | Save multiple files as one post |
 | Menu bar and voice | Invoke a global capture shortcut from another app | Save a selected screen region | Save a recording after microphone approval | Recover after microphone denial |
 | Organization | File one capture into two spaces in the native interface | PASS — Later offers the same four weekday presets and custom date | PASS — a deleted capture appears in Trash and leaves Inbox | Restore the same capture in both apps and confirm memberships |
 | Library presentation | PASS — Masonry is the initial library layout | PASS — Display offers Grid, Masonry, Justified and List | PASS — Display exposes tile size, names, file type and gap | Compare filled image grids at two window sizes |
-| Retrieval | PASS — exact text search returns the known synthetic note | PASS — the CLI can filter a synthetic note by tag and space | Compare ordering for partial words with multiple results | Compare semantic search using a fixed corpus |
+| Retrieval | PASS — exact text search returns the known synthetic note | PASS — the CLI can filter a synthetic note by tag and space | PASS — compare ordering for a partial word with three known results | Compare semantic search using a fixed corpus |
 | Readers | PASS — show the saved note body in the library or reader | Recover the same selection in a long PDF after reopening | Retain a Unicode text highlight after editing its source | Seek in a movie and resume after reopening |
 | AI | Configure all five providers in their native settings | Submit reviewed source to a live provider | Accept title, tag and space suggestions independently | Recover from a real provider failure without losing saved data |
 | Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | Match all write permission and revocation paths |
@@ -25,6 +25,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 - [Agent protocol and differential tests](../agent-qa.md)
 - [Reference write operations](agent-writes.md)
 - [CLI comparisons against synthetic vaults](cli.md)
+- [Title and body search ranking](search-ranking.md)
 - [Vault-wide selection, filtering and stacks](library-organization.md)
 - [Source, release and artifact verification](../../working.md)
 

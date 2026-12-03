@@ -10,7 +10,7 @@ struct QuickCaptureMenu: View {
     var body: some View {
         Button("New Capture") { openLibrary("ScrollableNewCapture") }
         Divider()
-        Button("Screenshot") { screenshot() }
+        Button("Screenshot") { Self.screenshot(model: model) }
         Button("Note") { note() }
         Button("Link") { link() }
         Button("Media") { media() }
@@ -71,7 +71,7 @@ struct QuickCaptureMenu: View {
         if panel.runModal() == .OK, !panel.urls.isEmpty { model.importFiles(panel.urls) }
     }
 
-    private func screenshot() {
+    static func screenshot(model: LibraryModel) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrollable-\(UUID().uuidString).png")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

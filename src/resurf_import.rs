@@ -1,0 +1,565 @@
+//! Reader for the unzipped, user-visible Resurf 2.16.0 (144) backup layout.
+use super::*;
+use chrono::DateTime;
+use rusqlite::OptionalExtension;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashSet};
+use std::io::Read;
+use std::path::Component;
+
+const MAX_JSON: u64 = 16 * 1024 * 1024;
+const MAX_NOTE: u64 = 32 * 1024 * 1024;
+
+type Fields = Map<String, Value>;
+
+struct Record {
+    id: String,
+    created: i64,
+    fields: Value,
+    primary: Option<PathBuf>,
+    asset_hash: Option<String>,
+    fingerprint: String,
+    source_dates: String,
+    comments: Vec<(String, i64)>,
+}
+
+impl Store {
+    pub(super) fn resurf_transfer(&self, op: &str, path: &Path) -> Result<Value> {
+        let root = path.canonicalize()?;
+        let target = self.files.parent().context("vault directory missing")?;
+        ensure!(
+            !root.starts_with(target) && !target.starts_with(&root),
+            "select a separate unzipped Resurf vault folder"
+        );
+        let shared = confined(&root, Path::new("System/shared"), true)?;
+        let manifest = read_json(&confined(&shared, Path::new("vault.json"), false)?)?;
+        ensure!(
+            manifest["schemaVersion"] == 1
+                && manifest["app"]["minimumSupportedVersion"]
+                    .as_str()
+                    .is_some_and(|v| v.starts_with("2.")),
+            "unsupported Resurf vault manifest"
+        );
+        let vault_id = identity(&manifest["vaultId"], "vault_")?;
+        let spaces = load_spaces(&shared)?;
+        let library = confined(&root, Path::new("Library"), true)?;
+        let mut candidates = BTreeMap::<String, Vec<PathBuf>>::new();
+        for year in children(&library)? {
+            for month in children(&year)? {
+                for capture in children(&month)? {
+                    let name = capture
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("");
+                    candidates.entry(name.to_owned()).or_default().push(capture);
+                }
+            }
+        }
+
+        let preview = op == "resurf_preview";
+        let (mut valid, mut imported, mut skipped, mut invalid) = (0, 0, 0, 0);
+        let mut problems = Vec::new();
+        for (id, paths) in candidates {
+            let result = (|| -> Result<Option<bool>> {
+                ensure!(paths.len() == 1, "duplicate capture identity in source");
+                let directory = confined(&library, paths[0].strip_prefix(&library)?, true)?;
+                let record = parse_record(&directory, &id, &spaces)?;
+                if check_identity(&self.db, vault_id, &record)? {
+                    return Ok(None);
+                }
+                if !preview {
+                    return self
+                        .import_resurf_record(vault_id, record)
+                        .map(|saved| saved.then_some(true));
+                }
+                Ok(Some(false))
+            })();
+            match result {
+                Ok(Some(true)) => imported += 1,
+                Ok(Some(false)) => valid += 1,
+                Ok(None) => skipped += 1,
+                Err(error) => {
+                    invalid += 1;
+                    if problems.len() < 10 {
+                        problems.push(format!("{id}: {error:#}"));
+                    }
+                }
+            }
+        }
+        Ok(if preview {
+            serde_json::json!({"valid":valid,"skipped":skipped,"invalid":invalid,"problems":problems})
+        } else {
+            serde_json::json!({"imported":imported,"skipped":skipped,"invalid":invalid,"problems":problems})
+        })
+    }
+
+    fn import_resurf_record(&self, vault: &str, record: Record) -> Result<bool> {
+        let mut attachment = record
+            .primary
+            .as_deref()
+            .map(|path| self.copy_attachment(path))
+            .transpose()?;
+        if let Some(file) = attachment.as_ref() {
+            ensure!(
+                Some(file_hash(file.path())?) == record.asset_hash,
+                "source attachment changed during import"
+            );
+        }
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        if check_identity(&tx, vault, &record)? {
+            return Ok(false);
+        }
+        self.write_capture(
+            &tx,
+            "save",
+            record.fields.as_object().context("capture fields")?,
+            attachment.as_ref(),
+            Some((&record.id, Some(record.created))),
+        )?;
+        for (text, created) in record.comments {
+            tx.execute(
+                "INSERT INTO annotations(capture_id,kind,text,created_at) VALUES (?,'comment',?,?)",
+                params![record.id, text, created],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO resurf_imports VALUES (?,?,?,?,?)",
+            params![
+                vault,
+                record.id,
+                record.id,
+                record.fingerprint,
+                record.source_dates
+            ],
+        )?;
+        tx.commit()?;
+        if let Some(file) = &mut attachment {
+            file.disable_cleanup(true);
+        }
+        Ok(true)
+    }
+}
+
+// True means this exact source capture was previously imported.
+fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool> {
+    let previous: Option<String> = db
+        .query_row(
+            "SELECT fingerprint FROM resurf_imports WHERE vault_id = ? AND source_id = ?",
+            params![vault, record.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(previous) = previous {
+        ensure!(
+            previous == record.fingerprint,
+            "source record changed after import; existing capture preserved"
+        );
+        return Ok(true);
+    }
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM captures WHERE id = ?)",
+        [&record.id],
+        |row| row.get(0),
+    )?;
+    ensure!(!exists, "capture identity already exists in destination");
+    Ok(false)
+}
+
+fn parse_record(
+    directory: &Path,
+    id: &str,
+    space_names: &BTreeMap<String, String>,
+) -> Result<Record> {
+    let data = read_json(&confined(directory, Path::new("capture.json"), false)?)?;
+    ensure!(
+        data["schemaVersion"] == 1 && identity(&data["id"], "cap_")? == id,
+        "unsupported capture schema or mismatched identity"
+    );
+    let kind = data["type"].as_str().context("capture type is missing")?;
+    let is_file = matches!(kind, "file" | "image" | "pdf" | "video" | "audio");
+    ensure!(
+        is_file || matches!(kind, "note" | "quote" | "link"),
+        "unsupported capture type {kind}"
+    );
+    let title = data["title"]
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .context("missing title")?;
+    let created = date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
+    date(&data["updatedAt"], "updatedAt")?;
+    let state = object(&data["state"], "state")?;
+    for key in ["archivedAt", "pinnedAt", "deletedAt", "laterAt", "returnAt"] {
+        date(&data["state"][key], key)?;
+    }
+    ensure!(
+        state.keys().all(|key| matches!(
+            key.as_str(),
+            "archivedAt"
+                | "archiveChangedAt"
+                | "laterAt"
+                | "laterChangedAt"
+                | "returnAt"
+                | "pinnedAt"
+                | "pinChangedAt"
+                | "deletedAt"
+                | "deleteChangedAt"
+                | "deletedChangedAt"
+        )),
+        "unsupported capture state fields"
+    );
+    let archive = !data["state"]["archivedAt"].is_null();
+    let due = date(&data["state"]["returnAt"], "returnAt")?;
+    let later = !data["state"]["laterAt"].is_null();
+    ensure!(
+        !(archive && later) && later == due.is_some(),
+        "ambiguous archive or later state"
+    );
+
+    let org = object(&data["organization"], "organization")?;
+    ensure!(
+        array(&data["organization"]["authorIds"], "authorIds")?.is_empty(),
+        "author-linked records are unsupported"
+    );
+    ensure!(
+        org.keys().all(|key| matches!(
+            key.as_str(),
+            "authorIds"
+                | "removedAuthorIds"
+                | "spaceIds"
+                | "primarySpaceId"
+                | "removedSpaceIds"
+                | "tags"
+                | "removedTags"
+        )),
+        "unsupported capture organization fields"
+    );
+    let mut ids: Vec<String> = strings(&data["organization"]["spaceIds"], "spaceIds")?;
+    if let Some(primary) = optional(&data["organization"], "primarySpaceId")? {
+        let position = ids
+            .iter()
+            .position(|id| id == primary)
+            .context("primary space is not a membership")?;
+        let primary = ids.remove(position);
+        ids.insert(0, primary);
+    }
+    let mut seen = HashSet::new();
+    let spaces = ids
+        .iter()
+        .map(|id| {
+            let name = space_names
+                .get(id)
+                .with_context(|| format!("unknown space {id}"))?;
+            ensure!(seen.insert(name), "duplicate or ambiguous space membership");
+            Ok(name)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let tags = strings(&data["organization"]["tags"], "tags")?;
+    let content = object(&data["content"], "content")?;
+    ensure!(
+        content
+            .keys()
+            .all(|key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")),
+        "unsupported capture content fields"
+    );
+    ensure!(
+        array(&data["content"]["colorSwatches"], "colorSwatches")?.is_empty(),
+        "color swatches are unsupported"
+    );
+    let note_path = optional(&data["content"], "notePath")?;
+    let mut body = String::new();
+    let mut note_hash = None;
+    let mut primary = None;
+    let mut asset_hash = None;
+    let mut listed = HashSet::from([directory.join("capture.json")]);
+    for record in array(&data["files"], "files")? {
+        let role = record["kind"].as_str().context("missing file role")?;
+        let path = record["path"].as_str().context("missing file path")?;
+        let resolved = confined(directory, Path::new(path), false)?;
+        ensure!(listed.insert(resolved.clone()), "duplicate file path");
+        if role == "note" {
+            ensure!(
+                note_path == Some(path) && note_hash.is_none(),
+                "ambiguous note file"
+            );
+            let bytes = limited_read(&resolved, MAX_NOTE)?;
+            let hash = format!("{:x}", Sha256::digest(&bytes));
+            verify_file(record, &resolved, &hash)?;
+            body = String::from_utf8(bytes).context("note must be UTF-8")?;
+            note_hash = Some(hash);
+        } else {
+            ensure!(
+                role == "original" && is_file && primary.is_none(),
+                "unsupported or multiple primary files"
+            );
+            let hash = file_hash(&resolved)?;
+            verify_file(record, &resolved, &hash)?;
+            primary = Some(resolved);
+            asset_hash = Some(hash);
+        }
+    }
+    let mut pending = vec![directory.to_owned()];
+    while let Some(path) = pending.pop() {
+        for entry in fs::read_dir(path)? {
+            let entry = entry?;
+            if entry.file_name() == ".DS_Store" {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else {
+                ensure!(
+                    kind.is_file() && listed.contains(&entry.path()),
+                    "unlisted or unsupported capture file"
+                );
+            }
+        }
+    }
+    ensure!(!is_file || primary.is_some(), "primary file is missing");
+    if let Some(note) = note_path {
+        if note_hash.is_none() {
+            // The measured file capture declares a default note path without a note record.
+            ensure!(
+                (is_file || kind == "link")
+                    && note == "note.md"
+                    && matches!(directory.join(note).symlink_metadata(), Err(ref error) if error.kind() == std::io::ErrorKind::NotFound),
+                "note path lacks a matching file record"
+            );
+        }
+    }
+    ensure!(
+        !matches!(kind, "note" | "quote") || note_hash.is_some(),
+        "note body is missing"
+    );
+
+    let mut comments = Vec::new();
+    let mut comment_ids = HashSet::new();
+    for comment in array(&data["comments"], "comments")? {
+        let fields = object(comment, "comment")?;
+        ensure!(
+            fields.keys().all(|k| matches!(
+                k.as_str(),
+                "id" | "text" | "createdAt" | "updatedAt" | "source"
+            )),
+            "unsupported comment fields"
+        );
+        let comment_id = comment["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .context("missing comment ID")?;
+        ensure!(comment_ids.insert(comment_id), "duplicate comment identity");
+        let text = comment["text"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+            .context("missing comment text")?;
+        let created =
+            date(&comment["createdAt"], "comment createdAt")?.context("missing comment date")?;
+        comments.push((text.to_owned(), created));
+    }
+    for deleted in array(&data["deletedComments"], "deletedComments")? {
+        let id = deleted
+            .as_str()
+            .or_else(|| deleted["id"].as_str())
+            .context("unsupported deleted comment identity")?;
+        ensure!(
+            !comment_ids.contains(id),
+            "comment is both active and deleted"
+        );
+    }
+    let url = optional(&data["source"], "url")?;
+    ensure!(
+        url.is_none_or(|url| url.starts_with("https://") || url.starts_with("http://")),
+        "unsupported source URL"
+    );
+    let description = optional(&data, "description")?.filter(|value| !value.trim().is_empty());
+    if let Some(description) = description {
+        if !body.is_empty() {
+            body.push_str("\n\n");
+        }
+        body.push_str(description);
+    }
+    ensure!(
+        kind != "link" || url.is_some(),
+        "link has no supported source URL"
+    );
+    let fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
+        "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
+        "due_at":due,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
+    let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
+    let source_dates =
+        serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
+        "state":data["state"]})
+        .to_string();
+    Ok(Record {
+        id: id.to_owned(),
+        created,
+        fields,
+        primary,
+        asset_hash,
+        comments,
+        source_dates,
+        fingerprint: format!("{:x}", Sha256::digest(fingerprint_bytes)),
+    })
+}
+
+fn load_spaces(shared: &Path) -> Result<BTreeMap<String, String>> {
+    let path = shared.join("spaces.json");
+    if matches!(path.symlink_metadata(), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(BTreeMap::new());
+    }
+    let value = read_json(&confined(shared, Path::new("spaces.json"), false)?)?;
+    let mut out = BTreeMap::new();
+    for item in value.as_array().context("invalid spaces registry")? {
+        let id = identity(&item["id"], "space_")?;
+        let name = item["name"]
+            .as_str()
+            .filter(|name| !name.is_empty() && name.trim() == *name)
+            .context("invalid space name")?;
+        ensure!(
+            out.insert(id.to_owned(), name.to_owned()).is_none(),
+            "duplicate space ID"
+        );
+    }
+    Ok(out)
+}
+
+fn children(path: &Path) -> Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        ensure!(
+            !entry.file_type()?.is_symlink(),
+            "symlink in Resurf Library directory tree"
+        );
+        if entry.file_type()?.is_dir() {
+            paths.push(entry.path());
+        }
+    }
+    Ok(paths)
+}
+
+fn confined(root: &Path, relative: &Path, directory: bool) -> Result<PathBuf> {
+    ensure!(
+        relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_))),
+        "paths must be relative and stay inside the vault"
+    );
+    let mut path = root.to_owned();
+    for name in relative.components() {
+        path.push(name.as_os_str());
+        ensure!(
+            !path.symlink_metadata()?.is_symlink(),
+            "symlink in source path"
+        );
+    }
+    let path = path.canonicalize()?;
+    ensure!(
+        path.starts_with(root)
+            && if directory {
+                path.is_dir()
+            } else {
+                path.is_file()
+            },
+        "source path has an unsupported type or escapes its folder"
+    );
+    Ok(path)
+}
+
+fn limited_read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(maximum + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= maximum, "source file is too large");
+    Ok(bytes)
+}
+
+fn read_json(path: &Path) -> Result<Value> {
+    Ok(serde_json::from_slice(&limited_read(path, MAX_JSON)?)?)
+}
+
+fn file_hash(path: &Path) -> Result<String> {
+    let mut hash = Sha256::new();
+    std::io::copy(&mut File::open(path)?, &mut hash)?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+fn verify_file(record: &Value, path: &Path, hash: &str) -> Result<()> {
+    let size = record["sizeBytes"].as_u64().context("missing file size")?;
+    ensure!(size == path.metadata()?.len(), "file size mismatch");
+    ensure!(
+        record["checksum"].as_str() == Some(&format!("sha256:{hash}")),
+        "file checksum mismatch"
+    );
+    Ok(())
+}
+
+fn date(value: &Value, key: &str) -> Result<Option<i64>> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let date = value.as_str().with_context(|| format!("invalid {key}"))?;
+    Ok(Some(
+        DateTime::parse_from_rfc3339(date)
+            .with_context(|| format!("invalid {key}"))?
+            .timestamp(),
+    ))
+}
+
+fn identity<'a>(value: &'a Value, prefix: &str) -> Result<&'a str> {
+    value
+        .as_str()
+        .filter(|id| {
+            id.strip_prefix(prefix)
+                .is_some_and(|suffix| !suffix.is_empty())
+                && id.len() <= 128
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+        .context("invalid Resurf identity")
+}
+
+fn object<'a>(value: &'a Value, field: &str) -> Result<&'a Fields> {
+    value
+        .as_object()
+        .with_context(|| format!("{field} must be an object"))
+}
+
+fn array<'a>(value: &'a Value, field: &str) -> Result<&'a [Value]> {
+    if value.is_null() {
+        return Ok(&[]);
+    }
+    value
+        .as_array()
+        .map(Vec::as_slice)
+        .with_context(|| format!("{field} must be an array"))
+}
+
+fn strings(value: &Value, field: &str) -> Result<Vec<String>> {
+    let mut seen = HashSet::new();
+    array(value, field)?
+        .iter()
+        .map(|value| {
+            let text = value
+                .as_str()
+                .filter(|text| !text.is_empty() && text.trim() == *text)
+                .with_context(|| format!("invalid {field} name"))?;
+            ensure!(seen.insert(text), "duplicate {field} entry");
+            Ok(text.to_owned())
+        })
+        .collect()
+}
+
+fn optional<'a>(value: &'a Value, key: &str) -> Result<Option<&'a str>> {
+    match &value[key] {
+        Value::Null => Ok(None),
+        Value::String(value) => Ok(Some(value)),
+        _ => bail!("{key} must be a string"),
+    }
+}

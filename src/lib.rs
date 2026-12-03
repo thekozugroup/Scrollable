@@ -1,7 +1,7 @@
 //! Local capture store used by the Scrollable RPC and MCP frontends.
 //!
-//! Lists exclude trash by default and sort newest first with an insertion-order
-//! tie breaker. List takes `sort` (newest, oldest, title, or shuffle) and a
+//! Lists exclude trash by default. Text searches rank title matches first, then newest;
+//! other lists sort newest first. List takes `sort` (newest, oldest, title, shuffle, or relevance) and a
 //! signed integer `seed` for shuffle (default 0). Pages default to 100 rows,
 //! with an explicit maximum of 1000. `count` uses the same filters and returns
 //! the total before pagination. Search matches every whitespace-separated term as a literal
@@ -38,6 +38,7 @@ mod authors;
 mod backup;
 mod organization;
 mod replica;
+mod resurf_import;
 mod submissions;
 mod transfer;
 
@@ -107,10 +108,17 @@ impl Store {
         );
         let db = Connection::open(vault.join("scrollable.sqlite3"))?;
         db.busy_timeout(Duration::from_secs(5))?;
+        db.create_scalar_function(
+            "capture_is_youtube",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| Ok(context.get::<Option<String>>(0)?.is_some_and(is_youtube)),
+        )?;
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 5 {
+        if version(&db)? < 6 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -127,10 +135,13 @@ impl Store {
             if version(&tx)? == 4 {
                 tx.execute_batch(include_str!("store_v5.sql"))?;
             }
+            if version(&tx)? == 5 {
+                tx.execute_batch(include_str!("store_v6.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 5, "unsupported vault schema version {version}");
+        ensure!(version == 6, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -141,6 +152,15 @@ impl Store {
             self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
         }
         match op {
+            "pending_reminders" => {
+                let mut statement = self.db.prepare(
+                    "SELECT id, title, due_at FROM captures WHERE triage = 'later' AND trashed = 0 AND due_at > unixepoch() ORDER BY due_at, id LIMIT 65",
+                )?;
+                let rows = statement.query_map([], |row| {
+                    Ok(serde_json::json!({"id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?, "due_at": row.get::<_, i64>(2)?}))
+                })?;
+                Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
+            }
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
             "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
             "read_batch" => self.read_batch(args),
@@ -187,6 +207,9 @@ impl Store {
             "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),
             "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
+            "resurf_preview" | "resurf_import" => {
+                self.resurf_transfer(op, Path::new(required(args, "path")?))
+            }
             "csv_preview" | "csv_import" | "csv_export" => {
                 self.transfer(op, required(args, "path")?)
             }
@@ -299,6 +322,15 @@ impl Store {
                 values.push(SqlValue::from(value.to_owned()));
             }
         }
+        if let Some(pinned) = args.get("pinned") {
+            if pinned.as_bool().context("pinned must be a boolean")? {
+                sql.push_str(" AND c.favorite = 1");
+            }
+        }
+        if let Some(source) = optional(args, "source")? {
+            ensure!(source == "youtube", "unknown source {source}");
+            sql.push_str(" AND capture_is_youtube(c.url)");
+        }
         if let Some(author) = optional(args, "author")? {
             sql.push_str(
                 " AND c.seq IN (SELECT ca.capture FROM capture_authors ca
@@ -323,7 +355,19 @@ impl Store {
         values: &mut Vec<SqlValue>,
     ) -> Result<&'static str> {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
-        Ok(match optional(args, "sort")?.unwrap_or("newest") {
+        let query = optional(args, "query")?.filter(|q| q.split_whitespace().next().is_some());
+        let default_sort = if query.is_some() {
+            "relevance"
+        } else {
+            "newest"
+        };
+        Ok(match optional(args, "sort")?.unwrap_or(default_sort) {
+            "relevance" if query.is_some() => {
+                let terms = query.unwrap().split_whitespace().map(|term| format!("\"{}\"*", term.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND ");
+                values.push(format!("title : ({terms})").into());
+                "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC, c.created_at DESC, c.seq DESC"
+            }
+            "relevance" => "c.created_at DESC, c.seq DESC",
             "newest" if optional(args, "scope")? == Some("inbox") => "(c.triage = 'inbox' AND c.due_at IS NOT NULL AND c.due_at <= unixepoch()) DESC, CASE WHEN c.due_at <= unixepoch() THEN c.due_at END DESC, c.created_at DESC, c.seq DESC",
             "newest" => "c.created_at DESC, c.seq DESC",
             "oldest" => "c.created_at ASC, c.seq ASC",
@@ -668,6 +712,29 @@ impl Store {
 }
 
 // SplitMix64's mixing function produces a repeatable rank for an insertion ID and seed.
+fn is_youtube(url: String) -> bool {
+    let Some((scheme, path)) = url.split_once("://") else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let authority = path.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if let Some((host, port)) = authority.split_once(':') {
+        if port.parse::<u16>().is_err() {
+            return false;
+        }
+        host
+    } else {
+        authority
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    host == "youtube.com" || host == "youtu.be" || host.ends_with(".youtube.com")
+}
+
 fn shuffle_key(sequence: i64, seed: i64) -> i64 {
     let mut value = (sequence as u64).wrapping_add((seed as u64).wrapping_mul(0x9e3779b97f4a7c15));
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);

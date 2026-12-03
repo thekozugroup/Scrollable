@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibraryGoActions {
     let open: (String) -> Void
+    let commandBar: () -> Void
     let back: (() -> Void)?
     let forward: (() -> Void)?
     let step: (Int) -> Void
@@ -23,11 +24,13 @@ struct LibraryNavigation: Commands {
 
     var body: some Commands {
         CommandMenu("Go") {
-            ForEach(Array(["Library", "Inbox", "Starred", "Tags", "Trash", "Spaces"].enumerated()), id: \.offset) { index, name in
+            ForEach(Array(LibraryCommand.destinations.enumerated()), id: \.offset) { index, name in
                 Button(name) { actions?.open(name) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
                     .disabled(actions == nil)
             }
+            Divider()
+            Button("Command Bar") { actions?.commandBar() }.keyboardShortcut("k").disabled(actions == nil)
             Divider()
             Button("Back") { actions?.back?() }.keyboardShortcut("[").disabled(actions?.back == nil)
             Button("Forward") { actions?.forward?() }.keyboardShortcut("]").disabled(actions?.forward == nil)

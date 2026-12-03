@@ -698,6 +698,7 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
         "use either --offset or --cursor"
     );
     let sort = options.remove("sort");
+    let explicit_sort = sort.is_some();
     ensure!(
         matches!(
             sort.as_ref().and_then(Value::as_str),
@@ -711,7 +712,9 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
         Some("asc") => "oldest",
         _ => bail!("--order expects asc or desc"),
     };
-    options.insert("sort".into(), json!(sort));
+    if sort != "newest" || order.is_some() || options.get("query").is_none() || explicit_sort {
+        options.insert("sort".into(), json!(sort));
+    }
     if let Some(triage) = options.get_mut("triage") {
         match triage.as_str() {
             Some("inbox" | "later" | "archive") => {}

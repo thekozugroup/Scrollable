@@ -718,3 +718,51 @@ fn concurrent_mcp_clients_merge_atomic_organization_updates() {
         -32602
     );
 }
+
+#[test]
+fn search_relevance_applies_to_cli_and_mcp_pages() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    for (title, body) in [
+        ("Celadon ceramic", "pottery"),
+        ("Glaze study", "celadon glaze"),
+        ("Surface finish", "celadon finish"),
+    ] {
+        assert!(run(
+            &["rpc", "--vault", path],
+            &json!({"op":"save","args":{"title":title,"body":body}}).to_string()
+        )
+        .status
+        .success());
+    }
+    let cli: Value =
+        serde_json::from_slice(&run(&["find", "celad", "--vault", path], "").stdout).unwrap();
+    assert_eq!(cli[0]["title"], "Celadon ceramic");
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_find","arguments":{"query":"celad","limit":1}}}).to_string();
+    let first: Value =
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap();
+    assert_eq!(
+        first["result"]["structuredContent"]["data"]["items"][0]["title"],
+        "Celadon ceramic"
+    );
+    let cursor = &first["result"]["structuredContent"]["page"]["nextCursor"];
+    let request = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrollable_find","arguments":{"query":"celad","limit":1,"cursor":cursor}}}).to_string();
+    let second: Value =
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap();
+    assert_eq!(
+        second["result"]["structuredContent"]["data"]["items"][0]["title"],
+        "Surface finish"
+    );
+    let compat: Value = serde_json::from_slice(
+        &run(
+            &["capture", "search", "celad", "--vault", path, "--json"],
+            "",
+        )
+        .stdout,
+    )
+    .unwrap();
+    assert!(
+        compat.to_string().find("Celadon ceramic").unwrap()
+            < compat.to_string().find("Surface finish").unwrap()
+    );
+}
