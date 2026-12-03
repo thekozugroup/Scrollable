@@ -71,6 +71,7 @@ impl Store {
 
         let preview = op == "csv_preview";
         let (mut valid, mut skipped, mut invalid) = (0, 0, 0);
+        let mut valid_rows = 0;
         let mut seen = HashSet::new();
         let mut problems = Vec::new();
         for record in reader.records() {
@@ -90,6 +91,7 @@ impl Store {
             });
             match parsed {
                 Ok(Some(mut row)) => {
+                    valid_rows += 1;
                     if !options.preserve_ids {
                         row.id = None;
                     }
@@ -118,7 +120,9 @@ impl Store {
             }
         }
         if preview {
-            Ok(json!({"valid":valid,"invalid":invalid,"skipped":skipped,"problems":problems}))
+            Ok(
+                json!({"valid":valid,"valid_rows":valid_rows,"invalid":invalid,"skipped":skipped,"problems":problems}),
+            )
         } else {
             Ok(json!({"imported":valid,"invalid":invalid,"skipped":skipped}))
         }

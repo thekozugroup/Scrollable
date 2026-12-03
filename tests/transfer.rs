@@ -35,7 +35,7 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
     let target = Store::open(&root.path().join("target"))?;
     assert_eq!(
         target.call("csv_preview", &json!({"path":folder}))?,
-        json!({"valid":1,"invalid":0,"skipped":0,"problems":[]})
+        json!({"valid":1,"valid_rows":1,"invalid":0,"skipped":0,"problems":[]})
     );
     assert_eq!(target.call("count", &json!({}))?, 0);
     assert_eq!(
@@ -80,6 +80,7 @@ fn preview_reports_invalid_rows_and_retry_is_transactional() -> Result<()> {
     let store = Store::open(&vault)?;
     let preview = store.call("csv_preview", &json!({"path":path}))?;
     assert_eq!(preview["valid"], 1);
+    assert_eq!(preview["valid_rows"], 2);
     assert_eq!(preview["invalid"], 4);
     assert_eq!(preview["skipped"], 2);
     assert_eq!(preview["problems"].as_array().unwrap().len(), 3);

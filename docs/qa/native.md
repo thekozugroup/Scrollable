@@ -33,3 +33,7 @@ The reference Later picker offered four numbered choices at the time of the test
 At 1280 × 800 points, ⌘2 selected the first Inbox capture and displayed its saved body beside the list without a second click. The sidebar showed two library items and one Inbox item. Selecting Tomorrow with key 2 removed the quote from Inbox. Later showed the same quote and its body. The numbered preset choices matched the four times observed in build 144. ⌘6 opened the Spaces directory and ⌘3 opened Starred. The original's Go menu included all six destinations and back, forward, next and previous navigation.
 
 The Display popover initially selected Masonry, offered Grid, Masonry, Justified and List, and exposed tile size, names, file type and gap. Selecting List disabled both tile sliders. Matched control availability is one acceptance check. Matching populated wall geometry and reader width still require side-by-side measurements.
+
+## Reference history follow-up
+
+In the live 2.16.0 build 144 library, ⌘[ moved from Starred back to Inbox. Inbox became the selected sidebar item, the heading showed six captures, and Forward became enabled. ⌘] returned to Starred, with zero items, and disabled Forward at the end of history. Scrollable's same two shortcuts had previously been exercised between those destinations in the packaged preview.

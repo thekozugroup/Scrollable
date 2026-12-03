@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 private struct CSVPreview: Decodable {
     let valid: Int
+    let valid_rows: Int?
     let invalid: Int
     let skipped: Int
     let problems: [String]
@@ -75,12 +76,12 @@ struct DataSettings: View {
                 .onChange(of: createSpaces) { _, _ in refreshCSVPreview() }
                 .onChange(of: preserveIDs) { _, _ in refreshCSVPreview() }
                 if !status.isResurf, let preview = status.preview {
-                    Text("\(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                    Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
                     ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
                         Text(problem).textSelection(.enabled)
                     }
                     Button("Import Valid Rows") { importTransfer() }
-                        .disabled(status.working || preview.valid == 0 || status.previewVault != model.vault)
+                        .disabled(status.working || (preview.valid_rows ?? preview.valid) == 0 || status.previewVault != model.vault)
                 }
             }
             Section("Resurf 2.x vault") {
