@@ -48,3 +48,11 @@ Six synthetic portrait, landscape and square PNGs were captured in build 144 and
 | 1728 × 1009 | 256, 550.5, 845, 1139, 1433.5 | 84.5, 341.5 | 262–262.5 × 197 points in the first row |
 
 The occupied spans were measured from colored pixels on scan lines through the images. At the wider size, the lower edge of Scrollable's second-row cover differed by one physical pixel. The screen comparison also showed a different toolbar and ordering among some records with tied creation times. The sampled check covers populated-grid layout. Original screenshots remain private.
+
+## Two spaces, Trash and restoration
+
+In build 144, the native Library contained one synthetic image, Amber.png. The selection toolbar’s Add to space action kept its list open while QA Layout and QA Type were chosen. Both sidebar rows showed one item. Moving Amber to Trash reduced both counts to zero. Restoring Amber from Trash returned both counts to one and left Inbox empty.
+
+Resurf exported that capture with the same two space names in its CSV. Scrollable imported the capture into a disposable vault with its original ID. To repeat the assignment from the same starting point, the test cleared its memberships and set its triage to Inbox. In the packaged app, Assign Spaces accepted both names, and opening each space showed Amber. After Move to Trash, QA Type showed zero captures. Restore from Trash returned Amber to both spaces. Neither app was asked to empty Trash.
+
+The workflow comparison also exposed a display difference. Resurf showed the active counts next to space names. Preview 4 showed them only inside each space. The subsequent sidebar change uses one grouped database query covering all spaces, including zero-count spaces.

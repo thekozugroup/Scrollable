@@ -113,3 +113,7 @@ Build-144 follow-up closed two sampled checks. ⌘[ and ⌘] returned to Inbox a
 **Reference sample 24/52 (46%). Preview distribution 7/7 (100%). Fully verified areas 0/13.** Source `d923ebc` corrected the CSV preview count. Source `aac8d16` aligned Grid at 1280 × 800 and 1728 × 1009. Across the measured image spans the largest difference was one physical pixel. Remaining work includes other layouts and readers, source-specific capture behaviors, native Share invocation, live AI, real device sync, and complete agent/CLI responses. [Grid measurements](docs/qa/native.md) · [Acceptance sample](docs/qa/acceptance.md)
 
 Rust Anything 5.1.1 recorded and replayed four build-144 CLI cases. Ordered IDs and titles matched on 4/4. Full outputs matched on 0/4. This checkpoint does not claim source-level or CLI-schema equivalence. [Method and differences](docs/reference-method.md)
+
+## Organization checkpoint
+
+Build 144 and the published Preview 4 were tested with the same synthetic capture ID. Both native interfaces filed Amber.png into QA Layout and QA Type and restored both memberships after a trip through Trash. **Fixed sample 26/52 (50%). Distribution 7/7 (100%). Fully verified areas 0/13.** The reference sidebar immediately displayed the two counts. This difference prompted a correction in Scrollable. [Native comparison](docs/qa/native.md)
