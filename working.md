@@ -125,3 +125,13 @@ Build 144 and the published Preview 4 were tested with the same synthetic captur
 An independent analyst catalogued 31 CLI help leaves, 20 named capabilities, eight MCP tools in write mode, and the three read-only tools. A separate implementer used that behavioral inventory to add vault-free capability discovery and pin/unpin commands to the Rust helper. Rust Anything compared the observed outputs of the two executables. The four expanded read projections matched. Raw responses still differed in all four cases. [CLI inventory](docs/reference-cli-inventory.md) · [MCP inventory](docs/reference-mcp-inventory.md) · [Replay](docs/qa/cli.md)
 
 **30/52 fixed checks match (58%).** Both apps retried a real local provider outage and retained the note. The packaged candidate also opened Check for Updates and reported its running version against the live public release feed. Rust Anything replayed a pin, repeat pin, unpin and repeat unpin; both helpers retained the note, tag and space across all four writes. [AI retry](docs/qa/local-provider.md) · [Pin replay](docs/qa/organization-replay.md)
+
+## Preview 5 release
+
+[Download Preview 5](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.5). The universal macOS ZIP was built from `a2eb5c0`. Its published size is 8,561,266 bytes and its SHA-256 is `810a8e2f8549e4bf819947b4ce40095ca356639f03f70fa740d393163c90dd81`. The downloaded archive matched byte for byte. Its app, Rust helper, Share extension and widget each contain arm64 and x86_64. The extracted app passed deep, strict signature verification on all architectures. The downloaded helper reported its capabilities.
+
+**Fixed build-144 acceptance sample 30/52 (58%). Preview distribution 7/7 (100%). Entire feature areas fully verified 0/13.** All 59 regular Rust tests passed with the live build-144 MCP comparison enabled. Formatting, Clippy with warnings as errors, and the native preview fixtures passed. The replica stress benchmark remains opt-in.
+
+The first Apple Preview share exposed a sandbox issue locating the containing app. After the fix, the Share extension opened a Scrollable draft, Save increased the local library count, and the saved PDF hash matched the source. The original also appeared in Preview's Share picker. Its invocation was observed, but the corresponding library record was not verified, leaving that reference check open. [Host Share test](mac-share/README.md)
+
+Remaining comparisons include the complete MCP write and revocation contract, semantic ranking, remaining readers and capture sources, the system widget timeline, online provider coverage, and actual offline edits synchronized between two Macs. The release is ad-hoc signed.
