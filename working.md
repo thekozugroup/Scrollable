@@ -105,3 +105,11 @@ The reference image Grid measured 224 × 168-point covers at x = 256, 512, 768 a
 All **51 Rust tests** passed with build 144's live MCP differential enabled. The opt-in replica benchmark was excluded from this run. Rust format, Clippy with warnings as errors and native Swift type-checking passed. The fixed sample remains **21/52 (40%)** and **0/13** entire feature areas have closed.
 
 Build-144 follow-up closed two sampled checks. ⌘[ and ⌘] returned to Inbox and Starred with the correct enabled history states. The original exported six synthetic images, Scrollable imported and exported them, and Resurf previewed all six as valid and skipped all six existing IDs. All six primary images matched byte for byte. Source `05a940a` counted only new rows as valid in its UI. The next change corrects that difference. **Fixed sample 23/52 (44%), distribution 7/7 (100%), fully verified areas 0/13.** [CSV evidence](docs/qa/csv-roundtrip.md) · [Navigation](docs/qa/native.md)
+
+## Preview 4 release
+
+[Preview 4](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.4) was built from `aac8d16`. Its public ZIP is 7,997,114 bytes, SHA-256 `dd28f925e8d5cc9a4086007c776232ae4251978dd2323239f3dc4c59f3cd4d66`. The re-downloaded ZIP matched byte for byte. The universal app, helper and Share extension passed deep, strict signature verification. The downloaded helper reported six valid CSV rows with six duplicate IDs.
+
+**Reference sample 24/52 (46%). Preview distribution 7/7 (100%). Fully verified areas 0/13.** Source `d923ebc` corrected the CSV preview count. Source `aac8d16` aligned Grid at 1280 × 800 and 1728 × 1009. Across the measured image spans the largest difference was one physical pixel. Remaining work includes other layouts and readers, source-specific capture behaviors, native Share invocation, live AI, real device sync, and complete agent/CLI responses. [Grid measurements](docs/qa/native.md) · [Acceptance sample](docs/qa/acceptance.md)
+
+Rust Anything 5.1.1 recorded and replayed four build-144 CLI cases. Ordered IDs and titles matched on 4/4. Full outputs matched on 0/4. This checkpoint does not claim source-level or CLI-schema equivalence. [Method and differences](docs/reference-method.md)

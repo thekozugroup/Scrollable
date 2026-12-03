@@ -37,3 +37,14 @@ The Display popover initially selected Masonry, offered Grid, Masonry, Justified
 ## Reference history follow-up
 
 In the live 2.16.0 build 144 library, ⌘[ moved from Starred back to Inbox. Inbox became the selected sidebar item, the heading showed six captures, and Forward became enabled. ⌘] returned to Starred, with zero items, and disabled Forward at the end of history. Scrollable's same two shortcuts had previously been exercised between those destinations in the packaged preview.
+
+## Populated Grid at two window sizes
+
+Six synthetic portrait, landscape and square PNGs were captured in build 144 and imported from its CSV export into Scrollable. Both libraries used Grid, 100% size, 32-point gaps, file-type chips and visible names. Each library was captured at native 2× resolution. Preview 4 source `aac8d16` corrected a three-point horizontal offset in the split divider and a half-point vertical offset below the header.
+
+| Native window | Reference and Scrollable cover origins in x (points) | First two row origins in y (points) | Cover size |
+| --- | --- | --- | --- |
+| 1280 × 800 | 256, 512, 768, 1024 | 84.5, 312.5 | 224 × 168 points in both |
+| 1728 × 1009 | 256, 550.5, 845, 1139, 1433.5 | 84.5, 341.5 | 262–262.5 × 197 points in the first row |
+
+The occupied spans were measured from colored pixels on scan lines through the images. At the wider size, the lower edge of Scrollable's second-row cover differed by one physical pixel. The screen comparison also showed a different toolbar and ordering among some records with tied creation times. The sampled check covers populated-grid layout. Original screenshots remain private.
