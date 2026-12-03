@@ -1,0 +1,414 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+};
+
+fn call(vault: &Path, name: &str, arguments: Value) -> Result<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["mcp", "serve", "--allow-write", "--vault"])
+        .arg(vault)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    writeln!(
+        child.stdin.take().unwrap(),
+        "{}",
+        json!({
+            "jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}
+        })
+    )?;
+    let output = child.wait_with_output()?;
+    assert!(output.status.success());
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn result(response: Value) -> Value {
+    assert_ne!(response["result"]["isError"], true, "{response}");
+    serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn local_metadata_spaces_and_validation_are_durable() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path();
+    let store = Store::open(path)?;
+    store.call("add_space", &json!({"name":"Research"}))?;
+    fs::write(
+        path.join("agent-permissions.json"),
+        br#"{"add":true,"organize":true}"#,
+    )?;
+    let missing = call(
+        path,
+        "scrollable_create",
+        json!({"markdown":"Body","spaces":["research","New"]}),
+    )?;
+    assert_eq!(
+        missing["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(store.call("count", &json!({}))?, 0);
+    let saved = result(call(
+        path,
+        "scrollable_create",
+        json!({
+            "markdown":"Body","description":"Summary","source_app":"Reader","source_url":"https://example.invalid",
+            "spaces":["research","New"],"create_spaces":true,"tags":["sample"]
+        }),
+    )?);
+    let id = &saved["id"];
+    assert_eq!(saved["spaces"], json!(["Research", "New"]));
+    assert_eq!(saved["description"], "Summary");
+    assert_eq!(saved["source_app"], "Reader");
+    assert_eq!(saved["url"], "https://example.invalid");
+    let update = result(call(
+        path,
+        "scrollable_update",
+        json!({
+            "id":id,"description":"","source_app":"Updated","source_url":"",
+            "add_spaces":["Third"],"remove_spaces":["research"],"create_spaces":true,"add_comments":["Text"]
+        }),
+    )?);
+    assert_eq!(update["spaces"], json!(["New", "Third"]));
+    assert!(update["description"].is_null());
+    assert_eq!(update["source_app"], "Updated");
+    assert!(update["url"].is_null());
+    assert_eq!(update["body"], "Body");
+
+    let denied = call(
+        path,
+        "scrollable_update",
+        json!({"id":id,"source_url":"file:///outside"}),
+    )?;
+    assert_eq!(
+        denied["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    assert_eq!(store.call("read", &json!({"id":id}))?, update);
+    assert!(call(
+        path,
+        "scrollable_create",
+        json!({"file_path":"/not/allowed"})
+    )?["error"]
+        .is_object());
+    Ok(())
+}
+
+#[test]
+fn stale_or_invalid_related_edits_roll_back_every_change() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path();
+    let store = Store::open(path)?;
+    fs::write(
+        path.join("agent-permissions.json"),
+        br#"{"organize":true,"add":true}"#,
+    )?;
+    let saved = store.call(
+        "save",
+        &json!({"kind":"quote","title":"Quote","body":"Keep body"}),
+    )?;
+    let id = &saved["id"];
+    let before = store.call("capture_version", &json!({"id":id}))?;
+    let saved = result(call(
+        path,
+        "scrollable_update",
+        json!({
+            "id":id,"quote_attribution":"A. Writer","if_version":before,"add_comments":["Original"]
+        }),
+    )?);
+    let notes = store.call("annotations", &json!({"id":id}))?;
+    assert_eq!(saved["attribution"], "A. Writer");
+    let stale = call(
+        path,
+        "scrollable_organize",
+        json!({"id":id,"if_version":before,"pin":true,
+        "create_spaces":true,"add_spaces":["Never"]}),
+    )?;
+    assert_eq!(
+        stale["result"]["structuredContent"]["error"]["code"],
+        "conflict"
+    );
+    let invalid = call(
+        path,
+        "scrollable_update",
+        json!({
+            "id":id,"title":"Rollback","source_app":"Rollback","create_spaces":true,"add_spaces":["Never"],
+            "update_comments":[{"id":notes[0]["key"],"text":"Rollback"}],"remove_comments":["unknown"]
+        }),
+    )?;
+    assert_eq!(
+        invalid["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(store.call("read", &json!({"id":id}))?, saved);
+    assert_eq!(store.call("spaces", &json!({}))?, json!([]));
+    assert_eq!(store.call("annotations", &json!({"id":id}))?, notes);
+    let updated = result(call(
+        path,
+        "scrollable_update",
+        json!({
+            "id":id,"update_comments":[{"id":notes[0]["key"],"text":"Revised"}]
+        }),
+    )?);
+    assert_eq!(updated["body"], "Keep body");
+    assert_eq!(
+        store.call("annotations", &json!({"id":id}))?[0]["text"],
+        "Revised"
+    );
+    Ok(())
+}
+
+struct Session {
+    child: std::process::Child,
+    input: std::process::ChildStdin,
+    output: std::io::BufReader<std::process::ChildStdout>,
+}
+
+impl Session {
+    fn open(vault: &Path, ceiling: u8) -> Result<Self> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_scrollable"));
+        command.args(["mcp", "serve", "--vault"]).arg(vault);
+        if ceiling != 0 {
+            command.arg("--allow-write");
+            for (bit, flag) in [
+                (1, "--allow-add"),
+                (2, "--allow-organize"),
+                (4, "--allow-trash"),
+            ] {
+                if ceiling & bit != 0 {
+                    command.arg(flag);
+                }
+            }
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        Ok(Self {
+            input: child.stdin.take().unwrap(),
+            output: std::io::BufReader::new(child.stdout.take().unwrap()),
+            child,
+        })
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        use std::io::BufRead;
+        writeln!(
+            self.input,
+            "{}",
+            json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})
+        )?;
+        self.input.flush()?;
+        let mut line = String::new();
+        self.output.read_line(&mut line)?;
+        Ok(serde_json::from_str(&line)?)
+    }
+
+    fn tool(&mut self, name: &str, arguments: Value) -> Result<Value> {
+        self.request("tools/call", json!({"name":name,"arguments":arguments}))
+    }
+
+    fn finish(self) -> Result<()> {
+        drop(self.input);
+        let mut child = self.child;
+        assert!(child.wait()?.success());
+        Ok(())
+    }
+}
+
+fn permissions(path: &Path, mask: u8) -> Result<()> {
+    fs::write(
+        path.join("agent-permissions.json"),
+        serde_json::to_vec(&json!({
+            "add":mask & 1 != 0,"organize":mask & 2 != 0,"trash":mask & 4 != 0
+        }))?,
+    )?;
+    Ok(())
+}
+
+fn assert_scope(response: &Value, allowed: bool, label: &str) {
+    if allowed {
+        assert!(
+            response["error"].is_null() && response["result"]["isError"] != true,
+            "{label}: {response}"
+        );
+    } else {
+        assert_eq!(
+            response["result"]["structuredContent"]["error"]["code"], "scope_denied",
+            "{label}: {response}"
+        );
+        assert_eq!(
+            response["result"]["structuredContent"]["error"]["details"]["requiredScope"],
+            "vault.write"
+        );
+    }
+}
+
+#[test]
+fn discovery_and_six_tools_track_all_live_and_launch_scope_combinations() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let path = vault.path();
+    let store = Store::open(path)?;
+    let seed = store.call("save", &json!({"title":"Seed","body":"Original text"}))?;
+    let id = &seed["id"];
+    let config_order = [7, 0, 1, 2, 4, 3, 5, 6, 7, 0];
+    for ceiling in 0..8 {
+        let mut session = Session::open(path, ceiling)?;
+        for live in config_order {
+            permissions(path, live)?;
+            let active = ceiling & live;
+            let listed = session.request("tools/list", json!({}))?;
+            let definitions = listed["result"]["tools"].as_array().unwrap();
+            for (name, capability) in [
+                ("scrollable_create", 1),
+                ("scrollable_submit", 1),
+                ("scrollable_comment", 1),
+                ("scrollable_organize", 2),
+                ("scrollable_update", 3),
+                ("scrollable_trash", 4),
+            ] {
+                assert_eq!(
+                    definitions
+                        .iter()
+                        .any(|definition| definition["name"] == name),
+                    active & capability != 0,
+                    "ceiling {ceiling}, live {live}: {name}"
+                );
+            }
+            for (name, args, required) in [
+                ("scrollable_create", json!({"markdown":"Matrix note"}), 1),
+                (
+                    "scrollable_submit",
+                    json!({"request":{"items":[{"id":"fixture","content":{"kind":"text","text":"Matrix submit"}}]}}),
+                    1,
+                ),
+                (
+                    "scrollable_comment",
+                    json!({"id":id,"text":"Matrix comment"}),
+                    1,
+                ),
+                ("scrollable_organize", json!({"id":id,"pin":true}), 2),
+                (
+                    "scrollable_update",
+                    json!({"id":id,"add_comments":["Field-only comment"]}),
+                    1,
+                ),
+                (
+                    "scrollable_update",
+                    json!({"id":id,"title":"Metadata only"}),
+                    2,
+                ),
+                (
+                    "scrollable_update",
+                    json!({"id":id,"title":"Mixed","add_comments":["Mixed"]}),
+                    3,
+                ),
+                ("scrollable_trash", json!({"id":id,"action":"restore"}), 4),
+            ] {
+                let before = store.call("agent_read", &json!({"id":id}))?;
+                let response = session.tool(name, args)?;
+                let allowed = active & required == required;
+                assert_scope(
+                    &response,
+                    allowed,
+                    &format!("ceiling {ceiling}, live {live}: {name}/{required}"),
+                );
+                if !allowed {
+                    assert_eq!(store.call("agent_read", &json!({"id":id}))?, before);
+                }
+            }
+            let read = session.tool("scrollable_get", json!({"ids":[id]}))?;
+            assert_scope(&read, true, "read remains permitted");
+        }
+        session.finish()?;
+    }
+    assert_eq!(
+        store.call("read", &json!({"id":id}))?["body"],
+        "Original text"
+    );
+    Ok(())
+}
+
+#[test]
+fn add_only_edits_and_deletes_annotation_and_trash_is_reversible() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let path = vault.path();
+    let store = Store::open(path)?;
+    let seed = store.call("save", &json!({"title":"Original","body":"Original note"}))?;
+    let id = &seed["id"];
+    let annotation = store.call(
+        "add_annotation",
+        &json!({
+            "id":id,"kind":"highlight","quote":"Original","text":"Old","start":0,"length":8
+        }),
+    )?;
+    let mut session = Session::open(path, 7)?;
+    permissions(path, 1)?;
+    assert_scope(
+        &session.tool(
+            "scrollable_update",
+            json!({
+                "id":id,"update_comments":[{"id":annotation["key"],"text":"Edited"}]
+            }),
+        )?,
+        true,
+        "edit anchored comment",
+    );
+    let updated = store.call("annotations", &json!({"id":id}))?;
+    assert_eq!(updated[0]["kind"], "highlight");
+    assert_eq!(updated[0]["text"], "Edited");
+    assert_eq!(updated[0]["length"], 8);
+    let deny = session.tool(
+        "scrollable_update",
+        json!({"id":id,"title":"Denied","remove_comments":[annotation["key"]]}),
+    )?;
+    assert_scope(&deny, false, "mixed denial");
+    assert_eq!(store.call("annotations", &json!({"id":id}))?, updated);
+    assert_scope(
+        &session.tool(
+            "scrollable_update",
+            json!({"id":id,"remove_comments":[annotation["key"]]}),
+        )?,
+        true,
+        "remove anchored comment and highlight",
+    );
+    assert_eq!(store.call("annotations", &json!({"id":id}))?, json!([]));
+    let note = session.tool("scrollable_update", json!({"id":id,"markdown":"Denied"}))?;
+    assert_eq!(
+        note["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+
+    permissions(path, 4)?;
+    let version = store.call("capture_version", &json!({"id":id}))?;
+    assert_scope(
+        &session.tool("scrollable_trash", json!({"id":id,"if_version":version}))?,
+        true,
+        "default trash",
+    );
+    assert_eq!(store.call("read", &json!({"id":id}))?["trashed"], true);
+    let stale = session.tool(
+        "scrollable_trash",
+        json!({"id":id,"action":"restore","if_version":version}),
+    )?;
+    assert_eq!(
+        stale["result"]["structuredContent"]["error"]["code"],
+        "conflict"
+    );
+    let permanent = session.tool("scrollable_trash", json!({"id":id,"action":"delete"}))?;
+    assert_eq!(
+        permanent["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    assert_scope(
+        &session.tool("scrollable_trash", json!({"id":id,"action":"restore"}))?,
+        true,
+        "restore",
+    );
+    assert_eq!(store.call("read", &json!({"id":id}))?, seed);
+    session.finish()
+}

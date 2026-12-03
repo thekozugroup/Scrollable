@@ -33,12 +33,14 @@
 //! published, applied, conflicts, invalid, and deferred counts. The folder
 //! contains immutable capture revisions and content-addressed attachments.
 
+mod agent_write;
 mod annotations;
 mod attachments;
 mod authors;
 mod backup;
 mod handoffs;
 mod organization;
+mod reader_articles;
 mod replica;
 mod resurf_import;
 mod submissions;
@@ -69,7 +71,10 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
         FROM authors a JOIN capture_authors ca ON ca.author = a.id
         WHERE ca.capture = c.seq ORDER BY a.name COLLATE NOCASE, a.name
     )), (SELECT json_group_array(json_object('path', file, 'kind', kind, 'original_filename', original_filename)) FROM
-        (SELECT file, kind, original_filename FROM capture_attachments WHERE capture = c.seq ORDER BY position)), c.original_filename";
+        (SELECT file, kind, original_filename FROM capture_attachments WHERE capture = c.seq ORDER BY position)), c.original_filename,
+    (SELECT description FROM capture_source_metadata WHERE capture_id = c.id),
+    (SELECT source_app FROM capture_source_metadata WHERE capture_id = c.id),
+    (SELECT revision FROM replica_changes WHERE capture_id = c.id)";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -82,6 +87,8 @@ struct Capture {
     id: String,
     authors: Vec<authors::Author>,
     attribution: Option<String>,
+    description: Option<String>,
+    source_app: Option<String>,
     title: String,
     kind: String,
     body: String,
@@ -100,6 +107,8 @@ struct Capture {
     attachments: Vec<attachments::Attachment>,
     #[serde(skip)]
     explicit_attachments: bool,
+    #[serde(skip)]
+    version: i64,
 }
 
 impl Store {
@@ -124,7 +133,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 8 {
+        if version(&db)? < 10 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -150,10 +159,16 @@ impl Store {
             if version(&tx)? == 7 {
                 tx.execute_batch(include_str!("store_v8.sql"))?;
             }
+            if version(&tx)? == 8 {
+                tx.execute_batch(include_str!("store_v9.sql"))?;
+            }
+            if version(&tx)? == 9 {
+                tx.execute_batch(include_str!("store_v10.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 8, "unsupported vault schema version {version}");
+        ensure!(version == 10, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -210,6 +225,7 @@ impl Store {
                 )?;
                 Ok(counts.into())
             }
+            "semantic_documents" => self.semantic_documents(args),
             "count" => {
                 let (filter, values) = Self::capture_filter(args)?;
                 let count: i64 = self.db.query_row(
@@ -222,6 +238,20 @@ impl Store {
             "authors" | "capture_authors" | "add_author" | "link_author" | "unlink_author" => {
                 self.author_operation(op, args)
             }
+            "agent_create" | "agent_update" => self.agent_write(op, args),
+            "reader_article" => Ok(serde_json::to_value(
+                self.article(&self.db, required(args, "id")?)?,
+            )?),
+            "save_reader_article" => self.save_article(args),
+            "agent_read" => {
+                let tx = self.db.unchecked_transaction()?;
+                let value = self.agent_capture(&tx, required(args, "id")?)?;
+                tx.commit()?;
+                Ok(value)
+            }
+            "capture_version" => Ok(Value::from(
+                self.read(&self.db, required(args, "id")?)?.version,
+            )),
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
             "submit_once" => self.submit_once(args),
@@ -249,6 +279,23 @@ impl Store {
             }
             _ => bail!("unknown operation {op}"),
         }
+    }
+
+    fn agent_capture(&self, db: &Connection, id: &str) -> Result<Value> {
+        let capture = self.read(db, id)?;
+        let version = capture.version;
+        let article = if reader_articles::link_kind(&capture.kind) && !capture.trashed {
+            reader_articles::stored_reader_article(db, id)?
+                .filter(|article| Some(&article.source_url) == capture.url.as_ref())
+        } else {
+            None
+        };
+        let mut value = serde_json::to_value(capture)?;
+        value["version"] = version.into();
+        if let Some(article) = article {
+            value["reader_article"] = serde_json::to_value(article)?;
+        }
+        Ok(value)
     }
 
     fn read(&self, db: &Connection, id: &str) -> Result<Capture> {
@@ -289,6 +336,9 @@ impl Store {
         Ok(Capture {
             id: row.get(0)?,
             attribution: row.get(15)?,
+            description: row.get(19)?,
+            source_app: row.get(20)?,
+            version: row.get(21)?,
             authors: {
                 let value: String = row.get(16)?;
                 serde_json::from_str(&value).map_err(|error| {
@@ -341,10 +391,12 @@ impl Store {
             if !terms.is_empty() {
                 sql.push_str(
                     " AND (c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
+                        OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
                         OR c.seq IN (SELECT ca.capture FROM capture_authors ca
                             JOIN author_names n ON n.author = ca.author
                             WHERE n.normalized >= ? AND n.normalized < ?))",
                 );
+                values.push(SqlValue::from(terms.join(" AND ")));
                 values.push(SqlValue::from(terms.join(" AND ")));
                 let author = authors::name_key(query);
                 values.push(author.clone().into());
@@ -437,6 +489,34 @@ impl Store {
         })
     }
 
+    fn semantic_documents(&self, args: &Map<String, Value>) -> Result<Value> {
+        let (filter, mut values) = Self::capture_filter(args)?;
+        let limit = page_number(args, "limit", 64)?;
+        ensure!(limit <= 64, "semantic document limit must be at most 64");
+        let offset = page_number(args, "offset", 0)?;
+        let order = self.capture_order(args, &mut values)?;
+        values.extend([SqlValue::from(limit), SqlValue::from(offset)]);
+        let sql = format!(
+            "SELECT c.id, substr(c.title,1,480), substr(c.body,1,3840),
+                    substr(a.text,1,3840), c.tags, c.preference,
+                    (SELECT json_group_array(space) FROM
+                        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position))
+             FROM captures c
+             LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
+             {filter} ORDER BY {order} LIMIT ? OFFSET ?"
+        );
+        let mut statement = self.db.prepare(&sql)?;
+        let rows = statement.query_map(params_from_iter(values), |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
+                "body": row.get::<_, String>(2)?, "article": row.get::<_, Option<String>>(3)?,
+                "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
+                "spaces": json_strings(row, 6)?
+            }))
+        })?;
+        Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
+    }
+
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
         let (filter, mut values) = Self::capture_filter(args)?;
         let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
@@ -458,6 +538,10 @@ impl Store {
 
     fn write(&self, op: &str, args: &Map<String, Value>) -> Result<Capture> {
         if let Some(value) = args.get("attachments") {
+            ensure!(
+                !args.contains_key("reader_article"),
+                "reader articles and attachment sets cannot be saved together"
+            );
             ensure!(
                 !args.contains_key("file"),
                 "use attachments or file, not both"
@@ -491,6 +575,14 @@ impl Store {
 
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let capture = self.write_capture(&tx, op, args, attachment.as_ref(), None)?;
+        if let Some(value) = args.get("reader_article") {
+            ensure!(
+                op == "save",
+                "reader_article is only supported when saving a capture"
+            );
+            let article = serde_json::from_value(value.clone())?;
+            self.put_article(&tx, &capture.id, &article)?;
+        }
         tx.commit()?;
         if let Some(mut file) = attachment {
             file.disable_cleanup(true);

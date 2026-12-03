@@ -214,3 +214,99 @@ fn unchanged_sync_at_library_scale() -> Result<()> {
         cached.elapsed());
     Ok(())
 }
+
+#[test]
+fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let source = Store::open(&root.path().join("source"))?;
+    let target = Store::open(&root.path().join("target"))?;
+    let url = "https://example.invalid/article";
+    let article = json!({"source_url":url,"final_url":url,"text":"Synthetic article"});
+    let capture = source.call(
+        "save",
+        &json!({
+            "title":"Original","kind":"link","url":url,"body":"Personal note"
+        }),
+    )?;
+    let id = &capture["id"];
+
+    assert_eq!(sync(&source, &shared)?["published"], 1);
+    let records = shared.join("scrollable-replica-v1/records");
+    let old_path = fs::read_dir(&records)?.next().unwrap()?.path();
+    let old: Value = serde_json::from_slice(&fs::read(old_path)?)?;
+    assert!(old["payload"].get("source_metadata").is_none());
+    assert_eq!(sync(&target, &shared)?["invalid"], 0);
+    assert_eq!(target.call("read", &json!({"id":id}))?, capture);
+    assert_eq!(sync(&target, &shared)?["published"], 0);
+
+    source.call(
+        "agent_update",
+        &json!({"id":id,"description":"Summary","source_app":"Synthetic browser"}),
+    )?;
+    source.call(
+        "save_reader_article",
+        &json!({
+            "id":id,"source_url":url,"final_url":url,"text":"Synthetic article"
+        }),
+    )?;
+    assert_eq!(sync(&source, &shared)?["published"], 1);
+    assert_eq!(sync(&target, &shared)?["applied"], 1);
+    let imported = target.call("read", &json!({"id":id}))?;
+    assert_eq!(imported["description"], "Summary");
+    assert_eq!(imported["source_app"], "Synthetic browser");
+    assert_eq!(imported["body"], "Personal note");
+    assert_eq!(target.call("reader_article", &json!({"id":id}))?, article);
+
+    let path = root.path().join("backup");
+    target.call("backup", &json!({"path":path}))?;
+    let backup = Store::open(&path)?;
+    assert_eq!(backup.call("read", &json!({"id":id}))?, imported);
+    assert_eq!(backup.call("reader_article", &json!({"id":id}))?, article);
+
+    // An older client can publish an edit without knowing about the metadata field.
+    let (head_path, mut legacy_edit) = fs::read_dir(&records)?
+        .map(|entry| -> Result<_> {
+            let path = entry?.path();
+            let revision: Value = serde_json::from_slice(&fs::read(&path)?)?;
+            Ok((path, revision))
+        })
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .find(|(_, revision)| revision["generation"] == 1)
+        .unwrap();
+    legacy_edit["parent"] = json!(head_path.file_stem().unwrap().to_str().unwrap());
+    legacy_edit["generation"] = json!(2);
+    legacy_edit["payload"]["title"] = json!("Legacy edit");
+    legacy_edit["payload"]
+        .as_object_mut()
+        .unwrap()
+        .remove("source_metadata");
+    let bytes = serde_json::to_vec(&legacy_edit)?;
+    fs::write(
+        records.join(format!("{:x}.json", Sha256::digest(&bytes))),
+        bytes,
+    )?;
+    for store in [&source, &target] {
+        assert_eq!(sync(store, &shared)?["applied"], 1);
+        let received = store.call("read", &json!({"id":id}))?;
+        assert_eq!(received["title"], "Legacy edit");
+        assert_eq!(received["description"], "Summary");
+        assert_eq!(received["source_app"], "Synthetic browser");
+        assert_eq!(store.call("reader_article", &json!({"id":id}))?, article);
+        assert_eq!(sync(store, &shared)?["published"], 0);
+    }
+
+    target.call(
+        "agent_update",
+        &json!({"id":id,"description":null,"source_app":null}),
+    )?;
+    assert_eq!(sync(&target, &shared)?["published"], 1);
+    assert_eq!(sync(&source, &shared)?["applied"], 1);
+    let cleared = source.call("read", &json!({"id":id}))?;
+    assert!(cleared["source_app"].is_null() && cleared["description"].is_null());
+    assert_eq!(source.call("reader_article", &json!({"id":id}))?, article);
+    assert_eq!(sync(&source, &shared)?["published"], 0);
+    Ok(())
+}

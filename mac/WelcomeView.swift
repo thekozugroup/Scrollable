@@ -49,7 +49,13 @@ struct WelcomeView: View {
         }
     }
 
-    @State private var step: Step = .welcome
+    @State private var step: Step
+
+    init(model: LibraryModel, startAtFinish: Bool = false, onComplete: @escaping () -> Void) {
+        self.model = model
+        self.onComplete = onComplete
+        _step = State(initialValue: startAtFinish ? .finish : .welcome)
+    }
     @State private var lesson: CaptureLesson = .shortcut
     @State private var shortcutReceived = false
     @State private var screenCaptureAllowed = false
@@ -187,6 +193,10 @@ struct WelcomeView: View {
                 action("Continue", primary: true) { step = .finish }
                     .keyboardShortcut(.defaultAction)
             case .finish:
+                Text("Your captures stay in the folder you chose. You can change it later in settings.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 6)
                 action("Change folder…", primary: false) {
                     error = nil
                     step = .location
@@ -224,9 +234,11 @@ struct WelcomeView: View {
                 .frame(width: 440, height: 428)
                 .background(.background, in: RoundedRectangle(cornerRadius: 20))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
-        case .location, .finish:
+        case .finish:
+            finishPreview
+        case .location:
             VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: step == .finish ? "square.stack.fill" : "folder.fill")
+                Image(systemName: "folder.fill")
                     .font(.system(size: 44, weight: .medium))
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
@@ -242,6 +254,39 @@ struct WelcomeView: View {
             .frame(width: 376, alignment: .leading)
             .background(.background, in: RoundedRectangle(cornerRadius: 20))
         }
+    }
+
+    private var finishPreview: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Your library", systemImage: "square.stack.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Spacer(minLength: 8)
+                Text("Ready on this Mac")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(vault.path(percentEncoded: false))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            .padding(18)
+            .frame(width: 340, height: 176, alignment: .leading)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Save notes, links, and files", systemImage: "checkmark.circle.fill")
+                Label("Search your local library", systemImage: "checkmark.circle.fill")
+                Label("Choose when to connect AI", systemImage: "checkmark.circle.fill")
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 10)
+        }
+        .frame(width: 340)
     }
 
     private var captureTutorial: some View {

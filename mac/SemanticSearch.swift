@@ -8,20 +8,29 @@ struct SemanticSearchView: View {
     @State private var searching = false
     @State private var error: String?
     @State private var selected: Capture?
+    @State private var agentSelection: AgentSelection?
+    @State private var preference: String?
     @State private var opening: String?
     @State private var openTask: Task<Void, Never>?
 
     private struct Request: Equatable {
         let query: String
         let vault: URL
+        let preference: String?
     }
 
     var body: some View {
-        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault)
+        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault, preference: preference)
         VStack(alignment: .leading, spacing: 12) {
             TextField("Search by meaning", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Search by meaning")
+            Picker("Preference", selection: $preference) {
+                Text("All").tag(nil as String?)
+                Text("Liked").tag("like" as String?)
+                Text("Disliked").tag("dislike" as String?)
+            }
+            .pickerStyle(.segmented)
             if searching {
                 ProgressView("Searching the library…").controlSize(.small)
             }
@@ -33,12 +42,22 @@ struct SemanticSearchView: View {
                 Text("No matches found.").foregroundStyle(.secondary)
             }
             if let response, !response.results.isEmpty {
+                Button("Send Results to Agent…", systemImage: "paperplane") {
+                    agentSelection = AgentSelection(vault: request.vault, ids: response.results.map(\.id))
+                }
                 List(response.results) { hit in
                     Button {
                         open(hit, vault: request.vault)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(hit.title).font(.headline)
+                            HStack {
+                                Text(hit.title).font(.headline)
+                                if hit.preference == "like" || hit.preference == "dislike" {
+                                    let liked = hit.preference == "like"
+                                    Label(liked ? "Liked" : "Disliked", systemImage: liked ? "hand.thumbsup" : "hand.thumbsdown")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             Text(hit.snippet).font(.callout).foregroundStyle(.secondary).lineLimit(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,6 +73,7 @@ struct SemanticSearchView: View {
         .frame(minWidth: 420, minHeight: 320)
         .task(id: request) { await search(request) }
         .onDisappear { openTask?.cancel() }
+        .sheet(item: $agentSelection) { selection in SendToAgentSheet(selection: selection) }
         .sheet(item: $selected) { item in
             VStack(alignment: .trailing) {
                 Button("Done") { selected = nil }.keyboardShortcut(.cancelAction)
@@ -68,13 +88,15 @@ struct SemanticSearchView: View {
         openTask?.cancel()
         opening = nil
         selected = nil
+        agentSelection = nil
         response = nil
         error = nil
         searching = !request.query.isEmpty
         guard searching else { return }
         do {
             try await Task.sleep(for: .milliseconds(220))
-            let result = try await SemanticTextSearch.shared.search(query: request.query, vault: request.vault)
+            let result = try await SemanticTextSearch.shared.search(query: request.query, vault: request.vault,
+                                                                   preference: request.preference)
             try Task.checkCancellation()
             response = result
             searching = false
@@ -112,11 +134,20 @@ actor SemanticTextSearch {
         let id: String
         let title: String
         let snippet: String
+        let preference: String
+
+        init(_ document: SemanticDocument) {
+            id = document.id
+            title = document.title
+            snippet = String(document.body.prefix(240))
+            preference = document.preference ?? "neutral"
+        }
 
         init(_ capture: Capture) {
             id = capture.id
             title = capture.title
             snippet = String(capture.body.prefix(240))
+            preference = capture.preference
         }
     }
 
@@ -134,87 +165,59 @@ actor SemanticTextSearch {
         self.embeddingForLanguage = embeddingForLanguage
     }
 
-    func search(query: String, vault: URL) async throws -> Response {
+    func search(query: String, vault: URL, preference: String? = nil) async throws -> Response {
         try Task.checkCancellation()
-        let sample = String(query.prefix(512))
-        let language = NLLanguageRecognizer.dominantLanguage(for: sample) ?? .english
-        guard let embedding = embeddingForLanguage(language), let needle = Self.vector(sample, using: embedding) else {
-            let matches = try await LocalSearchPages.page(vault: vault, offset: 0, filters: ["query": query])
-            return Response(results: matches.map(Hit.init),
-                            notice: "A local sentence embedding is unavailable for this query. Showing keyword results.")
+        let filters: [String: Any] = preference.map { ["preference": $0] } ?? [:]
+        guard let ranker = SemanticRanker(query: query, vault: vault, cacheRoot: cacheRoot,
+                                          embeddingForLanguage: embeddingForLanguage) else {
+            return try await keywords(query, vault: vault, filters: filters,
+                                      notice: "A local sentence embedding is unavailable for this query.")
         }
-
-        let namespace = "text-v1-\(language.rawValue)-r\(embedding.revision)"
-        let cache = SearchFeatureCache(vault: vault, namespace: namespace, root: cacheRoot)
+        let count = try await VaultRPC.call("count", filters, vault: vault)
+        let shortlist = (try JSONDecoder().decode(Int.self, from: count)) > 512 && ranker.canShortlist
+        var candidates = SemanticCandidates<Hit>()
         var ranked = RankedSearchResults<Hit>(limit: 24)
+        var hasFeatures = false
+        func add(_ document: SemanticDocument, hit: Hit) throws {
+            guard let score = try ranker.score(document) else { return }
+            hasFeatures = true
+            if score > 0 { ranked.insert(hit, id: hit.id, distance: 1 - score) }
+        }
         var offset = 0
         while true {
-            let page = try await LocalSearchPages.page(vault: vault, offset: offset)
-            for capture in page {
+            var args = filters
+            args["limit"] = LocalSearchPages.pageSize
+            args["offset"] = offset
+            args["sort"] = "oldest"
+            let data = try await VaultRPC.call("semantic_documents", args, vault: vault)
+            let page = try JSONDecoder().decode([SemanticDocument].self, from: data)
+            for document in page {
                 try Task.checkCancellation()
-                let passages = Self.passages(for: capture)
-                guard !passages.isEmpty else { continue }
-                let fingerprint = SearchFeatureCache.digest(passages.joined(separator: "\u{0}"))
-                let vectors: [[Float]]
-                if let data = cache.read(id: capture.id, fingerprint: fingerprint),
-                   let saved = try? PropertyListDecoder().decode([[Float]].self, from: data) {
-                    vectors = saved
-                } else {
-                    var generated: [[Float]] = []
-                    for passage in passages {
-                        try Task.checkCancellation()
-                        if let vector = Self.vector(passage, using: embedding) { generated.append(vector) }
-                    }
-                    vectors = generated
-                    let encoder = PropertyListEncoder()
-                    encoder.outputFormat = .binary
-                    if let data = try? encoder.encode(vectors) {
-                        cache.write(data, id: capture.id, fingerprint: fingerprint)
-                    }
-                }
-                if let score = vectors.compactMap({ Self.cosine(needle, $0) }).max() {
-                    ranked.insert(Hit(capture), id: capture.id, distance: 1 - score)
-                }
+                let hit = Hit(document)
+                if shortlist { candidates.add(document, value: hit, using: ranker) }
+                else { try add(document, hit: hit) }
             }
             guard page.count == LocalSearchPages.pageSize else { break }
             offset += page.count
         }
+        for (document, hit) in candidates.values {
+            try Task.checkCancellation()
+            try add(document, hit: hit)
+        }
         try Task.checkCancellation()
-        if ranked.values.isEmpty {
-            let matches = try await LocalSearchPages.page(vault: vault, offset: 0, filters: ["query": query])
-            return Response(results: matches.map(Hit.init), notice: "No usable local embeddings were found in this library. Showing keyword results.")
+        if !hasFeatures {
+            return try await keywords(query, vault: vault, filters: filters,
+                                      notice: "No usable embeddings were found for these captures.")
         }
         return Response(results: ranked.values, notice: nil)
     }
 
-    private static func passages(for capture: Capture) -> [String] {
-        // shortcut: Embed the title and up to eight opening passages, revisit with full-document indexing.
-        let title = String(capture.title.prefix(480)).trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = String(capture.body.prefix(3_840))
-        var passages = title.isEmpty ? [] : [title]
-        var start = body.startIndex
-        for _ in 0..<8 where start < body.endIndex {
-            let limit = body.index(start, offsetBy: 480, limitedBy: body.endIndex) ?? body.endIndex
-            let lastSpace = body[start..<limit].lastIndex(where: \.isWhitespace)
-            let end = limit < body.endIndex && lastSpace.map({ body.distance(from: start, to: $0) > 240 }) == true
-                ? lastSpace ?? limit : limit
-            let passage = body[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
-            if !passage.isEmpty { passages.append(passage) }
-            start = end
-        }
-        return passages
+    private func keywords(_ query: String, vault: URL, filters: [String: Any], notice: String) async throws -> Response {
+        var args = filters
+        args["query"] = query
+        args["sort"] = "relevance"
+        let matches = try await LocalSearchPages.page(vault: vault, offset: 0, filters: args)
+        return Response(results: matches.map(Hit.init), notice: notice + " Showing keyword results.")
     }
 
-    private static func vector(_ text: String, using embedding: NLEmbedding) -> [Float]? {
-        guard let vector = embedding.vector(for: text), !vector.isEmpty else { return nil }
-        let magnitude = sqrt(vector.reduce(0) { $0 + $1 * $1 })
-        guard magnitude > 0, magnitude.isFinite else { return nil }
-        return vector.map { Float($0 / magnitude) }
-    }
-
-    private static func cosine(_ lhs: [Float], _ rhs: [Float]) -> Double? {
-        guard lhs.count == rhs.count else { return nil }
-        let dot = zip(lhs, rhs).reduce(0.0) { $0 + Double($1.0) * Double($1.1) }
-        return dot.isFinite ? min(1, max(-1, dot)) : nil
-    }
 }

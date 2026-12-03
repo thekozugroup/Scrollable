@@ -23,3 +23,7 @@ The [publisher guide](https://resurf.so/guides/send-to-agent) describes a compos
 **Export Files…** writes a Markdown document, a JSON manifest, and all managed originals in attachment order to a local folder, then selects the folder in Finder. The bundle preserves capture IDs, tags, Spaces, like/dislike preferences, and filenames where recorded. Export fails as a unit if a capture or original is unavailable. Markdown copy includes saved capture bodies and attachment names. Native client discovery, opening client-specific drafts, and build 144 interaction comparison remain pending. No external client is launched or sent a message by this sheet.
 
 Run `scripts/test-media-capture.sh /absolute/path/to/built/scrollable` to exercise the agent handoff and export fixture in the existing disposable native harness.
+
+## Shared capture context
+
+A capture URI and a selection handoff render the same capture details. They include the current preference, source URL, source app, description, attribution, Spaces, tags, user note, and a separately labeled cached reader article when present. Selection Markdown and folder exports also preserve the note and saved article. Routine library listings omit article text. Rust protocol tests compare the rendered capture with its handoff. The native export fixture checks that a disliked saved link keeps both texts.

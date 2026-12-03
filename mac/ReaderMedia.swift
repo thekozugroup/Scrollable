@@ -1,44 +1,90 @@
 import AVKit
 import SwiftUI
 
+@MainActor
+final class MediaPlayback: ObservableObject {
+    let player: AVPlayer
+    @Published private(set) var current: Double = 0
+    @Published private(set) var duration: Double = 0
+    private var observer: Any?
+
+    init(file: URL, autoplay: Bool) {
+        player = AVPlayer(url: file)
+        observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        if autoplay { player.play() }
+    }
+    func refresh() {
+        let position = player.currentTime().seconds
+        let length = player.currentItem?.duration.seconds ?? 0
+        current = position.isFinite ? max(0, position) : 0
+        duration = length.isFinite ? max(0, length) : 0
+    }
+    func skip(_ offset: Double) {
+        refresh()
+        guard duration > 0 else { return }
+        let target = max(0, min(duration, current + offset))
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+    static func time(_ seconds: Double) -> String {
+        let value = seconds.isFinite ? Int(max(0, seconds)) : 0
+        return String(format: "%d:%02d", value / 60, value % 60)
+    }
+    deinit {
+        if let observer { player.removeTimeObserver(observer) }
+        player.pause()
+    }
+}
+
 struct ReaderMedia: View {
     let file: URL
     let audioOnly: Bool
-    @State private var rate: Float = 1
+    let vault: URL
+    let captureID: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ReaderMediaPlayer(file: file, audioOnly: audioOnly, rate: rate)
+        MediaPlaybackView(file: file, audioOnly: audioOnly)
+            .id("\(vault.path)\0\(captureID)\0\(file.path)")
+    }
+}
+
+private struct MediaPlaybackView: View {
+    let audioOnly: Bool
+    @StateObject private var playback: MediaPlayback
+
+    init(file: URL, audioOnly: Bool) {
+        self.audioOnly = audioOnly
+        _playback = StateObject(wrappedValue: MediaPlayback(file: file, autoplay: !audioOnly))
+    }
+    var body: some View {
+        VStack {
+            ReaderMediaPlayer(player: playback.player, audioOnly: audioOnly)
+            HStack {
+                Button("Back 15 seconds", systemImage: "gobackward.15") { playback.skip(-15) }
+                Text("\(MediaPlayback.time(playback.current)) / \(MediaPlayback.time(playback.duration))")
+                    .monospacedDigit()
+                Button("Forward 10 seconds", systemImage: "goforward.10") { playback.skip(10) }
+            }.labelStyle(.iconOnly)
         }
     }
 }
 
 private struct ReaderMediaPlayer: NSViewRepresentable {
-    let file: URL
+    let player: AVPlayer
     let audioOnly: Bool
-    let rate: Float
-
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        // The reader provides a speed picker for both AVKit control layouts.
         view.speeds = []
+        view.showsFullScreenToggleButton = !audioOnly
+        view.player = player
         return view
     }
-
     func updateNSView(_ view: AVPlayerView, context: Context) {
-        if (view.player?.currentItem?.asset as? AVURLAsset)?.url != file {
-            view.player?.pause()
-            view.player = AVPlayer(url: file)
-            if !audioOnly { view.player?.play() }
-        }
+        view.player = player
         view.controlsStyle = audioOnly ? .inline : .floating
-        if let player = view.player, player.defaultRate != rate {
-            let playing = player.rate != 0
-            player.defaultRate = rate
-            if playing { player.rate = rate }
-        }
+        view.showsFullScreenToggleButton = !audioOnly
     }
-
     static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
         view.player?.pause()
         view.player = nil

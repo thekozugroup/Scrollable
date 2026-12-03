@@ -34,10 +34,10 @@ pub(super) fn execute(
         "--include expects context"
     );
     let context = include.is_some();
-    ensure!(
-        !context || options["limit"].as_u64().unwrap_or_default() <= 50,
-        "context results are limited to 50 captures"
-    );
+    validate_limit(
+        options["limit"].as_u64().unwrap_or_default(),
+        if context { 50 } else { 200 },
+    )?;
     let rank_offset = options
         .get("offset")
         .and_then(Value::as_u64)
@@ -70,7 +70,7 @@ pub(super) fn execute(
         "sort":options.get("sort").and_then(Value::as_str).unwrap_or(if query.is_some() {"relevance"} else {"created"}),
         "order":options.get("order").and_then(Value::as_str).unwrap_or("desc"),
         "terms":terms,
-        "searchedFields":if query.is_some() {json!(["title","note","tags","URL","author"])} else {json!([])}
+        "searchedFields":if query.is_some() {json!(["title","note","reader text","tags","URL","author"])} else {json!([])}
     });
     for (from, to) in [("triage", "triage"), ("favorite", "pinned")] {
         if let Some(value) = options.get(from) {
@@ -118,7 +118,7 @@ pub(super) fn execute(
             item["matchedBy"] = json!("words");
             for (name, value) in [
                 ("Title", title),
-                ("Note", body),
+                ("Content", body),
                 ("URL", capture["url"].as_str().unwrap_or_default()),
             ] {
                 if !terms.is_empty()
@@ -184,6 +184,22 @@ pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) ->
     let author_ids = dates.author_ids(id)?;
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
+    let mut source = Map::new();
+    if fields["url"]
+        .as_str()
+        .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"))
+        && fields["type"] == "link"
+    {
+        source.insert("kind".into(), json!("url"));
+    }
+    for (from, to) in [("url", "url"), ("source_app", "app")] {
+        if let Some(value) = fields.get(from).and_then(Value::as_str) {
+            source.insert(to.into(), json!(value));
+        }
+    }
+    if !source.is_empty() {
+        fields.insert("source".into(), Value::Object(source));
+    }
     if let Some(original) = original {
         for (source, target) in [("createdAt", "createdAt"), ("updatedAt", "sourceUpdatedAt")] {
             if let Some(date) = original[source]
@@ -238,18 +254,33 @@ fn files(capture: &Value) -> Vec<Value> {
 
 fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
-    let sections = if body.is_empty() {
-        vec![]
-    } else {
-        vec![
-            json!({"kind": if matches!(capture["kind"].as_str(), Some("note" | "quote")) { "note" } else { "body" },"available":true,"mimeType":"text/markdown","sizeBytes":body.len(),"text":body,"truncated":false}),
-        ]
-    };
+    let mut sections = Vec::new();
+    if !body.is_empty() {
+        sections.push(text_section(
+            if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
+                "note"
+            } else {
+                "body"
+            },
+            body,
+        ));
+    }
+    if capture["kind"] == "link" && capture["trashed"] == false {
+        let article = store.call("reader_article", &json!({"id":capture["id"]}))?;
+        if let Some(text) = article["text"].as_str().filter(|text| !text.is_empty()) {
+            sections.push(text_section("reader", text));
+        }
+    }
     Ok(
         json!({"comments":capture_comments(store, &json!({"id":capture["id"]}))?,"files":files(capture),
         "context":{"complete":true,"sections":sections},
         "metadata":{"state":{"triage":capture["triage"],"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
     )
+}
+
+fn text_section(kind: &str, text: &str) -> Value {
+    json!({"kind":kind,"available":true,"mimeType":if kind == "reader" {"text/plain"} else {"text/markdown"},
+        "sizeBytes":text.len(),"text":text,"truncated":false})
 }
 
 pub(super) fn detail(
@@ -396,4 +427,31 @@ pub(super) fn resolve_filters(
     }
     options.insert("canonical_filters".into(), json!(true));
     Ok(None)
+}
+
+#[derive(Debug)]
+pub(super) struct InputError(pub Value);
+impl std::fmt::Display for InputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0["message"].as_str().unwrap_or("invalid input"))
+    }
+}
+impl std::error::Error for InputError {}
+
+pub(super) fn validate_limit(limit: u64, max: u64) -> Result<()> {
+    if (1..=max).contains(&limit) {
+        return Ok(());
+    }
+    Err(InputError(
+        json!({"code":"invalid_input","details":{"minimum":1,"maximum":max},
+        "message":format!("limit must be between 1 and {max}."),"retryable":false}),
+    )
+    .into())
+}
+
+pub(super) fn cursor_error() -> InputError {
+    InputError(
+        json!({"code":"invalid_input","message":"The cursor is invalid or came from an incompatible version.",
+        "retryable":false,"suggestions":["Restart the query without a cursor."]}),
+    )
 }

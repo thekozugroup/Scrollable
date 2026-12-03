@@ -45,3 +45,21 @@ The finish and skip actions use the same store check. Scrollable switches to the
 ## Packaged verification
 
 The generated window initially measured 820 × 612 points because the native titlebar added height. A subsequent build measured 1640 × 1160 pixels on the 2× display. Skip to library then produced a 2560 × 1600-pixel library. The capture tutorial, screen-access status, optional provider pane, skip-without-credentials and local folder confirmation were exercised without requesting new permission. A simulated global capture shortcut produced no visible tutorial acknowledgment in that run. The shortcut check remains open.
+
+## Final-screen offscreen comparison
+
+A 3 December 2026 offscreen `NSHostingView` fixture rendered the production `WelcomeView` directly at its final step, using the normal `LibraryModel`. The fixture did not invoke an action or open a foreground window. The retained reference image is `qa-private/resurf-2.16.0-144/original-step6.png`; the candidate is `qa-private/comparison/onboarding-final-candidate.png`. The reference image is 820 × 580 pixels; the candidate is 1640 × 1160 pixels at 2×, representing the same 820 × 580-point content size. Measurements below use points with the candidate divided by two; they are approximate visual measurements, not accessibility-frame measurements.
+
+| Element | Reference | Scrollable candidate |
+| --- | --- | --- |
+| Preview / action rail boundary | x ≈ 529 | x = 529 |
+| Rail content left edge | x ≈ 558 | x ≈ 557 |
+| Main preview card | x ≈ 95, y ≈ 130, width ≈ 340, height ≈ 180 | x ≈ 95, y ≈ 141, width 340, height 176 |
+| Rail heading top | y ≈ 115 | y ≈ 111 |
+| Lowest primary button | y ≈ 474, height ≈ 38 | y ≈ 514, height 38 |
+
+The final preview now uses a compact local-library card and supporting checklist in the same broad area as the reference's offer card and feature list. It displays the selected vault path. The rail adds a short explanation above the folder and open controls. These are Scrollable-specific content and use system symbols; no reference assets or offer copy were copied.
+
+The reference screen offers a seven-day trial, purchase, license entry and activation, and a continue action. Scrollable offers folder change and open-library actions instead; it does not offer those commercial or licensing behaviors. The reference's primary button sits about 40 points higher because it has legal text below; Scrollable's remains bottom-aligned. The reference has no progress dots on this screen, while Scrollable retains its six setup dots. The candidate has no native titlebar in this fixture, so traffic lights and window-corner behavior are not compared.
+
+The fixture verifies final-step rendering and the 820 × 580-point layout, not the actual button actions, a purchase or activation flow, or the visual result under long localized text and dark appearance. Existing `openLibrary` code checks the selected store before calling completion; its success and failure behavior was not exercised in this render. `startAtFinish` is an internal fixture entry point and defaults to the normal welcome step for the app.

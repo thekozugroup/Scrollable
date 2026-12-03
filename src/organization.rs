@@ -18,9 +18,20 @@ impl Store {
             serde_json::from_value(args.get("ids").cloned().context("ids are required")?)?;
         ensure!(ids.len() <= 16, "read_batch accepts at most 16 IDs");
         let tx = self.db.unchecked_transaction()?;
+        let include_context = args
+            .get("include_context")
+            .map(|v| v.as_bool().context("include_context must be a boolean"))
+            .transpose()?
+            .unwrap_or(false);
         let captures = ids
             .iter()
-            .map(|id| self.read(&tx, id))
+            .map(|id| {
+                if include_context {
+                    self.agent_capture(&tx, id)
+                } else {
+                    Ok(serde_json::to_value(self.read(&tx, id)?)?)
+                }
+            })
             .collect::<Result<Vec<_>>>()?;
         tx.commit()?;
         Ok(serde_json::to_value(captures)?)

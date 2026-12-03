@@ -36,7 +36,7 @@ impl Store {
                 serde_json::from_str(&ids.context("handoff not found or expired")?)?;
             let mut items = Vec::with_capacity(ids.len());
             for id in ids {
-                match self.read(&tx, &id) {
+                match self.agent_capture(&tx, &id) {
                     Ok(capture) => items.push(json!({"id":id,"capture":capture})),
                     Err(error)
                         if error

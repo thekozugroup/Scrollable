@@ -37,6 +37,17 @@ struct Payload {
     authors: Option<Vec<super::authors::Author>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     attribution: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_metadata: Option<SourceMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reader_article: Option<super::reader_articles::ReaderArticle>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct SourceMetadata {
+    description: Option<String>,
+    source_app: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -387,11 +398,25 @@ impl Store {
             attachment,
             Some((id, Some(payload.created_at))),
         )?;
+        if let Some(metadata) = &payload.source_metadata {
+            let fields =
+                json!({"description": metadata.description, "source_app": metadata.source_app});
+            super::agent_write::patch_source_metadata(tx, id, fields.as_object().unwrap())?;
+        }
         if exists {
             tx.execute(
                 "UPDATE captures SET created_at = ? WHERE id = ?",
                 params![payload.created_at, id],
             )?;
+        }
+        if let Some(article) = &payload.reader_article {
+            ensure!(
+                super::reader_articles::link_kind(&payload.kind)
+                    && payload.url.as_deref() == Some(article.source_url.as_str())
+                    && super::reader_articles::valid_article(article),
+                "invalid replica reader article"
+            );
+            tx.execute("INSERT INTO reader_articles(capture_id,source_url,final_url,text) VALUES (?,?,?,?) ON CONFLICT(capture_id) DO UPDATE SET source_url=excluded.source_url,final_url=excluded.final_url,text=excluded.text", params![id,article.source_url,article.final_url,article.text])?;
         }
         tx.execute("DELETE FROM annotations WHERE capture_id = ?", [id])?;
         for annotation in &payload.annotations {
@@ -622,6 +647,14 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // A row with two NULLs represents an explicit clear. No row preserves the legacy payload hash.
+    let has_metadata = capture.description.is_some()
+        || capture.source_app.is_some()
+        || tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM capture_source_metadata WHERE capture_id = ?)",
+            [&capture.id],
+            |row| row.get::<_, bool>(0),
+        )?;
     Ok(Payload {
         title: capture.title.clone(),
         body: capture.body.clone(),
@@ -640,6 +673,11 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         annotations,
         authors: Some(capture.authors.clone()),
         attribution: capture.attribution.clone(),
+        source_metadata: has_metadata.then(|| SourceMetadata {
+            description: capture.description.clone(),
+            source_app: capture.source_app.clone(),
+        }),
+        reader_article: super::reader_articles::stored_reader_article(tx, &capture.id)?,
     })
 }
 

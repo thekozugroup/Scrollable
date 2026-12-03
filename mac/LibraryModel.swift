@@ -18,6 +18,12 @@ struct Capture: Codable, Identifiable, Equatable {
     let title: String
     let kind: String
     let body: String
+    struct ReaderArticle: Codable, Equatable {
+        let text: String
+    }
+    var reader_article: ReaderArticle?
+    var description: String?
+    var source_app: String?
     var attribution: String?
     let url: String?
     let space: String?
@@ -232,13 +238,13 @@ final class LibraryModel: ObservableObject {
         let target = vault
         var values = fields
         if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
-           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-           (fields["body"] as? String ?? "").isEmpty,
-           let extracted = try? await ContentExtraction.fields(forLink: url) {
-            values = extracted.merging(fields) { fetched, entered in
-                (entered as? String)?.isEmpty == true ? fetched : entered
-            }
-            if (fields["title"] as? String) == raw { values["title"] = extracted["title"] ?? raw }
+           ContentExtraction.isWebURL(url),
+           ["link", "url", "article", "web"].contains((fields["kind"] as? String ?? "link").lowercased()),
+           let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
+            values["kind"] = fields["kind"] ?? "link"
+            values["reader_article"] = article.readerFields(source: raw)
+            let title = fields["title"] as? String ?? ""
+            if title.isEmpty || title == raw { values["title"] = article.title }
         }
         values["id"] = id
         _ = try await VaultRPC.call(id == nil ? "save" : "update", values, vault: target)

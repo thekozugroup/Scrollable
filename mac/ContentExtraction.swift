@@ -73,6 +73,10 @@ enum ContentExtraction {
         let title: String
         let body: String
 
+        func readerFields(source: String) -> [String: Any] {
+            ["source_url": source, "final_url": finalURL.absoluteString, "text": body]
+        }
+
         var fields: [String: Any] {
             ["title": title, "kind": "link", "body": body, "url": sourceURL.absoluteString]
         }

@@ -180,6 +180,7 @@ impl Store {
             attachment.as_ref(),
             (!updating).then_some((&id, row.created_at)),
         )?;
+        super::agent_write::patch_source_metadata(&tx, &id, &row.fields)?;
         tx.commit()?;
         if let Some(file) = &mut attachment {
             file.disable_cleanup(true);
@@ -267,6 +268,8 @@ impl Store {
                 "capture_id" => capture.id.as_str(),
                 "type" => public_kind(&capture.kind, capture.file.is_some()),
                 "title" => capture.title.as_str(),
+                "description" => capture.description.as_deref().unwrap_or(""),
+                "source_app" => capture.source_app.as_deref().unwrap_or(""),
                 "source_url" => capture.url.as_deref().unwrap_or(""),
                 "tags" => &tags,
                 "spaces" => &spaces,
@@ -337,14 +340,12 @@ fn parse_row(
         .transpose()
         .context("read UTF-8 note")?
         .unwrap_or_default();
-    for key in ["user_note", "description"] {
-        let text = cell(key);
-        if !text.trim().is_empty() {
-            if !body.is_empty() {
-                body.push_str("\n\n");
-            }
-            body.push_str(text);
+    let user_note = cell("user_note");
+    if !user_note.trim().is_empty() {
+        if !body.is_empty() {
+            body.push_str("\n\n");
         }
+        body.push_str(user_note);
     }
     let url = field("source_url");
     let title = [cell("title"), field("original_filename"), url]
@@ -392,6 +393,12 @@ fn parse_row(
         .unwrap_or(kind);
     let mut fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
         "spaces":spaces,"tags":tags,"preference":preference,"triage":triage,"due_at":due_at,"favorite":favorite});
+    // Older exports included these headers but left the cells blank.
+    for key in ["description", "source_app"] {
+        if !field(key).is_empty() {
+            fields[key] = json!(cell(key));
+        }
+    }
     if let Some(value) = organization.get("authors") {
         let authors: Vec<super::authors::Author> = serde_json::from_value(value.clone())?;
         super::authors::validate(&authors)?;
@@ -414,9 +421,7 @@ fn parse_row(
         omitted: [
             (
                 "body",
-                !field("note_path").is_empty()
-                    || !field("user_note").is_empty()
-                    || !field("description").is_empty(),
+                !field("note_path").is_empty() || !field("user_note").is_empty(),
             ),
             ("title", !field("title").is_empty()),
             (

@@ -148,3 +148,53 @@ fn csv_identity_duplicate_modes_and_missing_spaces() -> Result<()> {
         .is_err());
     Ok(())
 }
+
+#[test]
+fn csv_preserves_source_metadata_and_retains_it_on_older_updates() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = Store::open(&root.path().join("source"))?;
+    let capture = source.call("save", &json!({"title":"Original","body":"Original body"}))?;
+    let id = capture["id"].as_str().unwrap();
+    let description = "Description, with \"quotes\"\nand a new line";
+    source.call(
+        "agent_update",
+        &json!({"id":id,"description":description,"source_app":"Example App"}),
+    )?;
+    let export = root.path().join("export");
+    source.call("csv_export", &json!({"path":export}))?;
+    let mut reader = csv::Reader::from_path(export.join("captures.csv"))?;
+    let headers = reader.headers()?.clone();
+    let row = reader.records().next().unwrap()?;
+    let at = |name| row.get(headers.iter().position(|header| header == name).unwrap());
+    assert_eq!(at("description"), Some(description));
+    assert_eq!(at("source_app"), Some("Example App"));
+
+    let target = Store::open(&root.path().join("target"))?;
+    target.call("csv_import", &json!({"path":export}))?;
+    let imported = target.call("read", &json!({"id":id}))?;
+    assert_eq!(imported["description"], description);
+    assert_eq!(imported["source_app"], "Example App");
+    assert_eq!(imported["body"], "Original body");
+
+    let update = root.path().join("update.csv");
+    for (header, values, expected_title) in [
+        ("capture_id,type,title", "note,Older CSV", "Older CSV"),
+        (
+            "capture_id,type,title,description,source_app",
+            "note,Older export,,",
+            "Older export",
+        ),
+    ] {
+        fs::write(&update, format!("{header}\n{id},{values}\n"))?;
+        assert_eq!(
+            target.call("csv_import", &json!({"path":update,"duplicates":"update"}))?["imported"],
+            1
+        );
+        let capture = target.call("read", &json!({"id":id}))?;
+        assert_eq!(capture["title"], expected_title);
+        assert_eq!(capture["description"], description);
+        assert_eq!(capture["source_app"], "Example App");
+        assert_eq!(capture["body"], "Original body");
+    }
+    Ok(())
+}

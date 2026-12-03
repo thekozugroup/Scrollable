@@ -150,6 +150,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             "requiresVault":access != "none"});
         if path == "find" {
             item["syntax"] = json!(format!("{syntax} --json --vault PATH"));
+            item["aliases"] = json!(["capture find"]);
             item["legacySyntax"] = json!("find [QUERY] --vault PATH [--type KIND] [--space NAME] [--tag NAME] [--preference VALUE] [--scope SCOPE] [--limit N] [--offset N]");
         }
         commands.push(item);

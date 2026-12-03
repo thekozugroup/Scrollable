@@ -61,6 +61,17 @@ sources=()
 for source in "$src"/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
+run_fixture movie_resume "$src/ReaderMedia.swift"
+"$work/movie_resume" "$work/movie.mp4" "org.scrollable.preview.movie.$$"
+
+# Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.
+fixture_app="$work/PreviewFixtures.app"
+mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
+ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
+"${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
+"$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
+"${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
+
 run_fixture pdf_roundtrip "${sources[@]}"
 "$work/pdf_roundtrip" "$helper" "$work/pdf"
 
@@ -80,8 +91,10 @@ run_fixture web_reader_fixtures "${sources[@]}"
 start_server "$tests/web_reader_server.py" "$work/web-port"
 web_url="http://127.0.0.1:$(cat "$work/web-port")/start"
 "$work/web_reader_fixtures" online "$web_url" "$helper" "$work/web-vault"
+SCROLLABLE_VAULT="$work/link-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" online "$web_url" "$work/link-vault"
 stop_server
 "$work/web_reader_fixtures" offline "$web_url" "$helper" "$work/web-vault"
+"$fixture_app/Contents/MacOS/link_draft_fixtures" offline "$web_url" "$work/link-vault"
 
 cat > "$work/update-server.py" <<'PY'
 import sys

@@ -442,7 +442,26 @@ fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
         "context",
     ];
     let partial = run(&vault, &args);
-    assert_eq!(partial.status.code(), Some(1));
+    assert_eq!(partial.status.code(), Some(6));
+    let legacy_json = run(
+        &vault,
+        &[
+            "capture",
+            "get",
+            b,
+            "missing",
+            a,
+            b,
+            "--json",
+            "--include",
+            "context",
+        ],
+    );
+    assert_eq!(legacy_json.status.code(), Some(1));
+    assert_eq!(
+        json_output(&legacy_json)["data"],
+        json_output(&partial)["data"]
+    );
     let value = json_output(&partial);
     assert_eq!(value["error"]["code"], "partial_failure");
     assert_eq!(value["error"]["details"]["failedCount"], 1);
@@ -476,4 +495,69 @@ fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
     assert_eq!(json_output(&bad)["error"]["code"], "invalid_input");
     let legacy = success(&vault, &["get", a, "--include-content"]);
     assert_eq!(legacy["data"]["items"][0]["capture"]["body"], "Stored note");
+}
+
+#[test]
+fn json_read_envelopes_echo_request_and_report_typed_paging_errors() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(root.path()).unwrap();
+    store
+        .call("save", &json!({"title":"One","body":"Search Example"}))
+        .unwrap();
+    store
+        .call("save", &json!({"title":"Two","body":"Search Example"}))
+        .unwrap();
+    let path = root.path();
+    let found = success(
+        path,
+        &[
+            "capture",
+            "find",
+            "Example",
+            "--words-only",
+            "--request-id",
+            "trace",
+            "--json",
+        ],
+    );
+    assert_eq!(found["requestId"], "trace");
+    assert_eq!(found["meta"]["requestId"], "trace");
+    assert_eq!(found["page"]["returned"], 2);
+    assert_eq!(found["data"]["items"][0]["matchedField"], "Content");
+    let bad = run(path, &["list", "--limit", "0", "--json"]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(
+        json_output(&bad)["error"]["details"],
+        json!({"minimum":1,"maximum":200})
+    );
+    let bad = run(path, &["find", "Example", "--cursor", "invalid", "--json"]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(json_output(&bad)["error"]["code"], "invalid_input");
+    let unknown = run(path, &["list", "--space", "absent", "--json"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    assert_eq!(json_output(&unknown)["error"]["code"], "not_found");
+}
+
+#[test]
+fn get_context_keeps_saved_body_and_reader_text_separate() {
+    use serde_json::json;
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let url = "https://example.invalid/page";
+    let capture = store.call("save", &json!({"title":"Article","kind":"link","url":url,
+        "body":"My notes","reader_article":{"source_url":url,"final_url":url,"text":"Saved reader text"}})).unwrap();
+    let id = capture["id"].as_str().unwrap();
+    let output = success(
+        vault.path(),
+        &["get", id, "--json", "--include", "context", "--compact"],
+    );
+    let capture = &output["data"]["items"][0]["capture"];
+    assert_eq!(capture["source"]["url"], url);
+    assert_eq!(capture["context"]["sections"][0]["text"], "My notes");
+    assert_eq!(
+        capture["context"]["sections"][1]["text"],
+        "Saved reader text"
+    );
+    assert!(capture.get("comments").is_none());
 }

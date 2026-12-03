@@ -1,0 +1,17 @@
+# Scrollable MCP write contract
+
+This implementation uses the independent [reference MCP inventory](../reference-mcp-inventory.md) and Scrollable's store. Verification used synthetic local vaults and the Scrollable MCP subprocess.
+
+- **Create** accepts exactly one of nonblank Markdown or an HTTP(S) link, optional title, description, source app and source URL, up to 100 tags and 50 space names. A link's source URL, when supplied, must match its link URL. URL values are stored locally. The tool does not access arbitrary paths or fetch URLs.
+- **Update** edits title, description, source app, source URL, quote attribution on quotes, pin, triage, tags, spaces, and comments. Empty description, source app, source URL and attribution clear those fields. Titles must be nonblank. Comment-only changes require Add. Metadata and organization require Organize. Mixed patches require both. Editing an anchored comment preserves its anchor. Removing that comment removes the corresponding highlight.
+- **Organize** applies pin, triage and tag/space deltas without changing the body. Later defaults to 24 hours if no due date is supplied. Archiving or returning to Inbox clears the due date.
+- **Space resolution** accepts exact names and unique ASCII case-insensitive matches. Missing additions fail by default. Set `create_spaces: true` to create missing names. Removals still require known names.
+- **Trash** exposes `scrollable_trash {id, action?, if_version?}` with the Trash scope. It defaults to soft trash and accepts an explicit restore action.
+- **Version checks** accept the local integer `version` returned by `scrollable_get` as `if_version`. Checks, capture edits, metadata, space membership and comment mutations run in one SQLite write transaction. A stale version or invalid related edit leaves the capture unchanged.
+- The existing success capture remains in MCP text content. Invalid values, unresolved records and stale versions return structured errors. The historical JSON-RPC rejection for arbitrary `file_path` is preserved.
+
+Local description and source app are durable in schema v9 and included in vault backups. Vendor Space IDs, reference version values, empty titles, network enrichment, arbitrary file paths, note editing, and irreversible capture deletion are outside this contract.
+
+The focused MCP tests verify default space rejection, explicit creation, case resolution, metadata, clearing, invalid URLs, stale versions, comment edits, and rollback across related records. Existing integration tests cover permission ceilings, concurrent organization and managed-file boundaries.
+
+The same-session scope matrix covers all eight vault configurations under each of the eight launch ceilings, including a read-only launch. Every scope flip checks discovery, authorization for all six write tools, and continued read access. The matrix uses the executable's scoped flags and live vault preferences. Additional checks cover mixed-field rejection before mutation, highlight editing and deletion, default Trash, explicit restore, and a stale Trash version.

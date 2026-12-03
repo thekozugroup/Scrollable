@@ -41,6 +41,7 @@ struct SearchFeatureCache {
     }
 }
 
+#if !SCROLLABLE_MEANING_HELPER
 enum LocalSearchPages {
     static let pageSize = 24
 
@@ -49,12 +50,14 @@ enum LocalSearchPages {
         var args = filters
         args["limit"] = pageSize
         args["offset"] = offset
-        args["sort"] = "oldest"
+        if args["sort"] == nil { args["sort"] = "oldest" }
         let data = try await VaultRPC.call("list", args, vault: vault)
         try Task.checkCancellation()
         return try JSONDecoder().decode([Capture].self, from: data)
     }
 }
+
+#endif
 
 struct RankedSearchResults<Value> {
     let limit: Int

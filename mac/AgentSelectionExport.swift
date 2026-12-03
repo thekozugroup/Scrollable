@@ -14,7 +14,7 @@ struct AgentSelection: Identifiable {
 
     func captures(_ ids: [String]) async throws -> [Capture] {
         try Task.checkCancellation()
-        let data = try await VaultRPC.call("read_batch", ["ids": ids], vault: vault)
+        let data = try await VaultRPC.call("read_batch", ["ids": ids, "include_context": true], vault: vault)
         let decoded = try JSONDecoder().decode([Capture].self, from: data)
         let byID = Dictionary(decoded.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return try ids.map { id in
@@ -118,6 +118,8 @@ struct AgentSelection: Identifiable {
         let id = capture.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? capture.id
         var lines = ["## \(title)", "", "Capture: scrollable://open/\(id)", "ID: \(capture.id)",
                      "Kind: \(capture.kind)", "Preference: \(capture.preference)"]
+        if let description = capture.description, !description.isEmpty { lines.append("Description: " + description) }
+        if let app = capture.source_app, !app.isEmpty { lines.append("Source app: " + app) }
         if let attribution = capture.attribution, !attribution.isEmpty { lines.append("Attribution: \(attribution)") }
         if let url = capture.url, !url.isEmpty { lines.append("Source: \(url)") }
         if !capture.tags.isEmpty { lines.append("Tags: " + capture.tags.joined(separator: ", ")) }
@@ -128,6 +130,7 @@ struct AgentSelection: Identifiable {
         }
         for name in names { lines.append("Attachment: \(name)") }
         if !capture.body.isEmpty { lines += ["", capture.body] }
+        if let article = capture.reader_article { lines += ["", "### Reader article", "", article.text] }
         return lines.joined(separator: "\n")
     }
 

@@ -38,6 +38,8 @@ Open **Scrollable → Connect AI Agents…** for the paths to the running app an
 
 A read-only connection can search captures, read details, and list spaces and tags. For example, ask the agent to search a project's space twice, once with `preference: "like"` and once with `preference: "dislike"`, then cite the matching captures when explaining your preferences. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
 
+In **Settings → MCP**, enable local meaning search to find related concepts and filter by preference. Read a result's capture URI to retrieve its note, saved article, source, tags, Spaces and like/dislike choice. The response identifies whether local embeddings or keyword search supplied the result. [Search behavior and measurements](docs/qa/semantic-native.md)
+
 ## Test
 
 Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. The [reference matrix](docs/parity.md) lists the evidence for each comparison.

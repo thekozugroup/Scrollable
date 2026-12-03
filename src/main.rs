@@ -201,6 +201,7 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
     let second = args.get(1).map(String::as_str);
     let cmd = match (first, second) {
         ("file", _) => ("capture.create", 1),
+        ("capture", Some("find")) => ("capture.find", 2),
         ("capture", Some("list")) | ("list", _) => {
             ("capture.list", if first == "list" { 1 } else { 2 })
         }
@@ -259,6 +260,10 @@ fn compatibility_usage(command: &str) -> &str {
     }
 }
 
+fn json_read(command: &str) -> bool {
+    matches!(command, "capture.find" | "capture.list" | "capture.get")
+}
+
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     let structured = argv[skip..]
         .iter()
@@ -270,9 +275,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             .collect::<Vec<_>>()
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
-    if !matches!(command, "capture.pin" | "capture.unpin")
-        && !(command == "capture.get" && structured)
-    {
+    if !matches!(command, "capture.pin" | "capture.unpin") && !(structured && json_read(command)) {
         return run_compat_inner(command, skip, argv);
     }
     if let Err(err) = run_compat_inner(command, skip, argv) {
@@ -304,6 +307,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let started = std::time::Instant::now();
     let groups = matches!(command, "capture.list" | "capture.find");
     let mut explicit_json = false;
+    let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
         let value = |args: &mut std::slice::Iter<'_, String>| {
@@ -341,6 +345,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--format" => {
                 ensure!(value(&mut args)? == "json", "only JSON output is supported");
                 explicit_json = true;
+                compatible_json_status = true;
                 continue;
             }
             "--no-enrich" if command == "capture.create" => continue,
@@ -478,33 +483,36 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         match execute_compat(command, &vault, options, &positional, explicit_json) {
             Ok(result) => result,
             Err(error) => {
-                let code = if matches!(
-                    error.downcast_ref::<rusqlite::Error>(),
-                    Some(rusqlite::Error::QueryReturnedNoRows)
-                ) {
-                    "not_found"
+                let failure = if explicit_json && json_read(command) {
+                    error
+                        .downcast_ref::<cli_find::InputError>()
+                        .map(|error| error.0.clone())
                 } else {
-                    "command_failed"
+                    None
                 };
-                (
-                    Value::Null,
-                    Value::Null,
-                    Some(json!({"code":code,"message":format!("{error:#}"),"retryable":false})),
-                )
+                let failure = failure.unwrap_or_else(|| {
+                    let code = if matches!(
+                        error.downcast_ref::<rusqlite::Error>(),
+                        Some(rusqlite::Error::QueryReturnedNoRows)
+                    ) {
+                        "not_found"
+                    } else {
+                        "command_failed"
+                    };
+                    json!({"code":code,"message":format!("{error:#}"),"retryable":false})
+                });
+                (Value::Null, Value::Null, Some(failure))
             }
         };
     if let Some(paths) = data.as_str() {
         print!("{paths}");
         return Ok(());
     }
-    let failure_exit = if (pin_alias || command == "capture.get" && explicit_json)
-        && error
-            .as_ref()
-            .is_some_and(|error| error["code"] == "not_found")
-    {
-        3
-    } else {
-        1
+    let failure_exit = match error.as_ref().and_then(|error| error["code"].as_str()) {
+        Some("not_found") if pin_alias || explicit_json && json_read(command) => 3,
+        Some("invalid_input") if explicit_json && json_read(command) => 2,
+        Some("partial_failure") if command == "capture.get" && compatible_json_status => 6,
+        _ => 1,
     };
     let failed = error.is_some();
     let mut meta = json!({"cliVersion": env!("CARGO_PKG_VERSION")});
@@ -512,13 +520,18 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         meta["durationMs"] = json!(started.elapsed().as_millis());
         meta["vaultEnvironment"] = json!("custom");
     }
-    if let Some(id) = request_id {
+    if let Some(id) = &request_id {
         meta["requestId"] = json!(id);
     }
     let mut envelope = json!({
         "schemaVersion": "scrollable.cli/v1", "command": command, "ok": !failed,
         "data": data, "page": page, "meta": meta, "warnings": []
     });
+    if explicit_json && json_read(command) {
+        if let Some(id) = request_id {
+            envelope["requestId"] = json!(id);
+        }
+    }
     if let Some(error) = error {
         envelope["error"] = error;
     }
@@ -875,10 +888,7 @@ fn list_with_matches(
         .remove("limit")
         .and_then(|n| n.as_u64())
         .unwrap_or(50);
-    ensure!(
-        (1..=200).contains(&limit),
-        "--limit must be between 1 and 200"
-    );
+    cli_find::validate_limit(limit, 200)?;
     let offset = options.remove("offset").and_then(|n| n.as_u64());
     let cursor = options.remove("cursor");
     ensure!(
@@ -924,8 +934,10 @@ fn list_with_matches(
                 .as_str()
                 .and_then(|cursor| cursor.split_once(':'))
                 .filter(|(hash, _)| *hash == signature)
-                .context("cursor does not match the list request")?;
-            offset.parse::<u64>().context("invalid cursor")?
+                .ok_or_else(cli_find::cursor_error)?;
+            offset
+                .parse::<u64>()
+                .map_err(|_| cli_find::cursor_error())?
         }
         None => offset.unwrap_or(0),
     };

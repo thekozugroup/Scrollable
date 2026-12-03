@@ -187,6 +187,15 @@ struct CaptureArticleView: NSViewRepresentable {
     let jump: ReaderAnnotationJump?
     let selectionChanged: (ReaderAnchor?) -> Void
 
+    var serif = false
+    var pointSize = 16
+
+    private var readerFont: NSFont {
+        let font = NSFont.systemFont(ofSize: CGFloat(pointSize))
+        guard serif, let descriptor = font.fontDescriptor.withDesign(.serif) else { return font }
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -206,11 +215,12 @@ struct CaptureArticleView: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
         let coordinator = context.coordinator
         coordinator.selectionChanged = selectionChanged
-        if view.string != text || coordinator.annotations != annotations {
+        if view.string != text || coordinator.annotations != annotations
+            || coordinator.serif != serif || coordinator.pointSize != pointSize {
             let sameText = view.string == text
             let previous = view.selectedRange()
             let attributed = NSMutableAttributedString(string: text, attributes: [
-                .font: NSFont.preferredFont(forTextStyle: .body),
+                .font: readerFont,
                 .foregroundColor: NSColor.labelColor
             ])
             for annotation in annotations {
@@ -220,6 +230,8 @@ struct CaptureArticleView: NSViewRepresentable {
             }
             storage.setAttributedString(attributed)
             if sameText { view.setSelectedRange(previous) }
+            coordinator.serif = serif
+            coordinator.pointSize = pointSize
             coordinator.annotations = annotations
         }
         if let jump, jump.token != coordinator.lastJump {
@@ -232,6 +244,8 @@ struct CaptureArticleView: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
+        var serif: Bool?
+        var pointSize: Int?
         var annotations: [ReaderAnnotation]?
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?

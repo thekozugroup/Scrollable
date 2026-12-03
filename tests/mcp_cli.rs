@@ -307,7 +307,7 @@ fn bulk_comments_filters_and_managed_attachment_boundaries() {
         .contains("synthetic comment"));
     let updated = call(
         "scrollable_update",
-        json!({"id":id,"add_tags":["Review"],"add_spaces":["Team"],"pin":true}),
+        json!({"id":id,"add_tags":["Review"],"add_spaces":["Team"],"create_spaces":true,"pin":true}),
         true,
     );
     assert!(updated["result"]["content"][0]["text"]
@@ -674,8 +674,8 @@ fn concurrent_mcp_clients_merge_atomic_organization_updates() {
         })
         .collect();
     let requests = [
-        json!({"name":"scrollable_organize","arguments":{"id":id,"add_tags":["Alpha"],"add_spaces":["A"],"remove_tags":["Old"],"pin":true}}),
-        json!({"name":"scrollable_update","arguments":{"id":id,"add_tags":["Beta"],"add_spaces":["B"],"remove_spaces":["Old"],"title":"After"}}),
+        json!({"name":"scrollable_organize","arguments":{"id":id,"add_tags":["Alpha"],"add_spaces":["A"],"create_spaces":true,"remove_tags":["Old"],"pin":true}}),
+        json!({"name":"scrollable_update","arguments":{"id":id,"add_tags":["Beta"],"add_spaces":["B"],"create_spaces":true,"remove_spaces":["Old"],"title":"After"}}),
     ];
     for (client, request) in clients.iter_mut().zip(requests) {
         let input = client.stdin.as_mut().unwrap();

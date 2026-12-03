@@ -53,6 +53,16 @@ enum AgentSelectionFixtures {
         let read = try JSONDecoder().decode(Handoff.self, from: resolved)
         precondition(read.items.map(\.id) == ids)
 
+        let linkCapture = try await save([
+            "title": "Saved link", "url": "https://example.com/start", "body": "My note about the colors",
+            "preference": "dislike", "reader_article": ["source_url": "https://example.com/start",
+            "final_url": "https://example.com/article", "text": "Cached paper sample"]
+        ], vault: vault)
+        let context = try await selection.markdown([linkCapture.id], question: "")
+        for field in ["My note about the colors", "Cached paper sample", "Preference: dislike", "https://example.com/start"] {
+            precondition(context.contains(field))
+        }
+
         let failed = directory.appendingPathComponent("Incomplete Export", isDirectory: true)
         do {
             try await selection.export([post.id, "missing-fixture"], question: "", to: failed)

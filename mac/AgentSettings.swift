@@ -11,6 +11,7 @@ struct AgentSettings: View {
         var add = false
         var organize = false
         var trash = false
+        var meaning: Bool? = nil
     }
 
     private var permissionsURL: URL { model.vault.appendingPathComponent("agent-permissions.json") }
@@ -24,9 +25,17 @@ struct AgentSettings: View {
             if (error as NSError).code != NSFileReadNoSuchFileError { status = "Could not read permissions: \(error.localizedDescription)" }
         }
     }
+    private func setMeaning(_ value: Bool) {
+        var updated = permissions
+        updated.meaning = value
+        save(updated)
+    }
     private func set(_ key: WritableKeyPath<Permissions, Bool>, _ value: Bool) {
         var updated = permissions
         updated[keyPath: key] = value
+        save(updated)
+    }
+    private func save(_ updated: Permissions) {
         do {
             try FileManager.default.createDirectory(at: model.vault, withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(updated)
@@ -38,7 +47,8 @@ struct AgentSettings: View {
     private func binding(_ key: WritableKeyPath<Permissions, Bool>) -> Binding<Bool> {
         Binding(get: { permissions[keyPath: key] }, set: { set(key, $0) })
     }
-    private func quote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    private func quote(_ value: String) -> String { Self.shellQuote(value) }
+    static func shellQuote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     private var setup: String {
         let writable = permissions.add || permissions.organize || permissions.trash
         let args = ["mcp", "serve", "--vault", model.vault.path] + (writable ? ["--allow-write"] : [])
@@ -58,18 +68,24 @@ struct AgentSettings: View {
 
     var body: some View {
         Form {
-            Section("Agent access") {
-                Text("Agents can read this vault. Changes require both a permission below and a connection started with write access.")
-                Toggle("Add", isOn: binding(\.add))
-                Toggle("Organize", isOn: binding(\.organize))
-                Toggle("Move to Trash", isOn: binding(\.trash))
-            }
-            Section("Connection") {
-                Picker("Agent", selection: $client) {
+            Section("Assistant") {
+                Picker("Choose assistant", selection: $client) {
                     ForEach(["Codex", "Claude Code", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
                 }
-                Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                Button(isCLI ? "Copy setup command" : "Copy configuration") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(setup, forType: .string) }
+                Text("Connect your assistant to this library using the setup below.")
+                    .foregroundStyle(.secondary)
+                LabeledContent("Try asking", value: "Find notes I saved about a project.")
+                Button("Copy sample prompt") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("Find notes I saved about a project.", forType: .string)
+                }
+                DisclosureGroup("Manual setup") {
+                    Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    Button(isCLI ? "Copy setup command" : "Copy configuration") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(setup, forType: .string)
+                    }
+                }
                 Button("Test connection") {
                     let vault = model.vault
                     let helper = VaultRPC.helper
@@ -99,7 +115,26 @@ struct AgentSettings: View {
                         } catch { status = "Connection failed: \(error.localizedDescription)" }
                     }
                 }
-                if !status.isEmpty { Text(status) }
+                if !status.isEmpty { Text(status).textSelection(.enabled) }
+            }
+            Section("Access") {
+                Text("Agents can read this vault. Changes require a permission below and a connection started with write access.")
+                    .foregroundStyle(.secondary)
+                Toggle("Add", isOn: binding(\.add))
+                Toggle("Organize", isOn: binding(\.organize))
+                Toggle("Move to Trash", isOn: binding(\.trash))
+                Text("Agents cannot edit note content or permanently delete captures.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                DisclosureGroup("Advanced") {
+                    Toggle("Allow agents to search by meaning", isOn: Binding(
+                        get: { permissions.meaning == true },
+                        set: { setMeaning($0) }
+                    ))
+                    Text("Uses Apple embeddings on this Mac. Keyword results are labeled when the model is unavailable.")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .onAppear(perform: load)

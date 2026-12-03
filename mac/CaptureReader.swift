@@ -43,7 +43,6 @@ private struct CaptureReaderContent: View {
     let item: Capture
     let neighbors: ReaderNeighbors
     let navigate: (Capture.ID) -> Void
-    @State private var live = false
     @State private var copied = false
 
     var body: some View {
@@ -78,18 +77,14 @@ private struct CaptureReaderContent: View {
                         copied = NSPasteboard.general.setString(source.absoluteString, forType: .string)
                     }
                     Link("Open in Browser", destination: source)
-                    if isArticle {
-                        Button(live ? "Show Offline Article" : "Load Live Site",
-                               systemImage: live ? "doc.text" : "globe") {
-                            live.toggle()
-                        }
-                    }
+
                 }
                 .font(.callout)
             }
 
-            if live, isArticle, let source {
-                ReaderLiveWeb(source: source).id(source)
+            if isArticle, let source {
+                LinkArticleReader(item: item, source: source, vault: model.vault)
+                    .id(source)
             } else {
                 content
             }
@@ -131,7 +126,7 @@ private struct CaptureReaderContent: View {
         case "audio", "video":
             if let file, FileManager.default.isReadableFile(atPath: file.path) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ReaderMedia(file: file, audioOnly: kind == "audio")
+                    ReaderMedia(file: file, audioOnly: kind == "audio", vault: model.vault, captureID: item.id)
                     if kind == "audio" {
                         AudioTranscript(item: item, model: model)
                     }
@@ -187,7 +182,7 @@ private struct CaptureReaderContent: View {
                     Text("Image unavailable.")
                 }
             case "audio", "video":
-                ReaderMedia(file: file, audioOnly: attachment.kind == "audio")
+                ReaderMedia(file: file, audioOnly: attachment.kind == "audio", vault: model.vault, captureID: item.id)
             case "markdown", "text", "code":
                 if let text = try? ContentExtraction.readText(file) {
                     ScrollView {

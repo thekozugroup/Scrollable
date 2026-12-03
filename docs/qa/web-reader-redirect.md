@@ -15,3 +15,7 @@ The reference CLI ran non-interactively against only a copied synthetic vault an
 The live surface confines loads to the requested origin, with a same-host upgrade from ordinary HTTP to standard HTTPS. Content capture accepts an explicit HTTP(S) source, including loopback, and applies the same redirect restriction. The WebKit fixture verifies observed request behavior for the two local hostnames. This origin rule does not classify IP ranges or pin DNS. The offline test verifies stored extracted text, with no dependency on a WebKit cache or a saved copy of the full website.
 
 The reusable fixture sources are `tests/web_reader_server.py` and `tests/web_reader_fixtures.swift`. The Swift fixture links the production extraction and WebKit surface. Run its `live` mode with the server up, stop the server, then run `offline` with the same source URL and vault. Both modes take the source URL, helper executable path, and vault path after the mode argument.
+
+## Native reader and offline storage
+
+The native draft fixture saved a personal note and an extracted article with separate source and final URLs. After the server stopped, another process could still read both URLs, the article and the unchanged note. An offscreen host instantiated the production SwiftUI view, but its accessibility tree did not expose the switch to activate. A foreground test of that switch and confirmation of a successful offline reopen in the original remain open.
