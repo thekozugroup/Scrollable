@@ -62,7 +62,7 @@ for source in "$src"/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
 run_fixture movie_resume "$src/ReaderMedia.swift"
-"$work/movie_resume" "$work/movie.mp4" "org.scrollable.preview.movie.$$"
+"$work/movie_resume" "$work/movie.mp4"
 
 # Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.
 fixture_app="$work/PreviewFixtures.app"

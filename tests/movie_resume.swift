@@ -4,8 +4,8 @@ import CoreVideo
 
 @main
 struct MovieResumeFixture {
-    static func main() async throws {
-        precondition(CommandLine.arguments.count == 3)
+    @MainActor static func main() async throws {
+        precondition(CommandLine.arguments.count == 2)
         let movie = URL(fileURLWithPath: CommandLine.arguments[1])
         let writer = try AVAssetWriter(outputURL: movie, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
@@ -30,8 +30,8 @@ struct MovieResumeFixture {
         precondition(duration >= 15 && duration <= 25)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         precondition(!tracks.isEmpty)
-        let playback = await MediaPlayback(file: movie, autoplay: true)
-        let player = await playback.player
+        let playback = MediaPlayback(file: movie, autoplay: true)
+        let player = playback.player
         precondition(player.rate > 0 || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
         for _ in 0..<100 where player.currentItem?.status != .readyToPlay {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -40,23 +40,23 @@ struct MovieResumeFixture {
         let ok = await player.seek(to: CMTime(seconds: 5, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         precondition(ok)
         player.pause()
-        await playback.skip(10)
+        playback.skip(10)
         try await Task.sleep(nanoseconds: 300_000_000)
         precondition(abs(player.currentTime().seconds - 15) < 0.2 && player.rate == 0)
-        await playback.skip(-15)
+        playback.skip(-15)
         try await Task.sleep(nanoseconds: 300_000_000)
         precondition(player.currentTime().seconds < 0.2 && player.rate == 0)
-        await playback.skip(-15)
+        playback.skip(-15)
         try await Task.sleep(nanoseconds: 300_000_000)
         precondition(player.currentTime().seconds < 0.2)
-        await playback.skip(100)
+        playback.skip(100)
         try await Task.sleep(nanoseconds: 300_000_000)
         precondition(abs(player.currentTime().seconds - duration) < 0.2)
-        let reopened = await MediaPlayback(file: movie, autoplay: true)
-        let fresh = await reopened.player
+        let reopened = MediaPlayback(file: movie, autoplay: true)
+        let fresh = reopened.player
         precondition(fresh.currentTime().seconds < 0.2)
         precondition(fresh.rate > 0 || fresh.timeControlStatus == .waitingToPlayAtSpecifiedRate)
-        let formatted = await MediaPlayback.time(65)
+        let formatted = MediaPlayback.time(65)
         precondition(formatted == "1:05")
         print("movie autoplay, paused skips, bounds and fresh reopen passed")
     }
