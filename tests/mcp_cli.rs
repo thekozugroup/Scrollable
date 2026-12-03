@@ -284,12 +284,14 @@ fn bulk_comments_filters_and_managed_attachment_boundaries() {
         .as_str()
         .unwrap()
         .contains("Attached"));
-    assert!(call(
-        "scrollable_comment",
-        json!({"id":id,"text":"synthetic comment"}),
-        false
-    )["error"]
-        .is_object());
+    assert_eq!(
+        call(
+            "scrollable_comment",
+            json!({"id":id,"text":"synthetic comment"}),
+            false
+        )["result"]["structuredContent"]["error"]["code"],
+        "scope_denied"
+    );
     assert!(call(
         "scrollable_comment",
         json!({"id":id,"text":"synthetic comment"}),
@@ -714,8 +716,9 @@ fn concurrent_mcp_clients_merge_atomic_organization_updates() {
     }
     let denied = run(&["mcp","serve","--vault",path], &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_organize","arguments":{"id":id,"add_tags":["Denied"]}}}).to_string());
     assert_eq!(
-        serde_json::from_slice::<Value>(&denied.stdout).unwrap()["error"]["code"],
-        -32602
+        serde_json::from_slice::<Value>(&denied.stdout).unwrap()["result"]["structuredContent"]
+            ["error"]["code"],
+        "scope_denied"
     );
 }
 
@@ -910,5 +913,236 @@ fn handoffs_are_vault_scoped_ordered_live_and_expire() {
     assert_eq!(
         call(path, "resources/read", json!({"uri":uri}))["error"]["code"],
         -32002
+    );
+}
+
+#[test]
+fn all_prefixed_writes_observe_live_scope_revocation() {
+    use std::io::{BufRead, BufReader};
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let permissions = vault.path().join("agent-permissions.json");
+    std::fs::write(&permissions, r#"{"add":true,"organize":true,"trash":true}"#).unwrap();
+    let saved = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"save","args":{"title":"Permission test"}}).to_string(),
+    );
+    let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    let id = &capture["id"];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["mcp", "serve", "--vault", path, "--allow-write"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut request = |method: &str, params: Value| -> Value {
+        writeln!(
+            input,
+            "{}",
+            json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})
+        )
+        .unwrap();
+        input.flush().unwrap();
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    let cases = [
+        (
+            "scrollable_create",
+            "add",
+            json!({"markdown":"text","title":"created"}),
+        ),
+        (
+            "scrollable_submit",
+            "add",
+            json!({"request":{"items":[{"id":"x","content":{"kind":"text","text":"test"}}]}}),
+        ),
+        (
+            "scrollable_comment",
+            "add",
+            json!({"id":id,"text":"comment"}),
+        ),
+        (
+            "scrollable_update",
+            "organize",
+            json!({"id":id,"title":"changed"}),
+        ),
+        (
+            "scrollable_organize",
+            "organize",
+            json!({"id":id,"pin":true}),
+        ),
+    ];
+    for (name, _, args) in &cases {
+        let result = request("tools/call", json!({"name":name,"arguments":args}));
+        assert_ne!(result["result"]["isError"], true, "{result}");
+    }
+    std::fs::write(
+        &permissions,
+        r#"{"add":false,"organize":false,"trash":false}"#,
+    )
+    .unwrap();
+    let tools = request("tools/list", json!({}));
+    for (name, permission, args) in &cases {
+        assert!(!tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == *name));
+        let result = request("tools/call", json!({"name":name,"arguments":args}));
+        assert_eq!(result["result"]["isError"], true);
+        assert_eq!(
+            result["result"]["structuredContent"]["error"]["code"],
+            "scope_denied"
+        );
+        assert_eq!(
+            result["result"]["structuredContent"]["error"]["details"]["requiredPermission"],
+            *permission
+        );
+        assert_eq!(
+            result["result"]["structuredContent"]["error"]["details"]["requiredScope"],
+            "vault.write"
+        );
+    }
+    assert_eq!(
+        request(
+            "tools/call",
+            json!({"name":"update","arguments":{"id":id,"trashed":true}})
+        )["error"]["code"],
+        -32602
+    );
+    std::fs::write(
+        &permissions,
+        r#"{"add":true,"organize":false,"trash":false}"#,
+    )
+    .unwrap();
+    assert_ne!(
+        request(
+            "tools/call",
+            json!({"name":"scrollable_comment","arguments":{"id":id,"text":"restored"}})
+        )["result"]["isError"],
+        true
+    );
+    assert_eq!(
+        request(
+            "tools/call",
+            json!({"name":"scrollable_update","arguments":{"id":id,"title":"denied"}})
+        )["result"]["structuredContent"]["error"]["code"],
+        "scope_denied"
+    );
+    drop(input);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn mcp_find_pages_after_pin_state_and_preference_filters() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let rpc = |op, args: Value| {
+        let output = run(
+            &["rpc", "--vault", path],
+            &json!({"op":op,"args":args}).to_string(),
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    for (title, favorite, preference, trashed) in [
+        ("One", true, "like", false),
+        ("Two", false, "like", false),
+        ("Three", true, "dislike", false),
+        ("Four", true, "like", true),
+        ("Five", false, "like", true),
+    ] {
+        let item = rpc(
+            "save",
+            json!({"title":title,"favorite":favorite,"preference":preference}),
+        );
+        if trashed {
+            rpc("update", json!({"id":item["id"],"trashed":true}));
+        }
+    }
+    let database = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3")).unwrap();
+    database
+        .execute("UPDATE captures SET created_at = seq", [])
+        .unwrap();
+    drop(database);
+    let mcp = |method, params: Value| {
+        let output = run(
+            &["mcp", "--vault", path],
+            &json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string(),
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let list = mcp("tools/list", json!({}));
+    let find = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "scrollable_find")
+        .unwrap();
+    let schema = &find["inputSchema"];
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(
+        schema["properties"]["state"]["enum"],
+        json!(["active", "deleted", "all"])
+    );
+    assert_eq!(
+        schema["properties"]["sort"]["enum"],
+        json!(["relevance", "created", "updated", "opened"])
+    );
+    assert_eq!(schema["properties"]["pinned"]["type"], "boolean");
+    assert_eq!(schema["properties"]["words_only"]["default"], false);
+    assert_eq!(schema["properties"]["include"]["default"], "brief");
+    assert_eq!(find["annotations"]["readOnlyHint"], true);
+    assert_eq!(
+        find["outputSchema"]["properties"]["requestId"]["type"],
+        "string"
+    );
+
+    let search = |arguments| {
+        mcp(
+            "tools/call",
+            json!({"name":"scrollable_find","arguments":arguments}),
+        )["result"]["structuredContent"]
+            .clone()
+    };
+    let options = json!({"state":"all","pinned":true,"preference":"like","sort":"created","order":"asc","limit":1});
+    let first = search(options.clone());
+    assert_eq!(first["page"]["total"], 2);
+    assert_eq!(first["data"]["items"][0]["title"], "One");
+    let mut next = options.clone();
+    next["cursor"] = first["page"]["nextCursor"].clone();
+    let second = search(next.clone());
+    assert_eq!(second["data"]["items"][0]["title"], "Four");
+    assert_eq!(second["data"]["items"][0]["trashed"], true);
+    assert_eq!(second["page"]["hasMore"], false);
+    next["pinned"] = json!(false);
+    assert_eq!(search(next)["error"]["code"], "invalid_input");
+    let descending = search(
+        json!({"state":"all","pinned":false,"preference":"like","sort":"created","order":"desc","limit":1,"offset":1}),
+    );
+    assert_eq!(descending["page"]["total"], 2);
+    assert_eq!(descending["data"]["items"][0]["title"], "Two");
+    let dislike =
+        search(json!({"pinned":true,"preference":"dislike","include":"context","words_only":true}));
+    assert_eq!(dislike["data"]["items"][0]["title"], "Three");
+    assert_eq!(dislike["data"]["items"][0]["annotations"], json!([]));
+    assert_eq!(dislike["data"]["interpretation"]["wordsOnly"], true);
+    assert_eq!(search(json!({"limit":0}))["error"]["code"], "invalid_input");
+    assert_eq!(
+        search(json!({"sort":"opened"}))["error"]["code"],
+        "invalid_input"
     );
 }

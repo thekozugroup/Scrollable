@@ -1,0 +1,123 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
+    echo "Usage: $0 /path/to/built/scrollable" >&2
+    exit 2
+fi
+helper="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+scratch_root="${SCROLLABLE_TEST_TMPDIR:-/private/tmp/ai-development}"
+mkdir -p "$scratch_root"
+work="$(mktemp -d "$scratch_root/scrollable-preview-test.XXXXXX")"
+server_pid=""
+stop_server() {
+    if [ -n "$server_pid" ]; then
+        kill "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+        server_pid=""
+    fi
+}
+cleanup() {
+    stop_server
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+ulimit -c 0
+mkdir "$work/source" "$work/tmp"
+export TMPDIR="$work/tmp/" CLANG_MODULE_CACHE_PATH="$work/clang"
+export SCROLLABLE_TEST_TMPDIR="$work"
+export SCROLLABLE_SWIFT_CACHE="${SCROLLABLE_SWIFT_CACHE:-$work/swift-cache}"
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+swift=(xcrun swiftc -j 2 -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos14.0"
+       -module-cache-path "$SCROLLABLE_SWIFT_CACHE")
+cp "$root"/mac/*.swift "$work/source/"
+src="$work/source"
+tests="$root/tests"
+
+echo "Checking macOS app sources"
+"${swift[@]}" -typecheck "$src"/*.swift
+echo "Running media and agent fixtures"
+"$root/scripts/test-media-capture.sh" "$helper"
+
+run_fixture() {
+    local fixture="$1"
+    shift
+    "${swift[@]}" "$@" "$tests/$fixture.swift" -o "$work/$fixture"
+}
+run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
+"$work/command_bar_fixtures"
+run_fixture ai_provider_fixtures "$src/AIProvider.swift"
+"$work/ai_provider_fixtures"
+run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
+"$work/library_wall_fixtures" "$work"
+SHARE_FIXTURE_ROOT="$work" SHARE_SWIFT_CACHE="$SCROLLABLE_SWIFT_CACHE" "$tests/run_share_fixtures.sh"
+
+# These integration fixtures use the same source set and real helper as the app.
+sources=()
+for source in "$src"/*.swift; do
+    if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
+done
+run_fixture pdf_roundtrip "${sources[@]}"
+"$work/pdf_roundtrip" "$helper" "$work/pdf"
+
+start_server() {
+    local server="$1" portfile="$2"
+    python3 "$server" "$portfile" > "$work/server.log" 2>&1 &
+    server_pid=$!
+    for ((attempt = 0; attempt < 50; attempt++)); do
+        if [ -s "$portfile" ]; then return; fi
+        if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+        sleep 0.1
+    done
+    cat "$work/server.log" >&2
+    return 1
+}
+run_fixture web_reader_fixtures "${sources[@]}"
+start_server "$tests/web_reader_server.py" "$work/web-port"
+web_url="http://127.0.0.1:$(cat "$work/web-port")/start"
+"$work/web_reader_fixtures" online "$web_url" "$helper" "$work/web-vault"
+stop_server
+"$work/web_reader_fixtures" offline "$web_url" "$helper" "$work/web-vault"
+
+cat > "$work/update-server.py" <<'PY'
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+archive = b"PK\x03\x04" + b"*" * 65535
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        redirects = {"/redirect": "/ok", "/denied": f"http://localhost:{self.server.server_port}/ok"}
+        if self.path in redirects:
+            self.send_response(302)
+            self.send_header("Location", redirects[self.path])
+            self.end_headers()
+            return
+        bodies = {
+            "/ok": archive,
+            "/wrong-hash": archive[:-1] + b"!",
+            "/short": archive[:-1],
+            "/long": archive + b"!",
+            "/bad-zip": b"NOPE" + archive[4:],
+        }
+        if self.path not in bodies:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(bodies[self.path])
+
+with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    Path(sys.argv[1]).write_text(str(server.server_port))
+    server.serve_forever()
+PY
+run_fixture update_fixtures "$src/UpdateRelease.swift"
+start_server "$work/update-server.py" "$work/update-port"
+"$work/update_fixtures" "http://127.0.0.1:$(cat "$work/update-port")" "$work"
+stop_server
+echo "All macOS preview fixtures passed."

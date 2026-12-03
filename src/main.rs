@@ -1,3 +1,5 @@
+mod cli_capabilities;
+mod cli_find;
 mod mcp;
 use anyhow::{bail, ensure, Context, Result};
 use scrollable::Store;
@@ -8,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture list | get ID... | update ID | search QUERY\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -17,6 +19,18 @@ fn main() {
 }
 fn run() -> Result<()> {
     let mut argv = env::args().skip(1).collect::<Vec<_>>();
+    if argv.first().is_some_and(|arg| arg == "capabilities") {
+        return cli_capabilities::run(&argv[1..]);
+    }
+    if argv.first().is_some_and(|arg| arg == "find")
+        && argv
+            .iter()
+            .skip(1)
+            .take_while(|arg| arg.as_str() != "--")
+            .any(|arg| matches!(arg.as_str(), "--json" | "--format"))
+    {
+        return run_compat(("capture.find", 1), &argv);
+    }
     if let Some(command) = compatibility_command(&argv) {
         return run_compat(command?, &argv);
     }
@@ -196,6 +210,8 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
         ("capture", Some("update")) | ("edit", _) => {
             ("capture.update", if first == "edit" { 1 } else { 2 })
         }
+        ("capture", Some("pin")) => ("capture.pin", 2),
+        ("capture", Some("unpin")) => ("capture.unpin", 2),
         ("capture", Some("search")) | ("search", _) => {
             ("capture.search", if first == "search" { 1 } else { 2 })
         }
@@ -226,9 +242,12 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
 fn compatibility_usage(command: &str) -> &str {
     match command {
         "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces]",
-        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths]",
+        "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
+        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
         "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact]",
         "capture.update" => "capture update ID [--title TITLE] [--source-url URL] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
+        "capture.pin" => "capture pin ID",
+        "capture.unpin" => "capture unpin ID",
         "capture.search" => "capture search QUERY [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc]",
         "comment.add" => "comment add ID --text TEXT",
         "comment.list" => "comment list ID",
@@ -241,10 +260,50 @@ fn compatibility_usage(command: &str) -> &str {
 }
 
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
+    let structured = argv[skip..]
+        .iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| arg == "--json")
+        || argv[skip..]
+            .iter()
+            .take_while(|arg| arg.as_str() != "--")
+            .collect::<Vec<_>>()
+            .windows(2)
+            .any(|pair| pair[0] == "--format" && pair[1] == "json");
+    if !matches!(command, "capture.pin" | "capture.unpin")
+        && !(command == "capture.get" && structured)
+    {
+        return run_compat_inner(command, skip, argv);
+    }
+    if let Err(err) = run_compat_inner(command, skip, argv) {
+        if structured {
+            println!(
+                "{}",
+                cli_capabilities::envelope(
+                    command,
+                    Value::Null,
+                    Some(
+                        json!({"code":"invalid_input","message":format!("{err:#}"),"retryable":false})
+                    )
+                )
+            );
+        } else {
+            eprintln!("{err:#}");
+        }
+        std::process::exit(2);
+    }
+    Ok(())
+}
+
+fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
+    let pin_alias = matches!(command, "capture.pin" | "capture.unpin");
     let mut options = Map::new();
     let mut positional = Vec::new();
     let mut vault = None;
     let mut request_id = None;
+    let started = std::time::Instant::now();
+    let groups = matches!(command, "capture.list" | "capture.find");
+    let mut explicit_json = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
         let value = |args: &mut std::slice::Iter<'_, String>| {
@@ -274,22 +333,39 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                 request_id = Some(value(&mut args)?);
                 continue;
             }
-            "--json" | "--non-interactive" | "--no-color" | "--verbose" => continue,
+            "--json" => {
+                explicit_json = true;
+                continue;
+            }
+            "--non-interactive" | "--no-color" | "--verbose" => continue,
             "--format" => {
                 ensure!(value(&mut args)? == "json", "only JSON output is supported");
+                explicit_json = true;
                 continue;
             }
             "--no-enrich" if command == "capture.create" => continue,
             "--create-spaces" if command == "capture.create" => "create_spaces",
-            "--compact" if command == "capture.get" => "compact",
+            "--compact" if groups || command == "capture.get" => "compact",
             "--compact" => continue,
-            "--paths" if command == "capture.list" => "paths",
+            "--paths" if groups => "paths",
+            "--words-only" if command == "capture.find" => "words_only",
+            "--include-context" if command == "capture.find" => {
+                set(&mut options, "include", json!("context"))?;
+                continue;
+            }
+            "--tag-match" | "--space-match" if command == "capture.find" => {
+                if arg == "--tag-match" {
+                    "tag_match"
+                } else {
+                    "space_match"
+                }
+            }
             "--require-all" if command == "capture.get" => "require_all",
             "--include-content" if command == "capture.get" => {
                 set(&mut options, "include", json!("content"))?;
                 continue;
             }
-            "--pinned" | "--not-pinned" if command == "capture.list" => {
+            "--pinned" | "--not-pinned" if groups => {
                 set(&mut options, "favorite", json!(arg == "--pinned"))?;
                 continue;
             }
@@ -297,7 +373,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                 set(&mut options, "favorite", json!(arg == "--pin"))?;
                 continue;
             }
-            "--not-deleted" | "--deleted" | "--all-states" if command == "capture.list" => {
+            "--not-deleted" | "--deleted" | "--all-states" if groups => {
                 set(
                     &mut options,
                     "scope",
@@ -309,7 +385,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                 continue;
             }
             "--tag" | "--space" | "--type"
-                if command == "capture.list" || command == "capture.create" && arg != "--type" =>
+                if groups || command == "capture.create" && arg != "--type" =>
             {
                 let key = match arg.as_str() {
                     "--tag" => "tags",
@@ -334,10 +410,10 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             "--title" if matches!(command, "capture.create" | "capture.update") => "title",
             "--source-url" if command == "capture.update" => "url",
             "--text" if command == "comment.add" => "text",
-            "--include" if command == "capture.get" => "include",
-            "--triage" if matches!(command, "capture.list" | "capture.update") => "triage",
+            "--include" if matches!(command, "capture.get" | "capture.find") => "include",
+            "--triage" if groups || command == "capture.update" => "triage",
             "--limit" | "--offset" | "--cursor" | "--sort" | "--order"
-                if matches!(command, "capture.list" | "capture.search") =>
+                if groups || command == "capture.search" =>
             {
                 &arg[2..]
             }
@@ -348,7 +424,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             }
         };
         let value = match key {
-            "create_spaces" | "compact" | "paths" | "require_all" => json!(true),
+            "create_spaces" | "compact" | "paths" | "require_all" | "words_only" => json!(true),
             "limit" | "offset" => json!(value(&mut args)?
                 .parse::<u64>()
                 .context("expected nonnegative integer")?),
@@ -358,8 +434,9 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     }
     let arity = match command {
         "capture.get" => 1..=usize::MAX,
+        "capture.find" => 0..=1,
         "capture.create" | "capture.update" | "capture.search" | "comment.add" | "comment.list"
-        | "space.create" => 1..=1,
+        | "space.create" | "capture.pin" | "capture.unpin" => 1..=1,
         _ => 0..=0,
     };
     ensure!(
@@ -368,30 +445,73 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     );
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
-    let (data, page, error) = match execute_compat(command, &vault, options, &positional) {
-        Ok(result) => result,
-        Err(error) => {
-            let code = if matches!(
-                error.downcast_ref::<rusqlite::Error>(),
-                Some(rusqlite::Error::QueryReturnedNoRows)
-            ) {
-                "not_found"
-            } else {
-                "command_failed"
-            };
-            (
-                Value::Null,
-                Value::Null,
-                Some(json!({"code":code,"message":format!("{error:#}"),"retryable":false})),
-            )
-        }
-    };
+    if command == "capture.get" && explicit_json {
+        ensure!(
+            positional
+                .iter()
+                .all(|id| !id.trim().is_empty() && !id.chars().any(char::is_control)),
+            "capture IDs must be nonblank and contain no control characters"
+        );
+        ensure!(
+            matches!(
+                options.get("include").and_then(Value::as_str),
+                None | Some("content" | "context")
+            ),
+            "--include expects content or context"
+        );
+        ensure!(
+            vault.join("scrollable.sqlite3").is_file(),
+            "selected vault does not exist"
+        );
+    }
+    if pin_alias {
+        ensure!(
+            !positional[0].trim().is_empty(),
+            "capture ID must not be empty"
+        );
+        ensure!(
+            vault.join("scrollable.sqlite3").is_file(),
+            "selected vault does not exist"
+        );
+    }
+    let (data, page, error) =
+        match execute_compat(command, &vault, options, &positional, explicit_json) {
+            Ok(result) => result,
+            Err(error) => {
+                let code = if matches!(
+                    error.downcast_ref::<rusqlite::Error>(),
+                    Some(rusqlite::Error::QueryReturnedNoRows)
+                ) {
+                    "not_found"
+                } else {
+                    "command_failed"
+                };
+                (
+                    Value::Null,
+                    Value::Null,
+                    Some(json!({"code":code,"message":format!("{error:#}"),"retryable":false})),
+                )
+            }
+        };
     if let Some(paths) = data.as_str() {
         print!("{paths}");
         return Ok(());
     }
+    let failure_exit = if (pin_alias || command == "capture.get" && explicit_json)
+        && error
+            .as_ref()
+            .is_some_and(|error| error["code"] == "not_found")
+    {
+        3
+    } else {
+        1
+    };
     let failed = error.is_some();
     let mut meta = json!({"cliVersion": env!("CARGO_PKG_VERSION")});
+    if explicit_json && matches!(command, "capture.find" | "capture.list" | "capture.get") {
+        meta["durationMs"] = json!(started.elapsed().as_millis());
+        meta["vaultEnvironment"] = json!("custom");
+    }
     if let Some(id) = request_id {
         meta["requestId"] = json!(id);
     }
@@ -404,7 +524,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     }
     println!("{}", serde_json::to_string_pretty(&envelope)?);
     if failed {
-        std::process::exit(1);
+        std::process::exit(failure_exit);
     }
     Ok(())
 }
@@ -431,6 +551,7 @@ fn execute_compat(
     vault: &Path,
     mut options: Map<String, Value>,
     positional: &[String],
+    explicit_json: bool,
 ) -> Result<(Value, Value, Option<Value>)> {
     let vault = std::path::absolute(vault)?;
     if command == "vault.list" {
@@ -446,6 +567,11 @@ fn execute_compat(
     let mut page = Value::Null;
     let mut error = None;
     let compact = options.remove("compact").is_some();
+    let is_read_json =
+        explicit_json && matches!(command, "capture.find" | "capture.get" | "capture.list");
+    let dates = is_read_json
+        .then(|| cli_find::SourceDates::open(&vault))
+        .transpose()?;
     let data = match command {
         "capture.create" => {
             let path = Path::new(&positional[0]);
@@ -467,22 +593,28 @@ fn execute_compat(
             let capture = store.call("save", &Value::Object(options))?;
             json!({"capture": capture_output(capture, false), "outcome": "created"})
         }
+        "capture.find" => {
+            return cli_find::execute(
+                &store,
+                dates.as_ref().unwrap(),
+                options,
+                positional.first().map(String::as_str),
+            )
+        }
         "capture.list" | "capture.search" => {
             if command == "capture.search" {
                 options.insert("query".into(), json!(positional[0]));
             }
             let paths = options.remove("paths").is_some();
+            if explicit_json && command == "capture.list" {
+                options.insert("space_match".into(), json!("any"));
+                if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
+                    return Ok((Value::Null, Value::Null, Some(error)));
+                }
+            }
             let (captures, pagination) = list_compat(&store, options)?;
             if paths {
-                let mut lines = String::new();
-                for path in captures.iter().filter_map(|item| item["file"].as_str()) {
-                    ensure!(
-                        !path.contains(['\n', '\r']),
-                        "cannot print a path containing a line break"
-                    );
-                    lines.push_str(path);
-                    lines.push('\n');
-                }
+                let lines = primary_paths(&captures)?;
                 return Ok((json!(lines), Value::Null, None));
             }
             page = pagination;
@@ -495,7 +627,14 @@ fn execute_compat(
                     .collect();
                 json!({"results":results})
             } else {
-                json!({"captures":captures.collect::<Vec<_>>()})
+                let captures = if explicit_json {
+                    captures
+                        .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
+                        .collect::<Result<Vec<_>>>()?
+                } else {
+                    captures.collect()
+                };
+                json!({"captures":captures})
             }
         }
         "capture.get" => {
@@ -509,11 +648,23 @@ fn execute_compat(
             for id in positional {
                 match store.call("read", &json!({"id": id})) {
                     Ok(capture) => {
-                        let mut capture = capture_output(capture, include.is_some() && !compact);
-                        let comments = capture_comments(&store, &json!({"id": id}))?;
-                        capture["commentCount"] = json!(comments.len());
-                        if !compact {
-                            capture["comments"] = json!(comments);
+                        let mut capture = if explicit_json {
+                            cli_find::detail(
+                                &store,
+                                dates.as_ref().unwrap(),
+                                capture,
+                                include,
+                                compact,
+                            )?
+                        } else {
+                            capture_output(capture, include.is_some() && !compact)
+                        };
+                        if !explicit_json {
+                            let comments = capture_comments(&store, &json!({"id": id}))?;
+                            capture["commentCount"] = json!(comments.len());
+                            if !compact {
+                                capture["comments"] = json!(comments);
+                            }
                         }
                         items.push(json!({"id":id,"ok":true,"capture":capture}));
                     }
@@ -524,23 +675,39 @@ fn execute_compat(
                                 matches!(error, rusqlite::Error::QueryReturnedNoRows)
                             }) =>
                     {
+                        let missing = if explicit_json {
+                            json!({"code":"not_found","message":format!("No capture with the ID “{id}” exists in this vault."),"details":{"id":id},"retryable":false})
+                        } else {
+                            json!({"code":"not_found","message":"Capture not found"})
+                        };
                         if options.contains_key("require_all") {
+                            if explicit_json {
+                                return Ok((Value::Null, Value::Null, Some(missing)));
+                            }
                             return Err(error);
                         }
                         failed += 1;
-                        items.push(json!({"id":id,"ok":false,"error":{"code":"not_found","message":"Capture not found"}}));
+                        items.push(json!({"id":id,"ok":false,"error":missing}));
                     }
                     Err(error) => return Err(error),
                 }
             }
-            if failed > 0 {
-                error = Some(
-                    json!({"code":"partial_failure","message":format!("{failed} capture(s) were not found"),"retryable":false}),
-                );
+            if explicit_json && failed == items.len() && failed > 0 {
+                error = Some(items[0]["error"].clone());
+            } else if failed > 0 {
+                error = Some(if explicit_json {
+                    json!({"code":"partial_failure","details":{"failedCount":failed},
+                        "message":format!("{failed} of the requested items failed. Per-item results are in data."),"retryable":false})
+                } else {
+                    json!({"code":"partial_failure","message":format!("{failed} capture(s) were not found"),"retryable":false})
+                });
             }
             json!({"items":items})
         }
-        "capture.update" => {
+        "capture.update" | "capture.pin" | "capture.unpin" => {
+            if command != "capture.update" {
+                options.insert("favorite".into(), json!(command == "capture.pin"));
+            }
             ensure!(!options.is_empty(), "capture update requires a change");
             check_spaces(&store, options.get("add_spaces"))?;
             check_spaces(&store, options.get("remove_spaces"))?;
@@ -620,6 +787,19 @@ fn execute_compat(
     Ok((data, page, error))
 }
 
+fn primary_paths(captures: &[Value]) -> Result<String> {
+    let mut lines = String::new();
+    for path in captures.iter().filter_map(|item| item["file"].as_str()) {
+        ensure!(
+            !path.contains(['\n', '\r']),
+            "cannot print a path containing a line break"
+        );
+        lines.push_str(path);
+        lines.push('\n');
+    }
+    Ok(lines)
+}
+
 fn capture_comments(store: &Store, id: &Value) -> Result<Vec<Value>> {
     let mut annotations: Vec<Value> = serde_json::from_value(store.call("annotations", id)?)?;
     annotations.retain(|item| item["kind"] == "comment");
@@ -682,7 +862,15 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
     capture
 }
 
-fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Value>, Value)> {
+fn list_compat(store: &Store, options: Map<String, Value>) -> Result<(Vec<Value>, Value)> {
+    list_with_matches(store, options, None)
+}
+
+fn list_with_matches(
+    store: &Store,
+    mut options: Map<String, Value>,
+    mut matched: Option<&mut dyn FnMut(&Value)>,
+) -> Result<(Vec<Value>, Value)> {
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -699,12 +887,14 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
     );
     let sort = options.remove("sort");
     let explicit_sort = sort.is_some();
+    let fold = options.get("canonical_filters").is_some();
+    let explicit_is_relevance = sort.as_ref().and_then(Value::as_str) == Some("relevance");
     ensure!(
         matches!(
             sort.as_ref().and_then(Value::as_str),
-            None | Some("created")
+            None | Some("created" | "relevance")
         ),
-        "only --sort created is supported"
+        "only created and relevance sorting are supported"
     );
     let order = options.remove("order");
     let sort = match order.as_ref().and_then(Value::as_str) {
@@ -712,7 +902,11 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
         Some("asc") => "oldest",
         _ => bail!("--order expects asc or desc"),
     };
-    if sort != "newest" || order.is_some() || options.get("query").is_none() || explicit_sort {
+    if options.get("query").is_some() && sort == "newest" && explicit_sort && explicit_is_relevance
+    {
+        options.insert("sort".into(), json!("relevance"));
+    } else if sort != "newest" || order.is_some() || options.get("query").is_none() || explicit_sort
+    {
         options.insert("sort".into(), json!(sort));
     }
     if let Some(triage) = options.get_mut("triage") {
@@ -736,20 +930,29 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
         None => offset.unwrap_or(0),
     };
 
+    options.remove("canonical_filters");
     let all_states = options.remove("all_states").is_some();
     let favorite = options.remove("favorite").and_then(|value| value.as_bool());
+    let tag_any = options.remove("tag_match") == Some(json!("any"));
+    let space_any = options.remove("space_match") == Some(json!("any"));
     // Pass single filters to the store and intersect repeatable filters before paging.
     let kinds = take_strings(&mut options, "kinds")?;
     let tags = take_strings(&mut options, "tags")?;
     let spaces = take_strings(&mut options, "spaces")?;
     for (key, values) in [("kind", &kinds), ("tag", &tags), ("space", &spaces)] {
-        if values.len() == 1 {
+        if values.len() == 1 && (!fold || key == "kind") {
             options.insert(key.into(), json!(&values[0]));
         }
     }
     let mut total = 0;
     let mut result = Vec::new();
-    if !all_states && favorite.is_none() && kinds.len() <= 1 && spaces.len() <= 1 && tags.len() <= 1
+    if matched.is_none()
+        && !fold
+        && !all_states
+        && favorite.is_none()
+        && kinds.len() <= 1
+        && spaces.len() <= 1
+        && tags.len() <= 1
     {
         total = store
             .call("count", &json!(options))?
@@ -762,18 +965,35 @@ fn list_compat(store: &Store, mut options: Map<String, Value>) -> Result<(Vec<Va
         }
     } else {
         let mut collect = |row: Value| -> Result<()> {
-            let contains = |key: &str, required: &Vec<String>| {
-                required.iter().all(|name| {
-                    row[key]
-                        .as_array()
-                        .is_some_and(|values| values.iter().any(|value| value == name.as_str()))
-                })
+            let contains = |key: &str, required: &[String], any: bool| {
+                let found = |name: &String| {
+                    row[key].as_array().is_some_and(|values| {
+                        values.iter().any(|value| {
+                            value.as_str().is_some_and(|value| {
+                                if fold {
+                                    value.to_lowercase() == name.to_lowercase()
+                                } else {
+                                    value == name
+                                }
+                            })
+                        })
+                    })
+                };
+                required.is_empty()
+                    || if any {
+                        required.iter().any(found)
+                    } else {
+                        required.iter().all(found)
+                    }
             };
             if favorite.is_none_or(|want| row["favorite"] == want)
                 && (kinds.is_empty() || kinds.iter().any(|kind| row["kind"] == kind.as_str()))
-                && contains("tags", &tags)
-                && contains("spaces", &spaces)
+                && contains("tags", &tags, tag_any)
+                && contains("spaces", &spaces, space_any)
             {
+                if let Some(matched) = matched.as_mut() {
+                    matched(&row);
+                }
                 if total >= offset && result.len() < limit as usize {
                     result.push(row);
                 }

@@ -27,3 +27,41 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 ## Verification
 
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).
+
+## Reproducible Build 144 JSON read comparison
+
+Use [the runner](../../scripts/replay-cli-parity.py) with Rust Anything 5.1.1 and two explicitly selected **synthetic** vaults. Both fixtures must contain the same capture ID and content. The runner copies them into its scratch directory, invokes both helpers with explicit vault paths, and removes the copies and private recordings when it exits. Its stdout contains counts, equality results and SHA-256 digests. Keep the scratch directory outside the checkout and cloud sync.
+
+```sh
+python3 scripts/replay-cli-parity.py \
+  --rust-anything "$RUST_ANYTHING" --reference "$REFERENCE_HELPER" \
+  --candidate "$SCROLLABLE_HELPER" --reference-vault "$SYNTHETIC_REFERENCE" \
+  --candidate-vault "$SYNTHETIC_SCROLLABLE" --scratch "$SCRATCH" \
+  --query "$MATCH_QUERY" --empty-query "$EMPTY_QUERY" --capture-id "$CAPTURE_ID"
+```
+
+The four cases are a known find, an empty find, a one-item list, and get by ID. The runner records and replays raw output, then repeats the procedure with an expanded projection. It checks the reference against its own recording and exits nonzero if any expanded candidate case differs. A raw mismatch remains diagnostic. [Rust Anything record and replay](https://rustanything.ai/docs/whole-apps/record-replay)
+
+| Replay | Reference | Scrollable |
+| --- | ---: | ---: |
+| Raw | 4/4 | 0/4 |
+| Expanded | 4/4 | 4/4 |
+
+| Expanded case | Shared SHA-256 |
+| --- | --- |
+| Find match | `368b2e299f2220e0f30db808c431c6a3dac1aede4d22e6330a02b8640925c545` |
+| Find empty | `91dc59d381a980717e157b53a6a2a0473d4d8c7a710a4069f7904ac25e93cfef` |
+| List one | `af74e9ea0a37ee6608c61391f1e58c66b8da5c61f0ed8bdc9d8e67efe97b2124` |
+| Get one | `b8d109091b5218fe1366f22416b539358ecfdc966eccf8fff350cb64c125d84e` |
+
+Explicit JSON reports case-insensitive tag and space name resolution, validates unavailable and ambiguous selectors, and computes find refinements across all matches before paging. Build 144's list accepts any of the specified spaces. Find defaults to any space and all tags, with explicit any/all overrides. Find and list accept compact; get keeps explicitly requested note/context in compact output. Imported capture creation times retain source precision from the import receipt. A separately labeled `sourceUpdatedAt` represents the recorded import source, independent of subsequent local changes.
+
+Remaining raw differences include Scrollable's schema and URIs, vendor IDs and provenance, local source metadata, note sidecar file counts, and update/open timestamps for which there is no live local field. Scrollable exposes its own attachment IDs and author IDs. Search ranking and snippets derive from local data, and localized meaning diagnostics differ. The observed lexical cases supplied no confidence values. Semantic confidence and updated/opened sorting remain unavailable.
+
+## Capabilities and pin aliases
+
+The [CLI inventory](../reference-cli-inventory.md) specifies vault-free capabilities discovery and the `capture pin ID` and `capture unpin ID` leaves. This implementation used the inventory as its sole reference. No reference helper or vault was accessed for these commands, and the inventory did not measure a raw pin/unpin response.
+
+Scrollable `capabilities --json` returns its own versioned envelope with command paths, syntax, output formats, aliases, and vault/write requirements. It opens no vault and rejects unrelated flags. The advertised tree covers working Scrollable commands. For find, the syntax distinguishes the structured JSON and legacy array paths.
+
+Both pin aliases require an explicit existing vault and use the same update operation as `capture update`. A successful response carries the updated capture in the Scrollable envelope. A missing or invalid argument exits 2 with `invalid_input` when JSON is requested. An unknown capture exits 3 with `not_found`. Tests cover discovery without vault creation, unsupported capability arguments, pin and unpin persistence, and invalid requests that preserve the capture.

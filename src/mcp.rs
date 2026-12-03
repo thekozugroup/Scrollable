@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use scrollable::Store;
 use serde_json::{json, Value};
 use std::{
@@ -34,7 +34,32 @@ fn tools(p: Permissions) -> Vec<Value> {
         tool("spaces", "List spaces.", json!({}), &[]),
         tool("tags", "List tags.", json!({}), &[]),
     ];
-    list.push(tool("scrollable_find", "Search local captures using multiple types, tags, and spaces.", json!({"query":{"type":"string"},"types":{"type":"array","items":{"type":"string"}},"tags":{"type":"array","items":{"type":"string"}},"spaces":{"type":"array","items":{"type":"string"}},"tag_match":{"type":"string","enum":["all","any"]},"space_match":{"type":"string","enum":["all","any"]},"state":{"type":"string","enum":["active","deleted"]},"scope":{"type":"string","enum":["all","inbox","later","archive","trash","favorites"]},"triage":{"type":"string","enum":["inbox","later","archived"]},"preference":{"type":"string","enum":["neutral","like","dislike"]},"offset":{"type":"integer","minimum":0},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}}), &[]));
+    let mut find = tool(
+        "scrollable_find",
+        "Search local captures. Created and relevance sorting are supported; updated and opened require unavailable capture timestamps. Search uses indexed words.",
+        json!({
+            "query":{"type":"string"}, "cursor":{"type":"string"},
+            "limit":{"type":"integer","minimum":1,"maximum":200,"default":20},
+            "include":{"type":"string","enum":["brief","summary","context"],"default":"brief"},
+            "order":{"type":"string","enum":["asc","desc"],"default":"desc"},
+            "sort":{"type":"string","enum":["relevance","created","updated","opened"]},
+            "pinned":{"type":"boolean"},
+            "state":{"type":"string","enum":["active","deleted","all"],"default":"active"},
+            "triage":{"type":"string","enum":["inbox","later","archived"]},
+            "words_only":{"type":"boolean","default":false},
+            "spaces":{"type":"array","items":{"type":"string"}},
+            "space_match":{"type":"string","enum":["all","any"],"default":"any"},
+            "tags":{"type":"array","items":{"type":"string"}},
+            "tag_match":{"type":"string","enum":["all","any"],"default":"all"},
+            "types":{"type":"array","items":{"type":"string"}},
+            "scope":{"type":"string","enum":["all","inbox","later","archive","trash","favorites"]},
+            "preference":{"type":"string","enum":["neutral","like","dislike"]},
+            "offset":{"type":"integer","minimum":0}
+        }),
+        &[],
+    );
+    find["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
+    list.push(find);
     list.push(tool(
         "scrollable_get",
         "Read local captures by ID.",
@@ -52,7 +77,7 @@ fn tools(p: Permissions) -> Vec<Value> {
             definition["name"].as_str(),
             Some("scrollable_find" | "scrollable_get")
         ) {
-            definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
+            definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"},"requestId":{"type":"string"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
         }
     }
     if p.add {
@@ -251,6 +276,127 @@ fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Valu
     structured(id, value)
 }
 
+fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> Result<Value> {
+    let limit = options.get("limit").and_then(Value::as_u64).unwrap_or(20);
+    ensure!(
+        (1..=200).contains(&limit),
+        "limit must be between 1 and 200"
+    );
+    options.insert("limit".into(), json!(limit));
+    let include = options.remove("include").unwrap_or(json!("brief"));
+    ensure!(
+        include != "context" || limit <= 50,
+        "context results are limited to 50 captures"
+    );
+    let words_only = options
+        .remove("words_only")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    ensure!(
+        !(options.contains_key("scope") && options.contains_key("state")),
+        "Use state or scope, not both."
+    );
+    let state = options.remove("state").unwrap_or(json!("active"));
+    if state == "deleted" {
+        options.insert("scope".into(), json!("trash"));
+    } else if state == "all" {
+        options.insert("all_states".into(), json!(true));
+    }
+    if let Some(types) = options.remove("types") {
+        options.insert("kinds".into(), types);
+    }
+    if let Some(pinned) = options.remove("pinned") {
+        options.insert("favorite".into(), pinned);
+    }
+    options.entry("tag_match").or_insert(json!("all"));
+    options.entry("space_match").or_insert(json!("any"));
+    let order = options
+        .get("order")
+        .and_then(Value::as_str)
+        .unwrap_or("desc");
+    let has_query = options
+        .get("query")
+        .and_then(Value::as_str)
+        .is_some_and(|query| !query.trim().is_empty());
+    let default_sort = if has_query && state != "all" && order == "desc" {
+        "relevance"
+    } else {
+        "created"
+    };
+    let sort = options
+        .get("sort")
+        .and_then(Value::as_str)
+        .unwrap_or(default_sort);
+    ensure!(
+        matches!(sort, "created" | "relevance"),
+        "Sorting by {sort} is unavailable in Scrollable."
+    );
+    ensure!(sort != "relevance" || (order == "desc" && state != "all"),
+        "Relevance sorting requires descending order and a single capture state. Use created sorting for this request.");
+    let sort = sort.to_owned();
+    let order = order.to_owned();
+    options.insert("sort".into(), json!(sort));
+
+    // Preserve cursor binding for both page size and presentation options even though the CLI
+    // iterator only binds its own filter set.
+    let cursor = options.remove("cursor");
+    ensure!(
+        cursor.is_none() || !options.contains_key("offset"),
+        "Use cursor or offset, not both."
+    );
+    let offset = options
+        .remove("offset")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0);
+    use sha2::{Digest, Sha256};
+    let fingerprint = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(
+            &json!({"options":options,"include":include,"words_only":words_only})
+        )?)
+    );
+    let offset = match cursor {
+        Some(cursor) => {
+            let value = cursor
+                .as_str()
+                .and_then(|value| value.strip_prefix("s2:"))
+                .and_then(|value| value.split_once(':'))
+                .filter(|(_, hash)| *hash == fingerprint)
+                .and_then(|(offset, _)| offset.parse::<u64>().ok());
+            ensure!(
+                value.is_some(),
+                "The cursor is invalid or came from an incompatible query."
+            );
+            value.unwrap()
+        }
+        None => offset,
+    };
+    options.insert("offset".into(), json!(offset));
+    let (rows, mut page) = super::list_with_matches(store, options, None)?;
+    page["nextCursor"] = if page["hasMore"] == true {
+        json!(format!("s2:{}:{fingerprint}", offset + rows.len() as u64))
+    } else {
+        Value::Null
+    };
+    let mut items = Vec::with_capacity(rows.len());
+    for mut capture in rows {
+        let id = capture["id"].as_str().unwrap().to_owned();
+        capture["uri"] = json!(format!("scrollable://open/{id}"));
+        capture["type"] = capture["kind"].clone();
+        if include == "context" {
+            capture["annotations"] = store.call("annotations", &json!({"id":id}))?;
+        }
+        items.push(capture);
+    }
+    Ok(envelope(
+        "capture.find",
+        json!({"items":items,"interpretation":{
+            "include":include,"sort":sort,"order":order,"wordsOnly":words_only
+        }}),
+        page,
+    ))
+}
+
 fn capture_id(value: &str) -> Option<&str> {
     let id = value
         .strip_prefix("scrollable://open/")
@@ -433,12 +579,32 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
             };
             let definitions = tools(p);
             let Some(def) = definitions.iter().find(|t| t["name"] == name) else {
+                let denied = match name {
+                    "scrollable_create" => Some(("capture.create", "add")),
+                    "scrollable_submit" => Some(("capture.submit", "add")),
+                    "scrollable_comment" => Some(("comment.add", "add")),
+                    "scrollable_update" | "scrollable_organize" => {
+                        Some(("capture.update", "organize"))
+                    }
+                    _ => None,
+                };
+                if let Some((command, permission)) = denied {
+                    let value = json!({"schemaVersion":"scrollable.cli/v1","command":command,"ok":false,"error":{"code":"scope_denied","details":{"requiredPermission":permission,"requiredScope":"vault.write"},"message":format!("This action requires the {permission} agent permission and write access."),"retryable":false,"suggestions":["Enable the permission in Scrollable agent settings and start the server with --allow-write."]},"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION")}});
+                    return Some(structured(id, value));
+                }
                 return Some(error(id, -32602, "Unknown or disabled tool"));
             };
             let empty = json!({});
             let arguments = params.get("arguments").unwrap_or(&empty);
             let Some(object) = arguments.as_object() else {
                 return Some(error(id, -32602, "Arguments must be an object"));
+            };
+            let invalid_argument = |message| {
+                if name == "scrollable_find" {
+                    structured_error(id.clone(), "capture.find", "invalid_input", message)
+                } else {
+                    error(id.clone(), -32602, message)
+                }
             };
             let schema = &def["inputSchema"];
             let properties = schema["properties"].as_object().unwrap();
@@ -449,7 +615,7 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                     .iter()
                     .any(|key| !object.contains_key(key.as_str().unwrap()))
             {
-                return Some(error(id, -32602, "Unknown or missing argument"));
+                return Some(invalid_argument("Unknown or missing argument"));
             }
             for (key, value) in object {
                 let spec = &properties[key];
@@ -469,125 +635,22 @@ fn handle(store: &Store, vault: &Path, p: Permissions, request: Value) -> Option
                         .is_some_and(|choices| !choices.as_array().unwrap().contains(value))
                     || (key == "limit" && value.as_u64() == Some(0))
                 {
-                    return Some(error(id, -32602, "Invalid argument value"));
+                    return Some(invalid_argument("Invalid argument value"));
                 }
             }
             let mut mapped = arguments.clone();
             let op = match name {
                 "search" => "list",
                 "scrollable_find" => {
-                    let out = mapped.as_object_mut().unwrap();
-                    let types = out.remove("types").unwrap_or(json!([]));
-                    let tags = out.remove("tags").unwrap_or(json!([]));
-                    let spaces = out.remove("spaces").unwrap_or(json!([]));
-                    let tag_any = out.remove("tag_match") == Some(json!("any"));
-                    let space_all = out.remove("space_match") == Some(json!("all"));
-                    if out.get("triage") == Some(&json!("archived")) {
-                        out.insert("triage".into(), json!("archive"));
-                    }
-                    if out.contains_key("scope") && out.contains_key("state") {
-                        return Some(error(id, -32602, "Use state or scope, not both"));
-                    }
-                    if out.remove("state") == Some(json!("deleted")) {
-                        out.insert("scope".into(), json!("trash"));
-                    }
-                    let cursor = out.remove("cursor");
-                    if cursor.is_some() && out.contains_key("offset") {
-                        return Some(error(id, -32602, "Use cursor or offset, not both"));
-                    }
-                    let mut offset = out.remove("offset").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let limit = out.remove("limit").and_then(|v| v.as_u64()).unwrap_or(20);
-                    if limit > 200 {
-                        return Some(error(id, -32602, "limit must be at most 200"));
-                    }
-                    use sha2::{Digest, Sha256};
-                    let fingerprint = format!("{:x}", Sha256::digest(json!({"filters":out,"types":types,"tags":tags,"spaces":spaces,"tag_any":tag_any,"space_all":space_all,"limit":limit}).to_string().as_bytes()));
-                    if let Some(cursor) = cursor {
-                        let valid = cursor
-                            .as_str()
-                            .and_then(|s| s.strip_prefix("s1:"))
-                            .and_then(|s| s.split_once(':'))
-                            .filter(|(_, hash)| *hash == fingerprint)
-                            .and_then(|(n, _)| n.parse::<u64>().ok());
-                        let Some(value) = valid else {
-                            return Some(structured_error(
-                                id,
-                                "capture.find",
-                                "invalid_input",
-                                "The cursor is invalid or came from an incompatible query.",
-                            ));
-                        };
-                        offset = value;
-                    }
-                    let mut found = Vec::new();
-                    let mut scanned = 0u64;
-                    let mut matched = 0u64;
-                    loop {
-                        mapped["limit"] = json!(1000);
-                        mapped["offset"] = json!(scanned);
-                        let page = match store.call("list", &mapped) {
-                            Ok(page) => page,
-                            Err(e) => {
-                                return Some(
-                                    json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":format!("{e:#}")}],"isError":true}}),
-                                )
-                            }
-                        };
-                        let rows = page.as_array().unwrap();
-                        for capture in rows {
-                            let test = |filter: &Value, field: &Value, all: bool| {
-                                let filter = filter.as_array().unwrap();
-                                let field = field.as_array().unwrap();
-                                filter.is_empty()
-                                    || if all {
-                                        filter.iter().all(|v| field.contains(v))
-                                    } else {
-                                        filter.iter().any(|v| field.contains(v))
-                                    }
-                            };
-                            if (types.as_array().unwrap().is_empty()
-                                || types.as_array().unwrap().contains(&capture["kind"]))
-                                && test(&tags, &capture["tags"], !tag_any)
-                                && test(&spaces, &capture["spaces"], space_all)
-                            {
-                                if matched >= offset && found.len() < limit as usize {
-                                    found.push(capture.clone());
-                                }
-                                matched += 1;
-                            }
-                        }
-                        if rows.len() < 1000 {
-                            break;
-                        }
-                        scanned += rows.len() as u64;
-                    }
-                    let returned = found.len() as u64;
-                    let has_more = offset.saturating_add(returned) < matched;
-                    let next = if has_more {
-                        Some(format!("s1:{}:{}", offset + returned, fingerprint))
-                    } else {
-                        None
-                    };
-                    let items: Vec<Value> = found
-                        .into_iter()
-                        .map(|mut capture| {
-                            capture["uri"] = json!(format!(
-                                "scrollable://open/{}",
-                                capture["id"].as_str().unwrap()
-                            ));
-                            capture["type"] = capture["kind"].clone();
-                            capture
-                        })
-                        .collect();
-                    let data = json!({"items":items});
-                    return Some(structured(
-                        id,
-                        envelope(
+                    return Some(match find_captures(store, object.clone()) {
+                        Ok(value) => structured(id, value),
+                        Err(error) => structured_error(
+                            id,
                             "capture.find",
-                            data,
-                            json!({"hasMore":has_more,"nextCursor":next,"returned":returned,"total":matched}),
+                            "invalid_input",
+                            &error.to_string(),
                         ),
-                    ));
+                    });
                 }
                 "scrollable_get" => {
                     let ids = arguments["ids"].as_array().unwrap();

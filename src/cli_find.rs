@@ -1,0 +1,399 @@
+//! Build 144-shaped read output assembled from Scrollable's local fields.
+use super::{capture_comments, capture_output, list_with_matches, Map, Result, Store, Value};
+use anyhow::{ensure, Context};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+pub(super) fn execute(
+    store: &Store,
+    dates: &SourceDates,
+    mut options: Map<String, Value>,
+    query: Option<&str>,
+) -> Result<(Value, Value, Option<Value>)> {
+    let query = query.map(str::trim).filter(|query| !query.is_empty());
+    if let Some(query) = query {
+        options.insert("query".into(), json!(query));
+    }
+    options.entry("limit").or_insert(json!(20));
+    options.entry("tag_match").or_insert(json!("all"));
+    options.entry("space_match").or_insert(json!("any"));
+    for key in ["tag_match", "space_match"] {
+        ensure!(
+            matches!(options[key].as_str(), Some("all" | "any")),
+            "invalid {key}: use all or any"
+        );
+    }
+    if let Some(error) = resolve_filters(store, &mut options)? {
+        return Ok((Value::Null, Value::Null, Some(error)));
+    }
+    let paths = options.remove("paths").is_some();
+    let words_only = options.remove("words_only").is_some();
+    let include = options.remove("include");
+    ensure!(
+        include.as_ref().is_none_or(|value| value == "context"),
+        "--include expects context"
+    );
+    let context = include.is_some();
+    ensure!(
+        !context || options["limit"].as_u64().unwrap_or_default() <= 50,
+        "context results are limited to 50 captures"
+    );
+    let rank_offset = options
+        .get("offset")
+        .and_then(Value::as_u64)
+        .or_else(|| {
+            options
+                .get("cursor")?
+                .as_str()?
+                .split_once(':')?
+                .1
+                .parse()
+                .ok()
+        })
+        .unwrap_or_default();
+    let terms: Vec<_> = query
+        .into_iter()
+        .flat_map(str::split_whitespace)
+        .map(str::to_lowercase)
+        .collect();
+    let mut interpretation = json!({
+        "contextIncluded":context,
+        "filters":{
+            "types":options.get("kinds").cloned().unwrap_or(json!([])),
+            "tags":options.get("tags").cloned().unwrap_or(json!([])),
+            "spaces":options.get("spaces").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(Value::as_str).map(|name| json!({"id":name,"name":name,"available":true}))
+                .collect::<Vec<_>>(),
+            "state":if options.contains_key("all_states") {"all"} else if options.get("scope")==Some(&json!("trash")) {"deleted"} else {"active"},
+            "tagMatch":options["tag_match"],"spaceMatch":options["space_match"]
+        },
+        "sort":options.get("sort").and_then(Value::as_str).unwrap_or(if query.is_some() {"relevance"} else {"created"}),
+        "order":options.get("order").and_then(Value::as_str).unwrap_or("desc"),
+        "terms":terms,
+        "searchedFields":if query.is_some() {json!(["title","note","tags","URL","author"])} else {json!([])}
+    });
+    for (from, to) in [("triage", "triage"), ("favorite", "pinned")] {
+        if let Some(value) = options.get(from) {
+            interpretation["filters"][to] = value.clone();
+        }
+    }
+    if let Some(query) = query {
+        interpretation["text"] = json!(query);
+        interpretation["meaning"] = if words_only {
+            json!({"status":"words_only","found":0})
+        } else {
+            json!({"status":"not_ready","found":0,"note":"Search by meaning is unavailable in this CLI."})
+        };
+    }
+    ensure!(
+        interpretation["sort"] != "relevance" || interpretation["order"] != "asc",
+        "ascending relevance is unavailable; use --sort created --order asc"
+    );
+    let (mut tags, mut spaces, mut kinds) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut accumulate = |capture: &Value| {
+        if let Some(kind) = capture["kind"].as_str() {
+            *kinds.entry(kind.to_owned()).or_insert(0) += 1;
+        }
+        for tag in string_array(capture, "tags") {
+            *tags.entry(tag.to_owned()).or_insert(0) += 1;
+        }
+        for space in string_array(capture, "spaces") {
+            *spaces.entry(space.to_owned()).or_insert(0) += 1;
+        }
+    };
+    let (rows, page) = list_with_matches(store, options, (!paths).then_some(&mut accumulate))?;
+    if paths {
+        return Ok((json!(super::primary_paths(&rows)?), Value::Null, None));
+    }
+    let mut items = Vec::new();
+    for (index, capture) in rows.into_iter().enumerate() {
+        let body = capture["body"].as_str().unwrap_or_default();
+        let title = capture["title"].as_str().unwrap_or_default();
+        let linked: Vec<_> = string_array(&capture, "spaces")
+            .map(|space| json!({"id":space,"name":space,"available":true}))
+            .collect();
+        let mut item = json!({"capture":summary(store, dates, capture_output(capture.clone(), false))?,
+            "rank":rank_offset + index as u64 + 1, "spaces":linked});
+        if query.is_some() {
+            item["matchedBy"] = json!("words");
+            for (name, value) in [
+                ("Title", title),
+                ("Note", body),
+                ("URL", capture["url"].as_str().unwrap_or_default()),
+            ] {
+                if !terms.is_empty()
+                    && query
+                        .into_iter()
+                        .flat_map(words)
+                        .all(|term| words(value).any(|word| word.starts_with(&term)))
+                {
+                    item["matchedField"] = json!(name);
+                    break;
+                }
+            }
+            let snippet = body
+                .lines()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or(title);
+            item["snippet"] = json!(snippet.chars().take(240).collect::<String>());
+        }
+        if context {
+            item["detail"] = context_detail(store, &capture)?;
+        }
+        items.push(item);
+    }
+    let facet = |counts: BTreeMap<String, usize>| {
+        counts
+            .into_iter()
+            .map(|(value, count)| json!({"value":value,"count":count}))
+            .collect::<Vec<_>>()
+    };
+    let space_facets = spaces
+        .into_iter()
+        .map(|(space, count)| json!({"id":space,"name":space,"available":true,"count":count}))
+        .collect::<Vec<_>>();
+    Ok((
+        json!({"items":items,"alternatives":{},"interpretation":interpretation,
+        "refinements":{"tags":facet(tags),"spaces":space_facets,"types":facet(kinds)}}),
+        page,
+        None,
+    ))
+}
+
+fn words(value: &str) -> impl Iterator<Item = String> + '_ {
+    value
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+}
+
+fn string_array<'a>(capture: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    capture[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) -> Result<Value> {
+    let id = capture["id"].as_str().context("capture id")?;
+    let uri = format!("scrollable://open/{id}");
+    let original = dates.for_capture(id)?;
+    let count = capture_comments(store, &json!({"id":capture["id"]}))?.len();
+    let file_count = capture["attachments"].as_array().map_or(0, Vec::len);
+    let author_ids = dates.author_ids(id)?;
+    let fields = capture.as_object_mut().context("capture object")?;
+    fields.insert("uri".into(), json!(uri));
+    if let Some(original) = original {
+        for (source, target) in [("createdAt", "createdAt"), ("updatedAt", "sourceUpdatedAt")] {
+            if let Some(date) = original[source]
+                .as_str()
+                .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+            {
+                fields.insert(
+                    target.into(),
+                    json!(date
+                        .with_timezone(&chrono::Utc)
+                        .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)),
+                );
+            }
+        }
+    }
+    fields.insert("commentCount".into(), json!(count));
+    fields.insert("fileCount".into(), json!(file_count));
+    if let Some(spaces) = fields.get("spaces") {
+        fields.insert("spaceIds".into(), spaces.clone());
+    }
+    if let Some(space) = fields.get("space").filter(|space| !space.is_null()) {
+        fields.insert("primarySpaceId".into(), space.clone());
+    }
+    fields.insert("authorIds".into(), json!(author_ids));
+    fields.retain(|_, value| !value.is_null());
+    Ok(capture)
+}
+
+fn files(capture: &Value) -> Vec<Value> {
+    let id = &capture["id"];
+    capture["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(index, item)| {
+            let mut file = item.clone();
+            file["id"] = json!(index.to_string());
+            if let Some(path) = item["path"].as_str() {
+                if let Ok(metadata) = std::fs::metadata(path) {
+                    file["sizeBytes"] = json!(metadata.len());
+                }
+            }
+            file["uri"] = json!(format!(
+                "scrollable://file/{}/attachment/{index}",
+                id.as_str().unwrap_or_default()
+            ));
+            file
+        })
+        .collect()
+}
+
+fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
+    let body = capture["body"].as_str().unwrap_or_default();
+    let sections = if body.is_empty() {
+        vec![]
+    } else {
+        vec![
+            json!({"kind": if matches!(capture["kind"].as_str(), Some("note" | "quote")) { "note" } else { "body" },"available":true,"mimeType":"text/markdown","sizeBytes":body.len(),"text":body,"truncated":false}),
+        ]
+    };
+    Ok(
+        json!({"comments":capture_comments(store, &json!({"id":capture["id"]}))?,"files":files(capture),
+        "context":{"complete":true,"sections":sections},
+        "metadata":{"state":{"triage":capture["triage"],"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
+    )
+}
+
+pub(super) fn detail(
+    store: &Store,
+    dates: &SourceDates,
+    capture: Value,
+    include: Option<&str>,
+    compact: bool,
+) -> Result<Value> {
+    let mut output = summary(store, dates, capture_output(capture.clone(), false))?;
+    output["files"] = json!(files(&capture));
+    if include == Some("content") {
+        let mut content = json!({});
+        if let Some(body) = capture["body"].as_str().filter(|body| !body.is_empty()) {
+            let field = if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
+                "note"
+            } else {
+                "body"
+            };
+            content[field] = json!(body);
+        }
+        output["content"] = content;
+    } else if include == Some("context") {
+        let detail = context_detail(store, &capture)?;
+        output["context"] = detail["context"].clone();
+        output["metadata"] = detail["metadata"].clone();
+    }
+    if !compact {
+        output["comments"] = json!(capture_comments(store, &json!({"id":capture["id"]}))?);
+    }
+    Ok(output)
+}
+
+pub(super) struct SourceDates(rusqlite::Connection);
+
+impl SourceDates {
+    pub(super) fn open(vault: &std::path::Path) -> Result<Self> {
+        let db = rusqlite::Connection::open_with_flags(
+            vault.join("scrollable.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Self(db))
+    }
+
+    fn author_ids(&self, id: &str) -> Result<Vec<String>> {
+        let mut query = self.0.prepare(
+            "SELECT CAST(ca.author AS TEXT) FROM capture_authors ca
+            JOIN captures c ON c.seq = ca.capture WHERE c.id = ? ORDER BY ca.author",
+        )?;
+        let rows = query.query_map([id], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    fn for_capture(&self, id: &str) -> Result<Option<Value>> {
+        use rusqlite::OptionalExtension;
+        let value: Option<String> = self
+            .0
+            .query_row(
+                "SELECT source_dates FROM resurf_imports WHERE capture_id = ?",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .transpose()
+    }
+}
+
+pub(super) fn resolve_filters(
+    store: &Store,
+    options: &mut Map<String, Value>,
+) -> Result<Option<Value>> {
+    for (key, registry, label) in [("tags", "tags", "tag"), ("spaces", "spaces", "Space")] {
+        let Some(selectors) = options.get_mut(key).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        let available = store.call(registry, &json!({}))?;
+        for selector in selectors {
+            let name = selector.as_str().context("invalid filter name")?;
+            let exact = available
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|value| value.to_lowercase() == name.to_lowercase())
+                .collect::<Vec<_>>();
+            let canonical = exact
+                .iter()
+                .find(|value| **value == name)
+                .or_else(|| (exact.len() == 1).then(|| &exact[0]));
+            if let Some(canonical) = canonical {
+                *selector = json!(canonical);
+            } else {
+                let code = if exact.is_empty() {
+                    "not_found"
+                } else {
+                    "ambiguous_selector"
+                };
+                let message = if exact.is_empty() {
+                    format!("No {label} named “{name}” exists in this vault.")
+                } else {
+                    format!("{label} name “{name}” is ambiguous.")
+                };
+                return Ok(Some(json!({"code":code,"message":message,
+                    "details":{"selector":name,"candidates":exact},"retryable":false})));
+            }
+        }
+    }
+    if let Some(types) = options.get("kinds").and_then(Value::as_array) {
+        const STANDARD: &[&str] = &[
+            "note",
+            "quote",
+            "color",
+            "link",
+            "product",
+            "article",
+            "pdf",
+            "image",
+            "video",
+            "audio",
+            "voiceNote",
+            "file",
+            "social",
+            "post",
+        ];
+        let mut invalid = Vec::new();
+        for value in types {
+            let kind = value.as_str().context("invalid type filter")?;
+            if !STANDARD.contains(&kind)
+                && store.call("count", &json!({"kind":kind}))? == 0
+                && store.call("count", &json!({"kind":kind,"scope":"trash"}))? == 0
+            {
+                invalid.push(kind);
+            }
+        }
+        if !invalid.is_empty() {
+            return Ok(Some(
+                json!({"code":"invalid_input","details":{"received":invalid,"allowed":STANDARD},
+                "message":format!("Unknown capture type: {}.",invalid.join(", ")),"retryable":false}),
+            ));
+        }
+    }
+    options.insert("canonical_filters".into(), json!(true));
+    Ok(None)
+}

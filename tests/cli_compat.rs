@@ -196,3 +196,284 @@ fn pagination_validation_and_legacy_output() {
         .status
         .success());
 }
+
+#[test]
+fn explicit_json_read_commands_match_reference_envelope_shapes() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let saved = store
+        .call(
+            "save",
+            &json!({"title":"Synthetic QA note",
+        "body":"Synthetic apple note","tags":["qa"],"spaces":["QA Space"]}),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+
+    let found = success(
+        &vault,
+        &[
+            "find",
+            "Synthetic",
+            "--words-only",
+            "--include-context",
+            "--json",
+        ],
+    );
+    assert_eq!(found["command"], "capture.find");
+    assert_eq!(
+        found["page"],
+        json!({"returned":1,"total":1,"hasMore":false,"nextCursor":null})
+    );
+    let item = &found["data"]["items"][0];
+    assert_eq!(item["capture"]["id"], id);
+    assert_eq!(item["matchedBy"], "words");
+    assert_eq!(item["matchedField"], "Title");
+    assert_eq!(item["rank"], 1);
+    assert_eq!(item["snippet"], "Synthetic apple note");
+    assert_eq!(
+        item["detail"]["context"]["sections"][0]["text"],
+        "Synthetic apple note"
+    );
+    assert_eq!(
+        found["data"]["interpretation"]["meaning"]["status"],
+        "words_only"
+    );
+    assert!(item.get("confidence").is_none());
+
+    let empty = success(&vault, &["find", "impossiblephrase", "--json"]);
+    assert_eq!(empty["data"]["items"], json!([]));
+    assert_eq!(
+        empty["data"]["refinements"],
+        json!({"tags":[],"types":[],"spaces":[]})
+    );
+    assert_eq!(
+        empty["data"]["interpretation"]["meaning"]["status"],
+        "not_ready"
+    );
+    let list = success(&vault, &["capture", "list", "--limit", "1", "--json"]);
+    assert_eq!(list["data"]["captures"][0]["id"], id);
+    assert_eq!(list["data"]["captures"][0]["commentCount"], 0);
+    let get = success(
+        &vault,
+        &[
+            "capture",
+            "get",
+            id,
+            "--include-content",
+            "--compact",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        get["data"]["items"][0]["capture"]["content"]["note"],
+        "Synthetic apple note"
+    );
+    assert!(get["data"]["items"][0]["capture"].get("comments").is_none());
+    assert!(success(&vault, &["find", "Synthetic"]).is_array());
+}
+
+#[test]
+fn explicit_filters_resolve_names_and_count_refinements_before_paging() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    for (space, tag) in [("Research", "Alpha"), ("Personal", "Beta")] {
+        store
+            .call(
+                "save",
+                &json!({"title":format!("Sample {space}"),"spaces":[space],"tags":[tag]}),
+            )
+            .unwrap();
+    }
+    let run_find = success(
+        &vault,
+        &[
+            "find",
+            "Sample",
+            "--json",
+            "--compact",
+            "--limit",
+            "1",
+            "--tag",
+            "alpha",
+            "--tag",
+            "BETA",
+            "--tag-match",
+            "any",
+        ],
+    );
+    assert_eq!(run_find["page"]["total"], 2);
+    assert_eq!(
+        run_find["data"]["refinements"]["tags"],
+        json!([
+            {"value":"Alpha","count":1},{"value":"Beta","count":1}
+        ])
+    );
+    let list = success(
+        &vault,
+        &[
+            "list",
+            "--json",
+            "--compact",
+            "--space",
+            "research",
+            "--space",
+            "PERSONAL",
+        ],
+    );
+    assert_eq!(list["page"]["total"], 2);
+    let missing = run(&vault, &["find", "--json", "--space", "missing"]);
+    assert!(!missing.status.success());
+    assert_eq!(json_output(&missing)["error"]["code"], "not_found");
+    assert!(success(&vault, &["find", "Sample"]).is_array());
+}
+
+#[test]
+fn capabilities_is_vault_free_and_reports_only_working_commands() {
+    let root = tempfile::tempdir().unwrap();
+    let call = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(arguments)
+            .current_dir(root.path())
+            .output()
+            .unwrap()
+    };
+    let output = call(&["capabilities", "--json"]);
+    assert!(output.status.success());
+    let value = json_output(&output);
+    assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
+    assert_eq!(value["command"], "capabilities");
+    let commands = value["data"]["commands"].as_array().unwrap();
+    assert_eq!(commands.len(), 21);
+    for (path, access) in [
+        ("capabilities", "none"),
+        ("capture pin", "vault.write"),
+        ("capture unpin", "vault.write"),
+        ("mcp serve", "vault.read"),
+    ] {
+        let command = commands.iter().find(|item| item["path"] == path).unwrap();
+        assert_eq!(command["access"], access);
+        assert_eq!(command["requiresVault"], access != "none");
+    }
+    for path in [
+        "capture submit",
+        "capture open",
+        "capture reveal",
+        "index rebuild",
+        "vault current",
+    ] {
+        assert!(!commands.iter().any(|item| item["path"] == path));
+    }
+    assert!(!call(&["capabilities", "--vault", "unwanted"])
+        .status
+        .success());
+    assert!(!call(&["capabilities", "--format", "md"]).status.success());
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn capture_pin_aliases_update_existing_ids_and_distinguish_errors() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let saved = store
+        .call(
+            "save",
+            &json!({"title":"Keep","body":"Body","tags":["old"]}),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+
+    let output = success(&vault, &["capture", "pin", id, "--json"]);
+    assert_eq!(output["command"], "capture.pin");
+    assert_eq!(output["data"]["capture"]["pinned"], true);
+    let missing = run(&vault, &["capture", "unpin", "--json"]);
+    assert_eq!(missing.status.code(), Some(2));
+    assert_eq!(json_output(&missing)["error"]["code"], "invalid_input");
+    let unknown = run(&vault, &["capture", "pin", "unknown", "--json"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    assert_eq!(json_output(&unknown)["error"]["code"], "not_found");
+    let unrelated_flag = run(
+        &vault,
+        &["capture", "unpin", id, "--title", "other", "--json"],
+    );
+    assert_eq!(unrelated_flag.status.code(), Some(2));
+    let current = store.call("read", &json!({"id":id})).unwrap();
+    assert_eq!(current["favorite"], true);
+    assert_eq!(current["tags"], saved["tags"]);
+    let output = success(&vault, &["capture", "unpin", id]);
+    assert_eq!(output["command"], "capture.unpin");
+    assert_eq!(output["data"]["capture"]["pinned"], false);
+    assert_eq!(store.call("read", &json!({"id":id})).unwrap(), saved);
+}
+
+#[test]
+fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let a = store
+        .call("save", &json!({"title":"A","body":"Stored note"}))
+        .unwrap();
+    let b = store
+        .call(
+            "save",
+            &json!({"title":"B","kind":"link","url":"https://example.invalid"}),
+        )
+        .unwrap();
+    let a = a["id"].as_str().unwrap();
+    let b = b["id"].as_str().unwrap();
+    let args = [
+        "capture",
+        "get",
+        b,
+        "missing",
+        a,
+        b,
+        "--format",
+        "json",
+        "--include",
+        "context",
+    ];
+    let partial = run(&vault, &args);
+    assert_eq!(partial.status.code(), Some(1));
+    let value = json_output(&partial);
+    assert_eq!(value["error"]["code"], "partial_failure");
+    assert_eq!(value["error"]["details"]["failedCount"], 1);
+    let items = value["data"]["items"].as_array().unwrap();
+    assert_eq!(
+        items.iter().map(|item| &item["id"]).collect::<Vec<_>>(),
+        vec![&json!(b), &json!("missing"), &json!(a), &json!(b)]
+    );
+    assert_eq!(items[0]["capture"]["context"]["sections"], json!([]));
+    assert_eq!(items[1]["error"]["code"], "not_found");
+    assert_eq!(
+        items[2]["capture"]["context"]["sections"][0]["text"],
+        "Stored note"
+    );
+
+    let mut required = args.to_vec();
+    required.push("--require-all");
+    let required = run(&vault, &required);
+    assert_eq!(required.status.code(), Some(3));
+    let value = json_output(&required);
+    assert_eq!(value["error"]["code"], "not_found");
+    assert_eq!(value["error"]["details"]["id"], "missing");
+    assert!(value["data"].is_null());
+    assert_eq!(
+        run(&vault, &["get", "missing", "--json"]).status.code(),
+        Some(3)
+    );
+
+    let bad = run(&vault, &["get", a, "--include", "unknown", "--json"]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(json_output(&bad)["error"]["code"], "invalid_input");
+    let legacy = success(&vault, &["get", a, "--include-content"]);
+    assert_eq!(legacy["data"]["items"][0]["capture"]["body"], "Stored note");
+}
