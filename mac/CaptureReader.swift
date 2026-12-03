@@ -110,7 +110,7 @@ struct CaptureReader: View {
     }
 }
 
-private struct CaptureMarkdownView: View {
+struct CaptureMarkdownView: View {
     let text: String
 
     var body: some View {

@@ -5,6 +5,7 @@ struct AgentSettings: View {
     @ObservedObject var model: LibraryModel
     @State private var permissions = Permissions()
     @State private var status = ""
+    @State private var client = "Codex"
 
     private struct Permissions: Codable {
         var add = false
@@ -38,7 +39,22 @@ struct AgentSettings: View {
         Binding(get: { permissions[keyPath: key] }, set: { set(key, $0) })
     }
     private func quote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-    private var setup: String { "\(quote(VaultRPC.helper.path)) mcp serve --vault \(quote(model.vault.path)) --allow-write" }
+    private var setup: String {
+        let writable = permissions.add || permissions.organize || permissions.trash
+        let args = ["mcp", "serve", "--vault", model.vault.path] + (writable ? ["--allow-write"] : [])
+        let invocation = ([VaultRPC.helper.path] + args).map(quote).joined(separator: " ")
+        switch client {
+        case "Codex": return "codex mcp add scrollable -- " + invocation
+        case "Claude Code": return "claude mcp add --scope user scrollable -- " + invocation
+        case "Gemini CLI": return "gemini mcp add --scope user scrollable " + invocation
+        default:
+            let server: [String: Any] = ["command": VaultRPC.helper.path, "args": args]
+            let config = [client == "VS Code" ? "servers" : "mcpServers": ["scrollable": server]]
+            guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "" }
+            return String(decoding: data, as: UTF8.self)
+        }
+    }
+    private var isCLI: Bool { ["Codex", "Claude Code", "Gemini CLI"].contains(client) }
 
     var body: some View {
         Form {
@@ -49,8 +65,11 @@ struct AgentSettings: View {
                 Toggle("Move to Trash", isOn: binding(\.trash))
             }
             Section("Connection") {
-                Text(setup).textSelection(.enabled)
-                Button("Copy setup command") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(setup, forType: .string) }
+                Picker("Agent", selection: $client) {
+                    ForEach(["Codex", "Claude Code", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
+                }
+                Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                Button(isCLI ? "Copy setup command" : "Copy configuration") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(setup, forType: .string) }
                 Button("Test connection") {
                     let vault = model.vault
                     let helper = VaultRPC.helper

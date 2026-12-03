@@ -19,11 +19,25 @@ The visible library had Library, Inbox, Starred, Tags, Trash, and Spaces in the 
 
 ## Scrollable setup
 
-Present `WelcomeView(model:onComplete:)` in its own window. The view uses the observed split geometry, a native SF Symbol, and original masonry artwork. Get started opens the local library setup screen. The path defaults to `model.vault`. Choose folder opens a native directory picker with folder creation enabled. Open library checks the selected directory with the existing store, switches the model to it, and calls `onComplete` after success. The parent owns window presentation and completion state.
+The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. Six dots show progress through setup.
+
+| Step | What you can do |
+| --- | --- |
+| Welcome | Start guided setup or use **Skip to library** to open the current default vault. |
+| Capture tutorial | Browse six lessons for the global shortcut and capture menu. Press ⇧⌘C on the Shortcut lesson to confirm that Scrollable received it. The tutorial shortcut test creates no capture. |
+| Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
+| Connect AI | Configure the Library Assistant in the same settings form as the main app, or skip AI setup. Provider settings and keys use the existing preferences and Keychain. |
+| Library location | Keep the folder displayed by default or choose another with the native folder picker. |
+| Finish | Open the selected folder or return to the location step. |
+
+The finish and skip actions use the same store check. Scrollable switches to the vault and calls `onComplete` after the check succeeds. If it fails, the finish screen shows the error and offers retry or a folder change. The app owns window presentation and completion state.
 
 ## Manual checks
 
-- Get started opens setup and shows the model’s vault path.
-- Canceling the picker preserves the displayed path. Choosing or creating a folder updates it.
-- Opening a writable folder initializes or opens its database, switches `model.vault`, and transitions to the library.
-- A directory the store cannot open leaves setup visible with an error. Choosing a working folder allows retry.
+- Step through all six pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
+- Switch between all six tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
+- Enter and leave the screen capture page without clicking Request screen access. Verify that macOS does not prompt. Request access explicitly and check the status when returning from System Settings.
+- Open the AI page and verify that its settings match the Library Assistant preferences. Continue with the Assistant disabled.
+- Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.
+- Try a folder the store cannot open. Verify the error remains visible and use **Change folder** to recover.
+- On a fresh setup, use **Skip to library** and verify that it opens the default vault.

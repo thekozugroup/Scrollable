@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import SwiftUI
 
 @MainActor
@@ -6,7 +7,53 @@ struct WelcomeView: View {
     @ObservedObject var model: LibraryModel
     let onComplete: () -> Void
 
-    @State private var choosingLibrary = false
+    private enum Step: Int, CaseIterable {
+        case welcome, capture, screenCapture, ai, location, finish
+
+        var icon: String {
+            switch self {
+            case .welcome: return "square.stack.fill"
+            case .capture: return "keyboard"
+            case .screenCapture: return "viewfinder"
+            case .ai: return "sparkles"
+            case .location: return "folder"
+            case .finish: return "checkmark.circle"
+            }
+        }
+    }
+
+    private enum CaptureLesson: String, CaseIterable {
+        case shortcut = "Shortcut", note = "Note", link = "Link"
+        case screenshot = "Screenshot", voice = "Voice", color = "Color"
+
+        var icon: String {
+            switch self {
+            case .shortcut: return "keyboard"
+            case .note: return "note.text"
+            case .link: return "link"
+            case .screenshot: return "viewfinder"
+            case .voice: return "waveform"
+            case .color: return "eyedropper"
+            }
+        }
+
+        var instructions: String {
+            switch self {
+            case .shortcut: return "Press Shift–Command–C to open a new capture from any app."
+            case .note: return "Choose Note from the Scrollable menu bar icon to save a quick thought."
+            case .link: return "Choose Link from the menu bar to save a web address."
+            case .screenshot: return "Choose Screenshot from the menu bar and select an area of your screen."
+            case .voice: return "Choose Voice from the menu bar to record a note."
+            case .color: return "Choose Color from the menu bar to sample a color on your screen."
+            }
+        }
+    }
+
+    @State private var step: Step = .welcome
+    @State private var lesson: CaptureLesson = .shortcut
+    @State private var shortcutReceived = false
+    @State private var screenCaptureAllowed = false
+    @State private var requestedScreenCapture = false
     @State private var selectedVault: URL?
     @State private var opening = false
     @State private var error: String?
@@ -15,57 +62,237 @@ struct WelcomeView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            illustration
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityHidden(true)
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                if choosingLibrary {
-                    Image(systemName: "folder")
-                        .font(.system(size: 26))
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                        .padding(.bottom, 20)
-                    heading("Set up your library", size: 19)
-                    Text("Choose where Scrollable stores your captures on this Mac.")
-                        .padding(.top, 8)
-                    Spacer()
-                    Text(vault.path(percentEncoded: false))
-                        .font(.system(size: 12))
-                        .textSelection(.enabled)
-                        .padding(.bottom, 12)
-                    if let error {
-                        Text(error)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.red)
-                            .lineLimit(4)
-                            .padding(.bottom, 12)
+            ZStack(alignment: .bottom) {
+                Color(nsColor: .underPageBackgroundColor)
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, 36)
+                HStack(spacing: 6) {
+                    ForEach(Step.allCases, id: \.self) { page in
+                        Circle()
+                            .fill(page == step ? Color.primary : Color.secondary.opacity(0.35))
+                            .frame(width: 5, height: 5)
                     }
-                    action("Choose folder…", primary: false, perform: chooseFolder)
-                        .padding(.bottom, 10)
-                    action(opening ? "Opening…" : "Open library", primary: true, perform: openLibrary)
-                        .keyboardShortcut(.defaultAction)
-                } else {
-                    Text("Welcome to")
-                    heading("Scrollable", size: 23)
-                        .padding(.top, 4)
-                    Text("Save notes, links, and files in a library on your Mac.")
-                        .padding(.top, 8)
-                    Spacer()
-                    action("Get started", primary: true) { choosingLibrary = true }
-                        .keyboardShortcut(.defaultAction)
                 }
+                .accessibilityHidden(true)
+                .padding(.bottom, 26)
+            }
+            .frame(width: 529)
+            .overlay(alignment: .trailing) { Divider() }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: step.icon)
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 24)
+                intro
+                Spacer(minLength: 18)
+                controls
             }
             .font(.system(size: 14))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 28)
-            .padding(.top, 48)
+            .padding(.top, 52)
             .padding(.bottom, 28)
-            .frame(width: 290)
+            .frame(width: 291)
             .background(Color(nsColor: .windowBackgroundColor))
-            .disabled(opening)
         }
         .frame(width: 820, height: 580)
+        .disabled(opening)
+        .onChange(of: step) { _, current in
+            if current == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if step == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { _ in
+            if step == .capture, lesson == .shortcut { shortcutReceived = true }
+        }
+    }
+
+    @ViewBuilder
+    private var intro: some View {
+        switch step {
+        case .welcome:
+            Text("Welcome to")
+            heading("Scrollable", size: 23).padding(.top, 4)
+            detail("Save notes, links, and files in a library on your Mac.")
+        case .capture:
+            heading("Capture from anywhere", size: 19)
+            detail("Use the global shortcut or choose a capture type from the menu bar.")
+        case .screenCapture:
+            heading(screenCaptureAllowed ? "Screen capture is on" : "Set up screen capture", size: 19)
+            detail("Allow screen recording to capture screenshots from other apps. You can set this up later.")
+        case .ai:
+            heading("Connect AI", size: 19)
+            detail("Set up a provider to use the Library Assistant.")
+        case .location:
+            heading("Choose a library folder", size: 19)
+            detail("Scrollable stores your captures in this folder on your Mac.")
+        case .finish:
+            heading("Open your library", size: 19)
+            detail("Open your local library and start with a note, a link, or a file.")
+        }
+    }
+
+    private func detail(_ message: String) -> some View {
+        Text(message).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 9) {
+            if let error {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red)
+                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            switch step {
+            case .welcome:
+                action("Skip to library", primary: false, perform: openLibrary)
+                action("Get started", primary: true) { step = .capture }
+                    .keyboardShortcut(.defaultAction)
+            case .capture:
+                action("Skip to library", primary: false, perform: openLibrary)
+                action("Next", primary: true) { step = .screenCapture }
+                    .keyboardShortcut(.defaultAction)
+            case .screenCapture:
+                Text("Change access in System Settings under Privacy & Security.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !screenCaptureAllowed {
+                    if requestedScreenCapture {
+                        Text("Access is still off. You may need to quit and reopen Scrollable after enabling it.")
+                            .font(.system(size: 12))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    action("Request screen access", primary: false) {
+                        requestedScreenCapture = true
+                        screenCaptureAllowed = CGRequestScreenCaptureAccess()
+                    }
+                }
+                action(screenCaptureAllowed ? "Continue" : "Continue without access", primary: true) { step = .ai }
+                    .keyboardShortcut(.defaultAction)
+            case .ai:
+                Text("Hosted providers receive the capture text you ask about. Ollama runs on this Mac.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                action("Skip AI setup", primary: false) { step = .location }
+                action("Continue", primary: true) { step = .location }
+                    .keyboardShortcut(.defaultAction)
+            case .location:
+                action("Choose folder…", primary: false, perform: chooseFolder)
+                action("Continue", primary: true) { step = .finish }
+                    .keyboardShortcut(.defaultAction)
+            case .finish:
+                action("Change folder…", primary: false) {
+                    error = nil
+                    step = .location
+                }
+                action(opening ? "Opening…" : "Open library", primary: true, perform: openLibrary)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch step {
+        case .welcome:
+            illustration.accessibilityHidden(true)
+        case .capture:
+            captureTutorial
+        case .screenCapture:
+            VStack(spacing: 16) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 60, weight: .light))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, minHeight: 158)
+                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+                Label(screenCaptureAllowed ? "Screen recording allowed" : "Screen recording access is off",
+                      systemImage: screenCaptureAllowed ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(screenCaptureAllowed ? Color.green : Color.secondary)
+            }
+            .padding(18)
+            .frame(width: 376)
+            .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        case .ai:
+            AISettings()
+                .frame(width: 440, height: 428)
+                .background(.background, in: RoundedRectangle(cornerRadius: 20))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+        case .location, .finish:
+            VStack(alignment: .leading, spacing: 14) {
+                Image(systemName: step == .finish ? "square.stack.fill" : "folder.fill")
+                    .font(.system(size: 44, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                Text("Local library").font(.title2.weight(.semibold))
+                Text(vault.path(percentEncoded: false))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .lineLimit(5)
+                    .truncationMode(.middle)
+            }
+            .padding(26)
+            .frame(width: 376, alignment: .leading)
+            .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
+    private var captureTutorial: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Group {
+                if lesson == .shortcut {
+                    HStack(spacing: 8) {
+                        ForEach(["⇧", "⌘", "C"], id: \.self) { key in
+                            Text(key)
+                                .font(.system(size: 22, weight: .semibold))
+                                .frame(width: 54, height: 54)
+                                .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                } else {
+                    Image(systemName: lesson.icon).font(.system(size: 48, weight: .light))
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 142)
+            .foregroundStyle(Color.accentColor)
+            .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityHidden(true)
+            Text(lesson.rawValue).font(.headline)
+            Text(lesson.instructions)
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 38, alignment: .topLeading)
+            if lesson == .shortcut, shortcutReceived {
+                Label("Shortcut received", systemImage: "checkmark.circle").foregroundStyle(.green)
+            }
+            HStack(spacing: 8) {
+                ForEach(CaptureLesson.allCases, id: \.self) { option in
+                    Button {
+                        lesson = option
+                    } label: {
+                        Image(systemName: option.icon)
+                            .frame(width: 32, height: 30)
+                            .background(option == lesson ? Color.accentColor.opacity(0.16) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.rawValue)
+                    .accessibilityAddTraits(option == lesson ? .isSelected : [])
+                    .help(option.rawValue)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+        .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary) }
+        .shadow(color: .black.opacity(0.08), radius: 18, y: 10)
     }
 
     private var illustration: some View {
@@ -86,7 +313,7 @@ struct WelcomeView: View {
                 .fixedSize()
             }
             .overlay {
-                Image(systemName: choosingLibrary ? "folder.fill" : "square.stack.fill")
+                Image(systemName: Step.welcome.icon)
                     .font(.system(size: 31, weight: .medium))
                     .foregroundStyle(.white)
                     .frame(width: 68, height: 68)
@@ -144,6 +371,7 @@ struct WelcomeView: View {
                 model.switchVault(target)
                 onComplete()
             } catch {
+                step = .finish
                 self.error = "Couldn’t open the library. \(error.localizedDescription)"
             }
         }

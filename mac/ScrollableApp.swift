@@ -62,6 +62,7 @@ struct ScrollableApp: App {
                 Button("OK") { model.error = nil }
             } message: { Text(model.error ?? "") }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -77,6 +78,7 @@ struct ScrollableApp: App {
             CommandGroup(after: .toolbar) {
                 Button("Search Library") { showLibrary("ScrollableSearch") }
                     .keyboardShortcut("f")
+                Button("Search by Meaning…") { openWindow(id: "semantic-search") }
                 Button("Show Assistant") { openWindow(id: "assistant") }.keyboardShortcut("j")
                 Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
             }
@@ -87,6 +89,11 @@ struct ScrollableApp: App {
                 }
             }
         }
+
+        Window("Search by Meaning", id: "semantic-search") {
+            SemanticSearchView(model: model).environmentObject(model)
+        }
+        .defaultSize(width: 620, height: 500)
 
         Window("Assistant", id: "assistant") {
             AssistantView(model: model)

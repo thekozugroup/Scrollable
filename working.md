@@ -23,3 +23,9 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 - Integrated native onboarding, media readers, screenshot OCR, menu-bar capture, agent permission controls, and a Chromium capture draft. First packaged-app QA found a trap when SwiftUI proposed an infinite width to masonry layout. Added a finite-width fallback and continued runtime testing.
 
 - Commit `ac9a2f8` published the native app, local vault backup, annotations, settings, readers, and capture extension. The repaired app passed the [native capture-to-MCP test](docs/qa/native.md). A 12,000-capture fixture passed indexed full-text retrieval, preference filtering, count, and a deep page read.
+
+- Captured the same empty Starred state in both apps. Scrollable uses the same 220-point sidebar and navigation order; the screenshot review also found differences in titlebar, default geometry, typography and controls.
+- Verified the supplied backup can seed an isolated vendor vault. The build-144 MCP server exposes three read tools. Inspected its read/write discovery and compared actual agent behavior in [agent QA](docs/agent-qa.md). An isolated analyst used Craft Anything 0.6.1 to decompile the arm64 helper entry point; only the [method and behavior observations](docs/reference-method.md) entered this repository.
+
+- Added and exercised the five-action capture picker and main-pane editor after observing them in build 144. The second synthetic capture used Quote; the reader displayed its saved body. Marked it Dislike and verified the original Like survived an app restart. The packaged app's Settings → MCP → Test connection completed successfully.
+- The first screen comparison identified the extra native title row and blue sidebar selection. Revised Scrollable's toolbar, selection color, and window sizing; retained the initial comparison as a record of the defect.

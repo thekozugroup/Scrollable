@@ -24,9 +24,13 @@
 //! `delete_annotation {id, key}` returns null on success.
 //! `backup {path}` creates a new vault directory and returns its absolute path
 //! and the number of attachments copied. The destination parent must exist.
+//! CSV preview and import accept a CSV file or its containing folder. CSV
+//! export writes active captures to a new folder. Use backup for a full vault
+//! copy including trash, annotations, and area definitions.
 
 mod annotations;
 mod backup;
+mod transfer;
 
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::types::Value as SqlValue;
@@ -125,6 +129,9 @@ impl Store {
             "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),
             "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
+            "csv_preview" | "csv_import" | "csv_export" => {
+                self.transfer(op, required(args, "path")?)
+            }
             "backup" => self.backup(required(args, "path")?),
             "tags" => {
                 let mut statement = self.db.prepare(
@@ -266,6 +273,22 @@ impl Store {
         }
 
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let capture = self.write_capture(&tx, op, args, attachment.as_ref(), None)?;
+        tx.commit()?;
+        if let Some(mut file) = attachment {
+            file.disable_cleanup(true);
+        }
+        Ok(capture)
+    }
+
+    fn write_capture(
+        &self,
+        tx: &Transaction<'_>,
+        op: &str,
+        args: &Map<String, Value>,
+        attachment: Option<&NamedTempFile>,
+        imported: Option<(&str, Option<i64>)>,
+    ) -> Result<Capture> {
         let id = if op == "save" {
             let kind = if attachment.is_some() {
                 "file"
@@ -274,16 +297,18 @@ impl Store {
             } else {
                 "note"
             };
+            let (id, created_at) = imported.map_or((None, None), |(id, date)| (Some(id), date));
             tx.query_row(
-                "INSERT INTO captures(title, kind, body, tags, preference)
-                 VALUES (?, ?, '', '[]', 'neutral') RETURNING id",
-                params![required(args, "title")?, kind],
+                "INSERT INTO captures(id, title, kind, body, tags, preference, created_at)
+                 VALUES (coalesce(?, lower(hex(randomblob(16)))), ?, ?, '', '[]', 'neutral',
+                         coalesce(?, unixepoch())) RETURNING id",
+                params![id, required(args, "title")?, kind, created_at],
                 |row| row.get::<_, String>(0),
             )?
         } else {
             required(args, "id")?.to_owned()
         };
-        let mut capture = self.read(&tx, &id)?;
+        let mut capture = self.read(tx, &id)?;
         for (key, field) in [
             ("title", &mut capture.title),
             ("body", &mut capture.body),
@@ -359,8 +384,8 @@ impl Store {
         ensure!(!capture.kind.trim().is_empty(), "kind must not be empty");
         ensure!(!capture.title.trim().is_empty(), "title must not be empty");
 
-        if args.contains_key("file") {
-            capture.file = attachment.as_ref().map(|file| file.path().to_path_buf());
+        if attachment.is_some() || args.contains_key("file") {
+            capture.file = attachment.map(|file| file.path().to_path_buf());
         }
         let stored_file = capture
             .file
@@ -398,10 +423,6 @@ impl Store {
                     params![seq, space, position],
                 )?;
             }
-        }
-        tx.commit()?;
-        if let Some(mut file) = attachment {
-            file.disable_cleanup(true);
         }
         Ok(capture)
     }

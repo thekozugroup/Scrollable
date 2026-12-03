@@ -15,21 +15,32 @@ private func showScrollable(_ notification: String? = nil) {
 
 struct QuickCaptureMenu: View {
     @ObservedObject var model: LibraryModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("New Capture") { showScrollable("ScrollableNewCapture") }
+        Button("New Capture") { openLibrary("ScrollableNewCapture") }
         Divider()
         Button("Screenshot") { screenshot() }
         Button("Note") { note() }
         Button("Link") { link() }
         Button("Media") { media() }
-        Button("Voice") { voice() }
+        Button("Voice") { Self.recordVoice(model: model) }
         Button("Color") { color() }
         Divider()
-        Button("Open App") { showScrollable() }
-        Button("Search") { showScrollable("ScrollableSearch") }
+        Button("Open App") { openLibrary() }
+        Button("Search") { openLibrary("ScrollableSearch") }
         Divider()
         Button("Quit Scrollable") { NSApp.terminate(nil) }
+    }
+
+    private func openLibrary(_ notification: String? = nil) {
+        openWindow(id: "library")
+        NSApp.activate(ignoringOtherApps: true)
+        if let notification {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: Notification.Name(notification), object: nil)
+            }
+        }
     }
 
     private func input(_ title: String, placeholder: String) -> String? {
@@ -87,7 +98,7 @@ struct QuickCaptureMenu: View {
         do { try process.run() } catch { model.error = error.localizedDescription }
     }
 
-    private func voice() {
+    static func recordVoice(model: LibraryModel) {
         AVCaptureDevice.requestAccess(for: .audio) { granted in
             Task { @MainActor in
                 guard granted else { model.error = "Microphone access is required to record voice."; return }

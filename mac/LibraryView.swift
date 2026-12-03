@@ -25,6 +25,10 @@ struct LibraryView: View {
     @State private var spaceToDelete: String?
     @State private var selection: String?
     @State private var inspectorVisible = true
+    @State private var sidebarVisible = true
+    @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
+    @State private var dragStart: Double?
+    @State private var createPicker = false
     @State private var editor: CaptureDraft?
     @State private var reader: Capture?
     @State private var nameAction: NameAction?
@@ -95,10 +99,44 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(220)
-        } detail: {
+        HStack(spacing: 0) {
+            if sidebarVisible {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Spacer(minLength: 78)
+                        Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
+                            .popover(isPresented: $createPicker) { capturePicker }
+                        Button { sidebarVisible = false } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
+                            .keyboardShortcut("b")
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .padding(.trailing, 14).frame(height: 52)
+                    sidebar
+                }
+                .frame(width: sidebarWidth)
+                .background(.bar)
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+                    .overlay {
+                        Color.clear.frame(width: 7).contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { value in
+                                    if dragStart == nil { dragStart = sidebarWidth }
+                                    sidebarWidth = min(320, max(180, (dragStart ?? 220) + value.translation.width))
+                                }.onEnded { _ in dragStart = nil })
+                            .onTapGesture(count: 2) { sidebarWidth = 220 }
+                    }
+                    .accessibilityLabel("Resize sidebar")
+                    .accessibilityValue("\(Int(sidebarWidth)) points")
+                    .accessibilityAdjustableAction { direction in
+                        sidebarWidth = min(320, max(180, sidebarWidth + (direction == .increment ? 10 : -10)))
+                    }
+            }
+            if let draft = editor {
+                CaptureEditor(draft: draft, spaces: model.spaces, close: { editor = nil }) { fields in
+                    try await model.persistDraft(fields, id: draft.captureID)
+                }
+                .id(draft.id)
+            } else {
             HSplitView {
                 VStack(spacing: 0) {
                     header
@@ -123,17 +161,9 @@ struct LibraryView: View {
                         .frame(minWidth: 235, idealWidth: 290, maxWidth: 440)
                 }
             }
-            .navigationTitle("Scrollable")
-        }
-        .sheet(item: $editor) { draft in
-            CaptureEditor(draft: draft, spaces: model.spaces) { fields in
-                if let id = draft.captureID {
-                    model.update(id, fields)
-                } else {
-                    model.save(fields)
-                }
             }
         }
+        .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
                 HStack {
@@ -194,7 +224,9 @@ struct LibraryView: View {
             Text("Delete “\(space)” and remove it from its captures?")
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { notification in
-            newCapture(prefill: notification.object as? [String: String] ?? [:])
+            if let fields = notification.object as? [String: String] {
+                newCapture(prefill: fields)
+            } else if editor == nil { createPicker = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableSearch"))) { _ in
             showingSearch = true
@@ -218,8 +250,8 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 4) {
                 destination("Library", icon: "square.stack", active: !showingTags && model.scope == "all" && model.space == nil && model.tag == nil) { navigate("all") }
                 destination("Inbox", icon: "tray", active: isInbox) { navigate("inbox") }
-                destination("Starred", icon: "star", active: model.scope == "favorites") { navigate("favorites") }
-                destination("Tags", icon: "tag", active: showingTags || model.tag != nil) {
+                destination("Starred", icon: "bookmark.fill", active: model.scope == "favorites") { navigate("favorites") }
+                destination("Tags", icon: "tag.fill", active: showingTags || model.tag != nil) {
                     navigate("all", tagsDirectory: true)
                 }
                 destination("Trash", icon: "trash", active: model.scope == "trash") { navigate("trash") }
@@ -303,8 +335,9 @@ struct LibraryView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-                .background(active ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(active ? .primary : .secondary)
+                .padding(.vertical, 9)
+                .background(active ? Color.primary.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -446,11 +479,12 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(minHeight: 52)
     }
 
     private var heading: some View {
         HStack(spacing: 7) {
-            Text(title).font(.headline).lineLimit(1)
+            Text(title).font(.headline).foregroundStyle(.secondary).lineLimit(1)
             Text(showingTags ? "\(model.tags.count)" : "\(model.totalCount)")
                 .font(.caption.monospacedDigit())
                 .padding(.horizontal, 6)
@@ -470,6 +504,8 @@ struct LibraryView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(.quaternary.opacity(0.5), in: Capsule())
     }
 
     private var searchField: some View {
@@ -493,8 +529,12 @@ struct LibraryView: View {
 
     private var toolbarControls: some View {
         HStack(spacing: 10) {
-            Button(action: { newCapture() }) { Label("New Capture", systemImage: "plus") }
-                .help("New Capture")
+            if !sidebarVisible {
+                Button { sidebarVisible = true } label: { Label("Show Sidebar", systemImage: "sidebar.left") }
+                    .keyboardShortcut("b")
+                Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
+                    .popover(isPresented: $createPicker) { capturePicker }
+            }
             if !showingTags { filterMenu }
             Button {
                 showingSearch = true
@@ -522,6 +562,8 @@ struct LibraryView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(.quaternary.opacity(0.5), in: Capsule())
     }
 
     private var filterMenu: some View {
@@ -680,10 +722,13 @@ struct LibraryView: View {
                 .font(.system(size: unfilteredLibrary ? 38 : 30, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(unfilteredLibrary ? "Library is empty" : model.query.isEmpty ? "No captures" : "No matching captures")
+            Text(unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
+            if model.scope == "favorites", model.query.isEmpty {
+                Text("Star a capture to keep it here.").foregroundStyle(.secondary)
+            }
             if unfilteredLibrary {
-                Button(action: { newCapture() }) {
+                Button(action: { createPicker = true }) {
                     Label("Add capture", systemImage: "plus")
                         .font(.callout.weight(.semibold))
                         .padding(.horizontal, 14)
@@ -984,8 +1029,31 @@ struct LibraryView: View {
         }
     }
 
+    private var capturePicker: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Create capture").font(.headline).padding(.bottom, 4)
+            ForEach([("Note","note.text","n"), ("Quote","quote.opening","q"), ("Link","link","l"),
+                     ("Media","photo.on.rectangle","m"), ("Record","mic","r")], id: \.0) { choice in
+                Button {
+                    createPicker = false
+                    switch choice.0 {
+                    case "Media": model.importFiles()
+                    case "Record": QuickCaptureMenu.recordVoice(model: model)
+                    default: newCapture(prefill: ["kind": choice.0.lowercased()])
+                    }
+                } label: {
+                    HStack { Label(choice.0, systemImage: choice.1); Spacer(); Text(choice.2.uppercased()).foregroundStyle(.secondary) }
+                        .contentShape(Rectangle()).padding(.vertical, 3)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character(choice.2)), modifiers: [])
+            }
+        }.padding(14).frame(width: 180)
+    }
+
     private func newCapture(prefill: [String: String] = [:]) {
         var draft = CaptureDraft()
+        draft.kind = prefill["kind"] ?? (prefill["url"] == nil ? "note" : "link")
         draft.title = prefill["title"] ?? ""
         draft.url = prefill["url"] ?? ""
         draft.body = prefill["body"] ?? ""
@@ -1054,6 +1122,7 @@ private struct CaptureDraft: Identifiable {
     let id = UUID()
     let captureID: String?
     let originalURL: String?
+    var kind: String
     var title: String
     var body: String
     var url: String
@@ -1062,6 +1131,7 @@ private struct CaptureDraft: Identifiable {
 
     init(_ item: Capture? = nil) {
         captureID = item?.id
+        kind = item?.kind ?? "note"
         originalURL = item?.url
         title = item?.title ?? ""
         body = item?.body ?? ""
@@ -1076,13 +1146,15 @@ private struct CaptureDraft: Identifiable {
         let hasTitle = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasURL = !cleanedURL.isEmpty
         let validURL = URL(string: cleanedURL).map(ContentExtraction.isWebURL) ?? false
-        return (!hasURL || validURL || cleanedURL == originalURL) && (hasTitle || (captureID == nil && validURL))
+        if kind == "link" && !validURL && cleanedURL != originalURL { return false }
+        return (!hasURL || validURL || cleanedURL == originalURL) && (hasTitle || validURL || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     var fields: [String: Any] {
         let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         var fields: [String: Any] = [
-            "title": cleanedTitle.isEmpty ? cleanedURL : cleanedTitle,
+            "title": cleanedTitle.isEmpty ? (cleanedURL.isEmpty ? String(body.split(whereSeparator: \.isNewline).first?.prefix(100) ?? "") : cleanedURL) : cleanedTitle,
+            "kind": kind,
             "body": body,
             "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         ]
@@ -1095,17 +1167,19 @@ private struct CaptureDraft: Identifiable {
 }
 
 private struct CaptureEditor: View {
-    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+    @State private var failure: String?
     @State var draft: CaptureDraft
     let spaces: [String]
-    let save: ([String: Any]) -> Void
+    let close: () -> Void
+    let save: ([String: Any]) async throws -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(draft.captureID == nil ? "New Capture" : "Edit Capture").font(.title2.weight(.semibold))
+            Text(draft.captureID == nil ? "New " + draft.kind.capitalized : "Edit Capture").font(.title2.weight(.semibold))
             Form {
                 TextField("Title", text: $draft.title)
-                TextField("URL", text: $draft.url)
+                if draft.kind == "link" || !draft.url.isEmpty { TextField("URL", text: $draft.url) }
                 if !spaces.isEmpty || !draft.spaces.isEmpty {
                     LabeledContent("Spaces") {
                         SpacesMenu(spaces: spaces, selected: $draft.spaces)
@@ -1113,26 +1187,30 @@ private struct CaptureEditor: View {
                 }
                 TextField("Tags", text: $draft.tags, prompt: Text("Comma-separated"))
                 LabeledContent("Body") {
-                    TextEditor(text: $draft.body)
-                        .font(.body)
-                        .frame(minHeight: 150)
-                        .border(Color.secondary.opacity(0.25))
-                        .accessibilityLabel("Body")
+                    MarkdownEditor(text: $draft.body)
                 }
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    save(draft.fields)
-                    dismiss()
+                    saving = true
+                    Task {
+                        defer { saving = false }
+                        do { try await save(draft.fields); close() }
+                        catch { failure = error.localizedDescription }
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!draft.canSave)
+                .disabled(!draft.canSave || saving)
             }
         }
-        .padding(20)
-        .frame(width: 500)
+        .disabled(saving)
+        .padding(24)
+        .frame(maxWidth: 780, maxHeight: .infinity)
+        .alert("Couldn’t save capture", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") { failure = nil }
+        } message: { Text(failure ?? "") }
     }
 }
 

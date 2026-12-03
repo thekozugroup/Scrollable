@@ -1,0 +1,434 @@
+use super::{validate_preference, validate_triage, Store, COLUMNS};
+use anyhow::{ensure, Context, Result};
+use chrono::{DateTime, SecondsFormat, Utc};
+use csv::StringRecord;
+use rusqlite::{Transaction, TransactionBehavior};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Component, Path, PathBuf},
+};
+
+const HEADERS: &str = "capture_id,external_id,schema_version,type,title,description,user_note,source_kind,source_url,domain,source_app,source_file_name,tags,spaces,space_ids,primary_space,primary_space_id,created_at,updated_at,device_name,pinned_at,later_at,deleted_at,note_path,note_url,asset_path,asset_url,mime_type,original_filename,source_json,organization_json,state_json,content_json,files_json,comments_json,ai_suggested_title,ai_suggested_tags,ai_suggested_spaces,ai_tldr,ai_source_fingerprint,ai_processor_version,ai_generated_at";
+
+struct ImportRow {
+    id: String,
+    created_at: Option<i64>,
+    fields: Map<String, Value>,
+    attachment: Option<PathBuf>,
+}
+
+impl Store {
+    pub(super) fn transfer(&self, op: &str, path: &str) -> Result<Value> {
+        let path = Path::new(path);
+        if op == "csv_export" {
+            return self.export_csv(path);
+        }
+        let csv_path = if path.is_dir() {
+            path.join("captures.csv")
+        } else {
+            path.to_owned()
+        };
+        let csv_path = csv_path.canonicalize()?;
+        ensure!(csv_path.is_file(), "CSV input must be a regular file");
+        let root = csv_path.parent().context("CSV needs a parent folder")?;
+        let mut reader = csv::Reader::from_path(&csv_path)?;
+        let headers = reader.headers()?.clone();
+        let columns: HashMap<_, _> = headers
+            .iter()
+            .enumerate()
+            .map(|(i, name)| (name, i))
+            .collect();
+        ensure!(columns.len() == headers.len(), "duplicate CSV column name");
+        ensure!(columns.contains_key("type"), "CSV requires the type column");
+
+        let preview = op == "csv_preview";
+        let (mut valid, mut skipped, mut invalid) = (0, 0, 0);
+        let mut seen = HashSet::new();
+        let mut problems = Vec::new();
+        for record in reader.records() {
+            if record.as_ref().is_err_and(|error| error.is_io_error()) {
+                return Err(record.unwrap_err().into());
+            }
+            let line = match &record {
+                Ok(row) => row.position(),
+                Err(err) => err.position(),
+            }
+            .map_or(0, |position| position.line());
+            let parsed = record.map_err(anyhow::Error::from).and_then(|record| {
+                if record.iter().all(|field| field.trim().is_empty()) {
+                    return Ok(None);
+                }
+                parse_row(&record, &columns, root)
+            });
+            match parsed {
+                Ok(Some(row)) => {
+                    let accepted = if preview {
+                        !has_capture(&self.db, &row.id)? && seen.insert(row.id)
+                    } else {
+                        self.import_csv_row(row)?
+                    };
+                    if accepted {
+                        valid += 1
+                    } else {
+                        skipped += 1
+                    }
+                }
+                Ok(None) => skipped += 1,
+                Err(error) => {
+                    invalid += 1;
+                    if problems.len() < 3 {
+                        problems.push(format!("Row {line}: {error:#}"));
+                    }
+                }
+            }
+        }
+        if preview {
+            Ok(json!({"valid":valid,"invalid":invalid,"skipped":skipped,"problems":problems}))
+        } else {
+            Ok(json!({"imported":valid,"invalid":invalid,"skipped":skipped}))
+        }
+    }
+
+    fn import_csv_row(&self, mut row: ImportRow) -> Result<bool> {
+        if has_capture(&self.db, &row.id)? {
+            return Ok(false);
+        }
+        let mut attachment = row
+            .attachment
+            .as_deref()
+            .map(|path| self.copy_attachment(path))
+            .transpose()?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        if has_capture(&tx, &row.id)? {
+            return Ok(false);
+        }
+        let spaces = row.fields["spaces"].as_array_mut().unwrap();
+        for space in spaces.iter_mut() {
+            let name = space.as_str().unwrap();
+            use rusqlite::OptionalExtension;
+            let existing: Option<String> = tx.query_row(
+                "SELECT name FROM spaces WHERE name = ? COLLATE NOCASE ORDER BY (name = ?) DESC, name LIMIT 1",
+                [name, name], |row| row.get(0),
+            ).optional()?;
+            if let Some(existing) = existing {
+                *space = Value::String(existing);
+            }
+        }
+        self.write_capture(
+            &tx,
+            "save",
+            &row.fields,
+            attachment.as_ref(),
+            Some((&row.id, row.created_at)),
+        )?;
+        tx.commit()?;
+        if let Some(file) = &mut attachment {
+            file.disable_cleanup(true);
+        }
+        Ok(true)
+    }
+
+    fn export_csv(&self, destination: &Path) -> Result<Value> {
+        let name = destination
+            .file_name()
+            .context("export folder name is required")?;
+        let parent = destination
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .canonicalize()?;
+        let destination = parent.join(name);
+        ensure!(!destination.exists(), "export destination already exists");
+        let stage = tempfile::Builder::new()
+            .prefix(".scrollable-csv-")
+            .tempdir_in(&parent)?;
+        let notes = stage.path().join("notes");
+        let assets = stage.path().join("assets");
+        fs::create_dir(&notes)?;
+        fs::create_dir(&assets)?;
+        let mut writer = csv::Writer::from_path(stage.path().join("captures.csv"))?;
+        let headers: Vec<_> = HEADERS.split(',').collect();
+        writer.write_record(&headers)?;
+
+        let mut statement = self.db.prepare(&format!(
+            "SELECT {COLUMNS} FROM captures c WHERE c.trashed = 0 ORDER BY c.seq"
+        ))?;
+        let captures = statement.query_map([], |row| self.capture(row))?;
+        let mut exported = 0;
+        for capture in captures {
+            let capture = capture?;
+            exported += 1;
+            let mut note_path = String::new();
+            if !capture.body.is_empty() {
+                note_path = format!("notes/{exported}.md");
+                fs::write(stage.path().join(&note_path), &capture.body)?;
+            }
+            let mut asset_path = String::new();
+            let mut original_filename = String::new();
+            if let Some(file) = &capture.file {
+                original_filename = file
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("")
+                    .to_owned();
+                let extension = file.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+                asset_path = if extension.is_empty() {
+                    format!("assets/{exported}")
+                } else {
+                    format!("assets/{exported}.{extension}")
+                };
+                fs::copy(file, stage.path().join(&asset_path))?;
+            }
+            let created_at = format_date(capture.created_at)?;
+            let pinned_at = if capture.favorite {
+                created_at.as_str()
+            } else {
+                ""
+            };
+            let later_at = capture
+                .due_at
+                .map(format_date)
+                .transpose()?
+                .unwrap_or_default();
+            let tags = capture.tags.join(";");
+            let spaces = capture.spaces.join(";");
+            let state = json!({"scrollable":{"kind":capture.kind,"preference":capture.preference,
+                "triage":capture.triage,"due_at":capture.due_at,"favorite":capture.favorite}})
+            .to_string();
+            let organization =
+                json!({"scrollable":{"tags":capture.tags,"spaces":capture.spaces}}).to_string();
+            writer.write_record(headers.iter().map(|header| match *header {
+                "capture_id" => capture.id.as_str(),
+                "type" => public_kind(&capture.kind, capture.file.is_some()),
+                "title" => capture.title.as_str(),
+                "source_url" => capture.url.as_deref().unwrap_or(""),
+                "tags" => &tags,
+                "spaces" => &spaces,
+                "primary_space" => capture.space.as_deref().unwrap_or(""),
+                "created_at" => &created_at,
+                "pinned_at" => pinned_at,
+                "later_at" => &later_at,
+                "note_path" => &note_path,
+                "asset_path" => &asset_path,
+                "original_filename" => &original_filename,
+                "organization_json" => &organization,
+                "state_json" => &state,
+                _ => "",
+            }))?;
+        }
+        writer.flush()?;
+        drop(writer);
+        fs::create_dir(&destination)?;
+        if let Err(error) = fs::rename(stage.path(), &destination) {
+            let _ = fs::remove_dir(&destination);
+            return Err(error.into());
+        }
+        Ok(json!({"exported":exported}))
+    }
+}
+
+fn has_capture(db: &rusqlite::Connection, id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM captures WHERE id = ?)",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+fn parse_row(
+    row: &StringRecord,
+    columns: &HashMap<&str, usize>,
+    root: &Path,
+) -> Result<Option<ImportRow>> {
+    let cell = |name: &str| columns.get(name).and_then(|i| row.get(*i)).unwrap_or("");
+    let field = |name: &str| cell(name).trim();
+    let kind = cell("type");
+    ensure!(known_kind(kind), "invalid type {kind:?}");
+    if !field("deleted_at").is_empty() {
+        date(field("deleted_at"), "deleted_at")?;
+        return Ok(None);
+    }
+    let mut json_fields = HashMap::new();
+    for name in columns
+        .keys()
+        .copied()
+        .filter(|name| name.ends_with("_json"))
+    {
+        if !field(name).is_empty() {
+            let parsed: Value =
+                serde_json::from_str(field(name)).with_context(|| format!("invalid {name}"))?;
+            json_fields.insert(name, parsed);
+        }
+    }
+    let empty = Value::Null;
+    let state = &json_fields.get("state_json").unwrap_or(&empty)["scrollable"];
+    let organization = &json_fields.get("organization_json").unwrap_or(&empty)["scrollable"];
+
+    let note = local_file(root, field("note_path"), field("note_url"))?;
+    let attachment = local_file(root, field("asset_path"), field("asset_url"))?;
+    let mut body = note
+        .map(fs::read_to_string)
+        .transpose()
+        .context("read UTF-8 note")?
+        .unwrap_or_default();
+    for key in ["user_note", "description"] {
+        let text = cell(key);
+        if !text.trim().is_empty() {
+            if !body.is_empty() {
+                body.push_str("\n\n");
+            }
+            body.push_str(text);
+        }
+    }
+    let url = field("source_url");
+    let title = [cell("title"), field("original_filename"), url]
+        .into_iter()
+        .find(|value| !value.trim().is_empty())
+        .unwrap_or(kind);
+    let mut spaces = names(&organization["spaces"], cell("spaces"))?;
+    let primary = field("primary_space");
+    if !primary.is_empty() && organization["spaces"].is_null() {
+        spaces.retain(|space| !space.eq_ignore_ascii_case(primary));
+        spaces.insert(0, primary.to_owned());
+    }
+    let tags = names(&organization["tags"], cell("tags"))?;
+    let created_at = date(field("created_at"), "created_at")?;
+    let favorite = state["favorite"]
+        .as_bool()
+        .unwrap_or(date(field("pinned_at"), "pinned_at")?.is_some());
+    let later_at = date(field("later_at"), "later_at")?;
+    let due_at = if state.get("due_at").is_some() {
+        state["due_at"].as_i64()
+    } else {
+        later_at
+    };
+    let triage = state["triage"]
+        .as_str()
+        .unwrap_or(if later_at.is_some() || !spaces.is_empty() {
+            "archive"
+        } else {
+            "inbox"
+        });
+    let preference = state["preference"]
+        .as_str()
+        .or_else(|| {
+            columns
+                .contains_key("preference")
+                .then(|| field("preference"))
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or("neutral");
+    validate_triage(triage)?;
+    validate_preference(preference)?;
+    let kind = state["kind"]
+        .as_str()
+        .filter(|kind| !kind.trim().is_empty())
+        .unwrap_or(kind);
+    let fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
+        "spaces":spaces,"tags":tags,"preference":preference,"triage":triage,"due_at":due_at,"favorite":favorite});
+    let mut id = field("capture_id").to_owned();
+    if id.is_empty() {
+        let identity = serde_json::to_vec(&(&fields, created_at))?;
+        let mut digest = Sha256::new();
+        digest.update(Sha256::digest(identity));
+        if let Some(asset) = &attachment {
+            std::io::copy(&mut fs::File::open(asset)?, &mut digest)?;
+        }
+        id = format!("csv-{:x}", digest.finalize());
+    }
+    Ok(Some(ImportRow {
+        id,
+        created_at,
+        fields: fields.as_object().unwrap().clone(),
+        attachment,
+    }))
+}
+
+fn local_file(root: &Path, relative: &str, remote: &str) -> Result<Option<PathBuf>> {
+    if relative.is_empty() {
+        ensure!(remote.is_empty(), "hosted downloads are disabled");
+        return Ok(None);
+    }
+    let relative = Path::new(relative);
+    ensure!(
+        relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
+        "asset or note must use a relative path inside the CSV folder"
+    );
+    let path = root
+        .join(relative)
+        .canonicalize()
+        .context("asset or note path not found")?;
+    ensure!(
+        path.starts_with(root) && path.is_file(),
+        "asset or note must be a file inside the CSV folder"
+    );
+    Ok(Some(path))
+}
+
+fn names(extension: &Value, plain: &str) -> Result<Vec<String>> {
+    if extension.is_null() {
+        return Ok(plain
+            .split(';')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect());
+    }
+    let names: Vec<String> = serde_json::from_value(extension.clone())?;
+    ensure!(
+        names.iter().all(|name| !name.trim().is_empty()),
+        "blank tag or space name"
+    );
+    Ok(names)
+}
+
+fn date(value: &str, column: &str) -> Result<Option<i64>> {
+    if value.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(
+        DateTime::parse_from_rfc3339(value)
+            .with_context(|| format!("invalid {column} timestamp"))?
+            .timestamp(),
+    ))
+}
+
+fn format_date(seconds: i64) -> Result<String> {
+    Ok(DateTime::<Utc>::from_timestamp(seconds, 0)
+        .context("timestamp out of range")?
+        .to_rfc3339_opts(SecondsFormat::Secs, true))
+}
+
+fn known_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "note"
+            | "quote"
+            | "link"
+            | "article"
+            | "product"
+            | "social"
+            | "image"
+            | "pdf"
+            | "video"
+            | "audio"
+            | "voiceNote"
+            | "file"
+            | "color"
+    )
+}
+
+fn public_kind(kind: &str, attachment: bool) -> &str {
+    if known_kind(kind) {
+        kind
+    } else if attachment {
+        "file"
+    } else {
+        "note"
+    }
+}

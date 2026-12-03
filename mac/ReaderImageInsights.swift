@@ -1,6 +1,5 @@
 import ImageIO
 import SwiftUI
-import Vision
 
 struct ReaderImageInsights: View {
     let itemID: String
@@ -10,6 +9,7 @@ struct ReaderImageInsights: View {
     @State private var matches: [ImageReference]?
     @State private var presented: ImageReference?
     @State private var searching = false
+    @State private var searchID: UUID?
     @State private var error: String?
 
     var body: some View {
@@ -27,9 +27,10 @@ struct ReaderImageInsights: View {
                 }
                 Spacer()
                 Button("Find Similar Images", systemImage: "photo.on.rectangle.angled") {
-                    Task { await findSimilar() }
+                    searchID = UUID()
                 }
                 .disabled(searching)
+                if searching { Button("Cancel") { searchID = nil } }
                 if searching { ProgressView().controlSize(.small) }
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -48,6 +49,13 @@ struct ReaderImageInsights: View {
         .task(id: file) {
             let palette = await Task.detached(priority: .utility) { Self.dominantColors(for: file) }.value
             if !Task.isCancelled { colors = palette }
+        }
+        .task(id: searchID) {
+            guard searchID != nil else {
+                searching = false
+                return
+            }
+            await findSimilar()
         }
         .sheet(item: $presented) { match in
             VStack {
@@ -68,19 +76,17 @@ struct ReaderImageInsights: View {
     private func findSimilar() async {
         searching = true
         error = nil
-        defer { searching = false }
+        matches = nil
         do {
-            // shortcut: Compare up to 48 recent indexed images on demand, revisit for an indexed vault-wide search.
-            let data = try await VaultRPC.call("list", ["kind": "image", "limit": 48], vault: vault)
-            let candidates = try JSONDecoder().decode([Capture].self, from: data).compactMap { item -> ImageReference? in
-                guard item.id != itemID, let path = item.file, path.hasPrefix("/") else { return nil }
-                return ImageReference(id: item.id, title: item.title, file: URL(fileURLWithPath: path))
-            }
-            matches = try await Task.detached(priority: .utility) {
-                try Self.closest(to: file, in: candidates)
-            }.value
+            let result = try await VaultImageSearch.shared.search(itemID: itemID, file: file, vault: vault)
+            try Task.checkCancellation()
+            matches = result
+            searching = false
+        } catch is CancellationError {
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = "Could not compare images. \(error.localizedDescription)"
+            searching = false
         }
     }
 
@@ -88,27 +94,6 @@ struct ReaderImageInsights: View {
         let id: String
         let title: String
         let file: URL
-    }
-
-    nonisolated static func closest(to file: URL, in candidates: [ImageReference]) throws -> [ImageReference] {
-        guard !candidates.isEmpty else { return [] }
-        let source = try featurePrint(for: file)
-        let ranked = candidates.compactMap { item -> (ImageReference, Float)? in
-            guard let print = try? featurePrint(for: item.file) else { return nil }
-            var distance: Float = 0
-            guard (try? source.computeDistance(&distance, to: print)) != nil, distance.isFinite else { return nil }
-            return (item, distance)
-        }
-        return ranked.sorted { $0.1 < $1.1 }.prefix(3).map { $0.0 }
-    }
-
-    nonisolated private static func featurePrint(for file: URL) throws -> VNFeaturePrintObservation {
-        guard let image = thumbnail(for: file, maxPixels: 512) else { throw CocoaError(.fileReadCorruptFile) }
-        let request = VNGenerateImageFeaturePrintRequest()
-        request.revision = VNGenerateImageFeaturePrintRequestRevision2
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        guard let print = request.results?.first else { throw CocoaError(.fileReadCorruptFile) }
-        return print
     }
 
     nonisolated static func dominantColors(for file: URL) -> [String] {
@@ -139,7 +124,7 @@ struct ReaderImageInsights: View {
         }
     }
 
-    nonisolated private static func thumbnail(for file: URL, maxPixels: Int) -> CGImage? {
+    nonisolated static func thumbnail(for file: URL, maxPixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

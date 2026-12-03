@@ -162,20 +162,27 @@ final class LibraryModel: ObservableObject {
     }
 
     func save(_ fields: [String: Any]) {
-        let target = vault
         Task {
-            var values = fields
-            if let raw = fields["url"] as? String, let url = URL(string: raw),
-               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-               (fields["body"] as? String ?? "").isEmpty,
-               let extracted = try? await ContentExtraction.fields(forLink: url) {
-                values = extracted.merging(fields) { fetched, entered in
-                    (entered as? String)?.isEmpty == true ? fetched : entered
-                }
-                if (fields["title"] as? String) == raw { values["title"] = extracted["title"] ?? raw }
-            }
-            await perform("save", values, at: target)
+            do { try await persistDraft(fields, id: nil) }
+            catch { self.error = error.localizedDescription }
         }
+    }
+
+    func persistDraft(_ fields: [String: Any], id: String?) async throws {
+        let target = vault
+        var values = fields
+        if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           (fields["body"] as? String ?? "").isEmpty,
+           let extracted = try? await ContentExtraction.fields(forLink: url) {
+            values = extracted.merging(fields) { fetched, entered in
+                (entered as? String)?.isEmpty == true ? fetched : entered
+            }
+            if (fields["title"] as? String) == raw { values["title"] = extracted["title"] ?? raw }
+        }
+        values["id"] = id
+        _ = try await VaultRPC.call(id == nil ? "save" : "update", values, vault: target)
+        if target == vault { refresh() }
     }
 
     func update(_ id: String, _ fields: [String: Any]) {
