@@ -27,9 +27,15 @@
 //! CSV preview and import accept a CSV file or its containing folder. CSV
 //! export writes active captures to a new folder. Use backup for a full vault
 //! copy including trash, annotations, and area definitions.
+//! `sync {path}` opts into one exchange with a selected folder and returns
+//! published, applied, conflicts, invalid, and deferred counts. The folder
+//! contains immutable capture revisions and content-addressed attachments.
 
 mod annotations;
 mod backup;
+mod organization;
+mod replica;
+mod submissions;
 mod transfer;
 
 use anyhow::{bail, ensure, Context, Result};
@@ -91,7 +97,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 3 {
+        if version(&db)? < 4 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -102,10 +108,13 @@ impl Store {
             if version(&tx)? == 2 {
                 tx.execute_batch(include_str!("store_v3.sql"))?;
             }
+            if version(&tx)? == 3 {
+                tx.execute_batch(include_str!("store_v4.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 3, "unsupported vault schema version {version}");
+        ensure!(version == 4, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -125,13 +134,18 @@ impl Store {
             }
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
+            "submit_once" => self.submit_once(args),
             "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
+            "bulk_organize" | "list_stacks" | "create_stack" | "ungroup_stack" => {
+                self.organize(op, args)
+            }
             "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),
             "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
             "csv_preview" | "csv_import" | "csv_export" => {
                 self.transfer(op, required(args, "path")?)
             }
+            "sync" => self.sync(Path::new(required(args, "path")?)),
             "backup" => self.backup(required(args, "path")?),
             "tags" => {
                 let mut statement = self.db.prepare(
@@ -222,6 +236,10 @@ impl Store {
                 sql.push_str(clause);
                 values.push(SqlValue::from(value.to_owned()));
             }
+        }
+        if let Some(created_since) = optional_integer(args, "created_since")? {
+            sql.push_str(" AND c.created_at >= ?");
+            values.push(created_since.into());
         }
         if let Some(due_before) = optional_integer(args, "due_before")? {
             sql.push_str(" AND c.due_at <= ?");

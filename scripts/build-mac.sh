@@ -23,10 +23,26 @@ sdk="$(xcrun --sdk macosx --show-sdk-path)"
 plugins="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins"
 swift_options=(-sdk "$sdk")
 if [ -d "$plugins" ]; then swift_options+=(-plugin-path "$plugins"); fi
-cargo build --locked --release --jobs "${SCROLLABLE_JOBS:-2}"
-install -m 755 "$CARGO_TARGET_DIR/release/scrollable" "$app/Contents/Helpers/scrollable"
-xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -module-cache-path "$work/swift-cache" \
-    -target "$(uname -m)-apple-macos14.0" mac/*.swift -o "$app/Contents/MacOS/Scrollable"
+# Set SCROLLABLE_UNIVERSAL=1 to package Apple silicon and Intel together.
+archs=("$(uname -m)")
+if [ "${SCROLLABLE_UNIVERSAL:-0}" = 1 ]; then archs=(arm64 x86_64); fi
+for arch in "${archs[@]}"; do
+    target="$arch-apple-darwin"
+    if [ "$arch" = arm64 ]; then target=aarch64-apple-darwin; fi
+    if [ "$arch" = "$(uname -m)" ]; then
+        cargo build --locked --release --jobs "${SCROLLABLE_JOBS:-2}"
+        helper="$CARGO_TARGET_DIR/release/scrollable"
+    else
+        cargo build --locked --target "$target" --release --jobs "${SCROLLABLE_JOBS:-2}"
+        helper="$CARGO_TARGET_DIR/$target/release/scrollable"
+    fi
+    cp "$helper" "$stage/helper-$arch"
+    xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library \
+        -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
+        mac/*.swift -o "$stage/app-$arch"
+done
+xcrun lipo -create "$stage"/app-* -output "$app/Contents/MacOS/Scrollable"
+xcrun lipo -create "$stage"/helper-* -output "$app/Contents/Helpers/scrollable"
 cp mac/Info.plist "$app/Contents/Info.plist"
 if [ -f mac/AppIcon.icns ]; then cp mac/AppIcon.icns "$app/Contents/Resources/"; fi
 codesign --force --sign - "$app/Contents/Helpers/scrollable"

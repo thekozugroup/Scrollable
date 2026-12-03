@@ -13,7 +13,7 @@ On macOS, install a Rust toolchain and Xcode, then run:
 open dist/Scrollable.app
 ```
 
-The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
+The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_UNIVERSAL=1` with both Apple Rust targets installed to build Apple silicon and Intel slices. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
 
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders.
 
@@ -41,3 +41,5 @@ Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. T
 ## Browser capture
 
 Load the `browser` directory as an unpacked Chromium extension. With the Mac app open, use the toolbar button to review the current page title and add a note. The extension opens a local Scrollable draft. Save it in the app. The context menu also accepts a link or selected text.
+
+See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.

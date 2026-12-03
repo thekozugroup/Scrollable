@@ -8,6 +8,7 @@ struct ScrollableApp: App {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @AppStorage("appearanceMode") private var appearance = "system"
+    @State private var captureService: CaptureService?
     @State private var shortcuts: CaptureShortcuts?
 
     var body: some Scene {
@@ -15,6 +16,8 @@ struct ScrollableApp: App {
             Group {
                 if finishedWelcome {
                     LibraryView(model: model)
+                        .automaticSync(model: model)
+                        .automaticBackup(model: model)
                         .frame(minWidth: 760, minHeight: 500)
                         .onAppear { model.refresh() }
                 } else {
@@ -29,7 +32,14 @@ struct ScrollableApp: App {
             }
             .onAppear {
                 NSApp.setActivationPolicy(.regular)
-                if shortcuts == nil { shortcuts = CaptureShortcuts(model: model) }
+                if shortcuts == nil { shortcuts = CaptureShortcuts(model: model, activate: showLibrary) }
+                if captureService == nil {
+                    captureService = CaptureService(model: model) {
+                        openWindow(id: "library")
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                    NSApp.servicesProvider = captureService
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 if finishedWelcome { model.refresh() }
@@ -40,7 +50,13 @@ struct ScrollableApp: App {
             }
             .onOpenURL { url in
                 guard url.scheme?.lowercased() == "scrollable" else { return }
-                if url.host == "search" {
+                if url.host == "open" {
+                    let id = url.lastPathComponent
+                    guard !id.isEmpty, id.count <= 128 else { return }
+                    model.incomingID = id
+                    openWindow(id: "library")
+                    NSApp.activate(ignoringOtherApps: true)
+                } else if url.host == "search" {
                     model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
                     openWindow(id: "library")
                 } else if url.host == "capture" {

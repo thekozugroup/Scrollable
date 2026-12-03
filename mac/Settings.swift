@@ -11,7 +11,7 @@ struct ScrollableSettings: View {
         ("", [("general", "General", "gearshape"), ("appearance", "Appearance", "circle.lefthalf.filled")]),
         ("CAPTURE", [("shortcuts", "Shortcuts", "command")]),
         ("AI", [("providers", "Providers", "sparkles"), ("agents", "MCP", "point.3.connected.trianglepath.dotted")]),
-        ("DATA", [("data", "Data", "externaldrive")])
+        ("DATA", [("sync", "Sync", "arrow.triangle.2.circlepath"), ("backup", "Backup", "clock.arrow.circlepath"), ("data", "Data", "externaldrive")])
     ]
 
     var body: some View {
@@ -53,6 +53,8 @@ struct ScrollableSettings: View {
                 switch pane {
                 case "agents": AgentSettings(model: model).formStyle(.grouped)
                 case "providers": AISettings().formStyle(.grouped)
+                case "sync": SyncSettings(model: model).formStyle(.grouped)
+                case "backup": BackupSettings(model: model).formStyle(.grouped)
                 case "data": DataSettings(model: model).formStyle(.grouped)
                 case "appearance":
                     Form {

@@ -1,0 +1,765 @@
+use super::{validate_preference, validate_triage, Capture, Store};
+use anyhow::{ensure, Context, Result};
+use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+
+const MAX_RECORD: u64 = 32 * 1024 * 1024;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Payload {
+    title: String,
+    body: String,
+    kind: String,
+    url: Option<String>,
+    spaces: Vec<String>,
+    tags: Vec<String>,
+    preference: String,
+    triage: String,
+    favorite: bool,
+    trashed: bool,
+    due_at: Option<i64>,
+    created_at: i64,
+    asset: Option<Asset>,
+    annotations: Vec<Annotation>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Asset {
+    hash: String,
+    extension: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Annotation {
+    key: String,
+    kind: String,
+    text: String,
+    quote: Option<String>,
+    page: Option<i64>,
+    start: Option<i64>,
+    length: Option<i64>,
+    created_at: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Revision {
+    id: String,
+    parent: Option<String>,
+    generation: u32,
+    payload: Payload,
+}
+
+#[derive(Default, Serialize)]
+struct Counts {
+    published: usize,
+    applied: usize,
+    conflicts: usize,
+    invalid: usize,
+    deferred: usize,
+}
+
+struct Replica {
+    records: PathBuf,
+    blobs: PathBuf,
+    revisions: BTreeMap<String, Revision>,
+}
+
+type State = (Option<String>, String);
+
+impl Store {
+    pub(super) fn sync(&self, folder: &Path) -> Result<Value> {
+        let folder = folder.canonicalize()?;
+        let vault = self.files.parent().context("vault has no parent")?;
+        ensure!(
+            folder.is_dir() && !folder.starts_with(vault) && !vault.starts_with(&folder),
+            "select a shared folder separate from the vault"
+        );
+        let channel = folder.to_str().context("sync path must be UTF-8")?;
+        let mut counts = Counts::default();
+        let root = directory(&folder, "scrollable-replica-v1")?;
+        let records = directory(&root, "records")?;
+        let blobs = directory(&root, "blobs")?;
+        let initial_inventory = inventory(&records, &blobs)?;
+        let cached: Option<String> = self
+            .db
+            .query_row(
+                "SELECT fingerprint FROM replica_inventory WHERE folder = ?",
+                [channel],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let ids = dirty_ids(&self.db, channel)?;
+        if ids.is_empty() && cached.as_ref() == Some(&initial_inventory) {
+            return Ok(serde_json::to_value(counts)?);
+        }
+        let mut replica = Replica::open(records, blobs, &mut counts)?;
+
+        for id in ids {
+            let (capture, mut payload, baseline, revision) = {
+                let read = Transaction::new_unchecked(&self.db, TransactionBehavior::Deferred)?;
+                let capture = self.read(&read, &id)?;
+                let payload = local_payload(&read, &capture)?;
+                let baseline = state(&read, channel, &id)?;
+                let revision = change(&read, &id)?;
+                read.commit()?;
+                (capture, payload, baseline, revision)
+            };
+            payload.asset = capture.file.as_deref().map(local_asset).transpose()?;
+            let payload_hash = payload.hash()?;
+            let parent = baseline.as_ref().and_then(|(head, _)| head.clone());
+            if baseline
+                .as_ref()
+                .is_some_and(|(_, previous)| previous == &payload_hash)
+            {
+                let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+                if change(&tx, &id)? == revision && state(&tx, channel, &id)? == baseline {
+                    save_state(&tx, channel, &id, parent.as_deref(), &payload_hash)?;
+                }
+                tx.commit()?;
+                continue;
+            }
+            let generation = match &parent {
+                Some(hash) => {
+                    let Some(previous) = replica.revisions.get(hash) else {
+                        counts.deferred += 1;
+                        continue;
+                    };
+                    previous
+                        .generation
+                        .checked_add(1)
+                        .context("revision history exhausted")?
+                }
+                None => 0,
+            };
+            if let (Some(asset), Some(file)) = (&payload.asset, &capture.file) {
+                replica.publish_blob(asset, file)?;
+            }
+            let record = Revision {
+                id: id.clone(),
+                parent,
+                generation,
+                payload,
+            };
+            let (head, created) = replica.publish(record)?;
+            counts.published += usize::from(created);
+            let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+            if change(&tx, &id)? == revision && state(&tx, channel, &id)? == baseline {
+                save_state(&tx, channel, &id, Some(&head), &payload_hash)?;
+            } else {
+                counts.deferred += 1;
+            }
+            tx.commit()?;
+        }
+
+        for (id, heads) in replica.heads(&mut counts) {
+            let current = state(&self.db, channel, id)?;
+            let revision = change(&self.db, id)?;
+            if revision.is_some() && !is_current(&self.db, channel, id)? {
+                counts.deferred += 1;
+                continue;
+            }
+            if current
+                .as_ref()
+                .and_then(|(head, _)| head.as_ref())
+                .is_some_and(|head| !replica.revisions.contains_key(head))
+            {
+                counts.deferred += 1;
+                continue;
+            }
+            let winner = heads[0];
+            let winning_hash = winner.1.payload.hash()?;
+            // A missing blob must not allow a winning edit to erase another head.
+            let mut seen_payloads = HashSet::from([winning_hash.clone()]);
+            let mut branches = Vec::new();
+            for (hash, revision) in heads.into_iter().skip(1) {
+                if seen_payloads.insert(revision.payload.hash()?) {
+                    branches.push((hash, revision));
+                }
+            }
+            let mut pending = Vec::new();
+            for (hash, revision) in branches {
+                let copy_id = format!("conflict-{}", digest(hash.as_bytes()));
+                if !capture_exists(&self.db, &copy_id)? {
+                    let mut copy = revision.payload.clone();
+                    copy.title
+                        .push_str(&format!(" (Sync conflict {})", &hash[..12]));
+                    for annotation in &mut copy.annotations {
+                        annotation.key = digest(format!("{copy_id}:{}", annotation.key).as_bytes());
+                    }
+                    pending.push((copy_id, copy, None));
+                }
+            }
+            let same_payload = current.as_ref().is_some_and(|(head, hash)| {
+                head.as_deref() == Some(winner.0) || hash == &winning_hash
+            });
+            if !same_payload {
+                pending.push((id.to_owned(), winner.1.payload.clone(), Some(winner.0)));
+            }
+            if pending.is_empty()
+                && current.as_ref().and_then(|(head, _)| head.as_deref()) == Some(winner.0)
+            {
+                continue;
+            }
+            let staged = pending
+                .into_iter()
+                .map(|(target, payload, head)| {
+                    let attachment = payload
+                        .asset
+                        .as_ref()
+                        .map(|asset| self.stage_replica_asset(&replica, asset))
+                        .transpose()?;
+                    Ok::<_, anyhow::Error>((target, payload, head, attachment))
+                })
+                .collect::<Result<Vec<_>>>();
+            let Ok(mut staged) = staged else {
+                counts.deferred += 1;
+                continue;
+            };
+            let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+            if change(&tx, id)? != revision
+                || state(&tx, channel, id)? != current
+                || (revision.is_some() && !is_current(&tx, channel, id)?)
+            {
+                counts.deferred += 1;
+                continue;
+            }
+            for (target, payload, head, attachment) in &mut staged {
+                if head.is_none() && capture_exists(&tx, target)? {
+                    continue;
+                }
+                self.apply_payload(&tx, target, payload, attachment.as_ref())?;
+                let mut actual = local_payload(&tx, &self.read(&tx, target)?)?;
+                actual.asset.clone_from(&payload.asset);
+                save_state(&tx, channel, target, *head, &actual.hash()?)?;
+                if head.is_some() {
+                    counts.applied += 1
+                } else {
+                    counts.conflicts += 1
+                }
+            }
+            if same_payload {
+                let (_, local_hash) = current.context("missing replica baseline")?;
+                save_state(&tx, channel, id, Some(winner.0), &local_hash)?;
+            }
+            tx.commit()?;
+            for (_, _, _, attachment) in &mut staged {
+                if let Some(file) = attachment {
+                    file.disable_cleanup(true);
+                }
+            }
+        }
+        if counts.deferred == 0 && counts.invalid == 0 && counts.published == 0 {
+            let final_inventory = inventory(&replica.records, &replica.blobs)?;
+            if final_inventory == initial_inventory {
+                self.db.execute(
+                    "INSERT INTO replica_inventory VALUES (?,?) ON CONFLICT(folder)
+                     DO UPDATE SET fingerprint=excluded.fingerprint",
+                    params![channel, final_inventory],
+                )?;
+            }
+        }
+        Ok(serde_json::to_value(counts)?)
+    }
+
+    fn stage_replica_asset(&self, replica: &Replica, asset: &Asset) -> Result<NamedTempFile> {
+        let mut source = regular_file(&replica.blobs.join(&asset.hash))?;
+        let suffix = if asset.extension.is_empty() {
+            String::new()
+        } else {
+            format!(".{}", asset.extension)
+        };
+        let mut file = tempfile::Builder::new()
+            .suffix(&suffix)
+            .tempfile_in(&self.files)?;
+        ensure!(
+            copy_hash(&mut source, file.as_file_mut())? == asset.hash,
+            "attachment checksum mismatch"
+        );
+        file.as_file().sync_all()?;
+        File::open(&self.files)?.sync_all()?;
+        Ok(file)
+    }
+
+    fn apply_payload(
+        &self,
+        tx: &Transaction<'_>,
+        id: &str,
+        payload: &Payload,
+        attachment: Option<&NamedTempFile>,
+    ) -> Result<()> {
+        let args = json!({
+            "id": id, "title": payload.title, "body": payload.body, "kind": payload.kind,
+            "url": payload.url, "spaces": payload.spaces, "tags": payload.tags,
+            "preference": payload.preference, "triage": payload.triage,
+            "favorite": payload.favorite, "trashed": payload.trashed,
+            "due_at": payload.due_at, "file": null
+        });
+        let exists = capture_exists(tx, id)?;
+        let op = if exists { "update" } else { "save" };
+        self.write_capture(
+            tx,
+            op,
+            args.as_object().unwrap(),
+            attachment,
+            Some((id, Some(payload.created_at))),
+        )?;
+        if exists {
+            tx.execute(
+                "UPDATE captures SET created_at = ? WHERE id = ?",
+                params![payload.created_at, id],
+            )?;
+        }
+        tx.execute("DELETE FROM annotations WHERE capture_id = ?", [id])?;
+        for annotation in &payload.annotations {
+            let other_owner: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM annotations WHERE key = ?)",
+                [&annotation.key],
+                |row| row.get(0),
+            )?;
+            let key = if other_owner {
+                digest(format!("{id}:{}", annotation.key).as_bytes())
+            } else {
+                annotation.key.clone()
+            };
+            tx.execute(
+                "INSERT INTO annotations(key,capture_id,kind,text,quote,page,start,length,created_at)
+                 VALUES (?,?,?,?,?,?,?,?,?)",
+                params![key,id,annotation.kind,annotation.text,annotation.quote,annotation.page,
+                    annotation.start,annotation.length,annotation.created_at],
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl Replica {
+    fn open(records: PathBuf, blobs: PathBuf, counts: &mut Counts) -> Result<Self> {
+        let mut revisions = BTreeMap::new();
+        for entry in fs::read_dir(&records)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str().filter(|name| !name.starts_with('.')) else {
+                continue;
+            };
+            let Some(hash) = name.strip_suffix(".json").filter(|hash| is_hash(hash)) else {
+                counts.invalid += 1;
+                continue;
+            };
+            let revision = (|| -> Result<Revision> {
+                let mut file = regular_file(&entry.path())?.take(MAX_RECORD + 1);
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes)?;
+                ensure!(
+                    bytes.len() as u64 <= MAX_RECORD && digest(&bytes) == hash,
+                    "record checksum"
+                );
+                let revision: Revision = serde_json::from_slice(&bytes)?;
+                revision.validate()?;
+                Ok(revision)
+            })();
+            match revision {
+                Ok(revision) => {
+                    revisions.insert(hash.to_owned(), revision);
+                }
+                Err(_) => counts.invalid += 1,
+            }
+        }
+        Ok(Self {
+            records,
+            blobs,
+            revisions,
+        })
+    }
+
+    fn publish(&mut self, revision: Revision) -> Result<(String, bool)> {
+        revision.validate()?;
+        let bytes = serde_json::to_vec(&revision)?;
+        ensure!(
+            bytes.len() as u64 <= MAX_RECORD,
+            "capture revision exceeds 32 MiB"
+        );
+        let hash = digest(&bytes);
+        let path = self.records.join(format!("{hash}.json"));
+        let created = publish_file(&path, &hash, &mut bytes.as_slice())?;
+        self.revisions.insert(hash.clone(), revision);
+        Ok((hash, created))
+    }
+
+    fn publish_blob(&self, asset: &Asset, file: &Path) -> Result<()> {
+        publish_file(
+            &self.blobs.join(&asset.hash),
+            &asset.hash,
+            &mut regular_file(file)?,
+        )?;
+        Ok(())
+    }
+
+    fn heads<'a>(&'a self, counts: &mut Counts) -> BTreeMap<&'a str, Vec<(&'a str, &'a Revision)>> {
+        let mut sorted: Vec<_> = self.revisions.iter().collect();
+        sorted.sort_unstable_by_key(|(_, revision)| revision.generation);
+        let mut ready = HashSet::new();
+        let mut superseded = HashSet::new();
+        let mut incomplete = HashSet::new();
+        for (hash, revision) in &sorted {
+            if let Some(parent) = &revision.parent {
+                let Some(ancestor) = self.revisions.get(parent) else {
+                    incomplete.insert(revision.id.as_str());
+                    counts.deferred += 1;
+                    continue;
+                };
+                if ancestor.id != revision.id
+                    || ancestor.generation.checked_add(1) != Some(revision.generation)
+                {
+                    counts.invalid += 1;
+                    continue;
+                }
+                if !ready.contains(parent.as_str()) {
+                    incomplete.insert(revision.id.as_str());
+                    counts.deferred += 1;
+                    continue;
+                }
+                superseded.insert(parent.as_str());
+            }
+            ready.insert(hash.as_str());
+        }
+        let mut groups: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+        for (hash, revision) in sorted.into_iter().rev() {
+            if ready.contains(hash.as_str())
+                && !superseded.contains(hash.as_str())
+                && !incomplete.contains(revision.id.as_str())
+            {
+                groups
+                    .entry(&revision.id)
+                    .or_default()
+                    .push((hash.as_str(), revision));
+            }
+        }
+        for group in groups.values_mut() {
+            group.sort_unstable_by(|a, b| (b.1.generation, b.0).cmp(&(a.1.generation, a.0)));
+        }
+        groups
+    }
+}
+
+impl Revision {
+    fn validate(&self) -> Result<()> {
+        ensure!(safe_id(&self.id), "invalid capture ID");
+        ensure!(
+            self.parent.as_deref().is_none_or(is_hash)
+                && (self.generation == 0) == self.parent.is_none(),
+            "invalid revision parent"
+        );
+        let payload = &self.payload;
+        ensure!(
+            !payload.title.trim().is_empty() && !payload.kind.trim().is_empty(),
+            "invalid capture"
+        );
+        validate_preference(&payload.preference)?;
+        validate_triage(&payload.triage)?;
+        for names in [&payload.spaces, &payload.tags] {
+            let mut seen = BTreeSet::new();
+            ensure!(
+                names
+                    .iter()
+                    .all(|name| !name.is_empty() && name.trim() == name && seen.insert(name)),
+                "invalid or duplicate membership"
+            );
+        }
+        if let Some(asset) = &payload.asset {
+            ensure!(
+                is_hash(&asset.hash) && safe_extension(&asset.extension),
+                "invalid attachment reference"
+            );
+        }
+        let mut keys = HashSet::new();
+        for annotation in &payload.annotations {
+            ensure!(
+                safe_id(&annotation.key) && keys.insert(&annotation.key),
+                "invalid annotation key"
+            );
+            ensure!(
+                matches!(annotation.kind.as_str(), "highlight" | "comment"),
+                "invalid annotation kind"
+            );
+            ensure!(annotation.page.is_none_or(|page| page >= 0), "invalid page");
+            ensure!(
+                matches!((annotation.start, annotation.length), (None, None))
+                    || matches!((annotation.start, annotation.length), (Some(start), Some(len))
+                    if start >= 0 && len > 0 && start.checked_add(len).is_some()),
+                "invalid annotation range"
+            );
+        }
+        Ok(())
+    }
+}
+
+impl Payload {
+    fn hash(&self) -> Result<String> {
+        Ok(digest(&serde_json::to_vec(self)?))
+    }
+}
+
+fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
+    let mut query = tx.prepare(
+        "SELECT key,kind,text,quote,page,start,length,created_at FROM annotations
+         WHERE capture_id = ? ORDER BY seq",
+    )?;
+    let annotations = query
+        .query_map([&capture.id], |row| {
+            Ok(Annotation {
+                key: row.get(0)?,
+                kind: row.get(1)?,
+                text: row.get(2)?,
+                quote: row.get(3)?,
+                page: row.get(4)?,
+                start: row.get(5)?,
+                length: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Payload {
+        title: capture.title.clone(),
+        body: capture.body.clone(),
+        kind: capture.kind.clone(),
+        url: capture.url.clone(),
+        spaces: capture.spaces.clone(),
+        tags: capture.tags.clone(),
+        preference: capture.preference.clone(),
+        triage: capture.triage.clone(),
+        favorite: capture.favorite,
+        trashed: capture.trashed,
+        due_at: capture.due_at,
+        created_at: capture.created_at,
+        asset: None,
+        annotations,
+    })
+}
+
+fn state(tx: &rusqlite::Connection, folder: &str, id: &str) -> Result<Option<State>> {
+    Ok(tx
+        .query_row(
+            "SELECT head,payload_hash FROM replica_state WHERE folder = ? AND capture_id = ?",
+            params![folder, id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+fn save_state(
+    tx: &Transaction<'_>,
+    folder: &str,
+    id: &str,
+    head: Option<&str>,
+    hash: &str,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO replica_state(folder,capture_id,head,payload_hash,revision)
+         VALUES (?,?,?,?,(SELECT revision FROM replica_changes WHERE capture_id = ?))
+         ON CONFLICT(folder,capture_id) DO UPDATE SET head=excluded.head,
+            payload_hash=excluded.payload_hash,revision=excluded.revision",
+        params![folder, id, head, hash, id],
+    )?;
+    Ok(())
+}
+
+fn capture_exists(tx: &rusqlite::Connection, id: &str) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM captures WHERE id=?)",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+}
+
+fn safe_extension(extension: &str) -> bool {
+    extension.len() <= 32
+        && extension
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+fn is_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn copy_hash(source: &mut impl Read, destination: &mut impl Write) -> Result<String> {
+    let mut buffer = [0; 64 * 1024];
+    let mut hash = Sha256::new();
+    loop {
+        let read = source.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        let bytes = &buffer[..read];
+        hash.update(bytes);
+        destination.write_all(bytes)?;
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+fn regular_file(path: &Path) -> Result<File> {
+    ensure!(
+        path.symlink_metadata()?.is_file(),
+        "expected a regular file: {}",
+        path.display()
+    );
+    let file = File::open(path)?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "expected a regular file: {}",
+        path.display()
+    );
+    Ok(file)
+}
+
+fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
+    let path = parent.join(name);
+    match fs::create_dir(&path) {
+        Ok(()) => File::open(parent)?.sync_all()?,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
+    }
+    ensure!(
+        path.symlink_metadata()?.is_dir() && path.canonicalize()? == path,
+        "unsafe replica directory"
+    );
+    Ok(path)
+}
+
+fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bool> {
+    let verify_existing = || -> Result<bool> {
+        let mut file = regular_file(path)?;
+        ensure!(
+            copy_hash(&mut file, &mut std::io::sink())? == expected,
+            "replica object checksum mismatch"
+        );
+        Ok(false)
+    };
+    if path.try_exists()? {
+        return verify_existing();
+    }
+    let parent = path.parent().context("replica object has no parent")?;
+    let mut stage = tempfile::Builder::new()
+        .prefix(".upload-")
+        .tempfile_in(parent)?;
+    ensure!(
+        copy_hash(input, stage.as_file_mut())? == expected,
+        "source changed during upload"
+    );
+    stage.as_file().sync_all()?;
+    match stage.persist_noclobber(path) {
+        Ok(_) => {
+            File::open(parent)?.sync_all()?;
+            Ok(true)
+        }
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => verify_existing(),
+        Err(error) => Err(error.error.into()),
+    }
+}
+
+fn local_asset(file: &Path) -> Result<Asset> {
+    let hash = copy_hash(&mut regular_file(file)?, &mut std::io::sink())?;
+    let extension = file
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    Ok(Asset {
+        hash,
+        extension: if safe_extension(extension) {
+            extension.to_owned()
+        } else {
+            String::new()
+        },
+    })
+}
+
+fn dirty_ids(db: &rusqlite::Connection, channel: &str) -> Result<Vec<String>> {
+    let mut query = db.prepare(
+        "SELECT c.capture_id FROM replica_changes c LEFT JOIN replica_state s
+         ON s.folder = ? AND s.capture_id = c.capture_id
+         WHERE s.revision IS NULL OR s.revision != c.revision",
+    )?;
+    let rows = query.query_map([channel], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn change(db: &rusqlite::Connection, id: &str) -> Result<Option<i64>> {
+    Ok(db
+        .query_row(
+            "SELECT revision FROM replica_changes WHERE capture_id = ?",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+fn is_current(db: &rusqlite::Connection, channel: &str, id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM replica_state s JOIN replica_changes c USING(capture_id)
+         WHERE s.folder = ? AND s.capture_id = ? AND s.revision = c.revision)",
+        params![channel, id],
+        |row| row.get(0),
+    )?)
+}
+
+fn inventory(records: &Path, blobs: &Path) -> Result<String> {
+    let mut hash = Sha256::new();
+    for directory in [records, blobs] {
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let metadata = fs::symlink_metadata(entry.path())?;
+            entries.push((
+                entry.file_name(),
+                metadata.len(),
+                metadata.modified().ok(),
+                metadata.is_file(),
+                file_identity(&metadata),
+            ));
+        }
+        entries.sort_unstable();
+        hash.update(format!("{entries:?}"));
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+#[cfg(unix)]
+fn file_identity(metadata: &fs::Metadata) -> (u64, u64, i64, i64) {
+    use std::os::unix::fs::MetadataExt;
+    (
+        metadata.dev(),
+        metadata.ino(),
+        metadata.ctime(),
+        metadata.ctime_nsec(),
+    )
+}
+
+#[cfg(not(unix))]
+fn file_identity(_metadata: &fs::Metadata) {}

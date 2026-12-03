@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 struct LibraryView: View {
@@ -24,6 +25,16 @@ struct LibraryView: View {
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
     @State private var selection: String?
+    @State private var selectedIDs: Set<String> = []
+    @State private var anchor: String?
+    @State private var stacks: [String: String] = [:]
+    @State private var expandedStacks: Set<String> = []
+    @State private var stackRevision = 0
+    @State private var bulkBusy = false
+    @State private var newTagIDs: [String] = []
+    @State private var newTag = ""
+    @State private var dateFilter: Int?
+    @State private var aiCapture: Capture?
     @State private var inspectorVisible = true
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
@@ -46,7 +57,38 @@ struct LibraryView: View {
     }
 
     private var selected: Capture? {
-        model.items.first { $0.id == selection }
+        guard selectedIDs.count == 1 else { return nil }
+        return model.items.first { $0.id == selection }
+    }
+
+    private var selectedCaptures: [Capture] {
+        filteredCaptures.filter { selectedIDs.contains($0.id) }
+    }
+
+    private var showStacks: Bool {
+        model.scope == "all" && model.tag == nil && model.query.isEmpty
+            && model.kind == nil && model.preference == nil && dateFilter == nil
+    }
+
+    // shortcut: filter loaded captures until LibraryModel forwards the saved-date filter to list and count.
+    private var filteredCaptures: [Capture] {
+        guard let days = dateFilter,
+              let start = Calendar.current.date(byAdding: .day, value: -days, to: Date())
+        else { return model.items }
+        return model.items.filter { Double($0.created_at) >= start.timeIntervalSince1970 }
+    }
+
+    private var stackCounts: [String: Int] {
+        Dictionary(grouping: filteredCaptures.compactMap { stacks[$0.id] }, by: { $0 }).mapValues(\.count)
+    }
+
+    private var visibleCaptures: [Capture] {
+        guard showStacks else { return filteredCaptures }
+        var seen: Set<String> = []
+        return filteredCaptures.filter { item in
+            guard let stack = stacks[item.id], !expandedStacks.contains(stack) else { return true }
+            return seen.insert(stack).inserted
+        }
     }
 
     private enum NameAction {
@@ -113,22 +155,22 @@ struct LibraryView: View {
                     .padding(.trailing, 14).frame(height: 52)
                     sidebar
                 }
-                .frame(width: sidebarWidth)
+                .frame(width: min(280, max(180, sidebarWidth)))
                 .background(.bar)
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
                     .overlay {
-                        Color.clear.frame(width: 7).contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        Color.clear.frame(width: 10).contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
                                 .onChanged { value in
-                                    if dragStart == nil { dragStart = sidebarWidth }
-                                    sidebarWidth = min(320, max(180, (dragStart ?? 220) + value.translation.width))
+                                    if dragStart == nil { dragStart = min(280, max(180, sidebarWidth)) }
+                                    sidebarWidth = min(280, max(180, (dragStart ?? 220) + value.translation.width))
                                 }.onEnded { _ in dragStart = nil })
                             .onTapGesture(count: 2) { sidebarWidth = 220 }
                     }
                     .accessibilityLabel("Resize sidebar")
                     .accessibilityValue("\(Int(sidebarWidth)) points")
                     .accessibilityAdjustableAction { direction in
-                        sidebarWidth = min(320, max(180, sidebarWidth + (direction == .increment ? 10 : -10)))
+                        sidebarWidth = min(280, max(180, sidebarWidth + (direction == .increment ? 10 : -10)))
                     }
             }
             if let draft = editor {
@@ -150,8 +192,8 @@ struct LibraryView: View {
                                     if let id { scroll.scrollTo(id) }
                                 }
                         }
-                        displayBar
-                        if isInbox { inboxBar }
+                        if selectedIDs.count > 1 { selectionBar } else { displayBar }
+                        if isInbox && selectedIDs.count <= 1 { inboxBar }
                     }
                 }
                 .frame(minWidth: 330)
@@ -163,6 +205,7 @@ struct LibraryView: View {
             }
             }
         }
+        .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
@@ -177,6 +220,17 @@ struct LibraryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(minWidth: 640, idealWidth: 850, minHeight: 420, idealHeight: 650)
+        }
+        .sheet(item: $aiCapture) { item in
+            CaptureAIActionView(item: item, model: model)
+        }
+        .alert("Add Tag", isPresented: Binding(
+            get: { !newTagIDs.isEmpty }, set: { if !$0 { newTagIDs = [] } }
+        )) {
+            TextField("Tag", text: $newTag)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") { organize("add_tag", ids: newTagIDs, name: newTag) }
+                .disabled(newTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .sheet(item: $organization) { action in
             if action.later {
@@ -237,8 +291,35 @@ struct LibraryView: View {
             newCapture(prefill: fields)
             model.incomingDraft = nil
         }
+        .onChange(of: model.incomingID, initial: true) { _, id in
+            guard let id else { return }
+            let vault = model.vault
+            Task {
+                do {
+                    let data = try await VaultRPC.call("read", ["id": id], vault: vault)
+                    guard model.vault == vault, model.incomingID == id else { return }
+                    reader = try JSONDecoder().decode(Capture.self, from: data)
+                } catch {
+                    guard model.vault == vault, model.incomingID == id else { return }
+                    model.error = error.localizedDescription
+                }
+                if model.incomingID == id { model.incomingID = nil }
+            }
+        }
+        .task(id: model.vault) { await loadStacks() }
+        .onChange(of: visibleCaptures.map(\.id)) { _, ids in
+            selectedIDs.formIntersection(ids)
+            if let selection, !selectedIDs.contains(selection) {
+                self.selection = ids.first(where: selectedIDs.contains)
+            }
+        }
         .onChange(of: model.vault) { _, _ in
-            selection = nil
+            stacks = [:]
+            expandedStacks = []
+            aiCapture = nil
+            reader = nil
+            newTagIDs = []
+            selectOnly(nil)
             showingTags = false
             backStack.removeAll()
             forwardStack.removeAll()
@@ -346,6 +427,8 @@ struct LibraryView: View {
     private func spaceRow(_ space: String) -> some View {
         destination(space, icon: "folder", active: model.space == space) { navigate("all", space: space) }
             .contextMenu {
+                Button("Copy Space for Agent") { copyForAgent(space: space) }
+                Divider()
                 Button("Rename…") { editName(.rename(space), initial: space) }
                 Menu("Move to Area") {
                     ForEach(model.areas, id: \.self) { area in
@@ -433,7 +516,7 @@ struct LibraryView: View {
     }
 
     private func show(_ next: Destination) {
-        selection = nil
+        selectOnly(nil)
         peeking = false
         showingTags = next.tagsDirectory
         model.scope = next.scope
@@ -483,15 +566,16 @@ struct LibraryView: View {
     }
 
     private var heading: some View {
-        HStack(spacing: 7) {
+        let count = showingTags ? model.tags.count : dateFilter == nil ? model.totalCount : filteredCaptures.count
+        return HStack(spacing: 7) {
             Text(title).font(.headline).foregroundStyle(.secondary).lineLimit(1)
-            Text(showingTags ? "\(model.tags.count)" : "\(model.totalCount)")
+            Text("\(count)")
                 .font(.caption.monospacedDigit())
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .foregroundStyle(.secondary)
                 .background(.quaternary, in: Capsule())
-                .accessibilityLabel(showingTags ? "\(model.tags.count) tags" : "\(model.totalCount) captures")
+                .accessibilityLabel(showingTags ? "\(count) tags" : "\(count) captures")
         }
     }
 
@@ -549,6 +633,12 @@ struct LibraryView: View {
                 Label("Assistant", systemImage: "sparkles")
             }
             .help("Assistant")
+            if let selected, !selected.trashed {
+                Button { aiCapture = selected } label: {
+                    Label("AI Actions", systemImage: "bolt")
+                }
+                .help("AI Actions")
+            }
             if !showingTags {
                 Button {
                     inspectorVisible.toggle()
@@ -576,14 +666,21 @@ struct LibraryView: View {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
-            if model.kind != nil || model.preference != nil {
+            Picker("Saved", selection: $dateFilter) {
+                Text("Any Date").tag(nil as Int?)
+                Text("Last 7 Days").tag(Optional(7))
+                Text("Last 30 Days").tag(Optional(30))
+                Text("Last 365 Days").tag(Optional(365))
+            }
+            if model.kind != nil || model.preference != nil || dateFilter != nil {
                 Button("Clear Filters") {
                     model.kind = nil
                     model.preference = nil
+                    dateFilter = nil
                 }
             }
         } label: {
-            Label("Filters", systemImage: model.kind == nil && model.preference == nil
+            Label("Filters", systemImage: model.kind == nil && model.preference == nil && dateFilter == nil
                   ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .labelStyle(.iconOnly)
@@ -624,7 +721,7 @@ struct LibraryView: View {
                 Button {
                     model.shuffleSeed = Int.random(in: 1...Int(Int32.max))
                     model.sort = "shuffle"
-                    selection = nil
+                    selectOnly(nil)
                 } label: {
                     Label("Shuffle Captures", systemImage: "shuffle").labelStyle(.iconOnly)
                 }
@@ -659,14 +756,15 @@ struct LibraryView: View {
     }
 
     private var kinds: [String] {
-        Set(["note", "link", "image", "pdf", "audio", "video", "file", "markdown", "code", "text"] + model.items.map(\.kind) + [model.kind].compactMap { $0 }).sorted()
+        Set(["note", "link", "image", "pdf", "audio", "video", "file", "markdown", "code", "text", "color"] + model.items.map(\.kind) + [model.kind].compactMap { $0 }).sorted()
     }
 
     private var results: some View {
         let mode = layout.wrappedValue
-        let items = model.items
+        let items = visibleCaptures
+        let counts = showStacks ? stackCounts : [:]
         return Group {
-            if model.items.isEmpty && !model.loading && !model.hasMore {
+            if items.isEmpty && !model.loading && !model.hasMore {
                 emptyResults
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -675,16 +773,16 @@ struct LibraryView: View {
                         switch mode {
                         case .list:
                             LazyVStack(spacing: 4) {
-                                ForEach(items) { captureCell($0, mode: mode) }
+                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                             }
                         case .grid:
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: tileGap)], spacing: tileGap) {
-                                ForEach(items) { captureCell($0, mode: mode) }
+                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                             }
                         case .masonry, .justified:
                             CaptureWall(justified: mode == .justified, tileSize: tileSize, gap: tileGap) {
                                 ForEach(items) { item in
-                                    captureCell(item, mode: mode)
+                                    captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0)
                                         .layoutValue(key: CaptureAspect.self, value: aspect(item))
                                 }
                             }
@@ -699,24 +797,47 @@ struct LibraryView: View {
                 }
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            guard !files.isEmpty else { return false }
-            model.importFiles(files)
-            return true
+        .background {
+            Color.clear.contentShape(Rectangle()).onTapGesture {
+                selectOnly(nil)
+                resultsFocused = true
+            }
         }
+        .onDrop(of: [.fileURL, .url, .plainText], isTargeted: nil, perform: dropCaptures)
         .focusable()
         .focusEffectDisabled()
         .focused($resultsFocused)
+        .onAppear {
+            if !showingSearch { resultsFocused = true }
+        }
+        .onCommand(#selector(NSResponder.selectAll(_:))) {
+            if handlesLibraryKeys { selectAllVisible() }
+        }
+        .onPasteCommand(of: [.fileURL, .url, .plainText]) { providers in
+            if handlesLibraryKeys { _ = dropCaptures(providers) }
+        }
         .onKeyPress(phases: [.down, .repeat]) { press in
+            guard handlesLibraryKeys else { return .ignored }
+            if press.modifiers == .command {
+                switch press.key {
+                case "a":
+                    selectAllVisible()
+                    return .handled
+                case "v": return pasteCaptures() ? .handled : .ignored
+                case "c" where !selectedCaptures.isEmpty:
+                    copyForAgent(selectedCaptures)
+                    return .handled
+                default: return .ignored
+                }
+            }
             guard press.modifiers.intersection([.command, .control, .option]).isEmpty else { return .ignored }
-            return handleLibraryKey(press.key)
+            return handleLibraryKey(press.key, extending: press.modifiers.contains(.shift))
         }
     }
 
     private var emptyResults: some View {
         let unfilteredLibrary = model.scope == "all" && model.space == nil && model.tag == nil
-            && model.query.isEmpty && model.kind == nil && model.preference == nil
+            && model.query.isEmpty && model.kind == nil && model.preference == nil && dateFilter == nil
         return VStack(spacing: 16) {
             Image(systemName: unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
                 .font(.system(size: unfilteredLibrary ? 38 : 30, weight: .medium))
@@ -755,23 +876,303 @@ struct LibraryView: View {
         }
     }
 
-    private func handleLibraryKey(_ key: KeyEquivalent) -> KeyPress.Result {
-        let items = model.items
+    private var handlesLibraryKeys: Bool {
+        resultsFocused && !searchFocused && !(NSApp.keyWindow?.firstResponder is NSTextView)
+    }
+
+    private func selectAllVisible() {
+        let ids = visibleCaptures.map(\.id)
+        selectedIDs = Set(ids)
+        selection = ids.last
+        anchor = ids.first
+        peeking = false
+    }
+
+    private func selectOnly(_ id: String?) {
+        selection = id
+        anchor = id
+        selectedIDs = id.map { [$0] } ?? []
+        peeking = false
+    }
+
+    private func pick(_ id: String, extending: Bool, toggling: Bool = false) {
+        peeking = false
+        if extending, let anchor {
+            let ids = visibleCaptures.map(\.id)
+            if let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
+                selectedIDs = Set(ids[min(a, b)...max(a, b)])
+                selection = id
+                return
+            }
+        }
+        if toggling {
+            if selectedIDs.remove(id) == nil {
+                selectedIDs.insert(id)
+                selection = id
+            } else {
+                selection = visibleCaptures.first { selectedIDs.contains($0.id) }?.id
+            }
+            anchor = selection
+        } else { selectOnly(id) }
+    }
+
+    private var selectionBar: some View {
+        HStack {
+            Menu("\(selectedIDs.count) selected") {
+                bulkActions(selectedCaptures)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            if model.scope == "trash" {
+                Button("Restore Selection", systemImage: "arrow.uturn.backward") {
+                    organize("restore", captures: selectedCaptures)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .disabled(bulkBusy)
+            } else {
+                Button("Star Selection", systemImage: "star") { organize("star", captures: selectedCaptures) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(bulkBusy)
+            }
+            Button("Copy for Agent", systemImage: "doc.on.doc") { copyForAgent(selectedCaptures) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+            Button("Clear Selection", systemImage: "xmark") { selectOnly(nil) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.quaternary))
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func bulkActions(_ captures: [Capture]) -> some View {
+        let ids = captures.map(\.id)
+        if model.scope == "trash" {
+            Button("Restore from Trash") { organize("restore", ids: ids) }
+                .disabled(bulkBusy)
+        } else {
+            Group {
+                Button("Star") { organize("star", ids: ids) }
+                Button("Unstar") { organize("unstar", ids: ids) }
+                Menu("Add to Space") {
+                    ForEach(model.spaces, id: \.self) { space in
+                        Button(space) { organize("add_space", ids: ids, name: space) }
+                    }
+                }
+                .disabled(model.spaces.isEmpty)
+                let spaces = Set(captures.flatMap(\.spaces)).sorted()
+                Menu("Remove from Space") {
+                    ForEach(spaces, id: \.self) { space in
+                        Button(space) { organize("remove_space", ids: ids, name: space) }
+                    }
+                }
+                .disabled(spaces.isEmpty)
+                Menu("Add Tag") {
+                    Button("New Tag…") {
+                        newTag = ""
+                        newTagIDs = ids
+                    }
+                    ForEach(model.tags, id: \.self) { tag in
+                        Button(tag) { organize("add_tag", ids: ids, name: tag) }
+                    }
+                }
+                let tags = Set(captures.flatMap(\.tags)).sorted()
+                Menu("Remove Tag") {
+                    ForEach(tags, id: \.self) { tag in
+                        Button(tag) { organize("remove_tag", ids: ids, name: tag) }
+                    }
+                }
+                .disabled(tags.isEmpty)
+                Button("Move to Inbox") { organize("inbox", ids: ids) }
+                Button("Archive") { organize("archive", ids: ids) }
+                Divider()
+                Button("Create Stack") { mutate("create_stack", ["ids": ids]) }
+                if ids.contains(where: { stacks[$0] != nil }) {
+                    Button("Ungroup Stack") { mutate("ungroup_stack", ["ids": ids]) }
+                }
+                Button("Move to Trash", role: .destructive) { organize("trash", ids: ids) }
+            }
+            .disabled(bulkBusy)
+        }
+        Button("Copy for Agent") { copyForAgent(captures) }
+    }
+
+    private func organize(_ action: String, captures: [Capture]) {
+        organize(action, ids: captures.map(\.id))
+    }
+
+    private func organize(_ action: String, ids: [String], name: String? = nil) {
+        var fields: [String: Any] = ["action": action, "ids": ids]
+        fields["name"] = name
+        mutate("bulk_organize", fields)
+    }
+
+    private func mutate(_ operation: String, _ fields: [String: Any]) {
+        guard !bulkBusy else { return }
+        let vault = model.vault
+        bulkBusy = true
+        Task {
+            defer { bulkBusy = false }
+            do {
+                _ = try await VaultRPC.call(operation, fields, vault: vault)
+                guard model.vault == vault else { return }
+                if operation == "bulk_organize" {
+                    model.refresh()
+                } else {
+                    await loadStacks()
+                }
+            } catch {
+                if model.vault == vault { model.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func loadStacks() async {
+        let vault = model.vault
+        stackRevision += 1
+        let revision = stackRevision
+        do {
+            let data = try await VaultRPC.call("list_stacks", [:], vault: vault)
+            guard revision == stackRevision, model.vault == vault, !Task.isCancelled else { return }
+            stacks = try JSONDecoder().decode([String: String].self, from: data)
+            expandedStacks.formIntersection(stacks.values)
+        } catch {
+            if revision == stackRevision, model.vault == vault, !Task.isCancelled {
+                model.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func toggleStack(_ item: Capture) {
+        guard let stack = stacks[item.id] else { return }
+        if expandedStacks.remove(stack) == nil { expandedStacks.insert(stack) }
+    }
+
+    private func copyForAgent(_ captures: [Capture] = [], space: String? = nil) {
+        let vault = model.vault
+        let clipboard = NSPasteboard.general
+        let changeCount = clipboard.changeCount
+        Task {
+            var items = captures
+            do {
+                if let space {
+                    let limit = 1000
+                    while true {
+                        let data = try await VaultRPC.call("list",
+                            ["space": space, "offset": items.count, "limit": limit], vault: vault)
+                        let page = try JSONDecoder().decode([Capture].self, from: data)
+                        items += page
+                        if page.count < limit { break }
+                    }
+                }
+                guard model.vault == vault, clipboard.changeCount == changeCount, !items.isEmpty else { return }
+                let markdown = LibraryClipboard.markdown(items, space: space)
+                clipboard.clearContents()
+                if !clipboard.setString(markdown, forType: .string) {
+                    throw LibraryFailure("Could not copy captures to the clipboard.")
+                }
+            } catch {
+                if model.vault == vault { model.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func dropCaptures(_ providers: [NSItemProvider]) -> Bool {
+        let vault = model.vault
+        let space = model.space
+        var accepted = false
+        for provider in providers {
+            if provider.canLoadObject(ofClass: NSURL.self) {
+                accepted = true
+                _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
+                    if let url = url as? NSURL {
+                        Task { @MainActor in
+                            guard model.vault == vault, model.space == space else { return }
+                            _ = captureURLs([url as URL])
+                        }
+                    }
+                }
+            } else if provider.canLoadObject(ofClass: NSString.self) {
+                accepted = true
+                _ = provider.loadObject(ofClass: NSString.self) { text, _ in
+                    if let text = text as? NSString {
+                        Task { @MainActor in
+                            guard model.vault == vault, model.space == space else { return }
+                            _ = captureText(text as String)
+                        }
+                    }
+                }
+            }
+        }
+        return accepted
+    }
+
+    private func pasteCaptures() -> Bool {
+        let clipboard = NSPasteboard.general
+        if let urls = clipboard.readObjects(forClasses: [NSURL.self]) as? [URL], captureURLs(urls) {
+            return true
+        }
+        return clipboard.string(forType: .string).map(captureText) ?? false
+    }
+
+    private func captureURLs(_ urls: [URL]) -> Bool {
+        let files = urls.filter(\.isFileURL)
+        let links = urls.filter(ContentExtraction.isWebURL)
+        if !files.isEmpty { model.importFiles(files) }
+        for url in links { savePastedCapture(url.absoluteString, url: url) }
+        return !files.isEmpty || !links.isEmpty
+    }
+
+    private func captureText(_ value: String) -> Bool {
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        savePastedCapture(value, url: LibraryClipboard.webURL(value))
+        return true
+    }
+
+    private func savePastedCapture(_ value: String, url: URL?) {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = url?.absoluteString ?? String(text.prefix(100).prefix { !$0.isNewline })
+        var fields: [String: Any] = ["title": title, "kind": url == nil ? "note" : "link",
+                                     "body": url == nil ? value : ""]
+        fields["url"] = url?.absoluteString
+        fields["space"] = model.space
+        model.save(fields)
+    }
+
+    private func handleLibraryKey(_ key: KeyEquivalent, extending: Bool) -> KeyPress.Result {
+        let items = visibleCaptures
         if [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(key) {
             let step = key == .upArrow || key == .leftArrow ? -1 : 1
             if let index = items.firstIndex(where: { $0.id == selection }),
                items.indices.contains(index + step) {
-                selection = items[index + step].id
+                pick(items[index + step].id, extending: extending)
             } else if selection == nil {
-                selection = items.first?.id
+                selectOnly(items.first?.id)
             }
+            return .handled
+        }
+        if key == .escape, !selectedIDs.isEmpty {
+            selectOnly(nil)
+            return .handled
+        }
+        if key == .delete, !selectedIDs.isEmpty, model.scope != "trash" {
+            organize("trash", captures: selectedCaptures)
             return .handled
         }
         guard let selected else { return .ignored }
         switch key {
-        case .return: reader = selected
+        case .return:
+            if showStacks, let stack = stacks[selected.id], stackCounts[stack, default: 0] > 1,
+               !expandedStacks.contains(stack) {
+                toggleStack(selected)
+            } else { reader = selected }
         case .space: peeking.toggle()
-        case .escape: selection = nil
         case "s" where isInbox && !model.spaces.isEmpty:
             organization = OrganizationAction(item: selected, later: false)
         case "a" where isInbox: archive(selected)
@@ -785,7 +1186,7 @@ struct LibraryView: View {
     private func triage(_ item: Capture, _ fields: [String: Any]) {
         let items = model.items
         if selection == item.id, let index = items.firstIndex(where: { $0.id == item.id }) {
-            selection = items.dropFirst(index + 1).first?.id ?? items.prefix(index).last?.id
+            selectOnly(items.dropFirst(index + 1).first?.id ?? items.prefix(index).last?.id)
         }
         model.update(item.id, fields)
     }
@@ -808,10 +1209,11 @@ struct LibraryView: View {
         }
     }
 
-    private func captureCell(_ item: Capture, mode: LibraryLayout) -> some View {
-        let active = selection == item.id
+    private func captureCell(_ item: Capture, mode: LibraryLayout, stackCount: Int) -> some View {
+        let active = selectedIDs.contains(item.id)
         return Button {
-            selection = item.id
+            let modifiers = NSEvent.modifierFlags
+            pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
             resultsFocused = true
         } label: {
             Group {
@@ -846,13 +1248,34 @@ struct LibraryView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
         .simultaneousGesture(TapGesture(count: 2).onEnded {
-            selection = item.id
-            reader = item
+            selectOnly(item.id)
+            if stackCount > 1, let stack = stacks[item.id], !expandedStacks.contains(stack) {
+                toggleStack(item)
+            } else { reader = item }
         })
         .id(item.id)
-        .contextMenu { itemActions(item) }
+        .contextMenu {
+            if active && selectedIDs.count > 1 {
+                bulkActions(selectedCaptures)
+            } else {
+                itemActions(item)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if stackCount > 1 {
+                Button { toggleStack(item) } label: {
+                    Label("\(stackCount)", systemImage: "square.stack")
+                        .font(.caption)
+                        .padding(6)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+                .accessibilityLabel("Toggle stack of \(stackCount) captures")
+            }
+        }
         .popover(isPresented: Binding(
-            get: { active && peeking }, set: { if !$0 { peeking = false } }
+            get: { selection == item.id && selectedIDs.count == 1 && peeking }, set: { if !$0 { peeking = false } }
         )) {
             VStack {
                 CaptureReader(item: item)
@@ -925,6 +1348,12 @@ struct LibraryView: View {
                     HStack {
                         Button { reader = item } label: { Label("Open", systemImage: "book") }
                         Button { editor = CaptureDraft(item) } label: { Label("Edit", systemImage: "pencil") }
+                        if !item.trashed {
+                            Button { aiCapture = item } label: {
+                                Label("AI Actions", systemImage: "bolt").labelStyle(.iconOnly)
+                            }
+                            .help("AI Actions")
+                        }
                     }
                     if item.trashed {
                         Button("Restore from Trash") { model.update(item.id, ["trashed": false]) }
@@ -999,6 +1428,14 @@ struct LibraryView: View {
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
         Button("Edit…") { editor = CaptureDraft(item) }
+        Button("Copy for Agent") { copyForAgent([item]) }
+        if showStacks, let stack = stacks[item.id], stackCounts[stack, default: 0] > 1 {
+            Button(expandedStacks.contains(stack) ? "Collapse Stack" : "Open Stack") { toggleStack(item) }
+        }
+        if stacks[item.id] != nil {
+            Button("Ungroup Stack") { mutate("ungroup_stack", ["ids": [item.id]]) }
+        }
+        if !item.trashed { Button("AI Actions…") { aiCapture = item } }
         if let url = webURL(item) {
             Button("Open Source") { openURL(url) }
         }

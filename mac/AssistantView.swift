@@ -242,6 +242,7 @@ struct AssistantView: View {
 
 @MainActor
 struct AISettings: View {
+    @AppStorage(CaptureAIActionView.enabledPreference) private var captureAIEnabled = false
     @AppStorage("assistant.enabled") private var enabled = false
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
     @AppStorage("assistant.model") private var modelID = ""
@@ -251,6 +252,9 @@ struct AISettings: View {
     var body: some View {
         Form {
             Toggle("Enable Library Assistant", isOn: $enabled)
+            Toggle("Enable Capture AI Actions", isOn: $captureAIEnabled)
+            Text("Review the selected capture and provider before each request. Apply only the suggestions you select.")
+                .foregroundStyle(.secondary)
             Picker("Provider", selection: Binding(get: { provider }, set: { selected in
                 guard provider != selected else { return }
                 key = ""

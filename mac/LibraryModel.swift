@@ -74,6 +74,7 @@ final class LibraryModel: ObservableObject {
     @Published var sort = "newest" { didSet { if oldValue != sort { scheduleRefresh() } } }
     @Published var shuffleSeed = 0 { didSet { if oldValue != shuffleSeed { scheduleRefresh() } } }
     @Published private(set) var totalCount = 0
+    @Published var incomingID: String?
     @Published var incomingDraft: [String: String]?
     @Published var error: String?
     @Published private(set) var loading = false

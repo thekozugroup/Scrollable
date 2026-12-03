@@ -1,5 +1,4 @@
 import AppKit
-import AVKit
 import PDFKit
 import SwiftUI
 
@@ -7,18 +6,90 @@ struct CaptureReader: View {
     @EnvironmentObject private var model: LibraryModel
     let item: Capture
 
+    @State private var selectedID: Capture.ID?
+
+    var body: some View {
+        let items = model.items
+        let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
+        let neighbors = ReaderNeighbors(id: current.id, in: items)
+        CaptureReaderContent(item: current, neighbors: neighbors) { selectedID = $0 }
+            .id(ReaderIdentity(item: current.id, vault: model.vault))
+            .onChange(of: item.id) { _, _ in selectedID = nil }
+            .onChange(of: model.vault) { _, _ in selectedID = nil }
+    }
+
+    private struct ReaderIdentity: Hashable {
+        let item: Capture.ID
+        let vault: URL
+    }
+}
+
+struct ReaderNeighbors {
+    let previous: Capture.ID?
+    let next: Capture.ID?
+
+    init(id: Capture.ID, in items: [Capture]) {
+        let index = items.firstIndex { $0.id == id }
+        previous = index.flatMap { $0 > 0 ? items[$0 - 1].id : nil }
+        next = index.flatMap { $0 + 1 < items.count ? items[$0 + 1].id : nil }
+    }
+}
+
+private struct CaptureReaderContent: View {
+    @EnvironmentObject private var model: LibraryModel
+    let item: Capture
+    let neighbors: ReaderNeighbors
+    let navigate: (Capture.ID) -> Void
+    @State private var live = false
+    @State private var copied = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(item.title.isEmpty ? "Untitled Capture" : item.title)
-                .font(.title2.weight(.semibold))
-                .textSelection(.enabled)
+            HStack {
+                Text(item.title.isEmpty ? "Untitled Capture" : item.title)
+                    .font(.title2.weight(.semibold))
+                    .textSelection(.enabled)
+                Spacer()
+                if neighbors.previous != nil || neighbors.next != nil {
+                    Button("Previous Capture", systemImage: "chevron.left") {
+                        if let previous = neighbors.previous { navigate(previous) }
+                    }
+                    .disabled(neighbors.previous == nil)
+                    Button("Next Capture", systemImage: "chevron.right") {
+                        if let next = neighbors.next { navigate(next) }
+                    }
+                    .disabled(neighbors.next == nil)
+                }
+            }
+            .labelStyle(.iconOnly)
 
-            if let source = item.url, let url = URL(string: source), ContentExtraction.isWebURL(url) {
-                Link("Open Original", destination: url)
-                    .help(url.absoluteString)
+            if let source {
+                HStack {
+                    Text(source.absoluteString)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button(copied ? "Copied" : "Copy URL", systemImage: "doc.on.doc") {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(source.absoluteString, forType: .string)
+                    }
+                    Link("Open in Browser", destination: source)
+                    if isArticle {
+                        Button(live ? "Show Offline Article" : "Load Live Site",
+                               systemImage: live ? "doc.text" : "globe") {
+                            live.toggle()
+                        }
+                    }
+                }
+                .font(.callout)
             }
 
-            content.id(item.id)
+            if live, isArticle, let source {
+                ReaderLiveWeb(source: source).id(source)
+            } else {
+                content
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -52,7 +123,12 @@ struct CaptureReader: View {
             }
         case "audio", "video":
             if let file, FileManager.default.isReadableFile(atPath: file.path) {
-                CaptureMediaView(file: file, audioOnly: kind == "audio")
+                VStack(alignment: .leading, spacing: 8) {
+                    ReaderMedia(file: file, audioOnly: kind == "audio")
+                    if kind == "audio" {
+                        AudioTranscript(item: item, model: model)
+                    }
+                }
             } else {
                 savedText(emptyMessage: "Media unavailable.")
             }
@@ -74,6 +150,13 @@ struct CaptureReader: View {
             savedText(emptyMessage: "No preview available.")
         }
     }
+
+    private var source: URL? {
+        guard let raw = item.url, let url = URL(string: raw), ContentExtraction.isWebURL(url) else { return nil }
+        return url
+    }
+
+    private var isArticle: Bool { ["link", "url", "web", "article"].contains(kind) }
 
     private var kind: String {
         let kind = item.kind.lowercased()
@@ -164,31 +247,6 @@ private struct CaptureImageView: View {
                 }
             }
         }
-    }
-}
-
-private struct CaptureMediaView: NSViewRepresentable {
-    let file: URL
-    let audioOnly: Bool
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.controlsStyle = audioOnly ? .inline : .floating
-        view.player = AVPlayer(url: file)
-        return view
-    }
-
-    func updateNSView(_ view: AVPlayerView, context: Context) {
-        if (view.player?.currentItem?.asset as? AVURLAsset)?.url != file {
-            view.player?.pause()
-            view.player = AVPlayer(url: file)
-        }
-        view.controlsStyle = audioOnly ? .inline : .floating
-    }
-
-    static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
-        view.player?.pause()
-        view.player = nil
     }
 }
 

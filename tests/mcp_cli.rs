@@ -158,3 +158,421 @@ fn human_commands_support_basic_capture_flow() {
         .success());
     assert!(run(&["--help"], "").status.success());
 }
+
+#[test]
+fn scrollable_agent_tools_are_local_and_permission_scoped() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    std::fs::write(
+        vault.path().join("agent-permissions.json"),
+        r#"{"add":true,"organize":true}"#,
+    )
+    .unwrap();
+    let requests = [
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrollable_create","arguments":{"title":"Agent note","markdown":"local content"}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scrollable_find","arguments":{"query":"Agent"}}}),
+        json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"scrollable_create","arguments":{"file_path":"/etc/passwd"}}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"scrollable_read","arguments":{"uri":"file:///etc/passwd"}}}),
+    ];
+    let input = requests
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let output = run(&["mcp", "serve", "--vault", path, "--allow-write"], &input);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let responses: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(responses[0]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "scrollable_get"));
+    let capture: Value = serde_json::from_str(
+        responses[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(responses[2]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Agent note"));
+    assert_eq!(responses[3]["error"]["code"], -32602);
+    assert_eq!(responses[4]["error"]["code"], -32602);
+    let id = capture["id"].as_str().unwrap();
+    let calls = [
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_get","arguments":{"ids":[id]}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrollable_read","arguments":{"uri":format!("scrollable://open/{id}")}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scrollable_organize","arguments":{"id":id,"triage":"archived","pin":true}}}),
+    ];
+    let input = calls
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let output = run(&["mcp", "serve", "--vault", path, "--allow-write"], &input);
+    let responses: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(
+        responses[0]["result"]["structuredContent"]["items"][0]["capture"]["body"]
+            == "local content"
+    );
+    assert!(responses[1]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("local content"));
+    assert!(responses[2]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("archive"));
+}
+
+#[test]
+fn bulk_comments_filters_and_managed_attachment_boundaries() {
+    use std::os::unix::fs::symlink;
+    let vault = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    std::fs::write(
+        vault.path().join("agent-permissions.json"),
+        r#"{"add":true,"organize":true}"#,
+    )
+    .unwrap();
+    let native = source.path().join("sample.txt");
+    std::fs::write(&native, "synthetic attachment").unwrap();
+    let saved = run(&["rpc", "--vault", path], &json!({"op":"save","args":{"title":"Attached","file":native,"space":"Work","preference":"like","triage":"later"}}).to_string());
+    assert!(
+        saved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saved.stderr)
+    );
+    let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    let id = capture["id"].as_str().unwrap();
+    let managed = std::path::PathBuf::from(capture["file"].as_str().unwrap());
+    let call = |name: &str, arguments: Value, write: bool| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
+        let mut args = vec!["mcp", "--vault", path];
+        if write {
+            args.push("--allow-write");
+        }
+        let output = run(&args, &request);
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let uri = format!("scrollable://file/{id}/attachment");
+    assert_eq!(
+        call("scrollable_read", json!({"uri":uri}), false)["result"]["content"][0]["text"],
+        "synthetic attachment"
+    );
+    assert!(call(
+        "scrollable_find",
+        json!({"spaces":["Work"],"triage":"later","preference":"like"}),
+        false
+    )["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Attached"));
+    assert!(call(
+        "scrollable_comment",
+        json!({"id":id,"text":"synthetic comment"}),
+        false
+    )["error"]
+        .is_object());
+    assert!(call(
+        "scrollable_comment",
+        json!({"id":id,"text":"synthetic comment"}),
+        true
+    )["result"]["isError"]
+        .is_null());
+    let annotations = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"annotations","args":{"id":id}}).to_string(),
+    );
+    assert!(String::from_utf8(annotations.stdout)
+        .unwrap()
+        .contains("synthetic comment"));
+    let updated = call(
+        "scrollable_update",
+        json!({"id":id,"add_tags":["Review"],"add_spaces":["Team"],"pin":true}),
+        true,
+    );
+    assert!(updated["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Review"));
+    let filtered = call(
+        "scrollable_find",
+        json!({"spaces":["Team"],"tags":["Review"],"scope":"favorites"}),
+        false,
+    );
+    assert!(filtered["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Attached"));
+    let bulk = call(
+        "scrollable_submit",
+        json!({"request":{"items":[{"id":"one","content":{"kind":"text","text":"hello"}},{"id":"two","content":{"kind":"asset","asset":{"path":"/etc/passwd"}}},{"id":"three","content":{"kind":"link","url":"https://example.com"}}]}}),
+        true,
+    );
+    assert_eq!(bulk["result"]["structuredContent"]["items"][0]["ok"], true);
+    assert_eq!(bulk["result"]["structuredContent"]["items"][1]["ok"], false);
+    assert_eq!(bulk["result"]["structuredContent"]["items"][2]["ok"], true);
+    assert!(call(
+        "scrollable_read",
+        json!({"uri":"scrollable://file/../../etc/passwd/attachment"}),
+        false
+    )["error"]
+        .is_object());
+    std::fs::write(&managed, vec![b'x'; 1024 * 1024 + 1]).unwrap();
+    assert_eq!(
+        call("scrollable_read", json!({"uri":uri}), false)["result"]["isError"],
+        true
+    );
+    std::fs::remove_file(&managed).unwrap();
+    symlink(&native, &managed).unwrap();
+    assert_eq!(
+        call("scrollable_read", json!({"uri":uri}), false)["result"]["isError"],
+        true
+    );
+}
+
+#[test]
+fn managed_binary_and_multiple_filters() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    for (extension, bytes, expected_type, expected_mime) in [
+        ("png", vec![137, 80, 78, 71, 0], "image", "image/png"),
+        ("mp3", vec![0, 1, 2], "audio", "audio/mpeg"),
+        ("pdf", vec![0, 1, 2], "resource", "application/pdf"),
+    ] {
+        let file = source.path().join(format!("sample.{extension}"));
+        std::fs::write(&file, bytes).unwrap();
+        let saved = run(&["rpc", "--vault", path], &json!({"op":"save","args":{"title":"Binary","file":file,"tags":["one","two"],"spaces":["A","B"]}}).to_string());
+        let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+        let uri = format!(
+            "scrollable://file/{}/attachment",
+            capture["id"].as_str().unwrap()
+        );
+        let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_read","arguments":{"uri":uri}}});
+        let result: Value =
+            serde_json::from_slice(&run(&["mcp", "--vault", path], &req.to_string()).stdout)
+                .unwrap();
+        let content = &result["result"]["content"][0];
+        assert_eq!(content["type"], expected_type);
+        if expected_type == "resource" {
+            assert_eq!(content["resource"]["mimeType"], expected_mime);
+            assert_eq!(content["resource"]["blob"], "AAEC");
+        } else {
+            assert_eq!(content["mimeType"], expected_mime);
+            assert_eq!(
+                content["data"],
+                if extension == "png" {
+                    "iVBORwA="
+                } else {
+                    "AAEC"
+                }
+            );
+        }
+    }
+    let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_find","arguments":{"types":["file","note"],"tags":["one","two"],"spaces":["A","B"],"space_match":"all","limit":1,"offset":1}}});
+    let result: Value =
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &req.to_string()).stdout).unwrap();
+    let captures: Value =
+        serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(captures.as_array().unwrap().len(), 1);
+}
+
+// Opt-in: the reference vault must be a disposable, synthetic-only copy.
+#[test]
+fn differential_reference_find_get_read() {
+    use std::io::{BufRead, BufReader};
+    let (Ok(binary), Ok(vault), Ok(reference_id), Ok(query), Ok(body)) = (
+        std::env::var("SCROLLABLE_REFERENCE_BINARY"),
+        std::env::var("SCROLLABLE_REFERENCE_VAULT"),
+        std::env::var("SCROLLABLE_REFERENCE_ID"),
+        std::env::var("SCROLLABLE_REFERENCE_QUERY"),
+        std::env::var("SCROLLABLE_REFERENCE_BODY"),
+    ) else {
+        return;
+    };
+    assert!(!query.is_empty() && !body.is_empty());
+    let local = tempfile::tempdir().unwrap();
+    let path = local.path().to_str().unwrap();
+    let saved = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"save","args":{"title":query,"body":body,"kind":"note"}}).to_string(),
+    );
+    let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    let local_id = capture["id"].as_str().unwrap();
+    let mut reference = Command::new(binary)
+        .args(["mcp", "serve", "--vault", &vault])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = reference.stdin.take().unwrap();
+    let mut output = BufReader::new(reference.stdout.take().unwrap());
+    let mut reference_call = |id: i32, method: &str, params: Value| -> Value {
+        writeln!(
+            input,
+            "{}",
+            json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})
+        )
+        .unwrap();
+        input.flush().unwrap();
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    assert_eq!(
+        reference_call(
+            1,
+            "initialize",
+            json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"scrollable-qa","version":"1"}})
+        )["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    let reference_find = reference_call(
+        2,
+        "tools/call",
+        json!({"name":"resurf_find","arguments":{"query":query,"words_only":true}}),
+    );
+    let reference_get = reference_call(
+        3,
+        "tools/call",
+        json!({"name":"resurf_get","arguments":{"ids":[reference_id]}}),
+    );
+    let reference_read = reference_call(
+        4,
+        "tools/call",
+        json!({"name":"resurf_read","arguments":{"uri":format!("resurf://open/{reference_id}")}}),
+    );
+    let local_calls = [
+        json!({"name":"scrollable_find","arguments":{"query":query}}),
+        json!({"name":"scrollable_get","arguments":{"ids":[local_id]}}),
+        json!({"name":"scrollable_read","arguments":{"uri":format!("scrollable://open/{local_id}")}}),
+    ];
+    let requests = local_calls
+        .iter()
+        .enumerate()
+        .map(|(i, params)| {
+            json!({"jsonrpc":"2.0","id":i+1,"method":"tools/call","params":params}).to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let local_output = run(&["mcp", "--vault", path], &requests);
+    let local_results: Vec<Value> = String::from_utf8(local_output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for (reference_result, local_result, expected) in [
+        (&reference_find, &local_results[0], query.as_str()),
+        (&reference_get, &local_results[1], body.as_str()),
+        (&reference_read, &local_results[2], body.as_str()),
+    ] {
+        assert_ne!(
+            reference_result["result"]["isError"], true,
+            "{reference_result}"
+        );
+        assert!(
+            reference_result.to_string().contains(expected),
+            "{reference_result}"
+        );
+        assert!(
+            local_result.to_string().contains(expected),
+            "{local_result}"
+        );
+    }
+    drop(reference_call);
+    drop(input);
+    assert!(reference.wait().unwrap().success());
+}
+
+#[test]
+fn bulk_retry_keys_are_atomic_across_processes_and_restarts() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap().to_owned();
+    std::fs::write(
+        vault.path().join("agent-permissions.json"),
+        r#"{"add":true}"#,
+    )
+    .unwrap();
+    let item = json!({"id":"item","retry_key":"caller/job-1/item-1","content":{"kind":"text","text":"original"},"metadata":{"title":"Title"}});
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_submit","arguments":{"request":{"items":[item,{"id":"bad","retry_key":"bad","content":{"kind":"asset"}}]}}}}).to_string();
+    let threads: Vec<_> = (0..8)
+        .map(|_| {
+            let path = path.clone();
+            let request = request.clone();
+            std::thread::spawn(move || run(&["mcp", "--vault", &path, "--allow-write"], &request))
+        })
+        .collect();
+    let mut ids = Vec::new();
+    for thread in threads {
+        let output = thread.join().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let items = &response["result"]["structuredContent"]["items"];
+        assert_eq!(items[0]["ok"], true);
+        assert_eq!(items[1]["ok"], false);
+        ids.push(items[0]["capture"]["id"].as_str().unwrap().to_owned());
+    }
+    assert!(ids.iter().all(|id| id == &ids[0]));
+    let updated = run(
+        &["rpc", "--vault", &path],
+        &json!({"op":"update","args":{"id":ids[0],"title":"Edited"}}).to_string(),
+    );
+    assert!(updated.status.success());
+    let retry: Value =
+        serde_json::from_slice(&run(&["mcp", "--vault", &path, "--allow-write"], &request).stdout)
+            .unwrap();
+    assert_eq!(
+        retry["result"]["structuredContent"]["items"][0]["capture"]["id"],
+        ids[0]
+    );
+    assert_eq!(
+        retry["result"]["structuredContent"]["items"][0]["capture"]["title"],
+        "Edited"
+    );
+    let changed = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_submit","arguments":{"request":{"items":[{"id":"item","retry_key":"caller/job-1/item-1","content":{"kind":"text","text":"different"}}]}}}}).to_string();
+    let response: Value =
+        serde_json::from_slice(&run(&["mcp", "--vault", &path, "--allow-write"], &changed).stdout)
+            .unwrap();
+    assert_eq!(
+        response["result"]["structuredContent"]["items"][0]["ok"],
+        false
+    );
+    let count = run(
+        &["rpc", "--vault", &path],
+        &json!({"op":"count","args":{}}).to_string(),
+    );
+    assert_eq!(serde_json::from_slice::<Value>(&count.stdout).unwrap(), 1);
+    let independent = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_submit","arguments":{"request":{"items":[{"id":"item","content":{"kind":"text","text":"original"}},{"id":"item","content":{"kind":"text","text":"original"}}]}}}}).to_string();
+    let response: Value = serde_json::from_slice(
+        &run(&["mcp", "--vault", &path, "--allow-write"], &independent).stdout,
+    )
+    .unwrap();
+    assert_ne!(
+        response["result"]["structuredContent"]["items"][0]["capture"]["id"],
+        response["result"]["structuredContent"]["items"][1]["capture"]["id"]
+    );
+}

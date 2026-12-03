@@ -3,16 +3,6 @@ import AVFoundation
 import Carbon
 import SwiftUI
 
-private func showScrollable(_ notification: String? = nil) {
-    NSApp.activate(ignoringOtherApps: true)
-    if let window = NSApp.windows.first(where: { $0.canBecomeKey && !($0 is NSPanel) }) {
-        window.makeKeyAndOrderFront(nil)
-    }
-    if let notification {
-        NotificationCenter.default.post(name: Notification.Name(notification), object: nil)
-    }
-}
-
 struct QuickCaptureMenu: View {
     @ObservedObject var model: LibraryModel
     @Environment(\.openWindow) private var openWindow
@@ -147,19 +137,22 @@ final class CaptureShortcuts {
     private var capture: EventHotKeyRef?
     private var search: EventHotKeyRef?
 
-    init(model: LibraryModel) {
+    private let activate: (String) -> Void
+
+    init(model: LibraryModel, activate: @escaping (String) -> Void) {
+        self.activate = activate
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        let callback: EventHandlerUPP = { _, event, _ in
-            guard let event else { return OSStatus(eventNotHandledErr) }
+        let callback: EventHandlerUPP = { _, event, context in
+            guard let event, let context else { return OSStatus(eventNotHandledErr) }
             var id = EventHotKeyID()
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             guard status == noErr, id.signature == OSType(0x5343524C) else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async {
-                showScrollable(id.id == 1 ? "ScrollableNewCapture" : "ScrollableSearch")
-            }
+            let owner = Unmanaged<CaptureShortcuts>.fromOpaque(context).takeUnretainedValue()
+            let notification = id.id == 1 ? "ScrollableNewCapture" : "ScrollableSearch"
+            DispatchQueue.main.async { owner.activate(notification) }
             return noErr
         }
-        let status = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, nil, &handler)
+        let status = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
         guard status == noErr else { model.error = "Could not install global shortcuts (\(status))."; return }
         let modifiers = UInt32(cmdKey | shiftKey)
         let first = RegisterEventHotKey(UInt32(kVK_ANSI_C), modifiers, EventHotKeyID(signature: 0x5343524C, id: 1), GetApplicationEventTarget(), 0, &capture)

@@ -29,3 +29,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 - Added and exercised the five-action capture picker and main-pane editor after observing them in build 144. The second synthetic capture used Quote; the reader displayed its saved body. Marked it Dislike and verified the original Like survived an app restart. The packaged app's Settings → MCP → Test connection completed successfully.
 - The first screen comparison identified the extra native title row and blue sidebar selection. Revised Scrollable's toolbar, selection color, and window sizing; retained the initial comparison as a record of the defect.
+
+- Commit `96a7829` added reference-driven capture screens, local search, CSV transfer, and screen QA notes. Implemented local replicas, conflict handling, bulk organization, and agent-side attachment and comment handling in the following checkpoint.
+- Tested two local replicas for independent edits, trash, annotations, attachment transfer and retry. With 12,001 captures and one 64 MiB attachment, initial replication took 104.5 seconds; five warmed unchanged checks took 553 ms combined on the development Mac. Actual iCloud delivery remains unverified.
+- Confirmed both Apple Rust target toolchains are installed. Public preview packaging targets Apple silicon and Intel with ad-hoc signatures; there is no Developer ID signing identity on the build host.
