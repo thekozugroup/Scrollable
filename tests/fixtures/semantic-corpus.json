@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "notes": [
+    {"title": "Harbor crossing", "body": "A small boat travels across the ocean at dawn."},
+    {"title": "Kitchen notebook", "body": "The cook slices ripe tomatoes and basil for supper."},
+    {"title": "Forest paths", "body": "A hiker walks beneath tall pine trees after rain."},
+    {"title": "Night astronomy", "body": "A telescope reveals distant galaxies and bright stars."},
+    {"title": "Railway commute", "body": "A passenger boards the train for the morning journey."},
+    {"title": "Careful repair", "body": "A mechanic fixes a bicycle with a broken chain."}
+  ],
+  "queries": [
+    {"kind": "direct", "query": "ocean", "related_title": "Harbor crossing"},
+    {"kind": "direct", "query": "bicycle", "related_title": "Careful repair"},
+    {"kind": "related", "query": "sea", "related_title": "Harbor crossing"},
+    {"kind": "related", "query": "bike", "related_title": "Careful repair"},
+    {"kind": "related", "query": "woodland", "related_title": "Forest paths"},
+    {"kind": "unrelated", "query": "volcano", "related_title": null}
+  ]
+}

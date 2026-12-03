@@ -135,3 +135,9 @@ An independent analyst catalogued 31 CLI help leaves, 20 named capabilities, eig
 The first Apple Preview share exposed a sandbox issue locating the containing app. After the fix, the Share extension opened a Scrollable draft, Save increased the local library count, and the saved PDF hash matched the source. The original also appeared in Preview's Share picker. Its invocation was observed, but the corresponding library record was not verified, leaving that reference check open. [Host Share test](mac-share/README.md)
 
 Remaining comparisons include the complete MCP write and revocation contract, semantic ranking, remaining readers and capture sources, the system widget timeline, online provider coverage, and actual offline edits synchronized between two Macs. The release is ad-hoc signed.
+
+## Mixed-vault import checkpoint
+
+The build-144 import fixture contains nine captures. Scrollable now imports all nine, preserves both Markdown notes and all six original attachment files, and skips all nine on retry. The previous importer accepted one record. The public fixture tests also cover conflicts and invalid paths. A genuine 1.x vault comparison remains open. The fixed sample stays at 30/52 (58%). [Vault import QA](docs/resurf-vault-import.md)
+
+The analysis and implementation handoff uses observable inputs, outputs and changes to vault state. Craft Anything previously inspected one helper entry point. Rust Anything recorded and replayed behavior. The repository contains independently written Rust and native Swift. Resurf’s published terms restrict reverse engineering and decompilation. This checkpoint used run-time behavior and documented interfaces. [Method](docs/reference-method.md) · [Publisher terms](https://resurf.so/terms)

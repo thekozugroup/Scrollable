@@ -31,6 +31,9 @@ impl Store {
             !root.starts_with(target) && !target.starts_with(&root),
             "select a separate unzipped Resurf vault folder"
         );
+        if root.join("captures").is_dir() && root.join(".config/vault.json").is_file() {
+            bail!("Resurf 1.x vault detected. Migrate a copy with Resurf 2 first, then select the unzipped 2.x vault");
+        }
         let shared = confined(&root, Path::new("System/shared"), true)?;
         let manifest = read_json(&confined(&shared, Path::new("vault.json"), false)?)?;
         ensure!(
@@ -183,8 +186,7 @@ fn parse_record(
     );
     let title = data["title"]
         .as_str()
-        .filter(|value| !value.trim().is_empty())
-        .context("missing title")?;
+        .filter(|value| !value.trim().is_empty());
     let created = date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
     date(&data["updatedAt"], "updatedAt")?;
     let state = object(&data["state"], "state")?;
@@ -261,10 +263,7 @@ fn parse_record(
             .all(|key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")),
         "unsupported capture content fields"
     );
-    ensure!(
-        array(&data["content"]["colorSwatches"], "colorSwatches")?.is_empty(),
-        "color swatches are unsupported"
-    );
+    array(&data["content"]["colorSwatches"], "colorSwatches")?;
     let note_path = optional(&data["content"], "notePath")?;
     let mut body = String::new();
     let mut note_hash = None;
@@ -287,6 +286,21 @@ fn parse_record(
             verify_file(record, &resolved, &hash)?;
             body = String::from_utf8(bytes).context("note must be UTF-8")?;
             note_hash = Some(hash);
+        } else if matches!(
+            (kind, role, path),
+            ("image", "colors", "files/colors.json")
+                | ("image", "ocr", "files/ocr.txt")
+                | ("pdf", "thumbnail", "files/thumb.png")
+                | ("pdf", "extractedText", "files/extracted-text.txt")
+        ) {
+            // Build 144 lists these regenerable sidecars without requiring a checksum.
+            ensure!(
+                record["sizeBytes"].as_u64() == Some(resolved.metadata()?.len()),
+                "derived file size mismatch"
+            );
+            if !record["checksum"].is_null() {
+                verify_file(record, &resolved, &file_hash(&resolved)?)?;
+            }
         } else {
             ensure!(
                 role == "original" && is_file && primary.is_none(),
@@ -385,6 +399,18 @@ fn parse_record(
         kind != "link" || url.is_some(),
         "link has no supported source URL"
     );
+    let fallback_title = if title.is_none() && kind == "note" {
+        body.lines()
+            .map(str::trim)
+            .map(|line| line.trim_start_matches('#').trim_start())
+            .find(|line| !line.is_empty())
+            .map(|line| line.chars().take(100).collect::<String>())
+    } else {
+        None
+    };
+    let title = title
+        .or(fallback_title.as_deref())
+        .context("missing title")?;
     let fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
         "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
         "due_at":due,"original_filename":original_filename,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});

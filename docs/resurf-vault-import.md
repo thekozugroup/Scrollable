@@ -1,11 +1,29 @@
-# Import an unzipped Resurf 2.x vault
+# Transfer a Resurf library into Scrollable
 
-In Scrollable, open Settings → Data → Resurf 2.x vault. Choose the extracted folder containing `Library` and `System/shared/vault.json`. Review the preview and confirm **Import Valid Captures**. The source is read-only. The importer does not require or launch Resurf.
+## Resurf 1.x (legacy Electron)
 
-The importer targets the schema-1 folder layout observed in Resurf 2.16.0 (144). The manifest must declare a 2.x minimum supported app version. [Resurf’s vault guide](https://resurf.so/guides/vault) describes where the capture files and shared metadata live.
+The publisher's migration guide identifies a legacy vault by its `captures` directory and `.config/vault.json`. It describes Resurf 2’s read-only preview, local file copies, and retry behavior. The downloadable installer labeled “2.0 beta” is the final Electron build. I found no public publisher sample vault or record-level format specification for Resurf 1.x. The guide establishes folder recognition and the supported migration workflow. [Resurf 1 to Resurf 2 migration guide](https://resurf.so/blog/migrate-from-resurf-1)
 
-The importer copies titles, Markdown note bodies, source URLs, tags, named space memberships, creation dates, archive and Later state, pins, and plain comment text and creation dates. It retains original capture IDs, full source timestamps and lifecycle dates in its import receipts. Scrollable uses whole seconds for display and scheduling. A supported file capture can have one original attachment, copied into managed storage after SHA-256 verification. Soft trash mapping was verified with a synthetic fixture.
+Scrollable recognizes those two legacy markers and stops with migration instructions before scanning records. To transfer a legacy library, preserve the original, use Resurf 2’s **Settings → Data → Import from Resurf 1.0** on a local copy, verify the migrated library in Resurf 2, and make a Resurf 2 backup. Extract that backup and use the steps below. No direct legacy record import or v1 fidelity claim is provided.
 
-Preview reports valid, skipped, and invalid counts. Import repeats validation and commits each capture, comments, and receipt together. An exact retry skips an already imported capture, even when that capture has since been edited locally. A changed source record, repeated source ID, or destination ID collision is reported as invalid. Source paths containing symlinks or traversal are rejected.
+## Resurf 2.x folder
 
-The importer processes notes, quotes with a Markdown body, plain links, and file, image, PDF, video, or audio records that fit the supported structure. Build 144 verification covered notes, a plain link, and a single text-file attachment. Records with unsupported content or state fields, author links, multiple primary files, or unlisted files are reported rather than partially imported. Empty spaces, derived or cloud data, AI metadata, and historical deletions are outside this import. ZIP extraction and Resurf 1.0 are outside this import.
+In Scrollable, open **Settings → Data → Resurf 2.x vault**. Choose the extracted folder containing `Library` and `System/shared/vault.json`. Review the preview and confirm **Import Valid Captures**. Preview reads the original files and checks the destination for conflicts without importing captures. Import copies originals into managed storage. The source stays read-only throughout.
+
+This path targets the schema-1 folder layout observed in Resurf 2.16.0 (144). A manifest with a declared 2.x minimum supported version is required. The public vault guide documents the roles of `capture.json`, `note.md`, and `files`. The publisher’s CSV format describes a separate export path. [Vault layout](https://resurf.so/guides/vault) · [CSV format](https://resurf.so/guides/csv-format)
+
+Supported records preserve IDs, titles, Markdown, source URLs, tags, ordered space memberships, dates, archive and Later state, pins, soft trash, and plain comment text and creation dates. An untitled note gets a display title from its first nonblank Markdown text line. Original note and attachment bytes are checked against their recorded SHA-256 digests. Known image OCR and color sidecars and PDF thumbnail and extracted-text sidecars are validated as listed local files and omitted from managed storage. Color swatches are regenerable metadata.
+
+Preview reports valid, skipped, and invalid records. Import repeats validation and commits each capture, comments, and receipt together. Exact retries skip previously imported captures even after local edits. Changed source records, duplicate source IDs, destination ID collisions, traversal, symlinks, and unlisted files are rejected.
+
+## Evidence and regression
+
+The private synthetic `build144-mixed-backup.zip` contains nine records. Baseline preview accepted one and rejected eight: one PDF for its derived files, six images for color swatches, and one note for a missing title. The revised importer previews nine valid with zero destination captures, then imports nine with no skips or errors. Three are active and six are in Trash. A second import skips all nine.
+
+The regression test checks all six original attachment files against the archived bytes and recorded SHA-256 digests. It checks both Markdown bodies against the archived files, the title fallback for `cap_39FEC59734734A49BB61`, and the memberships **QA Layout**, then **QA Type**, on `cap_20AF35C894FF471BBC72`. The PDF and that image match the earlier backup evidence. Pin, plain comment, conflict, and traversal behavior are covered by a separate implementation fixture. The mixed backup contains no pins or comments and provides no preference mapping evidence. [Mixed backup QA](qa/mixed-backup.md)
+
+To rerun, extract only the trusted `Resurf Library` tree to an owned temporary directory. Set `SCROLLABLE_BUILD144_MIXED_VAULT` to that extracted folder and run `cargo test --test resurf_import`. The private backup is optional and is never read by default.
+
+## Unsupported records and fields
+
+The importer does not extract ZIP archives or download cloud placeholders. It accepts notes, quotes with Markdown, plain links, and supported file, image, PDF, audio, or video records with one original attachment. It rejects unknown file roles, multiple originals, author-linked records, highlight or other unsupported comment fields, and unrecognized organization or lifecycle fields. Empty spaces, space colors and icons, AI metadata, preference mappings, regenerated sidecars, and historical deletions are not transferred. Scrollable displays dates at whole-second precision and keeps source timestamps and lifecycle dates in import receipts.

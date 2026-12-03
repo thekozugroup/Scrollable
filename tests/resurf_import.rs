@@ -94,3 +94,77 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn identifies_legacy_vault_without_importing_unverified_records() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("legacy");
+    fs::create_dir_all(source.join("captures"))?;
+    fs::create_dir_all(source.join(".config"))?;
+    fs::write(source.join(".config/vault.json"), b"{}")?;
+    let store = Store::open(&root.path().join("destination"))?;
+    let error = store
+        .call("resurf_preview", &json!({"path":source}))
+        .unwrap_err();
+    assert!(error.to_string().contains("Resurf 1.x vault detected"));
+    assert_eq!(store.call("count", &json!({}))?, 0);
+    Ok(())
+}
+
+#[test]
+fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
+    let Some(path) = std::env::var_os("SCROLLABLE_BUILD144_MIXED_VAULT") else {
+        eprintln!("Set SCROLLABLE_BUILD144_MIXED_VAULT to run the private build-144 fixture");
+        return Ok(());
+    };
+    let source = std::path::PathBuf::from(path);
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("destination"))?;
+    let args = json!({"path":source});
+    let preview = store.call("resurf_preview", &args)?;
+    assert_eq!(
+        preview,
+        json!({"valid":9,"skipped":0,"invalid":0,"problems":[]})
+    );
+    assert_eq!(store.call("count", &json!({}))?, 0);
+    assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
+    assert_eq!(
+        store.call("resurf_import", &args)?,
+        json!({"imported":9,"skipped":0,"invalid":0,"problems":[]})
+    );
+    assert_eq!(store.call("count", &json!({}))?, 3);
+    assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 6);
+
+    for directory in fs::read_dir(source.join("Library/2026/12"))? {
+        let directory = directory?.path();
+        let metadata: Value = serde_json::from_slice(&fs::read(directory.join("capture.json"))?)?;
+        let id = &metadata["id"];
+        let capture = store.call("read", &json!({"id":id}))?;
+        assert_eq!(metadata["type"], capture["kind"]);
+        assert_eq!(
+            !metadata["state"]["deletedAt"].is_null(),
+            capture["trashed"].as_bool().unwrap()
+        );
+        for file in metadata["files"].as_array().unwrap() {
+            let original = fs::read(directory.join(file["path"].as_str().unwrap()))?;
+            match file["kind"].as_str().unwrap() {
+                "original" => {
+                    let copied = capture["file"].as_str().unwrap();
+                    assert_eq!(fs::read(copied)?, original);
+                    assert_eq!(
+                        format!("sha256:{:x}", Sha256::digest(original)),
+                        file["checksum"]
+                    );
+                }
+                "note" => assert_eq!(capture["body"], String::from_utf8(original)?),
+                _ => {}
+            }
+        }
+    }
+    let image = store.call("read", &json!({"id":"cap_20AF35C894FF471BBC72"}))?;
+    assert_eq!(image["spaces"], json!(["QA Layout", "QA Type"]));
+    let note = store.call("read", &json!({"id":"cap_39FEC59734734A49BB61"}))?;
+    assert_eq!(note["title"], "Editorial serif study");
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 9);
+    Ok(())
+}
