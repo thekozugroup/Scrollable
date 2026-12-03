@@ -121,13 +121,14 @@ final class LibraryModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.prompt = "Open Library"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        switchVault(url)
+        do { try switchVault(url) }
+        catch { self.error = error.localizedDescription }
     }
 
-    func switchVault(_ url: URL) {
+    func switchVault(_ url: URL) throws {
         if vault != url {
             do { try WidgetBridge.shared.clear() }
-            catch { self.error = "Could not clear widget data: \(error.localizedDescription)"; return }
+            catch { throw LibraryFailure("Could not clear widget data: \(error.localizedDescription)") }
             incomingID = nil
         }
         vault = url

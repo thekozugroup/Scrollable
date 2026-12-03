@@ -16,6 +16,6 @@ A matching digest verifies the bytes against GitHub’s release metadata. It doe
 
 - A local HTTP server served a synthetic ZIP and release feed. Tests checked draft exclusion, version comparison, no update at the installed version, missing digest, mismatched artifact origin, allowed and denied redirects, correct archive bytes, existing destination preservation, altered ZIP bytes, short and overlong transfers, and HTTP failure.
 - Read-only public discovery returned `v0.1.0-preview.4` and SHA-256 metadata for `Scrollable-macOS-universal.zip`. No public artifact was downloaded by the fixture test.
-- The native menu, save panel, Finder, and manual installation were not exercised in a running GUI.
+- The packaged preview’s native Check for Updates menu opened a window displaying its actual build version. A live release check reported it current. Replacing an installed app through Finder remains unverified.
 
 The [publisher update guide](https://resurf.so/guides/updates) informed the menu location. The [GitHub release API](https://docs.github.com/en/rest/releases/releases#list-releases) supplies the public release metadata.

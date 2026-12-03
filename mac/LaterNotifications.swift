@@ -102,12 +102,15 @@ final class LaterNotifications: NSObject, ObservableObject, UNUserNotificationCe
         let id = response.notification.request.content.userInfo["capture"] as? String
         let vault = response.notification.request.content.userInfo["vault"] as? String
         Task { @MainActor in
-            if let model = self.model, let id, let vault {
-                if model.vault.path != vault { model.switchVault(URL(fileURLWithPath: vault, isDirectory: true)) }
+            defer { completionHandler() }
+            guard let model = self.model, let id, let vault else { return }
+            do {
+                if model.vault.path != vault { try model.switchVault(URL(fileURLWithPath: vault, isDirectory: true)) }
                 model.incomingID = id
                 self.openLibrary?()
+            } catch {
+                model.error = error.localizedDescription
             }
-            completionHandler()
         }
     }
 

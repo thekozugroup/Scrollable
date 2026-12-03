@@ -152,10 +152,15 @@ final class BackupCoordinator: ObservableObject {
                 status = "The backup database failed verification."
                 return
             }
-            model.switchVault(selected)
+        } catch {
+            status = "Could not verify backup: \(error.localizedDescription)"
+            return
+        }
+        do {
+            try model.switchVault(selected)
             load()
             status = "Opened backup as a separate library. The previous library was not overwritten."
-        } catch { status = "Could not verify backup: \(error.localizedDescription)" }
+        } catch { status = "Could not open backup: \(error.localizedDescription)" }
     }
 }
 

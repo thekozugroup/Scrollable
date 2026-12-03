@@ -368,7 +368,7 @@ struct WelcomeView: View {
             defer { opening = false }
             do {
                 _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
-                model.switchVault(target)
+                try model.switchVault(target)
                 onComplete()
             } catch {
                 step = .finish
