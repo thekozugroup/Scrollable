@@ -14,3 +14,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 - [Resurf product and screen references](https://resurf.so/)
 - [Resurf guides](https://resurf.so/guides)
 - [Agent setup](https://resurf.so/guides/connect-agents)
+
+- Published the initial scope in `30af371` and the reference matrix in `f44397a`. Bundle metadata confirms 2.16.0 (144); its CLI identifies itself as 2.0.0. First launch displays a separate 820 × 580 pt welcome window.
+- Updated and verified the signed Craft Anything installation from 0.6.0 to 0.6.1. A new stdio MCP process returned 0.6.1 during initialization.
+- Added a Rust vault, SQLite full-text index, managed attachments, capture preferences, RPC, and a read-only-by-default stdio MCP interface. Initial tests cover persistence, permission scopes, file rollback, paging, and concurrent updates. Native end-to-end verification is pending.

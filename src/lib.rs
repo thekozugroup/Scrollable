@@ -1,0 +1,519 @@
+//! Local capture store used by the Scrollable RPC and MCP frontends.
+//!
+//! Lists exclude trash by default and sort newest first with an insertion-order
+//! tie breaker. Search matches every whitespace-separated term as a literal
+//! prefix phrase. Omitted update fields keep their values. JSON null clears
+//! `url`, `space`, `file`, and `due_at`. Capture `spaces` is ordered, and its
+//! first entry is returned in the legacy `space` field. An explicit `spaces`
+//! array replaces all memberships and takes precedence over `space`; a legacy
+//! `space` patch sets or removes the primary membership and keeps the others.
+//! Explicit `triage` takes precedence over `inbox`. A legacy false `inbox` moves
+//! an inbox capture to archive and preserves later/archive on other captures.
+//! `due_at` is a nullable Unix timestamp in seconds. It does not change triage.
+//! List filters include `space`, `area`, `triage` and inclusive `due_before`.
+//! `areas` and `list_areas` return [{name, spaces}]; `add_area {name}` returns
+//! the same shape. `add_space {name, area?}` groups or moves a space. Pass a null
+//! area to ungroup it. Space operations return the legacy flat name list.
+
+use anyhow::{bail, ensure, Context, Result};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, Row, Transaction, TransactionBehavior};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tempfile::NamedTempFile;
+
+const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
+    c.preference, c.favorite, c.inbox, c.trashed, c.created_at, c.file, c.triage, c.due_at,
+    (SELECT json_group_array(space) FROM
+        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position))";
+
+/// A vault directory contains the SQLite database and managed attachment files.
+pub struct Store {
+    db: Connection,
+    files: PathBuf,
+}
+
+#[derive(Serialize)]
+struct Capture {
+    id: String,
+    title: String,
+    kind: String,
+    body: String,
+    url: Option<String>,
+    space: Option<String>,
+    spaces: Vec<String>,
+    triage: String,
+    due_at: Option<i64>,
+    tags: Vec<String>,
+    preference: String,
+    favorite: bool,
+    inbox: bool,
+    trashed: bool,
+    created_at: i64,
+    file: Option<PathBuf>,
+}
+
+impl Store {
+    pub fn open(vault: &Path) -> Result<Self> {
+        fs::create_dir_all(vault)?;
+        let vault = vault.canonicalize()?;
+        let files = vault.join("files");
+        fs::create_dir_all(&files)?;
+        ensure!(
+            !files.symlink_metadata()?.is_symlink(),
+            "vault files directory is a symlink"
+        );
+        let db = Connection::open(vault.join("scrollable.sqlite3"))?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
+        let version =
+            |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
+        if version(&db)? < 2 {
+            let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
+            if version(&tx)? == 0 {
+                tx.execute_batch(include_str!("store.sql"))?;
+            }
+            if version(&tx)? == 1 {
+                tx.execute_batch(include_str!("store_v2.sql"))?;
+            }
+            tx.commit()?;
+        }
+        let version = version(&db)?;
+        ensure!(version == 2, "unsupported vault schema version {version}");
+        Ok(Self { db, files })
+    }
+
+    /// Calls one operation with a JSON object and returns its raw JSON result.
+    pub fn call(&self, op: &str, args: &Value) -> Result<Value> {
+        let args = args.as_object().context("args must be a JSON object")?;
+        match op {
+            "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
+            "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
+                .map_err(Into::into),
+            "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
+            "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
+            "areas" | "list_areas" | "add_area" => self.areas(op, args),
+            "tags" => {
+                let mut statement = self.db.prepare(
+                    "SELECT DISTINCT tag FROM capture_tags ORDER BY tag COLLATE NOCASE, tag",
+                )?;
+                let tags = statement.query_map([], |row| row.get::<_, String>(0))?;
+                Ok(serde_json::to_value(
+                    tags.collect::<rusqlite::Result<Vec<_>>>()?,
+                )?)
+            }
+            _ => bail!("unknown operation {op}"),
+        }
+    }
+
+    fn read(&self, db: &Connection, id: &str) -> Result<Capture> {
+        let sql = format!("SELECT {COLUMNS} FROM captures c WHERE id = ?");
+        db.query_row(&sql, [id], |row| self.capture(row))
+            .with_context(|| format!("read capture {id}"))
+    }
+
+    fn capture(&self, row: &Row<'_>) -> rusqlite::Result<Capture> {
+        let spaces = json_strings(row, 14)?;
+        Ok(Capture {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            kind: row.get(2)?,
+            body: row.get(3)?,
+            url: row.get(4)?,
+            space: spaces.first().cloned(),
+            spaces,
+            tags: json_strings(row, 5)?,
+            preference: row.get(6)?,
+            favorite: row.get(7)?,
+            inbox: row.get(8)?,
+            trashed: row.get(9)?,
+            created_at: row.get(10)?,
+            file: row
+                .get::<_, Option<String>>(11)?
+                .map(|name| self.files.join(name)),
+            triage: row.get(12)?,
+            due_at: row.get(13)?,
+        })
+    }
+
+    fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
+        let scope = optional(args, "scope")?.unwrap_or("all");
+        let scope_sql = match scope {
+            "all" => "c.trashed = 0",
+            "inbox" => "c.trashed = 0 AND c.inbox = 1",
+            "later" => "c.trashed = 0 AND c.triage = 'later'",
+            "archive" => "c.trashed = 0 AND c.triage = 'archive'",
+            "trash" => "c.trashed = 1",
+            "favorites" => "c.trashed = 0 AND c.favorite = 1",
+            _ => bail!("unknown scope {scope}"),
+        };
+        let mut sql = format!("SELECT {COLUMNS} FROM captures c WHERE {scope_sql}");
+        let mut values = Vec::new();
+        if let Some(query) = optional(args, "query")? {
+            ensure!(!query.contains('\0'), "query contains a null character");
+            let terms: Vec<_> = query
+                .split_whitespace()
+                .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
+                .collect();
+            if !terms.is_empty() {
+                sql.push_str(
+                    " AND c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)",
+                );
+                values.push(SqlValue::from(terms.join(" AND ")));
+            }
+        }
+        for (key, clause) in [
+            ("space", " AND c.seq IN (SELECT capture FROM capture_spaces WHERE space = ?)"),
+            ("area", " AND c.seq IN (SELECT m.capture FROM spaces s JOIN capture_spaces m ON m.space = s.name WHERE s.area = ?)"),
+            ("triage", " AND c.triage = ?"),
+            ("kind", " AND c.kind = ?"),
+            ("preference", " AND c.preference = ?"),
+            (
+                "tag",
+                " AND c.seq IN (SELECT capture FROM capture_tags WHERE tag = ?)",
+            ),
+        ] {
+            if let Some(value) = optional(args, key)? {
+                if key == "preference" {
+                    validate_preference(value)?;
+                } else if key == "triage" {
+                    validate_triage(value)?;
+                }
+                sql.push_str(clause);
+                values.push(SqlValue::from(value.to_owned()));
+            }
+        }
+        if let Some(due_before) = optional_integer(args, "due_before")? {
+            sql.push_str(" AND c.due_at <= ?");
+            values.push(due_before.into());
+        }
+        sql.push_str(" ORDER BY c.created_at DESC, c.seq DESC LIMIT ? OFFSET ?");
+        values.push(page_number(args, "limit", -1)?.into());
+        values.push(page_number(args, "offset", 0)?.into());
+
+        let mut statement = self.db.prepare(&sql)?;
+        let rows = statement.query_map(params_from_iter(values), |row| self.capture(row))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    fn write(&self, op: &str, args: &Map<String, Value>) -> Result<Capture> {
+        let mut attachment = None;
+        if let Some(source) = optional(args, "file")? {
+            attachment = Some(self.copy_attachment(Path::new(source))?);
+        }
+
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let id = if op == "save" {
+            let kind = if attachment.is_some() {
+                "file"
+            } else if optional(args, "url")?.is_some() {
+                "link"
+            } else {
+                "note"
+            };
+            tx.query_row(
+                "INSERT INTO captures(title, kind, body, tags, preference)
+                 VALUES (?, ?, '', '[]', 'neutral') RETURNING id",
+                params![required(args, "title")?, kind],
+                |row| row.get::<_, String>(0),
+            )?
+        } else {
+            required(args, "id")?.to_owned()
+        };
+        let mut capture = self.read(&tx, &id)?;
+        for (key, field) in [
+            ("title", &mut capture.title),
+            ("body", &mut capture.body),
+            ("kind", &mut capture.kind),
+            ("preference", &mut capture.preference),
+        ] {
+            if args.contains_key(key) {
+                *field = string(args, key)?.to_owned();
+            }
+        }
+        if args.contains_key("url") {
+            capture.url = optional(args, "url")?.map(str::to_owned);
+        }
+        if let Some(spaces) = args.get("spaces") {
+            capture.spaces = serde_json::from_value(spaces.clone())
+                .context("spaces must be an array of strings")?;
+            let mut seen = std::collections::HashSet::new();
+            for name in &mut capture.spaces {
+                *name = name.trim().to_owned();
+                ensure!(!name.is_empty(), "space must not be empty");
+            }
+            capture.spaces.retain(|name| seen.insert(name.clone()));
+        } else if args.contains_key("space") {
+            let primary = optional(args, "space")?.map(str::trim);
+            if !capture.spaces.is_empty() {
+                capture.spaces.remove(0);
+            }
+            if let Some(name) = primary {
+                ensure!(!name.is_empty(), "space must not be empty");
+                capture.spaces.retain(|existing| existing != name);
+                capture.spaces.insert(0, name.to_owned());
+            }
+        }
+        capture.space = capture.spaces.first().cloned();
+        if let Some(value) = args.get("inbox") {
+            let inbox = value.as_bool().context("inbox must be a boolean")?;
+            if inbox {
+                capture.triage = "inbox".to_owned();
+            } else if capture.triage == "inbox" {
+                capture.triage = "archive".to_owned();
+            }
+        }
+        if args.contains_key("triage") {
+            let triage = string(args, "triage")?;
+            validate_triage(triage)?;
+            capture.triage = triage.to_owned();
+        }
+        capture.inbox = capture.triage == "inbox";
+        if args.contains_key("due_at") {
+            capture.due_at = optional_integer(args, "due_at")?;
+        }
+        if let Some(tags) = args.get("tags") {
+            let supplied: Vec<String> =
+                serde_json::from_value(tags.clone()).context("tags must be an array of strings")?;
+            let mut seen = std::collections::HashSet::new();
+            capture.tags = supplied
+                .into_iter()
+                .map(|tag| tag.trim().to_owned())
+                .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
+                .collect();
+        }
+        for (key, field) in [
+            ("favorite", &mut capture.favorite),
+            ("trashed", &mut capture.trashed),
+        ] {
+            if let Some(value) = args.get(key) {
+                *field = value
+                    .as_bool()
+                    .with_context(|| format!("{key} must be a boolean"))?;
+            }
+        }
+        validate_preference(&capture.preference)?;
+        ensure!(!capture.kind.trim().is_empty(), "kind must not be empty");
+        ensure!(!capture.title.trim().is_empty(), "title must not be empty");
+
+        if args.contains_key("file") {
+            capture.file = attachment.as_ref().map(|file| file.path().to_path_buf());
+        }
+        let stored_file = capture
+            .file
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str());
+        tx.execute(
+            "UPDATE captures SET title = ?, kind = ?, body = ?, url = ?, tags = ?,
+             preference = ?, favorite = ?, inbox = ?, trashed = ?, file = ?, triage = ?, due_at = ? WHERE id = ?",
+            params![
+                capture.title,
+                capture.kind,
+                capture.body,
+                capture.url,
+                serde_json::to_string(&capture.tags)?,
+                capture.preference,
+                capture.favorite,
+                capture.inbox,
+                capture.trashed,
+                stored_file,
+                capture.triage,
+                capture.due_at,
+                id
+            ],
+        )?;
+        if args.contains_key("space") || args.contains_key("spaces") {
+            let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [&id], |row| {
+                row.get(0)
+            })?;
+            tx.execute("DELETE FROM capture_spaces WHERE capture = ?", [seq])?;
+            for (position, space) in capture.spaces.iter().enumerate() {
+                tx.execute("INSERT OR IGNORE INTO spaces(name) VALUES (?)", [space])?;
+                tx.execute(
+                    "INSERT INTO capture_spaces(capture, space, position) VALUES (?, ?, ?)",
+                    params![seq, space, position],
+                )?;
+            }
+        }
+        tx.commit()?;
+        if let Some(mut file) = attachment {
+            file.disable_cleanup(true);
+        }
+        Ok(capture)
+    }
+
+    fn copy_attachment(&self, source: &Path) -> Result<NamedTempFile> {
+        ensure!(
+            source.metadata()?.is_file(),
+            "attachment must be a regular file"
+        );
+        let mut input = File::open(source)?;
+        let extension = source
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default();
+        let suffix = if extension.is_empty() {
+            String::new()
+        } else {
+            format!(".{extension}")
+        };
+        let mut staged = tempfile::Builder::new()
+            .suffix(&suffix)
+            .tempfile_in(&self.files)?;
+        std::io::copy(&mut input, staged.as_file_mut())?;
+        staged.as_file().sync_all()?;
+        File::open(&self.files)?.sync_all()?;
+        Ok(staged)
+    }
+
+    fn spaces(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        let behavior = if op == "spaces" {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        };
+        let tx = Transaction::new_unchecked(&self.db, behavior)?;
+        match op {
+            "add_space" => {
+                let name = required(args, "name")?.trim();
+                tx.execute("INSERT OR IGNORE INTO spaces(name) VALUES (?)", [name])?;
+                if args.contains_key("area") {
+                    let area = optional(args, "area")?.map(str::trim);
+                    tx.execute(
+                        "UPDATE spaces SET area = ? WHERE name = ?",
+                        params![area, name],
+                    )?;
+                }
+            }
+            "rename_space" => {
+                let changed = tx.execute(
+                    "UPDATE spaces SET name = ? WHERE name = ?",
+                    params![
+                        required(args, "new_name")?.trim(),
+                        required(args, "name")?.trim()
+                    ],
+                )?;
+                ensure!(changed == 1, "space not found");
+            }
+            "delete_space" => {
+                let changed = tx.execute(
+                    "DELETE FROM spaces WHERE name = ?",
+                    [required(args, "name")?.trim()],
+                )?;
+                ensure!(changed == 1, "space not found");
+            }
+            _ => {}
+        }
+        let spaces = {
+            let mut statement =
+                tx.prepare("SELECT name FROM spaces ORDER BY name COLLATE NOCASE, name")?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.commit()?;
+        Ok(serde_json::to_value(spaces)?)
+    }
+    fn areas(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        #[derive(Serialize)]
+        struct Area {
+            name: String,
+            spaces: Vec<String>,
+        }
+
+        let behavior = if op == "add_area" {
+            TransactionBehavior::Immediate
+        } else {
+            TransactionBehavior::Deferred
+        };
+        let tx = Transaction::new_unchecked(&self.db, behavior)?;
+        if op == "add_area" {
+            tx.execute(
+                "INSERT OR IGNORE INTO areas(name) VALUES (?)",
+                [required(args, "name")?.trim()],
+            )?;
+        }
+        let areas = {
+            let mut statement = tx.prepare(
+                "SELECT a.name, (SELECT json_group_array(name) FROM
+                    (SELECT name FROM spaces WHERE area = a.name ORDER BY name COLLATE NOCASE, name))
+                 FROM areas a ORDER BY a.name COLLATE NOCASE, a.name",
+            )?;
+            let rows = statement.query_map([], |row| {
+                Ok(Area {
+                    name: row.get(0)?,
+                    spaces: json_strings(row, 1)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.commit()?;
+        Ok(serde_json::to_value(areas)?)
+    }
+}
+
+fn json_strings(row: &Row<'_>, index: usize) -> rusqlite::Result<Vec<String>> {
+    let value: String = row.get(index)?;
+    serde_json::from_str(&value).map_err(|err| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(err))
+    })
+}
+
+fn optional_integer(args: &Map<String, Value>, key: &str) -> Result<Option<i64>> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_i64()
+            .map(Some)
+            .with_context(|| format!("{key} must be an integer")),
+    }
+}
+
+fn validate_triage(value: &str) -> Result<()> {
+    ensure!(
+        matches!(value, "inbox" | "later" | "archive"),
+        "invalid triage {value}"
+    );
+    Ok(())
+}
+
+fn optional<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .map(Some)
+            .with_context(|| format!("{key} must be a string")),
+    }
+}
+
+fn string<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str> {
+    optional(args, key)?.with_context(|| format!("{key} is required"))
+}
+
+fn required<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str> {
+    let value = string(args, key)?;
+    ensure!(!value.trim().is_empty(), "{key} must not be empty");
+    Ok(value)
+}
+
+fn validate_preference(value: &str) -> Result<()> {
+    ensure!(
+        matches!(value, "neutral" | "like" | "dislike"),
+        "invalid preference {value}"
+    );
+    Ok(())
+}
+
+fn page_number(args: &Map<String, Value>, key: &str, default: i64) -> Result<i64> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_i64()
+            .filter(|number| *number >= 0)
+            .with_context(|| format!("{key} must be a nonnegative integer")),
+    }
+}
