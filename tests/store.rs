@@ -167,3 +167,106 @@ fn simultaneous_patches_keep_both_changes() -> Result<()> {
     assert_eq!(updated["preference"], "like");
     Ok(())
 }
+
+#[test]
+fn migrates_existing_capture_membership_and_triage() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
+    db.execute_batch(include_str!("../src/store.sql"))?;
+    db.execute_batch(
+        "INSERT INTO spaces(name) VALUES ('Original');
+         INSERT INTO captures(id, title, kind, body, space, tags, preference, inbox, trashed)
+         VALUES ('old', 'Migration title', 'note', 'original body', 'Original', '[\"old tag\"]',
+                 'like', 0, 1);",
+    )?;
+    drop(db);
+    let store = Store::open(vault.path())?;
+    let capture = store.call("read", &json!({"id":"old"}))?;
+    assert_eq!(capture["space"], "Original");
+    assert_eq!(capture["spaces"], json!(["Original"]));
+    assert_eq!(capture["triage"], "archive");
+    assert_eq!(capture["inbox"], false);
+    assert_eq!(capture["due_at"], serde_json::Value::Null);
+    assert_eq!(
+        store.call(
+            "list",
+            &json!({"query":"Migration","tag":"old tag","space":"Original","scope":"trash"})
+        )?,
+        json!([capture])
+    );
+    Ok(())
+}
+
+#[test]
+fn memberships_areas_and_triage_merge_transactionally() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    assert_eq!(
+        store.call("add_area", &json!({"name":"Work"}))?,
+        json!([{"name":"Work","spaces":[]}])
+    );
+    assert!(store
+        .call("add_space", &json!({"name":"Rollback","area":"Missing"}))
+        .is_err());
+    assert_eq!(store.call("spaces", &json!({}))?, json!([]));
+    for name in ["Primary", "Secondary"] {
+        store.call("add_space", &json!({"name":name,"area":"Work"}))?;
+    }
+    let saved = store.call(
+        "save",
+        &json!({
+            "title":"Scheduled task","spaces":["Primary","Secondary","Primary"],
+            "triage":"later","due_at":123
+        }),
+    )?;
+    let id = &saved["id"];
+    assert_eq!(saved["space"], "Primary");
+    assert_eq!(saved["spaces"], json!(["Primary", "Secondary"]));
+    assert_eq!(saved["inbox"], false);
+    assert_eq!(store.call("list", &json!({
+        "scope":"later","query":"scheduled","area":"Work","space":"Secondary","due_before":123
+    }))?, json!([saved]));
+    assert_eq!(
+        store.call("list", &json!({"triage":"later","due_before":122}))?,
+        json!([])
+    );
+    assert!(store
+        .call(
+            "update",
+            &json!({
+                "id":id,"spaces":["Rollback"],"triage":"never","due_at":42
+            })
+        )
+        .is_err());
+    assert_eq!(store.call("read", &json!({"id":id}))?, saved);
+
+    let updated = store.call(
+        "update",
+        &json!({"id":id,"space":"Replacement","inbox":false}),
+    )?;
+    assert_eq!(updated["spaces"], json!(["Replacement", "Secondary"]));
+    assert_eq!(updated["triage"], "later");
+    store.call(
+        "rename_space",
+        &json!({"name":"Secondary","new_name":"Renamed"}),
+    )?;
+    store.call("delete_space", &json!({"name":"Replacement"}))?;
+    let updated = store.call("update", &json!({"id":id,"triage":"archive","due_at":null}))?;
+    assert_eq!(updated["space"], "Renamed");
+    assert_eq!(updated["spaces"], json!(["Renamed"]));
+    assert!(updated["due_at"].is_null());
+    assert_eq!(updated["created_at"], saved["created_at"]);
+    assert_eq!(
+        store.call("list", &json!({"scope":"archive","area":"Work"}))?,
+        json!([updated])
+    );
+    assert_eq!(
+        store.call("list_areas", &json!({}))?,
+        json!([{"name":"Work","spaces":["Primary","Renamed"]}])
+    );
+    let updated = store.call("update", &json!({"id":id,"spaces":[],"inbox":true}))?;
+    assert_eq!(updated["triage"], "inbox");
+    assert!(updated["space"].is_null());
+    assert_eq!(updated["spaces"], json!([]));
+    Ok(())
+}
