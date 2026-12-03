@@ -8,12 +8,6 @@ struct ReaderMedia: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Playback Speed", selection: $rate) {
-                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in
-                    Text("\(speed.formatted())×").tag(speed)
-                }
-            }
-            .fixedSize()
             ReaderMediaPlayer(file: file, audioOnly: audioOnly, rate: rate)
         }
     }
@@ -35,6 +29,7 @@ private struct ReaderMediaPlayer: NSViewRepresentable {
         if (view.player?.currentItem?.asset as? AVURLAsset)?.url != file {
             view.player?.pause()
             view.player = AVPlayer(url: file)
+            if !audioOnly { view.player?.play() }
         }
         view.controlsStyle = audioOnly ? .inline : .floating
         if let player = view.player, player.defaultRate != rate {

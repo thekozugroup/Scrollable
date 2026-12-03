@@ -34,6 +34,7 @@
 //! contains immutable capture revisions and content-addressed attachments.
 
 mod annotations;
+mod attachments;
 mod authors;
 mod backup;
 mod organization;
@@ -66,7 +67,8 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
             AS author_json
         FROM authors a JOIN capture_authors ca ON ca.author = a.id
         WHERE ca.capture = c.seq ORDER BY a.name COLLATE NOCASE, a.name
-    ))";
+    )), (SELECT json_group_array(json_object('path', file, 'kind', kind)) FROM
+        (SELECT file, kind FROM capture_attachments WHERE capture = c.seq ORDER BY position))";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -94,6 +96,9 @@ struct Capture {
     trashed: bool,
     created_at: i64,
     file: Option<PathBuf>,
+    attachments: Vec<attachments::Attachment>,
+    #[serde(skip)]
+    explicit_attachments: bool,
 }
 
 impl Store {
@@ -118,7 +123,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 6 {
+        if version(&db)? < 7 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -138,10 +143,13 @@ impl Store {
             if version(&tx)? == 5 {
                 tx.execute_batch(include_str!("store_v6.sql"))?;
             }
+            if version(&tx)? == 6 {
+                tx.execute_batch(include_str!("store_v7.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 6, "unsupported vault schema version {version}");
+        ensure!(version == 7, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -236,6 +244,32 @@ impl Store {
 
     fn capture(&self, row: &Row<'_>) -> rusqlite::Result<Capture> {
         let spaces = json_strings(row, 14)?;
+        let kind: String = row.get(2)?;
+        let file = row
+            .get::<_, Option<String>>(11)?
+            .map(|name| self.files.join(name));
+        let encoded: String = row.get(17)?;
+        let mut attachments: Vec<attachments::Attachment> = serde_json::from_str(&encoded)
+            .map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    17,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?;
+        let explicit_attachments = !attachments.is_empty();
+        if !explicit_attachments {
+            if let Some(path) = &file {
+                attachments.push(attachments::Attachment {
+                    path: path.clone(),
+                    kind: kind.clone(),
+                });
+            }
+        } else {
+            for attachment in &mut attachments {
+                attachment.path = self.files.join(&attachment.path);
+            }
+        }
         Ok(Capture {
             id: row.get(0)?,
             attribution: row.get(15)?,
@@ -250,7 +284,7 @@ impl Store {
                 })?
             },
             title: row.get(1)?,
-            kind: row.get(2)?,
+            kind,
             body: row.get(3)?,
             url: row.get(4)?,
             space: spaces.first().cloned(),
@@ -261,9 +295,9 @@ impl Store {
             inbox: row.get(8)?,
             trashed: row.get(9)?,
             created_at: row.get(10)?,
-            file: row
-                .get::<_, Option<String>>(11)?
-                .map(|name| self.files.join(name)),
+            file,
+            attachments,
+            explicit_attachments,
             triage: row.get(12)?,
             due_at: row.get(13)?,
         })
@@ -407,6 +441,31 @@ impl Store {
     }
 
     fn write(&self, op: &str, args: &Map<String, Value>) -> Result<Capture> {
+        if let Some(value) = args.get("attachments") {
+            ensure!(
+                !args.contains_key("file"),
+                "use attachments or file, not both"
+            );
+            let supplied: Vec<attachments::Attachment> = serde_json::from_value(value.clone())
+                .context("attachments must be an array of {path, kind}")?;
+            ensure!(
+                supplied.len() <= attachments::MAX_ATTACHMENTS,
+                "too many attachments"
+            );
+            let mut staged = Vec::with_capacity(supplied.len());
+            for item in supplied {
+                attachments::validate_kind(&item.kind)?;
+                staged.push((item.kind, self.copy_attachment(&item.path)?));
+            }
+            let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+            let capture = self.write_capture(&tx, op, args, None, None)?;
+            let capture = self.write_attachment_set(&tx, &capture.id, &staged)?;
+            tx.commit()?;
+            for (_, mut file) in staged {
+                file.disable_cleanup(true);
+            }
+            return Ok(capture);
+        }
         let mut attachment = None;
         if let Some(source) = optional(args, "file")? {
             attachment = Some(self.copy_attachment(Path::new(source))?);
@@ -430,7 +489,13 @@ impl Store {
         imported: Option<(&str, Option<i64>)>,
     ) -> Result<Capture> {
         let id = if op == "save" {
-            let kind = if attachment.is_some() {
+            let kind = if args
+                .get("attachments")
+                .and_then(Value::as_array)
+                .is_some_and(|items| !items.is_empty())
+            {
+                "post"
+            } else if attachment.is_some() {
                 "file"
             } else if optional(args, "url")?.is_some() {
                 "link"
@@ -528,6 +593,12 @@ impl Store {
         ensure!(!capture.title.trim().is_empty(), "title must not be empty");
 
         if attachment.is_some() || args.contains_key("file") {
+            ensure!(
+                imported.is_some() || capture.attachments.len() <= 1,
+                "use attachments to replace a multi-file capture"
+            );
+            tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)", [&id])?;
+
             capture.file = attachment.map(|file| file.path().to_path_buf());
         }
         let stored_file = capture
@@ -596,7 +667,11 @@ impl Store {
                 )?;
             }
         }
-        if args.contains_key("attribution") || args.contains_key("authors") {
+        if args.contains_key("attribution")
+            || args.contains_key("authors")
+            || args.contains_key("file")
+            || attachment.is_some()
+        {
             return self.read(tx, &id);
         }
         Ok(capture)

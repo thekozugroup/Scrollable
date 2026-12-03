@@ -104,6 +104,10 @@ private struct CaptureReaderContent: View {
     @ViewBuilder
     private var content: some View {
         switch kind {
+        case "post":
+            PostReader(capture: item, vault: model.vault) { attachment in
+                postMedia(attachment)
+            }
         case "pdf":
             if let file, let document = PDFDocument(url: file) {
                 AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
@@ -163,6 +167,43 @@ private struct CaptureReaderContent: View {
             savedText(for: file, monospaced: kind == "code")
         default:
             savedText(emptyMessage: "No preview available.")
+        }
+    }
+
+    @ViewBuilder
+    private func postMedia(_ attachment: PostAttachment) -> some View {
+        if let file = attachment.fileURL, FileManager.default.isReadableFile(atPath: file.path) {
+            switch attachment.kind {
+            case "pdf":
+                if let document = PDFDocument(url: file) {
+                    CapturePDFView(document: document, annotations: [], jump: nil, selectionChanged: { _ in })
+                } else {
+                    Text("PDF unavailable.")
+                }
+            case "image":
+                if let image = NSImage(contentsOf: file), image.size.width > 0, image.size.height > 0 {
+                    CaptureImageView(image: image, title: file.lastPathComponent)
+                } else {
+                    Text("Image unavailable.")
+                }
+            case "audio", "video":
+                ReaderMedia(file: file, audioOnly: attachment.kind == "audio")
+            case "markdown", "text", "code":
+                if let text = try? ContentExtraction.readText(file) {
+                    ScrollView {
+                        Text(verbatim: text)
+                            .font(attachment.kind == "code" ? .system(.body, design: .monospaced) : .body)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    Text("Text unavailable.")
+                }
+            default:
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
+        } else {
+            Text("Attachment unavailable.")
         }
     }
 

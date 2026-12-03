@@ -5,6 +5,8 @@ final class ShareViewController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "Reading shared content…")
     private let openButton = NSButton(title: "Open Capture Draft", target: nil, action: nil)
     private var draftURL: URL?
+    private var attachment: SharedAttachment?
+    private var opening = false
     private var loadTask: Task<Void, Never>?
 
     override func loadView() {
@@ -37,18 +39,28 @@ final class ShareViewController: NSViewController {
         guard loadTask == nil else { return }
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         loadTask = Task { [weak self] in
-            let draft = await ShareDraft.load(items)
-            guard let self, !Task.isCancelled else { return }
-            draftURL = draft
-            status.stringValue = draft == nil
-                ? "Share a web link or plain text to create a Scrollable draft."
-                : "Review and save this capture in Scrollable."
-            openButton.isEnabled = draft != nil
+            do {
+                let staged = try await ShareDraft.loadAttachment(items)
+                let draft = if let staged { staged.launchURL } else { await ShareDraft.load(items) }
+                guard let self, !Task.isCancelled else {
+                    try? staged?.discard()
+                    return
+                }
+                attachment = staged
+                draftURL = draft
+                status.stringValue = draft == nil
+                    ? "Share a file, image, web link, or plain text to create a draft."
+                    : "Review and save this capture in Scrollable."
+                openButton.isEnabled = draft != nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.status.stringValue = "Couldn’t prepare the shared attachment. Share one regular file up to 256 MiB."
+            }
         }
     }
 
     @objc private func openDraft() {
-        guard let draftURL else { return }
+        guard let draftURL, !opening else { return }
         let extensionURL = Bundle(for: ShareViewController.self).bundleURL
         let app = extensionURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         guard extensionURL.pathExtension == "appex", app.pathExtension == "app",
@@ -57,6 +69,13 @@ final class ShareViewController: NSViewController {
             return
         }
 
+        do {
+            attachment = try attachment?.publish()
+        } catch {
+            status.stringValue = "Could not stage the attachment for Scrollable."
+            return
+        }
+        opening = true
         openButton.isEnabled = false
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -64,6 +83,7 @@ final class ShareViewController: NSViewController {
             Task { @MainActor in
                 guard let self else { return }
                 if error != nil {
+                    self.opening = false
                     self.status.stringValue = "Could not open Scrollable. Try opening the app first."
                     self.openButton.isEnabled = true
                 } else {
@@ -74,7 +94,10 @@ final class ShareViewController: NSViewController {
     }
 
     @objc private func cancelShare() {
+        guard !opening else { return }
         loadTask?.cancel()
+        try? attachment?.discard()
+        attachment = nil
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 }

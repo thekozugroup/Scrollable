@@ -160,6 +160,14 @@ impl Store {
         let mut exported = 0;
         for capture in captures {
             let capture = capture?;
+            ensure!(
+                capture.attachments.len() <= 1
+                    && capture
+                        .attachments
+                        .first()
+                        .is_none_or(|file| file.kind == capture.kind),
+                "CSV cannot preserve multi-asset posts; create a vault backup instead"
+            );
             exported += 1;
             let mut note_path = String::new();
             if !capture.body.is_empty() {

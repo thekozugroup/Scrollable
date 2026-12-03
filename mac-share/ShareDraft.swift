@@ -2,6 +2,48 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum ShareDraft {
+    @MainActor static func loadAttachment(_ items: [NSExtensionItem], in inbox: URL = SharedAttachment.inbox) async throws -> SharedAttachment? {
+        for provider in items.flatMap({ $0.attachments ?? [] }) {
+            let types = provider.registeredTypeIdentifiers.compactMap(UTType.init)
+            if types.contains(.fileURL) {
+                guard let file = await loadURL(provider), file.isFileURL else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                try Task.checkCancellation()
+                let attachment = try await Task.detached { try SharedAttachment.stage(file, in: inbox) }.value
+                if Task.isCancelled {
+                    try? attachment.discard()
+                    throw CancellationError()
+                }
+                return attachment
+            }
+            if let type = types.first(where: {
+                $0.conforms(to: .data) && !$0.conforms(to: .text) && !$0.conforms(to: .url)
+            }) {
+                var name = provider.suggestedName
+                if let ext = type.preferredFilenameExtension {
+                    let base = name ?? "Attachment"
+                    name = (base as NSString).pathExtension.isEmpty ? "\(base).\(ext)" : base
+                }
+                let attachment: SharedAttachment = try await withCheckedThrowingContinuation { continuation in
+                    _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { file, error in
+                        continuation.resume(with: Result {
+                            guard let file else { throw error ?? CocoaError(.fileReadUnknown) }
+                            // The provider may delete the file as soon as this callback returns.
+                            return try SharedAttachment.stage(file, name: name, in: inbox)
+                        })
+                    }
+                }
+                if Task.isCancelled {
+                    try? attachment.discard()
+                    throw CancellationError()
+                }
+                return attachment
+            }
+        }
+        return nil
+    }
+
     @MainActor static func load(_ items: [NSExtensionItem]) async -> URL? {
         for item in items {
             var url: URL?

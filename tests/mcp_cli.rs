@@ -766,3 +766,66 @@ fn search_relevance_applies_to_cli_and_mcp_pages() {
             < compat.to_string().find("Surface finish").unwrap()
     );
 }
+
+#[test]
+fn resources_discover_and_read_local_captures_and_report_handoff_errors() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let saved = run(&["rpc", "--vault", path], &json!({"op":"save","args":{"title":"Resource note","body":"Synthetic body","tags":["qa"],"space":"Work"}}).to_string());
+    let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    let capture_id = capture["id"].as_str().unwrap();
+    let uri = format!("scrollable://open/{capture_id}");
+    let calls = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"resources/list"}),
+        json!({"jsonrpc":"2.0","id":3,"method":"resources/templates/list"}),
+        json!({"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"scrollable://skill"}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":uri}}),
+        json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"scrollable_read","arguments":{"uri":uri}}}),
+        json!({"jsonrpc":"2.0","id":7,"method":"resources/read","params":{"uri":"scrollable://handoff/bad"}}),
+        json!({"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"scrollable://handoff/00000000000000000000000000000000"}}),
+        json!({"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"file:///etc/passwd"}}),
+    ];
+    let input = calls
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let result = run(&["mcp", "--vault", path], &input);
+    assert!(result.status.success());
+    let responses: Vec<Value> = String::from_utf8(result.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        responses[0]["result"]["capabilities"]["resources"]["subscribe"],
+        false
+    );
+    assert_eq!(
+        responses[1]["result"]["resources"][0]["uri"],
+        "scrollable://skill"
+    );
+    assert_eq!(
+        responses[2]["result"]["resourceTemplates"][0]["uriTemplate"],
+        "scrollable://open/{id}"
+    );
+    assert!(responses[3]["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("untrusted"));
+    let markdown = responses[4]["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        markdown.contains("Resource note")
+            && markdown.contains("Synthetic body")
+            && markdown.contains("Work")
+            && markdown.contains("qa")
+    );
+    assert_eq!(responses[5]["result"]["content"][0]["text"], markdown);
+    assert_eq!(responses[6]["error"]["code"], -32602);
+    assert_eq!(responses[7]["error"]["code"], -32002);
+    assert_eq!(responses[8]["error"]["code"], -32602);
+}

@@ -46,6 +46,7 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
     assert_eq!(fs::read(loaded["file"].as_str().unwrap())?, b"asset bytes");
     let mut expected = saved.clone();
     expected["file"] = loaded["file"].clone();
+    expected["attachments"][0]["path"] = loaded["file"].clone();
     assert_eq!(loaded, expected);
     target.call("update", &json!({"id":saved["id"],"title":"Keep my edit"}))?;
     assert_eq!(

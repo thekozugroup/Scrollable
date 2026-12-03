@@ -35,6 +35,7 @@ fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
     assert_eq!(fs::read(managed)?, b"immutable attachment");
     let mut expected = original.clone();
     expected["file"] = received["file"].clone();
+    expected["attachments"][0]["path"] = received["file"].clone();
     assert_eq!(received, expected);
     assert_eq!(b.call("annotations", &json!({"id":id}))?, json!([note]));
 

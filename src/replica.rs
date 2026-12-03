@@ -30,6 +30,8 @@ struct Payload {
     due_at: Option<i64>,
     created_at: i64,
     asset: Option<Asset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    assets: Option<Vec<PostAsset>>,
     annotations: Vec<Annotation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     authors: Option<Vec<super::authors::Author>>,
@@ -42,6 +44,13 @@ struct Payload {
 struct Asset {
     hash: String,
     extension: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PostAsset {
+    kind: String,
+    asset: Asset,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -121,7 +130,22 @@ impl Store {
                 read.commit()?;
                 (capture, payload, baseline, revision)
             };
-            payload.asset = capture.file.as_deref().map(local_asset).transpose()?;
+            if capture.explicit_attachments {
+                payload.assets = Some(
+                    capture
+                        .attachments
+                        .iter()
+                        .map(|item| {
+                            Ok(PostAsset {
+                                kind: item.kind.clone(),
+                                asset: local_asset(&item.path)?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>>>()?,
+                );
+            } else {
+                payload.asset = capture.file.as_deref().map(local_asset).transpose()?;
+            }
             let payload_hash = payload.hash()?;
             let parent = baseline.as_ref().and_then(|(head, _)| head.clone());
             if baseline
@@ -150,6 +174,11 @@ impl Store {
             };
             if let (Some(asset), Some(file)) = (&payload.asset, &capture.file) {
                 replica.publish_blob(asset, file)?;
+            }
+            if let Some(assets) = &payload.assets {
+                for (asset, file) in assets.iter().zip(&capture.attachments) {
+                    replica.publish_blob(&asset.asset, &file.path)?;
+                }
             }
             let record = Revision {
                 id: id.clone(),
@@ -225,7 +254,22 @@ impl Store {
                         .as_ref()
                         .map(|asset| self.stage_replica_asset(&replica, asset))
                         .transpose()?;
-                    Ok::<_, anyhow::Error>((target, payload, head, attachment))
+                    let files = payload
+                        .assets
+                        .as_ref()
+                        .map(|assets| {
+                            assets
+                                .iter()
+                                .map(|item| {
+                                    Ok((
+                                        item.kind.clone(),
+                                        self.stage_replica_asset(&replica, &item.asset)?,
+                                    ))
+                                })
+                                .collect::<Result<Vec<_>>>()
+                        })
+                        .transpose()?;
+                    Ok::<_, anyhow::Error>((target, payload, head, attachment, files))
                 })
                 .collect::<Result<Vec<_>>>();
             let Ok(mut staged) = staged else {
@@ -240,13 +284,17 @@ impl Store {
                 counts.deferred += 1;
                 continue;
             }
-            for (target, payload, head, attachment) in &mut staged {
+            for (target, payload, head, attachment, files) in &mut staged {
                 if head.is_none() && capture_exists(&tx, target)? {
                     continue;
                 }
                 self.apply_payload(&tx, target, payload, attachment.as_ref())?;
+                if let Some(files) = files {
+                    self.write_attachment_set(&tx, target, files)?;
+                }
                 let mut actual = local_payload(&tx, &self.read(&tx, target)?)?;
                 actual.asset.clone_from(&payload.asset);
+                actual.assets.clone_from(&payload.assets);
                 save_state(&tx, channel, target, *head, &actual.hash()?)?;
                 if head.is_some() {
                     counts.applied += 1
@@ -259,7 +307,12 @@ impl Store {
                 save_state(&tx, channel, id, Some(winner.0), &local_hash)?;
             }
             tx.commit()?;
-            for (_, _, _, attachment) in &mut staged {
+            for (_, _, _, attachment, files) in &mut staged {
+                if let Some(files) = files {
+                    for (_, file) in files {
+                        file.disable_cleanup(true);
+                    }
+                }
                 if let Some(file) = attachment {
                     file.disable_cleanup(true);
                 }
@@ -486,6 +539,21 @@ impl Revision {
                 "invalid or duplicate membership"
             );
         }
+        if let Some(assets) = &payload.assets {
+            ensure!(
+                payload.asset.is_none()
+                    && !assets.is_empty()
+                    && assets.len() <= super::attachments::MAX_ATTACHMENTS,
+                "invalid replica attachment set"
+            );
+            for item in assets {
+                super::attachments::validate_kind(&item.kind)?;
+                ensure!(
+                    is_hash(&item.asset.hash) && safe_extension(&item.asset.extension),
+                    "invalid attachment reference"
+                );
+            }
+        }
         if let Some(asset) = &payload.asset {
             ensure!(
                 is_hash(&asset.hash) && safe_extension(&asset.extension),
@@ -556,6 +624,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         due_at: capture.due_at,
         created_at: capture.created_at,
         asset: None,
+        assets: None,
         annotations,
         authors: Some(capture.authors.clone()),
         attribution: capture.attribution.clone(),

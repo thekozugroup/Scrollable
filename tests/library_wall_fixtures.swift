@@ -1,0 +1,88 @@
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+@main
+struct LibraryWallFixtures {
+    static func main() async throws {
+        let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let images = LibraryImages()
+        let samples = [(1800, 600, 1), (600, 1800, 1), (800, 800, 1), (1800, 600, 6), (1800, 600, 5)]
+        var aspects: [CGFloat] = []
+        for (index, sample) in samples.enumerated() {
+            let path = directory.appendingPathComponent("sample-\(index).jpg")
+            write(path, width: sample.0, height: sample.1, orientation: sample.2)
+            let expected = index == 0 ? 3.0 : index == 2 ? 1.0 : 1.0 / 3.0
+            let metadata = await images.metadata(for: path.path)
+            let ratio = metadata!.aspect!
+            precondition(abs(ratio - expected) < 0.001)
+            aspects.append(ratio)
+            let thumb = await images.thumbnail(for: path.path)!
+            precondition(max(thumb.width, thumb.height) <= LibraryImages.thumbnailLimit)
+            precondition(abs(Double(thumb.width) / Double(thumb.height) - expected) < 0.02)
+            let cached = await images.thumbnail(for: path.path)!
+            precondition(thumb === cached)
+        }
+
+        let replaced = directory.appendingPathComponent("sample-0.jpg")
+        let original = await images.metadata(for: replaced.path)
+        let previousThumbnail = await images.thumbnail(for: replaced.path)!
+        try FileManager.default.removeItem(at: replaced)
+        write(replaced, width: 900, height: 900, orientation: 1)
+        let updated = await images.metadata(for: replaced.path)
+        precondition(updated?.version != original?.version && updated?.aspect == 1)
+        let replacement = await images.thumbnail(for: replaced.path)!
+        precondition(replacement !== previousThumbnail && replacement.width == replacement.height)
+        try FileManager.default.removeItem(at: replaced)
+        let missing = await images.thumbnail(for: replaced.path)
+        precondition(missing == nil)
+
+        for width in [CGFloat(105), 320, 640, 1100] {
+            for gap in [CGFloat(4), 32, 44] {
+                for justified in [false, true] {
+                    let frames = LibraryWallGeometry.frames(
+                        width: width, tileSize: 155, gap: gap, justified: justified, aspects: aspects
+                    ) { index, width in width / aspects[index] + CGFloat(index % 2) * 28 }
+                    precondition(frames.count == aspects.count)
+                    for (index, frame) in frames.enumerated() {
+                        precondition(frame.width > 0 && frame.height > 0 && frame.maxX <= width + 0.001)
+                        for other in frames.prefix(index) {
+                            let dx = max(other.minX - frame.maxX, frame.minX - other.maxX)
+                            let dy = max(other.minY - frame.maxY, frame.minY - other.maxY)
+                            precondition(max(dx, dy) + 0.001 >= gap)
+                        }
+                    }
+                }
+            }
+        }
+        let row = LibraryWallGeometry.frames(width: 600, tileSize: 155, gap: 20, justified: true,
+                                             aspects: [3, 1, 0.5]) { i, w in w / [3, 1, 0.5][i] }
+        precondition(row[0].minY == row[1].minY && abs(row[1].maxX - 600) < 0.001)
+        precondition(row[2].minY > row[1].maxY && row[2].width == 77.5)
+        let masonry = LibraryWallGeometry.frames(width: 340, tileSize: 155, gap: 20, justified: false,
+                                                 aspects: [3, 0.5, 1]) { i, w in w / [3, 0.5, 1][i] }
+        precondition(masonry[2].minX == masonry[0].minX && abs(masonry[2].minY - masonry[0].maxY - 20) < 0.001)
+        let grid = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 32)
+        precondition(grid.count == 4 && grid.width == 224)
+        let inset = LibraryWallGeometry.gridInset
+        let coverHeight = grid.width / LibraryWallGeometry.gridAspect
+        let positions = (0..<grid.count).map { 224 + inset + CGFloat($0) * (grid.width + 32) }
+        precondition(positions == [256, 512, 768, 1024])
+        precondition(coverHeight == 168)
+        precondition(84.5 + coverHeight + LibraryWallGeometry.gridCaptionHeight + 32 == 312.5)
+        let narrow = LibraryWallGeometry.gridColumns(containerWidth: 500, scale: 180, gap: 32)
+        precondition(narrow.count == 1 && narrow.width == 436)
+        print("Library wall fixtures passed")
+    }
+
+    static func write(_ path: URL, width: Int, height: Int, orientation: Int) {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let destination = CGImageDestinationCreateWithURL(path as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        precondition(CGImageDestinationFinalize(destination))
+    }
+}

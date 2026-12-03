@@ -61,6 +61,11 @@ struct ScrollableApp: App {
                 } else if url.host == "search" {
                     model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
                     openWindow(id: "library")
+                } else if url.host == "share" {
+                    guard (try? SharedAttachment.resolve(url)) != nil else { return }
+                    openWindow(id: "library")
+                    NSApp.activate(ignoringOtherApps: true)
+                    NotificationCenter.default.post(name: .init("ScrollableReviewShare"), object: nil)
                 } else if url.host == "capture" {
                     let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                     var draft: [String: String] = [:]

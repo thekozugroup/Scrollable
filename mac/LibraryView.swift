@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,10 +6,12 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
+    @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @State private var imageMetadata: [String: LibraryImages.Metadata] = [:]
     @AppStorage("libraryTileSize") private var tileSize = 155.0
     @AppStorage("libraryTileGap") private var tileGap = 32.0
     @AppStorage("libraryShowNames") private var showNames = true
@@ -120,7 +121,7 @@ struct LibraryView: View {
         else { viewKey = "scope:" + model.scope }
         return Binding {
             let values = try? JSONDecoder().decode([String: LibraryLayout].self, from: savedLayouts)
-            return values?[viewKey] ?? (isInbox ? .list : .masonry)
+            return values?[viewKey] ?? LibraryLayout(rawValue: defaultLayout) ?? (isInbox ? .list : .masonry)
         } set: { layout in
             var values = (try? JSONDecoder().decode([String: LibraryLayout].self, from: savedLayouts)) ?? [:]
             values[viewKey] = layout
@@ -198,7 +199,18 @@ struct LibraryView: View {
                     }
             }
             if let draft = editor {
-                CaptureEditor(draft: draft, spaces: model.spaces, close: { editor = nil }) { fields in
+                CaptureEditor(draft: draft, spaces: model.spaces, close: {
+                    if let attachment = draft.attachment {
+                        do { try attachment.discard() }
+                        catch let error as CocoaError where error.code == .fileNoSuchFile {}
+                        catch { model.error = "Could not remove the staged attachment. \(error.localizedDescription)"; return }
+                    }
+                    editor = nil
+                }) { fields in
+                    var fields = fields
+                    if let attachment = draft.attachment {
+                        fields["file"] = try SharedAttachment.resolve(attachment.id).file.path
+                    }
                     try await model.persistDraft(fields, id: draft.captureID)
                 }
                 .id(draft.id)
@@ -348,11 +360,12 @@ struct LibraryView: View {
             showingSearch = true
             searchFocused = true
         }
-        .onChange(of: model.incomingDraft, initial: true) { _, fields in
-            guard let fields else { return }
-            newCapture(prefill: fields)
-            model.incomingDraft = nil
+        .onChange(of: model.incomingDraft, initial: true) { _, _ in reviewIncomingCapture() }
+        .onChange(of: editor?.id) { _, _ in reviewIncomingCapture() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableReviewShare"))) { _ in
+            reviewIncomingCapture()
         }
+        .onAppear { reviewIncomingCapture() }
         .onChange(of: model.incomingID, initial: true) { _, id in
             guard let id else { return }
             let vault = model.vault
@@ -378,6 +391,7 @@ struct LibraryView: View {
         .onChange(of: model.vault) { _, _ in
             stacks = [:]
             expandedStacks = []
+            imageMetadata = [:]
             aiCapture = nil
             reader = nil
             newTagIDs = []
@@ -924,6 +938,14 @@ struct LibraryView: View {
         .padding(.vertical, 8)
     }
 
+    private var tileScale: Binding<Double> {
+        Binding {
+            min(180, max(75, tileSize.isFinite ? tileSize / 155 * 100 : 100))
+        } set: { value in
+            tileSize = min(180, max(75, value)) / 100 * 155
+        }
+    }
+
     private var displayOptions: some View {
         let currentLayout = layout.wrappedValue
         return VStack(alignment: .leading, spacing: 14) {
@@ -935,18 +957,29 @@ struct LibraryView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityLabel("Layout")
+                Button("Use this layout everywhere") {
+                    defaultLayout = currentLayout.rawValue
+                    savedLayouts = Data()
+                }
+                .buttonStyle(.borderless)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
-                Slider(value: $tileSize, in: 120...280, step: 4) { Text("Tile size") }
-                    .disabled(currentLayout == .list)
+                HStack {
+                    Slider(value: tileScale, in: 75...180, step: 1) { Text("Tile size") }
+                        .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
+                    Text("\(Int(tileScale.wrappedValue.rounded()))%")
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
+                .disabled(currentLayout == .list)
                 Toggle("Show names", isOn: $showNames)
                 Toggle("Show file type", isOn: $showFileType)
             }
             .toggleStyle(.checkbox)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
-                Slider(value: $tileGap, in: 4...44, step: 2) { Text("Masonry and Justified spacing") }
+                Slider(value: $tileGap, in: 4...44, step: 2) { Text("Tile spacing") }
                     .disabled(!currentLayout.usesAdjustableGap)
             }
         }
@@ -962,37 +995,44 @@ struct LibraryView: View {
         let mode = layout.wrappedValue
         let items = visibleCaptures
         let counts = showStacks ? stackCounts : [:]
+        let metadataPaths = model.loading ? [] : items.compactMap { $0.kind == "image" ? $0.file : nil }
         return Group {
             if items.isEmpty && !model.loading && !model.hasMore {
                 emptyResults
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(spacing: 12) {
-                        switch mode {
-                        case .list:
-                            LazyVStack(spacing: 4) {
-                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
-                            }
-                        case .grid:
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize), spacing: 16)], spacing: 16) {
-                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
-                            }
-                        case .masonry, .justified:
-                            CaptureWall(justified: mode == .justified, tileSize: tileSize, gap: tileGap) {
-                                ForEach(items) { item in
-                                    captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0)
-                                        .layoutValue(key: CaptureAspect.self, value: aspect(item))
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            switch mode {
+                            case .list:
+                                LazyVStack(spacing: 4) {
+                                    ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
+                                }
+                            case .grid:
+                                let grid = LibraryWallGeometry.gridColumns(
+                                    containerWidth: geometry.size.width, scale: tileScale.wrappedValue, gap: tileGap
+                                )
+                                let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: tileGap), count: grid.count)
+                                LazyVGrid(columns: columns, spacing: tileGap) {
+                                    ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
+                                }
+                            case .masonry, .justified:
+                                CaptureWall(justified: mode == .justified, tileSize: tileSize, gap: tileGap) {
+                                    ForEach(items) { item in
+                                        captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0)
+                                            .layoutValue(key: CaptureAspect.self, value: aspect(item))
+                                    }
                                 }
                             }
+                            if model.loading {
+                                ProgressView().controlSize(.small).accessibilityLabel("Loading Captures")
+                            } else if model.hasMore {
+                                Button("Load More", action: model.loadMore)
+                            }
                         }
-                        if model.loading {
-                            ProgressView().controlSize(.small).accessibilityLabel("Loading Captures")
-                        } else if model.hasMore {
-                            Button("Load More", action: model.loadMore)
-                        }
+                        .padding(mode == .grid ? LibraryWallGeometry.gridInset : 14)
                     }
-                    .padding(14)
                 }
             }
         }
@@ -1001,6 +1041,15 @@ struct LibraryView: View {
                 selectOnly(nil)
                 resultsFocused = true
             }
+        }
+        .task(id: metadataPaths) {
+            guard !metadataPaths.isEmpty else { return }
+            var values: [String: LibraryImages.Metadata] = [:]
+            for path in Set(metadataPaths) {
+                guard !Task.isCancelled else { return }
+                values[path] = await LibraryImages.shared.metadata(for: path)
+            }
+            if !Task.isCancelled { imageMetadata = values }
         }
         .onDrop(of: [.fileURL, .url, .plainText], isTargeted: nil, perform: dropCaptures)
         .focusable()
@@ -1030,6 +1079,10 @@ struct LibraryView: View {
                 }
             }
             guard press.modifiers.intersection([.command, .control, .option]).isEmpty else { return .ignored }
+            if layout.wrappedValue != .list, ["+", "=", "-"].contains(press.characters) {
+                tileScale.wrappedValue += press.characters == "-" ? -10 : 10
+                return .handled
+            }
             return handleLibraryKey(press.key, extending: press.modifiers.contains(.shift))
         }
     }
@@ -1431,9 +1484,8 @@ struct LibraryView: View {
     }
 
     private func aspect(_ item: Capture) -> CGFloat {
-        // shortcut: use kind-based proportions until capture metadata includes image dimensions.
         switch item.kind {
-        case "image": return 1.1
+        case "image": return item.file.flatMap { imageMetadata[$0]?.aspect } ?? 1
         case "video": return 1.6
         case "pdf": return 0.72
         default: return 1.45
@@ -1448,14 +1500,12 @@ struct LibraryView: View {
             resultsFocused = true
         } label: {
             Group {
-                if mode != .list {
+                if mode == .grid {
+                    gridTile(item, active: active)
+                } else if mode != .list {
                     VStack(alignment: .leading, spacing: 0) {
-                        if mode == .grid {
-                            preview(item).frame(height: max(72, tileSize * 0.72)).clipped()
-                        } else {
-                            Color.clear.aspectRatio(aspect(item), contentMode: .fit)
-                                .overlay { preview(item).clipped() }
-                        }
+                        Color.clear.aspectRatio(aspect(item), contentMode: .fit)
+                            .overlay { preview(item).clipped() }
                         if showNames || showFileType { caption(item).padding(10) }
                     }
                 } else {
@@ -1470,10 +1520,15 @@ struct LibraryView: View {
                     .padding(8)
                 }
             }
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(active ? Color.accentColor : Color.secondary.opacity(0.16), lineWidth: active ? 2 : 1))
+            .background(mode == .grid ? Color.clear : Color(nsColor: .controlBackgroundColor),
+                        in: RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                if mode != .grid {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(active ? Color.accentColor : Color.secondary.opacity(0.16),
+                                      lineWidth: active ? 2 : 1)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1520,6 +1575,41 @@ struct LibraryView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
+    private func gridTile(_ item: Capture, active: Bool) -> some View {
+        let ext = item.file.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
+        let suffix = ext.isEmpty ? "" : "." + ext
+        let filename = item.title.lowercased().hasSuffix(suffix.lowercased()) ? item.title : item.title + suffix
+        return VStack(spacing: 0) {
+            Color.clear.aspectRatio(LibraryWallGeometry.gridAspect, contentMode: .fit)
+                .overlay { preview(item) }
+                .overlay(alignment: .topLeading) {
+                    if showFileType {
+                        Text(ext.isEmpty ? item.kind.capitalized : ext.uppercased())
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 4))
+                            .padding(4)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if active {
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2)
+                    }
+                }
+            if showNames {
+                Text(filename)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: LibraryWallGeometry.gridCaptionHeight)
+            }
+        }
+    }
+
     private func caption(_ item: Capture) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if showNames {
@@ -1537,7 +1627,7 @@ struct LibraryView: View {
     private func preview(_ item: Capture) -> some View {
         Group {
             if item.kind == "image", let file = item.file {
-                CaptureThumbnail(path: file)
+                CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: icon(item.kind)).font(.title3)
@@ -1707,7 +1797,7 @@ struct LibraryView: View {
                 Button {
                     createPicker = false
                     switch choice.0 {
-                    case "Media": model.importFiles()
+                    case "Media": model.reviewMediaCapture()
                     case "Record": QuickCaptureMenu.recordVoice(model: model)
                     default: newCapture(prefill: ["kind": choice.0.lowercased()])
                     }
@@ -1721,7 +1811,23 @@ struct LibraryView: View {
         }.padding(14).frame(width: 180)
     }
 
+    private func reviewIncomingCapture() {
+        guard editor == nil else { return }
+        if let fields = model.incomingDraft {
+            newCapture(prefill: fields)
+            model.incomingDraft = nil
+        } else if let attachment = SharedAttachment.next() {
+            var draft = CaptureDraft()
+            draft.attachment = attachment
+            draft.kind = ContentExtraction.attachmentKind(for: attachment.file)
+            draft.title = attachment.file.lastPathComponent
+            draft.spaces = model.space.map { [$0] } ?? []
+            editor = draft
+        }
+    }
+
     private func newCapture(prefill: [String: String] = [:]) {
+        guard editor?.attachment == nil else { return }
         var draft = CaptureDraft()
         draft.kind = prefill["kind"] ?? (prefill["url"] == nil ? "note" : "link")
         draft.title = prefill["title"] ?? ""
@@ -1753,12 +1859,20 @@ struct LibraryView: View {
 
 private struct CaptureThumbnail: View {
     let path: String
-    @State private var thumbnail: NSImage?
+    let version: LibraryImages.Version?
+    @State private var thumbnail: CGImage?
+    @State private var nearViewport = false
+
+    private struct Request: Equatable {
+        let path: String
+        let version: LibraryImages.Version?
+        let visible: Bool
+    }
 
     var body: some View {
         GeometryReader { geometry in
             if let thumbnail {
-                Image(nsImage: thumbnail)
+                Image(decorative: thumbnail, scale: 1)
                     .resizable()
                     .scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
@@ -1769,21 +1883,17 @@ private struct CaptureThumbnail: View {
             }
         }
         .clipped()
-        .task(id: path) {
+        .onGeometryChange(for: Bool.self) { geometry in
+            let space = NamedCoordinateSpace.scrollView(axis: .vertical)
+            guard let viewport = geometry.bounds(of: space) else { return true }
+            return CGRect(origin: .zero, size: viewport.size).insetBy(dx: 0, dy: -240)
+                .intersects(geometry.frame(in: space))
+        } action: { nearViewport = $0 }
+        .task(id: Request(path: path, version: version, visible: nearViewport)) {
             thumbnail = nil
-            let file = path
-            let image = await Task.detached(priority: .utility) {
-                let options = [kCGImageSourceShouldCache: false] as CFDictionary
-                guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, options) else { return nil as CGImage? }
-                return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 640
-                ] as CFDictionary)
-            }.value
-            if !Task.isCancelled, let image {
-                thumbnail = NSImage(cgImage: image, size: .zero)
-            }
+            guard nearViewport else { return }
+            let image = await LibraryImages.shared.thumbnail(for: path)
+            if !Task.isCancelled { thumbnail = image }
         }
     }
 }
@@ -1792,6 +1902,7 @@ private struct CaptureDraft: Identifiable {
     let id = UUID()
     let captureID: String?
     let originalURL: String?
+    var attachment: SharedAttachment?
     var kind: String
     var title: String
     var body: String
@@ -1844,6 +1955,7 @@ private struct CaptureDraft: Identifiable {
 
 private struct CaptureEditor: View {
     @State private var saving = false
+    @State private var saved = false
     @State private var failure: String?
     @State var draft: CaptureDraft
     let spaces: [String]
@@ -1855,6 +1967,9 @@ private struct CaptureEditor: View {
             Text(draft.captureID == nil ? "New " + draft.kind.capitalized : "Edit Capture").font(.title2.weight(.semibold))
             Form {
                 TextField("Title", text: $draft.title)
+                if let attachment = draft.attachment {
+                    LabeledContent("Attachment", value: attachment.file.lastPathComponent)
+                }
                 if draft.kind == "quote" { TextField("Attribution", text: $draft.attribution) }
                 if draft.kind == "link" || !draft.url.isEmpty { TextField("URL", text: $draft.url) }
                 if !spaces.isEmpty || !draft.spaces.isEmpty {
@@ -1874,12 +1989,15 @@ private struct CaptureEditor: View {
                     saving = true
                     Task {
                         defer { saving = false }
-                        do { try await save(draft.fields); close() }
-                        catch { failure = error.localizedDescription }
+                        do {
+                            try await save(draft.fields)
+                            saved = true
+                            close()
+                        } catch { failure = error.localizedDescription }
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!draft.canSave || saving)
+                .disabled(!draft.canSave || saving || saved)
             }
         }
         .disabled(saving)
@@ -1989,7 +2107,7 @@ private struct LaterEditor: View {
 private enum LibraryLayout: String, Codable, CaseIterable {
     case grid = "Grid", masonry = "Masonry", justified = "Justified", list = "List"
 
-    var usesAdjustableGap: Bool { self == .masonry || self == .justified }
+    var usesAdjustableGap: Bool { self != .list }
 
     var icon: String {
         switch self {
@@ -2029,41 +2147,12 @@ private struct CaptureWall: Layout {
     }
 
     private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
-        guard !subviews.isEmpty, width > 0 else { return [] }
-        let tileSize = tileSize.isFinite ? min(max(tileSize, 120), 280) : 155
-        let gap = gap.isFinite ? min(max(gap, 0), 44) : 32
-        let columns = max(1, Int((width + gap) / (tileSize + gap)))
-        let columnWidth = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)
-        if justified {
-            var frames: [CGRect] = []
-            var y: CGFloat = 0
-            for start in stride(from: 0, to: subviews.count, by: columns) {
-                let row = subviews[start..<min(start + columns, subviews.count)]
-                let ratio = row.reduce(CGFloat.zero) { $0 + $1[CaptureAspect.self] }
-                let available = width - gap * CGFloat(row.count - 1)
-                let fillHeight = available / ratio
-                let imageHeight = row.count == columns ? fillHeight : min(fillHeight, columnWidth)
-                var x: CGFloat = 0
-                var rowHeight: CGFloat = 0
-                for subview in row {
-                    let itemWidth = imageHeight * subview[CaptureAspect.self]
-                    let height = subview.sizeThatFits(ProposedViewSize(width: itemWidth, height: nil)).height
-                    frames.append(CGRect(x: x, y: y, width: itemWidth, height: height))
-                    rowHeight = max(height, rowHeight)
-                    x += itemWidth + gap
-                }
-                y += rowHeight + gap
-            }
-            return frames
-        }
-
-        var heights = Array(repeating: CGFloat.zero, count: columns)
-        return subviews.map { subview in
-            let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            let height = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
-            let frame = CGRect(x: CGFloat(column) * (columnWidth + gap), y: heights[column], width: columnWidth, height: height)
-            heights[column] = frame.maxY + gap
-            return frame
+        let views = Array(subviews)
+        return LibraryWallGeometry.frames(
+            width: width, tileSize: tileSize, gap: gap, justified: justified,
+            aspects: views.map { $0[CaptureAspect.self] }
+        ) { index, width in
+            views[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
     }
 }

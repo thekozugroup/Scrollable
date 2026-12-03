@@ -36,7 +36,7 @@ impl Store {
         let snapshot = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let count = {
             let mut statement =
-                snapshot.prepare("SELECT DISTINCT file FROM captures WHERE file IS NOT NULL")?;
+                snapshot.prepare("SELECT file FROM captures WHERE file IS NOT NULL UNION SELECT file FROM capture_attachments")?;
             let names = statement.query_map([], |row| row.get::<_, String>(0))?;
             let mut count = 0;
             for name in names {
