@@ -10,6 +10,7 @@ struct LibraryView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.openSettings) private var openSettings
     @State private var imageMetadata: [String: LibraryImages.Metadata] = [:]
     @AppStorage("libraryTileSize") private var tileSize = 155.0
@@ -181,7 +182,8 @@ struct LibraryView: View {
                 }
                 .frame(width: displayedSidebarWidth)
                 .background(sidebarSurface)
-                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+                sidebarSurface.frame(width: 4)
+                    .overlay(alignment: .trailing) { Color(nsColor: .separatorColor).frame(width: 1 / displayScale) }
                     .overlay {
                         Color.clear.frame(width: 10).contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
@@ -218,7 +220,7 @@ struct LibraryView: View {
             HSplitView {
                 VStack(spacing: 0) {
                     header
-                    Divider()
+                    Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
                     if directory == .spaces {
                         spacesDirectory
                     } else {

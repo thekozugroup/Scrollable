@@ -70,6 +70,8 @@ struct LibraryWallFixtures {
         precondition(positions == [256, 512, 768, 1024])
         precondition(coverHeight == 168)
         precondition(84.5 + coverHeight + LibraryWallGeometry.gridCaptionHeight + 32 == 312.5)
+        let wide = LibraryWallGeometry.gridColumns(containerWidth: 1504, scale: 100, gap: 32)
+        precondition(wide.count == 5 && abs(wide.width - 262.4) < 0.001)
         let narrow = LibraryWallGeometry.gridColumns(containerWidth: 500, scale: 180, gap: 32)
         precondition(narrow.count == 1 && narrow.width == 436)
         print("Library wall fixtures passed")
