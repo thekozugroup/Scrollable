@@ -61,10 +61,8 @@ final class ShareViewController: NSViewController {
 
     @objc private func openDraft() {
         guard let draftURL, !opening else { return }
-        let extensionURL = Bundle(for: ShareViewController.self).bundleURL
-        let app = extensionURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        guard extensionURL.pathExtension == "appex", app.pathExtension == "app",
-              Bundle(url: app)?.bundleIdentifier == "org.thekozugroup.Scrollable" else {
+        guard let app = Self.containingApp(executableURL: Bundle.main.executableURL)
+            ?? Self.containingApp(executableURL: Bundle(for: ShareViewController.self).executableURL) else {
             status.stringValue = "Could not locate the containing Scrollable app."
             return
         }
@@ -91,6 +89,20 @@ final class ShareViewController: NSViewController {
                 }
             }
         }
+    }
+
+    nonisolated static func containingApp(executableURL: URL?) -> URL? {
+        guard let executableURL, executableURL.isFileURL else { return nil }
+        let executable = executableURL.standardizedFileURL
+        let suffix = ["Contents", "PlugIns", "ScrollableShare.appex", "Contents", "MacOS", "ScrollableShare"]
+        let components = executable.pathComponents
+        guard components.count > suffix.count, Array(components.suffix(suffix.count)) == suffix,
+              (components[components.count - suffix.count - 1] as NSString).pathExtension == "app" else {
+            return nil
+        }
+        // Use the embedded executable's outer bundle even when sandboxing prevents reading its Info.plist.
+        return URL(fileURLWithPath: NSString.path(withComponents: Array(components.dropLast(suffix.count))),
+                   isDirectory: true)
     }
 
     @objc private func cancelShare() {
