@@ -1,0 +1,94 @@
+# Build 144 MCP contract inventory
+
+## Scope and evidence
+
+On 3 December 2026, the build 144 helper (server version 2.0.0) ran with an explicit `--vault` pointing to a disposable copy of the synthetic fixture. The server was initialized over newline-delimited JSON-RPC with MCP protocol `2025-06-18`. Discovery was read with `--allow-write` and the fixture's existing access settings. Negative calls used missing IDs, invalid arguments, or a disabled Trash scope; no existing capture was modified, no provider or external URL was contacted, and no private code or binary internals were inspected. The reference process was terminated and waited for after each session. MCP annotations and schema descriptions are advertised contracts; the negative tests are actual observations. A safe negative test does not prove all valid behavior.
+
+With that fixture, `tools/list` advertised **eight** tools: `resurf_find`, `resurf_get`, `resurf_read`, `resurf_create`, `resurf_submit`, `resurf_update`, `resurf_organize`, and `resurf_comment`. A separate read-only discovery returned the first three. `resurf_trash` was not advertised under the fixture's access settings, but a direct call returned a structured Trash `scope_denied` error. Its enabled schema and behavior were not measured; absence from this list must not be interpreted as absence from the build.
+
+Every advertised tool's input schema is an object with `additionalProperties: false`. Unless marked required below, a property is optional in its schema. Runtime validation can impose additional constraints.
+
+## Input schemas and effects
+
+Types below: `s` = string, `b` = boolean, `i` = integer, `s[]` = array of strings, `obj` = object. Defaults and bounds are as advertised.
+
+### `resurf_find`
+
+- `query: s`; `cursor: s`; `limit: i` (1–200, default 20; described default 5 and maximum 50 for context).
+- `include: s` (`brief|summary|context`, default `brief`); `order: s` (`asc|desc`, default `desc`); `sort: s` (`relevance|created|updated|opened`).
+- `pinned: b`; `state: s` (`active|deleted|all`, default `active`); `triage: s` (`inbox|later|archived`); `words_only: b` (default false).
+- `spaces: s[]`; `space_match: s` (`all|any`, default `any`); `tags: s[]`; `tag_match: s` (`all|any`, default `all`); `types: s[]`.
+
+Effect: read-only search. Advertised hints: readOnly=true, destructive=false, idempotent=true, openWorld=false. Invalid `limit: 0` returned `isError: true`, structured `invalid_input` with the limit and maximum.
+
+### `resurf_get`
+
+- **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.
+- `include_images: b` (default false); `require_all: b` (default false); `size: i` (128–1024, default 512 for previews). Description limits image previews to 20 captures and 8 MiB overall.
+
+Effect: read-only hydration. Hints: readOnly=true, destructive=false, idempotent=true, openWorld=false. `ids: []` returned structured `invalid_input`; `ids: ["missing"]` returned `not_found`, a failed item, and `isError: true`.
+
+### `resurf_read`
+
+- **Required:** `uri: s` (minimum length 1), described for handoff, open, HTTPS open URL, or registered file URI.
+- `size: i` (0–4096, default 2048; description allows 0 or 128–4096 for image files).
+
+Effect: read-only content retrieval. Hints: readOnly=true, destructive=false, idempotent=true, openWorld=false. `file:///etc/passwd` returned an error text block and `isError: true`; no content was returned. This tool does not advertise an output schema and its text error was not a structured envelope.
+
+### `resurf_create`
+
+- `markdown: s` (minimum length 1), `url: s`, or `file_path: s`; runtime requires exactly one.
+- `title: s`, `description: s`, `source_app: s`, `source_url: s`, `create_spaces: b` (default false).
+- `spaces: s[]` (maximum 50, each nonempty); `tags: s[]` (maximum 100, each nonempty).
+
+Effect: creates a note, link, or local-file capture; its description says link capture may fetch a URL and create-spaces may create Spaces. Hints: readOnly=false, destructive=false, idempotent=false, openWorld=true. Empty arguments and simultaneous markdown plus URL each returned structured `invalid_input`; no URL was fetched.
+
+### `resurf_submit`
+
+- **Required:** `request: obj`; `attachment_paths: obj` with string values.
+- Description identifies CaptureRequest v1 item content variants `text`, `link`, `asset`, and `remoteAsset`; schema does not specify the request object's inner fields.
+
+Effect: bulk submission may create captures, read specified local attachments, and fetch remote assets according to its description. Hints: readOnly=false, destructive=false, idempotent=false, openWorld=true. Missing `request` returned structured `invalid_input`. No file or remote asset was submitted in this inventory.
+
+### `resurf_update`
+
+- **Required:** `id: s`.
+- `title`, `description`, `source_url`, `source_app`, `quote_attribution`: `s`; `pin: b`; `triage: s` (`inbox|later|archived`); `if_version: i`; `create_spaces: b` (default false).
+- `add_tags`, `remove_tags`, `add_spaces`, `remove_spaces`, `add_comments`, `remove_comments`: `s[]`.
+- `update_comments`: array of objects with **required** `id: s` and `text: s`, and no additional properties.
+
+Effect: metadata, organization and comment mutations; description says removing a highlight's comment removes that highlight. Adding comments is non-idempotent; empty text metadata values clear corresponding fields. Hints: readOnly=false, destructive=true, idempotent=false, openWorld=false. Missing ID returned structured `invalid_input`. Split Add/Organize permission behavior for mixed patches was not tested in this inventory.
+
+### `resurf_organize`
+
+- **Required:** `id: s`.
+- `pin: b`; `triage: s` (`inbox|later|archived`); `if_version: i`; `create_spaces: b` (default false).
+- `add_tags`, `remove_tags`, `add_spaces`, `remove_spaces`: `s[]`.
+
+Effect: changes pin, triage, tags and Spaces; description says not note content. Hints: readOnly=false, destructive=true, idempotent=true, openWorld=false. A pin request for `missing` returned structured `not_found`.
+
+### `resurf_comment`
+
+- **Required:** `id: s`, `text: s` (1–10,000 characters per schema).
+
+Effect: appends an AI-attributed comment; repeating may add another. Hints: readOnly=false, destructive=false, idempotent=false, openWorld=false. Commenting on `missing` returned structured `not_found`.
+
+## Outputs and resources
+
+The seven tools other than `resurf_read` advertise the same output schema: object, no additional properties; required `schemaVersion: s`, `command: s`, `ok: b`, `warnings: array`, `meta: obj`; optional `data: obj`, `error: obj`, `page: object|null`, and `requestId: s`. In the negative tests, their tool results included both a JSON text block and `structuredContent`, with `isError: true`; failures used `resurf.cli/v1` and error objects with `code`, `message`, `retryable`, and sometimes `details`. Read's failed URI produced text and `isError`, without `structuredContent`.
+
+The reference listed `resurf://skill` as a Markdown resource and advertised templates `resurf://handoff/{id}`, `resurf://open/{id}`, and `resurf://file/{captureId}/{fileId}`. Prior synthetic resource observations, including Markdown open and registered-file reads, are in [agent handoffs QA](qa/agent-handoffs.md). Successful reference handoff creation, expiry, and contents remain unmeasured.
+
+## Discrepancies for a Rust implementer
+
+This comparison uses `tools/list` from the available pass5 Scrollable binary with all three local permissions enabled; it may not reflect later working-tree edits. Local `scrollable_*` names and `scrollable.cli/v1` identity are intentional differences. Retain existing security boundaries: reference support for server-side arbitrary `file_path` is not a reason to expose unrestricted local file access.
+
+1. **Find schema:** local `scrollable_find` advertises `query`, `types`, `tags`, `spaces`, matching modes, active/deleted state, triage, cursor and limit, plus local scope, preference and offset. It does not advertise reference `include`, `order`, `pinned`, `sort`, `words_only`, or `state: all`. Reference has richer output interpretation and refinements; verify behavior before asserting full parity.
+2. **Get/read schema:** local get lacks `include_images` and `size`; local read lacks `size`. Reference advertises image resizing and up to 8 MiB; local attachment behavior and limits differ. Do not treat image previews as verified by this inventory.
+3. **Create/submit:** local create accepts markdown, URL, title, tags but not reference description, source fields, spaces or create-spaces. Local submit takes only `request`, not `attachment_paths`, and supports a narrower content model and different retry contract. The reference's arbitrary-file input is intentionally outside the local safe boundary.
+4. **Update/organize/comment:** local update lacks `if_version`, description, source app, attribution and all comment-editing fields; organize lacks `if_version` and `create_spaces`. Local tools add `due_at`. Local `scrollable_comment` schema declares string fields but does not advertise reference's text length constraints. Reference comment deletion can remove a highlight and requires separate safety and data-model analysis.
+5. **Trash and permission shape:** local legacy `update` exposes `trashed` under Trash permission; no prefixed Trash tool was advertised by the observed local binary. Reference Trash schema under enabled permission and live reference revocation remain untested. Prior local changes provide structured `scope_denied` for five prefixed write tools; confirm actual running binary/version before relying on them.
+6. **Errors and metadata:** reference negative cases for find/get/create/submit/update/organize/comment are structured tool results. Local implementations may return JSON-RPC errors or plain text for comparable validation and write failures. Match useful error categories without claiming identical vendor metadata or error wording; preserve legacy clients.
+7. **Discoverability and annotations:** reference tool declarations include the hints listed above and output schemas for seven tools. Compare annotations and output schemas for each local tool before changing them; `resurf_read` has no advertised output schema.
+
+No positive writes, live reference settings mutations, file access beyond the synthetic fixture, arbitrary file reads, remote fetches, comment deletion, Trash mutation, or successful reference handoff was attempted in this inventory.

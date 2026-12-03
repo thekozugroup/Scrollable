@@ -67,7 +67,22 @@ enum ContentExtraction {
         return "file"
     }
 
+    struct WebArticle {
+        let sourceURL: URL
+        let finalURL: URL
+        let title: String
+        let body: String
+
+        var fields: [String: Any] {
+            ["title": title, "kind": "link", "body": body, "url": sourceURL.absoluteString]
+        }
+    }
+
     static func fields(forLink url: URL) async throws -> [String: Any] {
+        try await webArticle(from: url).fields
+    }
+
+    static func webArticle(from url: URL) async throws -> WebArticle {
         guard isWebURL(url) else { throw URLError(.unsupportedURL) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -79,10 +94,10 @@ enum ContentExtraction {
 
         var request = URLRequest(url: url)
         request.setValue("text/html, application/xhtml+xml, text/plain", forHTTPHeaderField: "Accept")
-        let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects())
+        let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects(source: url))
         guard let response = response as? HTTPURLResponse,
-              let finalURL = response.url, isWebURL(finalURL),
-              (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+              let finalURL = response.url, allowsWebNavigation(from: url, to: finalURL),
+              (200..<300).contains(response.statusCode), !isAttachment(response) else { throw URLError(.badServerResponse) }
 
         let mime = response.mimeType?.lowercased()
         let isHTML = mime == "text/html" || mime == "application/xhtml+xml"
@@ -99,7 +114,24 @@ enum ContentExtraction {
         let result = try isHTML ? article(from: data, encoding: response.textEncodingName, fallbackTitle: fallbackTitle) :
             (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)))
         guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
-        return ["title": result.0, "kind": "link", "body": result.1, "url": url.absoluteString]
+        return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1)
+    }
+
+    static func allowsWebNavigation(from source: URL, to target: URL) -> Bool {
+        guard isWebURL(source), isWebURL(target),
+              source.host?.lowercased() == target.host?.lowercased() else { return false }
+        let sourceHTTPS = source.scheme?.lowercased() == "https"
+        let targetHTTPS = target.scheme?.lowercased() == "https"
+        let sourcePort = source.port ?? (sourceHTTPS ? 443 : 80)
+        let targetPort = target.port ?? (targetHTTPS ? 443 : 80)
+        return (sourceHTTPS == targetHTTPS && sourcePort == targetPort)
+            || (!sourceHTTPS && sourcePort == 80 && targetHTTPS && targetPort == 443)
+    }
+
+    static func isAttachment(_ response: HTTPURLResponse) -> Bool {
+        response.value(forHTTPHeaderField: "Content-Disposition")?
+            .split(separator: ";", maxSplits: 1).first?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "attachment"
     }
 
     static func isWebURL(_ url: URL) -> Bool {
@@ -225,9 +257,14 @@ enum ContentExtraction {
     }
 
     private final class WebRedirects: NSObject, URLSessionTaskDelegate {
+        let source: URL
+        init(source: URL) { self.source = source }
+
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
-            guard let url = request.url, ContentExtraction.isWebURL(url) else { return nil }
+            guard let previous = response.url, let url = request.url,
+                  ContentExtraction.allowsWebNavigation(from: source, to: url),
+                  ContentExtraction.allowsWebNavigation(from: previous, to: url) else { return nil }
             return request
         }
     }

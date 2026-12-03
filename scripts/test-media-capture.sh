@@ -24,5 +24,5 @@ for source in "$work"/source/*.swift; do
 done
 module_cache="${SCROLLABLE_SWIFT_CACHE:-$work/swift-cache}"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-cache-path "$module_cache" \
-    "${sources[@]}" "$root/tests/media_capture_fixtures.swift" -o "$app/Contents/MacOS/MediaCaptureFixtures"
+    "${sources[@]}" "$root/tests/media_capture_fixtures.swift" "$root/tests/agent_selection_fixtures.swift" -o "$app/Contents/MacOS/MediaCaptureFixtures"
 "$app/Contents/MacOS/MediaCaptureFixtures" "$work/fixtures"

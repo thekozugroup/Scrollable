@@ -76,6 +76,7 @@ enum VaultRPC {
 final class LibraryModel: ObservableObject {
     @Published var items: [Capture] = []
     @Published var spaces: [String] = []
+    @Published private(set) var spaceCounts: [String: Int] = [:]
     @Published var tags: [String] = []
     @Published var areas: [String] = []
     @Published var spaceAreas: [String: String] = [:]
@@ -124,16 +125,23 @@ final class LibraryModel: ObservableObject {
     }
 
     func switchVault(_ url: URL) {
+        if vault != url {
+            do { try WidgetBridge.shared.clear() }
+            catch { self.error = "Could not clear widget data: \(error.localizedDescription)"; return }
+            incomingID = nil
+        }
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
         items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]
+        spaceCounts = [:]; scopeCounts = [:]; totalCount = 0
         refresh()
     }
 
     func refresh() {
         scheduleRefresh(delay: false)
         LaterNotifications.shared.reconcile()
+        WidgetBridge.shared.refresh(model: self)
     }
 
     private func scheduleRefresh(delay: Bool = true) {
@@ -190,7 +198,7 @@ final class LibraryModel: ObservableObject {
             } else { items = page }
             hasMore = page.count == pageSize
             if !append {
-                let names = try JSONDecoder().decode([String].self, from: await VaultRPC.call("spaces", [:], vault: target))
+                let summaries = try JSONDecoder().decode([SpaceCount].self, from: await VaultRPC.call("space_counts", [:], vault: target))
                 let labels = try JSONDecoder().decode([String].self, from: await VaultRPC.call("tags", [:], vault: target))
                 guard generation == number else { return }
                 let groups = try JSONDecoder().decode([Area].self, from: await VaultRPC.call("areas", [:], vault: target))
@@ -201,7 +209,8 @@ final class LibraryModel: ObservableObject {
                 guard generation == number else { return }
                 scopeCounts = counts
                 totalCount = count
-                spaces = names; tags = labels; areas = groups.map(\.name)
+                spaces = summaries.map(\.name); tags = labels; areas = groups.map(\.name)
+                spaceCounts = Dictionary(uniqueKeysWithValues: summaries.map { ($0.name, $0.count) })
                 spaceAreas = Dictionary(uniqueKeysWithValues: groups.flatMap { area in area.spaces.map { ($0, area.name) } })
             }
         } catch {
@@ -244,6 +253,11 @@ final class LibraryModel: ObservableObject {
     func addSpace(_ name: String) {
         let target = vault
         Task { await perform("add_space", ["name": name], at: target) }
+    }
+
+    private struct SpaceCount: Decodable {
+        let name: String
+        let count: Int
     }
 
     private struct Area: Decodable {

@@ -5,6 +5,7 @@ struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @State private var query = ""
 
     private let sections = [
@@ -74,6 +75,17 @@ struct ScrollableSettings: View {
                 default:
                     Form {
                         LaterNotificationSettings()
+                        Toggle("Share captures with Resurface widget", isOn: Binding(
+                            get: { widgetEnabled },
+                            set: { enabled in
+                                if !enabled {
+                                    do { try WidgetBridge.shared.clear() }
+                                    catch { model.error = "Could not clear widget data: \(error.localizedDescription)"; return }
+                                }
+                                widgetEnabled = enabled
+                                if enabled { WidgetBridge.shared.refresh(model: model) }
+                            }
+                        ))
                         LabeledContent("Library folder") {
                             Text(model.vault.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                         }

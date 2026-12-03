@@ -6,7 +6,7 @@ The reference `initialize` advertised resources with `listChanged: false` and `s
 
 A malformed handoff ID returned -32602 for `resources/read` and a tool error for `resurf_read`. A syntactically valid 32-character lowercase hexadecimal ID absent from the fixture returned -32002 for `resources/read` and a tool error for `resurf_read`. The reference error says the handoff may belong to another library or be older than 30 days. No real handoff was present, and no supported CLI operation to create one was observed. Successful handoff contents, persistence, and expiry were not measured.
 
-Scrollable advertises `scrollable://skill`, `scrollable://open/{id}`, `scrollable://handoff/{id}`, and managed attachment resource templates. `create_handoff` stores an ordered list of 1–1000 existing capture IDs in the selected vault and returns a random 32-character link. The native selection and capture menus offer **Copy Agent Handoff Link**. The ID is valid for 30 days from creation; another vault cannot resolve it. The token is a bearer link for anyone with access to the selected vault and its MCP server.
+Scrollable advertises `scrollable://skill`, `scrollable://open/{id}`, `scrollable://handoff/{id}`, and managed attachment resource templates. `create_handoff` stores an ordered list of 1–1000 existing capture IDs in the selected vault and returns a random 32-character link. The native **Send to Agent** sheet offers **Copy MCP Link** after the user confirms their agent is connected to this vault through MCP. The ID is valid for 30 days from creation; another vault cannot resolve it. The token is a bearer link for anyone with access to the selected vault and its MCP server.
 
 `resources/read` and `scrollable_read` resolve the same handoff Markdown from current capture data, preserving selection order and displaying current title, type, like/dislike preference, tags, Spaces, body, and Trash state. A capture removed after creation is marked missing. Malformed links return invalid-parameter errors; missing, cross-vault, and expired links return not-found errors. The vault retains expired rows; no automatic cleanup is performed. Handoffs are local database records and are not claimed to synchronize or be portable between vault copies.
 
@@ -14,3 +14,12 @@ The guide and capture resource can be read through `resources/read`; `scrollable
 Managed attachment resources return bounded text or base64 blobs. Reference Markdown includes more metadata and file/context sections than Scrollable, and reference resource error messages include additional structured detail. The guide is Scrollable-specific. These remain parity gaps.
 
 The MCP integration tests check discovery, guide and capture reads, matching tool/resource Markdown, malformed and missing handoffs, vault isolation, ordering, live preferences and Trash state, expiry, and arbitrary path rejection. The test uses a temporary local vault. The opt-in reference differential test remains separate.
+
+
+## Native Send to Agent
+
+The [publisher guide](https://resurf.so/guides/send-to-agent) describes a composer with an optional question, Markdown copy, local file export, and client-specific draft opening. Scrollable provides the first three through **Send to Agent…** on captures and selections and **Send Space to Agent…** in the sidebar. It can also copy a vault-scoped MCP handoff, including the question, when the user confirms the intended client is connected. The app does not infer client connection status.
+
+**Export Files…** writes a Markdown document, a JSON manifest, and all managed originals in attachment order to a local folder, then selects the folder in Finder. The bundle preserves capture IDs, tags, Spaces, like/dislike preferences, and filenames where recorded. Export fails as a unit if a capture or original is unavailable. Markdown copy includes saved capture bodies and attachment names. Native client discovery, opening client-specific drafts, and build 144 interaction comparison remain pending. No external client is launched or sent a message by this sheet.
+
+Run `scripts/test-media-capture.sh /absolute/path/to/built/scrollable` to exercise the agent handoff and export fixture in the existing disposable native harness.

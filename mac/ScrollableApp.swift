@@ -58,6 +58,11 @@ struct ScrollableApp: App {
                     model.incomingID = id
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
+                } else if url.host == "widget" {
+                    guard let id = WidgetBridge.shared.captureID(for: url, vault: model.vault) else { return }
+                    model.incomingID = id
+                    openWindow(id: "library")
+                    NSApp.activate(ignoringOtherApps: true)
                 } else if url.host == "search" {
                     model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
                     openWindow(id: "library")
@@ -106,6 +111,9 @@ struct ScrollableApp: App {
                 Button("Show Assistant") { openWindow(id: "assistant") }.keyboardShortcut("j")
                 Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
             }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { openWindow(id: "updates") }
+            }
             CommandGroup(after: .appSettings) {
                 Button("Connect AI Agents…") {
                     UserDefaults.standard.set("agents", forKey: "settingsPane")
@@ -113,6 +121,11 @@ struct ScrollableApp: App {
                 }
             }
         }
+
+        Window("Scrollable Updates", id: "updates") {
+            UpdateWindow()
+        }
+        .windowResizability(.contentSize)
 
         Window("Search by Meaning", id: "semantic-search") {
             SemanticSearchView(model: model).environmentObject(model)

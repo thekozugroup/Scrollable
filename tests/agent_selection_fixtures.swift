@@ -1,0 +1,119 @@
+import Foundation
+
+enum AgentSelectionFixtures {
+    static func run(in directory: URL) async throws {
+        let vault = directory.appendingPathComponent("Agent Selection Vault", isDirectory: true)
+        let first = directory.appendingPathComponent("agent-first.txt")
+        let second = directory.appendingPathComponent("agent-second.txt")
+        let bytes = [Data("original one".utf8), Data("original two".utf8)]
+        try bytes[0].write(to: first)
+        try bytes[1].write(to: second)
+        let note = try await save([
+            "title": "Synthetic note", "body": "Note body 🧪", "kind": "note",
+            "preference": "dislike", "tags": ["notes"], "spaces": ["Research"]
+        ], vault: vault)
+        let post = try await save([
+            "title": "Synthetic post", "body": "Post body é", "kind": "post",
+            "preference": "like", "tags": ["media", "fixture"], "spaces": ["Research", "Archive"],
+            "attachments": [first, second].map { ["path": $0.path, "kind": "text", "original_filename": "same.txt"] }
+        ], vault: vault)
+        let selection = AgentSelection(vault: vault, ids: [post.id, note.id])
+        let ids = try await selection.captureIDs()
+        precondition(ids == [post.id, note.id])
+        let space = try await AgentSelection(vault: vault, space: "Research").captureIDs()
+        precondition(Set(space) == Set(ids))
+        let question = "What do these captures show?"
+        let markdown = try await selection.markdown(ids, question: question)
+        for value in [question, post.id, note.id, "Note body 🧪", "Post body é", "Preference: dislike",
+                      "Preference: like", "Tags: media, fixture", "Spaces: Research, Archive"] {
+            precondition(markdown.contains(value), "\(value) is missing from Markdown")
+        }
+        precondition(markdown.range(of: post.id)!.lowerBound < markdown.range(of: note.id)!.lowerBound)
+
+        let destination = directory.appendingPathComponent("Agent Export", isDirectory: true)
+        try await selection.export(ids, question: question, to: destination)
+        let exportedMarkdown = try String(contentsOf: destination.appendingPathComponent("Captures.md"), encoding: .utf8)
+        precondition(exportedMarkdown.contains(question) && exportedMarkdown.contains("Note body 🧪"))
+        let manifestURL = destination.appendingPathComponent("Manifest.json")
+        let manifest = try JSONDecoder().decode([Record].self, from: Data(contentsOf: manifestURL))
+        precondition(manifest.map(\.id) == ids)
+        precondition(manifest.map(\.preference) == ["like", "dislike"])
+        precondition(manifest[0].tags == post.tags && manifest[0].spaces == post.spaces)
+        let paths = manifest[0].attachments.map(\.path)
+        precondition(paths == ["files/1/1-same.txt", "files/1/2-same.txt"])
+        let copies = try paths.map { try Data(contentsOf: destination.appendingPathComponent($0)) }
+        let originals = try [first, second].map { try Data(contentsOf: $0) }
+        precondition(copies == bytes && originals == bytes)
+        precondition(!exportedMarkdown.contains(vault.path))
+
+        let link = try await selection.handoff(ids)
+        let uri = URL(string: link)!
+        precondition(uri.host == "handoff")
+        let resolved = try await VaultRPC.call("read_handoff", ["id": uri.lastPathComponent], vault: vault)
+        let read = try JSONDecoder().decode(Handoff.self, from: resolved)
+        precondition(read.items.map(\.id) == ids)
+
+        let failed = directory.appendingPathComponent("Incomplete Export", isDirectory: true)
+        do {
+            try await selection.export([post.id, "missing-fixture"], question: "", to: failed)
+            preconditionFailure("Missing captures must fail the export")
+        } catch {
+            precondition(!FileManager.default.fileExists(atPath: failed.path))
+        }
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        precondition(!leftovers.contains { $0.hasPrefix(".scrollable-export-") })
+        try await checkDraftActions()
+        print("Agent draft fixtures passed: URL composition, invalid recipients, and clipboard-only isolation.")
+        print("Agent selection fixtures passed: Markdown, ordered local handoff and originals, and export rollback.")
+    }
+
+    @MainActor
+    private static func checkDraftActions() async throws {
+        let prompt = "Review é 🧪 + & # ? % /\nSecond line = keep"
+        var copied: [String] = []
+        var opened: [URL] = []
+        let copy: (String) -> Void = { copied.append($0) }
+        let open: (AgentDraftRecipient, URL) async throws -> Void = { recipient, url in
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            precondition(parts.queryItems == [URLQueryItem(name: recipient == .claude ? "q" : "prompt", value: prompt)])
+            precondition(url.absoluteString.hasPrefix(recipient.route + "?"))
+            precondition(url.absoluteString.contains("%2B") && parts.fragment == nil)
+            opened.append(url)
+        }
+        _ = try await AgentDraftAction.copy.perform(prompt, copy: copy, open: open)
+        precondition(copied == [prompt] && opened.isEmpty)
+        for recipient in AgentDraftRecipient.allCases {
+            _ = try await AgentDraftAction.open(recipient).perform(prompt, copy: copy, open: open)
+        }
+        precondition(opened.count == 2 && copied == [prompt])
+        precondition(AgentDraftRecipient(rawValue: "https://example.invalid") == nil)
+        precondition(AgentDraftRecipient(rawValue: "ChatGPT") == nil)
+        precondition(AgentDraftRecipient.claude.draftURL(prompt: " ") == nil)
+        let oversized = String(repeating: "x", count: 14_001)
+        _ = try await AgentDraftAction.open(.claude).perform(oversized, copy: copy, open: open)
+        precondition(copied.last == oversized && opened.count == 2)
+        _ = try await AgentDraftAction.open(.vsCode).perform(prompt, copy: copy) { _, _ in
+            throw LibraryFailure("Synthetic unavailable recipient")
+        }
+        precondition(copied.last == prompt && opened.count == 2)
+    }
+
+    private static func save(_ fields: [String: Any], vault: URL) async throws -> Capture {
+        let data = try await VaultRPC.call("save", fields, vault: vault)
+        return try JSONDecoder().decode(Capture.self, from: data)
+    }
+
+    private struct Record: Decodable {
+        struct Attachment: Decodable { let path: String }
+        let id: String
+        let preference: String
+        let tags: [String]
+        let spaces: [String]
+        let attachments: [Attachment]
+    }
+
+    private struct Handoff: Decodable {
+        struct Item: Decodable { let id: String }
+        let items: [Item]
+    }
+}

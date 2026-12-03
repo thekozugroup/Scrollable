@@ -111,7 +111,7 @@ private struct CaptureReaderContent: View {
         case "pdf":
             if let file, let document = PDFDocument(url: file) {
                 AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
-                    CapturePDFView(document: document, annotations: annotations, jump: jump,
+                    PDFReader(document: document, annotations: annotations, jump: jump,
                                    selectionChanged: selectionChanged)
                 }
                 .id(model.vault)

@@ -177,6 +177,18 @@ impl Store {
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
             "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
             "read_batch" => self.read_batch(args),
+            "space_counts" => {
+                let mut statement = self.db.prepare(
+                    "SELECT s.name, count(c.seq) FROM spaces s
+                     LEFT JOIN capture_spaces m ON m.space = s.name
+                     LEFT JOIN captures c ON c.seq = m.capture AND c.trashed = 0
+                     GROUP BY s.name ORDER BY s.name COLLATE NOCASE, s.name",
+                )?;
+                let spaces = statement.query_map([], |row| {
+                    Ok(serde_json::json!({"name":row.get::<_, String>(0)?, "count":row.get::<_, i64>(1)?}))
+                })?;
+                Ok(Value::Array(spaces.collect::<rusqlite::Result<Vec<_>>>()?))
+            }
             "scope_counts" => {
                 let keys = ["all", "inbox", "later", "archive", "favorites", "trash"];
                 let counts = self.db.query_row(

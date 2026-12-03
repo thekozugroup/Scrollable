@@ -259,3 +259,28 @@ fn command_filters_respect_scope_and_match_youtube_authorities() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn space_counts_include_empty_spaces_and_follow_trash_restore() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = scrollable::Store::open(root.path())?;
+    let capture = store.call(
+        "save",
+        &serde_json::json!({"title":"Amber","spaces":["Layout","Type"]}),
+    )?;
+    store.call("add_space", &serde_json::json!({"name":"Empty"}))?;
+    for (trashed, expected) in [(false, 1), (true, 0), (false, 1)] {
+        store.call(
+            "update",
+            &serde_json::json!({"id":capture["id"],"trashed":trashed}),
+        )?;
+        let counts = store.call("space_counts", &serde_json::json!({}))?;
+        assert_eq!(
+            counts,
+            serde_json::json!([
+                {"name":"Empty","count":0},{"name":"Layout","count":expected},{"name":"Type","count":expected}
+            ])
+        );
+    }
+    Ok(())
+}

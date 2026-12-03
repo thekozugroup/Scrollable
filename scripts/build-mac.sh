@@ -13,7 +13,8 @@ stage="$(mktemp -d "$(dirname "$out")/.scrollable-build.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Scrollable.app"
 share="$app/Contents/PlugIns/ScrollableShare.appex"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS"
+widget="$app/Contents/PlugIns/ScrollableWidget.appex"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS" "$widget/Contents/MacOS"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$work/cargo}"
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -45,7 +46,12 @@ for arch in "${archs[@]}"; do
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
         -Xlinker -e -Xlinker _NSExtensionMain -framework Foundation \
         mac-share/*.swift -o "$stage/share-$arch"
+    xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -application-extension \
+        -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
+        mac/WidgetSnapshot.swift mac-widget/*.swift -o "$stage/widget-$arch"
 done
+xcrun lipo -create "$stage"/widget-* -output "$widget/Contents/MacOS/ScrollableWidget"
+cp mac-widget/Info.plist "$widget/Contents/Info.plist"
 xcrun lipo -create "$stage"/app-* -output "$app/Contents/MacOS/Scrollable"
 xcrun lipo -create "$stage"/helper-* -output "$app/Contents/Helpers/scrollable"
 xcrun lipo -create "$stage"/share-* -output "$share/Contents/MacOS/ScrollableShare"
@@ -53,6 +59,8 @@ cp mac-share/Info.plist "$share/Contents/Info.plist"
 cp mac/Info.plist "$app/Contents/Info.plist"
 if [ -f mac/AppIcon.icns ]; then cp mac/AppIcon.icns "$app/Contents/Resources/"; fi
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
+codesign --force --sign - --entitlements mac-widget/Entitlements.plist "$widget"
+codesign --verify --strict "$widget"
 codesign --force --sign - --entitlements mac-share/Entitlements.plist "$share"
 codesign --verify --strict "$share"
 codesign --force --sign - "$app"

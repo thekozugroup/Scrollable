@@ -66,6 +66,7 @@ struct MediaCaptureFixtures {
         let originalsAfter = try mixed.map { try Data(contentsOf: $0) }
         precondition(originalsAfter == originals)
         print("Media capture fixtures passed: six default captures and one ordered PNG/text/PDF post.")
+        try await AgentSelectionFixtures.run(in: directory)
     }
 
     private static func captures(vault: URL) async throws -> [Capture] {

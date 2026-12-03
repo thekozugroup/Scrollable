@@ -32,6 +32,7 @@ struct LibraryView: View {
     @State private var peeking = false
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
+    @State private var agentSelection: AgentSelection?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
     @State private var anchor: String?
@@ -274,6 +275,9 @@ struct LibraryView: View {
         .sheet(isPresented: $showingCommandBar, onDismiss: runPendingCommand) {
             LibraryCommandBar(scopeTitle: title, run: deferCommand, cancel: { showingCommandBar = false })
         }
+        .sheet(item: $agentSelection) { selection in
+            SendToAgentSheet(selection: selection)
+        }
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
                 HStack {
@@ -500,9 +504,9 @@ struct LibraryView: View {
     }
 
     private func spaceRow(_ space: String) -> some View {
-        destination(space, icon: "folder", active: model.space == space) { navigate("all", space: space) }
+        destination(space, icon: "folder", active: model.space == space, count: model.spaceCounts[space]) { navigate("all", space: space) }
             .contextMenu {
-                Button("Copy Space for Agent") { copyForAgent(space: space) }
+                Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
                 Button("Rename…") { editName(.rename(space), initial: space) }
                 Menu("Move to Area") {
@@ -738,7 +742,7 @@ struct LibraryView: View {
                 .padding(.vertical, 2)
                 .foregroundStyle(.secondary)
                 .background(.quaternary, in: Capsule())
-                .accessibilityLabel(directory == .spaces ? "\(count) spaces" : "\(count) captures")
+                .accessibilityLabel(directory == .spaces ? (count == 1 ? "1 space" : "\(count) spaces") : (count == 1 ? "1 capture" : "\(count) captures"))
         }
     }
 
@@ -1196,7 +1200,7 @@ struct LibraryView: View {
                     .buttonStyle(.borderless)
                     .disabled(bulkBusy)
             }
-            Button("Copy for Agent", systemImage: "doc.on.doc") { copyForAgent(selectionIDsForCopy) }
+            Button("Send to Agent…", systemImage: "paperplane") { sendToAgent(selectionIDsForCopy) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
             Button("Clear Selection", systemImage: "xmark") { selectOnly(nil) }
@@ -1259,8 +1263,7 @@ struct LibraryView: View {
             }
             .disabled(bulkBusy)
         }
-        Button("Copy for Agent") { copyForAgent(selectionIDsForCopy) }
-        Button("Copy Agent Handoff Link") { copyAgentHandoff(selectionIDsForCopy) }
+        Button("Send to Agent…") { sendToAgent(selectionIDsForCopy) }
     }
 
     private func organize(_ action: String, ids: [String], name: String? = nil) {
@@ -1323,57 +1326,26 @@ struct LibraryView: View {
         return loaded + selectedIDs.subtracting(loaded).sorted()
     }
 
-    private func copyAgentHandoff(_ ids: [String]) {
-        guard !ids.isEmpty else { return }
-        let vault = model.vault
-        let clipboard = NSPasteboard.general
-        let changeCount = clipboard.changeCount
-        Task {
-            do {
-                let data = try await VaultRPC.call("create_handoff", ["ids": ids], vault: vault)
-                guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let uri = result["uri"] as? String else { throw LibraryFailure("Invalid handoff response.") }
-                guard model.vault == vault, clipboard.changeCount == changeCount else { return }
-                clipboard.clearContents()
-                if !clipboard.setString(uri, forType: .string) { throw LibraryFailure("Could not copy the handoff link.") }
-            } catch {
-                if model.vault == vault { model.error = error.localizedDescription }
-            }
-        }
+    private func sendToAgent(_ ids: [String] = [], space: String? = nil) {
+        guard !ids.isEmpty || space != nil else { return }
+        agentSelection = AgentSelection(vault: model.vault, ids: ids, space: space)
     }
 
-    private func copyForAgent(_ ids: [String] = [], space: String? = nil) {
-        let vault = model.vault
+    private func copyForAgent(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        let selection = AgentSelection(vault: model.vault, ids: ids)
         let clipboard = NSPasteboard.general
         let changeCount = clipboard.changeCount
         Task {
             do {
-                let markdown = try await Task.detached(priority: .userInitiated) {
-                    var ids = ids
-                    if let space {
-                        let data = try await VaultRPC.call("list_ids", ["space": space], vault: vault)
-                        ids = try JSONDecoder().decode([String].self, from: data)
-                    }
-                    guard !ids.isEmpty else { return "" }
-                    var markdown = space.map {
-                        "# \($0.components(separatedBy: .newlines).joined(separator: " "))\n\n"
-                    } ?? ""
-                    for start in stride(from: 0, to: ids.count, by: 16) {
-                        let batch = Array(ids[start..<min(start + 16, ids.count)])
-                        let data = try await VaultRPC.call("read_batch", ["ids": batch], vault: vault)
-                        let items = try JSONDecoder().decode([Capture].self, from: data)
-                        if start > 0 { markdown += "\n\n---\n\n" }
-                        markdown += LibraryClipboard.markdown(items)
-                    }
-                    return markdown
-                }.value
-                guard model.vault == vault, clipboard.changeCount == changeCount, !markdown.isEmpty else { return }
+                let markdown = try await selection.markdown(ids, question: "")
+                guard model.vault == selection.vault, clipboard.changeCount == changeCount else { return }
                 clipboard.clearContents()
                 if !clipboard.setString(markdown, forType: .string) {
                     throw LibraryFailure("Could not copy captures to the clipboard.")
                 }
             } catch {
-                if model.vault == vault { model.error = error.localizedDescription }
+                if model.vault == selection.vault { model.error = error.localizedDescription }
             }
         }
     }
@@ -1769,8 +1741,7 @@ struct LibraryView: View {
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
         Button("Edit…") { editor = CaptureDraft(item) }
-        Button("Copy for Agent") { copyForAgent([item.id]) }
-        Button("Copy Agent Handoff Link") { copyAgentHandoff([item.id]) }
+        Button("Send to Agent…") { sendToAgent([item.id]) }
         if showStacks, let stack = stacks[item.id], stackCounts[stack, default: 0] > 1 {
             Button(expandedStacks.contains(stack) ? "Collapse Stack" : "Open Stack") { toggleStack(item) }
         }

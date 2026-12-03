@@ -55,6 +55,39 @@ struct PDFRoundTrip {
               let selection = CapturePDFView.selection(for: annotation, in: reopened) else { fatalError("annotation restore") }
         precondition(selection.string == "synthetic anchor passage")
         precondition(selection.pages.count == 1 && reopened.index(for: selection.pages[0]) == 70)
-        print("PDF repair and page 71 selection roundtrip passed")
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 500))
+        view.document = reopened
+        let controls = PDFReaderControls()
+        controls.attach(view)
+        controls.go(0)
+        precondition(controls.page == 1)
+        controls.go(71)
+        precondition(controls.page == 71)
+        controls.go(81)
+        precondition(controls.page == 71)
+        controls.query = "Page 71: synthetic anchor passage"
+        controls.search()
+        precondition(controls.matchCount == 1 && controls.matchIndex == 1 && controls.page == 71)
+        precondition(view.currentPage.map { reopened.index(for: $0) } == 70)
+        precondition(view.currentSelection?.string == "Page 71: synthetic anchor passage")
+        controls.next(); controls.previous()
+        precondition(controls.matchIndex == 1)
+        controls.cancel()
+        precondition(controls.matchCount == 0 && controls.matchIndex == 0 && !controls.searchOpen)
+        controls.query = "synthetic anchor passage"
+        controls.search()
+        precondition(controls.matchCount == 80)
+        controls.next()
+        precondition(controls.matchIndex == 2)
+        precondition(view.currentPage.map { reopened.index(for: $0) } == 1)
+        controls.previous()
+        precondition(controls.matchIndex == 1)
+        precondition(view.currentPage.map { reopened.index(for: $0) } == 0)
+        let other = PDFDocument()
+        other.insert(reopened.page(at: 0)!, at: 0)
+        view.document = other
+        controls.cancel(); controls.attach(view)
+        precondition(controls.count == 1 && controls.matchCount == 0)
+        print("PDF repair, toolbar navigation, search and selection roundtrip passed")
     }
 }
