@@ -113,17 +113,20 @@ struct ScrollableApp: App {
 
 private struct WindowStyle: NSViewRepresentable {
     var welcome: Bool
+    final class Coordinator { var previousWelcome: Bool? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         DispatchQueue.main.async {
             guard let window = view.window else { return }
-            let changing = window.titleVisibility != (welcome ? .hidden : .visible)
-            window.titleVisibility = welcome ? .hidden : .visible
-            window.titlebarAppearsTransparent = welcome
+            let previous = context.coordinator.previousWelcome
+            context.coordinator.previousWelcome = welcome
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             if welcome {
                 window.styleMask.insert(.fullSizeContentView)
                 if window.frame.width != 820 { window.setContentSize(.init(width: 820, height: 580)); window.center() }
-            } else if changing {
+            } else if previous == true || (previous == nil && abs(window.frame.width - 820) < 1) {
                 window.setContentSize(.init(width: 1280, height: 800))
                 window.center()
             }

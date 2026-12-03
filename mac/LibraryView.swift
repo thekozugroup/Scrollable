@@ -242,8 +242,15 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
                 .padding(.top, 18)
-                if model.spaces.isEmpty {
-                    destination("New Space…", icon: "plus", active: false) { editName(.space) }
+                if model.spaces.isEmpty && model.areas.isEmpty {
+                    VStack(spacing: 10) {
+                        Text("No spaces yet").foregroundStyle(.secondary)
+                        Button { editName(.space) } label: { Label("New Space", systemImage: "plus") }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 32)
                 }
                 ForEach(model.spaces.filter { model.spaceAreas[$0] == nil }, id: \.self) { space in
                     spaceRow(space)
@@ -567,8 +574,8 @@ struct LibraryView: View {
                 .buttonStyle(.borderless)
                 .popover(isPresented: $displaySettings, arrowEdge: .bottom) { displayOptions }
             }
+            .frame(height: 34)
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(.quaternary))
             HStack {
@@ -580,6 +587,9 @@ struct LibraryView: View {
                     Label("Shuffle Captures", systemImage: "shuffle").labelStyle(.iconOnly)
                 }
                 .buttonStyle(.borderless)
+                .frame(width: 34, height: 34)
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.quaternary))
                 .disabled(model.totalCount < 2)
                 Spacer()
             }
@@ -665,13 +675,13 @@ struct LibraryView: View {
     private var emptyResults: some View {
         let unfilteredLibrary = model.scope == "all" && model.space == nil && model.tag == nil
             && model.query.isEmpty && model.kind == nil && model.preference == nil
-        return VStack(spacing: 12) {
-            Image(systemName: model.scope == "trash" ? "trash" : "tray")
-                .font(.system(size: 30, weight: .light))
+        return VStack(spacing: 16) {
+            Image(systemName: unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
+                .font(.system(size: unfilteredLibrary ? 38 : 30, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(unfilteredLibrary ? "Library is empty" : model.query.isEmpty ? "No captures" : "No matching captures")
-                .font(.headline)
+                .font(.system(size: 16, weight: .semibold))
             if unfilteredLibrary {
                 Button(action: { newCapture() }) {
                     Label("Add capture", systemImage: "plus")
@@ -682,8 +692,20 @@ struct LibraryView: View {
                         .background(Color.primary, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                Text("⌘N").font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .accessibilityLabel("Command N")
+                HStack(spacing: 4) {
+                    Text("Or press")
+                    ForEach(["⇧", "⌘", "C"], id: \.self) { key in
+                        Text(key)
+                            .frame(minWidth: 20)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    Text("in any app")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Or press Shift Command C in any app")
             }
         }
     }

@@ -21,3 +21,5 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 - Recorded build 144's first-run flow, inspected the empty library and Display popover, set the disposable reference library to local-only, and exported its empty backup. The original's default view was Masonry, with Grid, Justified, and List alternatives and a 220-point sidebar.
 - Integrated native onboarding, media readers, screenshot OCR, menu-bar capture, agent permission controls, and a Chromium capture draft. First packaged-app QA found a trap when SwiftUI proposed an infinite width to masonry layout. Added a finite-width fallback and continued runtime testing.
+
+- Commit `ac9a2f8` published the native app, local vault backup, annotations, settings, readers, and capture extension. The repaired app passed the [native capture-to-MCP test](docs/qa/native.md). A 12,000-capture fixture passed indexed full-text retrieval, preference filtering, count, and a deep page read.

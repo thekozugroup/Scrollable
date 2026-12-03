@@ -1,0 +1,29 @@
+use rusqlite::Connection;
+use scrollable::Store;
+use serde_json::json;
+use tempfile::tempdir;
+
+#[test]
+fn sparse_reference_is_retrievable_beyond_the_first_page() {
+    let root = tempdir().unwrap();
+    let store = Store::open(root.path()).unwrap();
+    let db = Connection::open(root.path().join("scrollable.sqlite3")).unwrap();
+    // Generate the same indexed capture rows in one transaction to keep the fixture fast.
+    db.execute_batch(
+        "WITH RECURSIVE n(value) AS (
+             SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 12000
+         ) INSERT INTO captures(title, kind, body, tags, preference, created_at)
+           SELECT printf('Reference %05d', value), 'note',
+                  CASE WHEN value=2317 THEN 'serif sample' ELSE 'assorted references' END,
+                  '[]', CASE WHEN value=2317 THEN 'dislike' ELSE 'neutral' END,
+                  value FROM n;",
+    )
+    .unwrap();
+    let filter = json!({"query":"serif","preference":"dislike"});
+    assert_eq!(store.call("count", &json!({})).unwrap(), 12000);
+    let result = store.call("list", &filter).unwrap();
+    assert_eq!(result.as_array().unwrap().len(), 1);
+    assert_eq!(result[0]["title"], "Reference 02317");
+    let page = store.call("list", &json!({"sort":"oldest","offset":11980,"limit":20})).unwrap();
+    assert_eq!(page[19]["title"], "Reference 12000");
+}
