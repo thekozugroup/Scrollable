@@ -11,15 +11,18 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | Organization | PASS — file one capture into two spaces in the native interface | PASS — Later offers the same four weekday presets and custom date | PASS — a deleted capture appears in Trash and leaves Inbox | PASS — restore the same capture in both apps and confirm memberships |
 | Library presentation | PASS — Masonry is the initial library layout | PASS — Display offers Grid, Masonry, Justified and List | PASS — Display exposes tile size, names, file type and gap | PASS — compare filled image grids at two window sizes |
 | Retrieval | PASS — exact text search returns the known synthetic note | PASS — the CLI can filter a synthetic note by tag and space | PASS — compare ordering for a partial word with three known results | Compare semantic search using a fixed corpus |
-| Readers | PASS — show the saved note body in the library or reader | Recover the same selection in a long PDF after reopening | Retain a Unicode text highlight after editing its source | Seek in a movie and resume after reopening |
-| AI | Configure all five providers in their native settings | Submit reviewed source to a live provider | Accept title, tag and space suggestions independently | Recover from a real provider failure without losing saved data |
+| Readers | PASS — show the saved note body in the library or reader | PASS — recover the same selection in a long PDF after reopening | Retain a Unicode text highlight after editing its source | Seek in a movie and resume after reopening |
+| AI | Configure all five providers in their native settings | PASS — submit reviewed source to a live provider | Accept title, tag and space suggestions independently | Recover from a real provider failure without losing saved data |
 | Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | Match all write permission and revocation paths |
-| Transfer and backup | PASS — create a local backup from the app or its vault service | PASS — compare a reference CSV import with a round-trip export | Restore a backup containing several media types | Import an older reference library without modifying it |
+| Transfer and backup | PASS — create a local backup from the app or its vault service | PASS — compare a reference CSV import with a round-trip export | PASS — restore a backup containing several media types | Import an older reference library without modifying it |
 | Sync | Compare first replication across physical Macs | Reconcile edits made offline on both Macs | Recover an interrupted attachment transfer across devices | Change accounts without exposing a previous vault |
 | Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | Share from a real host app on macOS | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
 
 ## Evidence
 
+- [PDF highlight recovery](pdf-native.md)
+- [Local provider comparison](local-provider.md)
+- [Mixed-media backup and restore](mixed-backup.md)
 - [Native screens, capture, reminders and recovery](native.md)
 - [Six-image reference CSV round trip](csv-roundtrip.md)
 - [Onboarding observations](../onboarding.md)

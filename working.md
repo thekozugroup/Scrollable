@@ -117,3 +117,9 @@ Rust Anything 5.1.1 recorded and replayed four build-144 CLI cases. Ordered IDs 
 ## Organization checkpoint
 
 Build 144 and the published Preview 4 were tested with the same synthetic capture ID. Both native interfaces filed Amber.png into QA Layout and QA Type and restored both memberships after a trip through Trash. **Fixed sample 26/52 (50%). Distribution 7/7 (100%). Fully verified areas 0/13.** The reference sidebar immediately displayed the two counts. This difference prompted a correction in Scrollable. [Native comparison](docs/qa/native.md)
+
+## Preview 5 behavior checkpoint
+
+**29/52 fixed acceptance checks match (56%). All 13 areas still have open comparisons.** The two apps recovered the same highlight from page 71, reopened mixed-media backups with matching file hashes and sent reviewed synthetic sources to a real local Ollama server. The new package also displayed both native space counts correctly. [PDF](docs/qa/pdf-native.md) · [Backup](docs/qa/mixed-backup.md) · [Local provider](docs/qa/local-provider.md)
+
+An independent analyst catalogued 31 CLI help leaves, 20 named capabilities, eight MCP tools in write mode, and the three read-only tools. A separate implementer used that behavioral inventory to add vault-free capability discovery and pin/unpin commands to the Rust helper. Rust Anything compared the observed outputs of the two executables. The four expanded read projections matched. Raw responses still differed in all four cases. [CLI inventory](docs/reference-cli-inventory.md) · [MCP inventory](docs/reference-mcp-inventory.md) · [Replay](docs/qa/cli.md)
