@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 76 | Next verification |
+| Area | Preview 77 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1078,3 +1078,11 @@ The independent GitHub download matched the uploaded 13,376,012-byte ZIP and pub
 The independent GitHub download matched the uploaded 13,394,042-byte ZIP and published SHA-256 `b06adf1e7c57617368f6bfd4895d3fc9cbef4f9fa1caa9fa14c3872af8d07a13`. All seven universal executables passed strict verification. Rust passed 209 tests with three ignored. Strict Clippy, packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,916 KiB and has three registered extensions. CleanOS verified removal of test vaults, swatches, compile products, scripts, duplicate downloads and the superseded bundle. Available space increased by 2,447,184 KiB between the checks immediately before and after cleanup.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** These queries fall outside the fixed sample. The next search comparison uses the measured case, accent, punctuation, phrase and internal-substring corpus. Native Library named-color routing and exact color ranking remain open. [Literal query evidence](docs/qa/find-excerpts.md#literal-text-and-separators) · [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 77 literal search
+
+[Download Preview 77](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.77). Commit `55f684d` supports internal substrings, literal punctuation, and contiguous quoted phrases in Library, CLI, and MCP. The packaged helper matched 51/51 CLI and 153/153 MCP projections against Build 144. The native Library RPC and Select All returned the same ordered IDs for three representative queries. A Preview 76 vault upgraded with its capture, reader text, and highlight intact. On the 1,500-note workload, an internal query returning 20 results took a median 0.913 ms versus 61.384 ms in Build 144. The lexical index grew from 432 KiB to 880 KiB on equivalent Scrollable fixtures. [Find QA](docs/qa/find-excerpts.md#literal-matching-in-preview-77) · [Performance](docs/qa/performance.md#literal-find-on-1500-synthetic-notes)
+
+The independent GitHub download matched the uploaded 13,392,015-byte ZIP and published SHA-256 `cc8e6009bf20bfb6b9003c474feb2b3c1b7ed7ed66363926fe3076870e8e2f76`. All seven universal executables passed strict verification. Rust passed 210 tests with three ignored. Strict Clippy, packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,904 KiB and has three registered extensions. CleanOS verified removal of test vaults, scripts, build products, release copies and the superseded app. Available space increased by 2,312,624 KiB between the checks immediately before and after cleanup.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The new literal cases fall outside the fixed sample. Native input and rendering, color ranking, semantic alternatives, and first-run interaction remain open. E-Means remains queued after parity. [Acceptance sample](docs/qa/acceptance.md)

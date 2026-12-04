@@ -161,3 +161,16 @@ Each packaged helper used a disposable vault with 19 solid-color PNGs and one te
 | Quoted text, one result | 5.142 / 5.528 | 0.620 / 0.671 | 0.627 / 0.681 |
 
 The comparison measures warm searches. It leaves cold image decoding and large-library performance open. [Projection evidence](find-excerpts.md#color-queries-in-preview-76)
+
+## Literal Find on 1,500 synthetic notes
+
+All three helpers received the same 1,500 generated notes. The Build 144 vault retained 20 short qualification notes and each Scrollable vault had one bootstrap note. After an index rebuild, a persistent stdio process ran five warm-ups and 30 timed MCP brief queries per term. The optimized native Scrollable helper and Build 144 both ran on the same Mac. A universal build ran during the measurements. Values are median / 95th percentile in milliseconds.
+
+| Query | Build 144 | Preview 76 | Preview 77 |
+| --- | ---: | ---: | ---: |
+| Full term, 20 results returned | 63.184 / 73.014 | 0.946 / 1.065 | 0.990 / 1.165 |
+| Internal substring, 20 results returned in Build 144 and Preview 77 | 61.384 / 79.125 | 0.353 / 0.444 (zero results) | 0.913 / 1.022 |
+| Quoted phrase, 20 results returned | 118.169 / 135.164 | 3.793 / 4.042 | 4.938 / 5.114 |
+| Two-character term, zero matches in generated notes | 54.350 / 56.736 (two qualification notes) | 0.315 / 0.378 | 2.300 / 2.392 |
+
+The index rebuild took 0.565 s in Build 144, 0.010 s in Preview 76, and 0.014 s in Preview 77. On the identical Scrollable fixtures, SQLite attributed 442,368 bytes to lexical indexes in Preview 76 and 901,120 bytes in Preview 77. The short-term scan cost is visible even with zero generated matches. [Projection evidence](find-excerpts.md#literal-matching-in-preview-77)
