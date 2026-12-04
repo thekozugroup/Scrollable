@@ -25,3 +25,7 @@ Finder exposed the desktop after F11. The wallpaper was visible, but a coordinat
 Apple's WidgetKit Simulator listed both apps. For Build 144, choosing **Medium** loaded a 17 KB timeline with 12 entries for the retained synthetic link fixture. The initial reload used Small and failed with `CHSErrorDomain` code 1100 because that family was unsupported. Calendar provided a chooser control with four named widget types.
 
 Scrollable Preview 44 appeared in the chooser, but its detail row was blank and **Open** stayed disabled. macOS launched the registered extension to query its descriptor, then reported an interrupted connection and code 4099. AMFI also recorded code −423 for its ad-hoc signature. This comparison leaves the Scrollable timeline and deep link open. No desktop widget was added or preference changed. [Apple WidgetKit debugging guide](https://developer.apple.com/documentation/widgetkit/debugging-widgets)
+
+## Descriptor and timeline review
+
+The bundle declares the WidgetKit extension point and embeds the executable declared by its plist. The provider builds preview and timeline entries when the snapshot is missing, so snapshot access alone would not explain the descriptor failure. The host and widget use the same widget kind and fallback path. The source plists passed lint. A properly signed host and extension are still needed to distinguish a signing failure from a WidgetKit runtime failure.
