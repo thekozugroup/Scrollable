@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.15). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.16). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -28,6 +28,8 @@ Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Libr
 ## Search the Library by meaning
 
 Library search matches words by default. To also find related concepts, turn on **Settings → Experiments → Use in library search**. Best Match keeps word matches first and adds up to 200 locally ranked meaning matches. The Library still applies your current filters and sort. If local embeddings are unavailable, search falls back to words. Turn the setting off to use words only. [Library search QA](docs/qa/library-meaning.md)
+
+After saving one capture, use its receipt to file it into a Space, add a comment or tags, pin it, or set a reminder. A repeated link save adds tags and Spaces to the existing capture. The existing title and saved article stay with that capture. [Duplicate link QA](docs/qa/link-duplicate.md)
 
 ## Give an agent context
 
