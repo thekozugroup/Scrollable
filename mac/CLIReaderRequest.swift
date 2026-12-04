@@ -1,3 +1,5 @@
+import CryptoKit
+import Darwin
 import Foundation
 
 struct CLIReaderRequest {
@@ -28,6 +30,9 @@ struct CLIReaderRequest {
         let database = vault.appendingPathComponent("scrollable.sqlite3")
         guard let values = try? database.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
               values.isRegularFile == true, values.isSymbolicLink != true else { return false }
-        return WidgetSnapshot.vaultToken(for: vault) == token
+        var identity = stat()
+        guard stat(database.path, &identity) == 0 else { return false }
+        let hash = SHA256.hash(data: Data("\(identity.st_dev):\(identity.st_ino)".utf8))
+        return hash.map { String(format: "%02x", $0) }.joined() == token
     }
 }

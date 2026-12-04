@@ -55,11 +55,19 @@ pub(super) fn perform(
     };
     if command == "capture.open" {
         let uri = open_uri(&vault, id)?;
-        run_open(&[
-            "-b".as_ref(),
-            "org.thekozugroup.Scrollable".as_ref(),
-            uri.as_ref(),
-        ])?;
+        let executable = std::env::current_exe()?;
+        let app = executable
+            .ancestors()
+            .find(|path| path.extension().is_some_and(|ext| ext == "app"));
+        if let Some(app) = app {
+            run_open(&["-a".as_ref(), app.as_os_str(), uri.as_ref()])?;
+        } else {
+            run_open(&[
+                "-b".as_ref(),
+                "org.thekozugroup.Scrollable".as_ref(),
+                uri.as_ref(),
+            ])?;
+        }
         return Ok((json!({"action":"opened","id":id,"uri":uri}), None));
     }
     let files = vault.join("files");
@@ -91,8 +99,8 @@ fn open_uri(vault: &Path, id: &str) -> Result<String> {
     use std::os::unix::fs::MetadataExt;
     let path = vault.to_str().context("Vault path must be UTF-8")?;
     let info = vault.join("scrollable.sqlite3").metadata()?;
-    // Match the native vault token, including the database identity across an in-place replacement.
-    let bytes = format!("{path}\0{}:{}", info.dev() as i32, info.ino());
+    // Bind the route to the database's filesystem identity, independent of path normalization.
+    let bytes = format!("{}:{}", info.dev() as i32, info.ino());
     let token = format!("{:x}", Sha256::digest(bytes));
     Ok(format!(
         "scrollable://capture-reader?id={}&vault={}&token={token}",
