@@ -164,14 +164,15 @@ pub(super) fn patch_source_metadata(
     id: &str,
     fields: &Map<String, Value>,
 ) -> Result<()> {
+    let mut changed = false;
     for (key, query) in [
         (
             "description",
-            "UPDATE capture_source_metadata SET description = ? WHERE capture_id = ?",
+            "UPDATE capture_source_metadata SET description = ?1 WHERE capture_id = ?2 AND description IS NOT ?1",
         ),
         (
             "source_app",
-            "UPDATE capture_source_metadata SET source_app = ? WHERE capture_id = ?",
+            "UPDATE capture_source_metadata SET source_app = ?1 WHERE capture_id = ?2 AND source_app IS NOT ?1",
         ),
     ] {
         if fields.contains_key(key) {
@@ -180,8 +181,14 @@ pub(super) fn patch_source_metadata(
                 "INSERT OR IGNORE INTO capture_source_metadata(capture_id) VALUES (?)",
                 [id],
             )?;
-            tx.execute(query, params![value, id])?;
+            changed |= tx.execute(query, params![value, id])? != 0;
         }
+    }
+    if changed {
+        tx.execute(
+            "UPDATE capture_history SET updated_at = max(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE capture_id = ?",
+            [id],
+        )?;
     }
     Ok(())
 }

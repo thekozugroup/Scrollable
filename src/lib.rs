@@ -124,6 +124,15 @@ pub struct Store {
     files: PathBuf,
 }
 
+type FindRefinementCounts = [std::collections::HashMap<String, usize>; 3];
+
+pub struct FindPage {
+    pub rows: Vec<Value>,
+    pub total: u64,
+    pub fingerprint: String,
+    pub refinements: Option<FindRefinementCounts>,
+}
+
 #[derive(Serialize)]
 struct Capture {
     id: String,
@@ -899,10 +908,7 @@ impl Store {
         )?)
     }
 
-    pub fn find_refinement_counts(
-        &self,
-        args: &Map<String, Value>,
-    ) -> Result<[std::collections::HashMap<String, usize>; 3]> {
+    fn find_refinement_counts(&self, args: &Map<String, Value>) -> Result<FindRefinementCounts> {
         let (filter, values) = self.capture_filter(args)?;
         let mut statement = self.db.prepare(&format!(
             "WITH matching AS MATERIALIZED (SELECT c.seq, c.kind FROM captures c {filter})
@@ -1008,16 +1014,54 @@ impl Store {
         Ok(page)
     }
 
-    pub fn find_rows(&self, args: &Map<String, Value>) -> Result<Vec<Value>> {
-        self.list(args)?
-            .into_iter()
-            .map(|capture| {
-                let version = capture.version;
-                let mut row = serde_json::to_value(capture)?;
-                row["version"] = Value::from(version);
-                Ok(row)
-            })
-            .collect()
+    pub fn find_page(
+        &self,
+        args: &Map<String, Value>,
+        include_refinements: bool,
+    ) -> Result<FindPage> {
+        use sha2::{Digest, Sha256};
+
+        let tx = self.db.unchecked_transaction()?;
+        let (filter, mut values) = self.capture_filter(args)?;
+        let order = self.capture_order(args, &mut values)?;
+        let (total, fingerprint) = {
+            let mut statement = tx.prepare(&format!(
+                "SELECT c.id FROM captures c {filter} ORDER BY {order}"
+            ))?;
+            let mut matches = statement.query(params_from_iter(values))?;
+            let mut hash = Sha256::new();
+            let mut total = 0;
+            while let Some(row) = matches.next()? {
+                let id = row.get_ref(0)?.as_str()?;
+                hash.update((id.len() as u64).to_be_bytes());
+                hash.update(id.as_bytes());
+                total += 1;
+            }
+            (total, format!("{:x}", hash.finalize()))
+        };
+        let refinements = include_refinements
+            .then(|| self.find_refinement_counts(args))
+            .transpose()?;
+        let rows = if page_number(args, "offset", 0)? as u64 >= total {
+            Vec::new()
+        } else {
+            self.list(args)?
+                .into_iter()
+                .map(|capture| {
+                    let version = capture.version;
+                    let mut row = serde_json::to_value(capture)?;
+                    row["version"] = Value::from(version);
+                    Ok(row)
+                })
+                .collect::<Result<_>>()?
+        };
+        tx.commit()?;
+        Ok(FindPage {
+            rows,
+            total,
+            fingerprint,
+            refinements,
+        })
     }
 
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {

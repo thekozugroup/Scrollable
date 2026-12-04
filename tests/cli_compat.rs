@@ -1486,3 +1486,81 @@ fn find_response_budget_keeps_every_rank_and_cursor() {
         }
     }
 }
+
+#[test]
+fn cursors_detect_result_changes_but_allow_unrelated_edits() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let save = |title| {
+        store
+            .call("save", &json!({"title":title,"body":"Synthetic fixture"}))
+            .unwrap()
+    };
+    let first = save("Cursorcheck Alpha");
+    let second = save("Cursorcheck Beta");
+    save("Cursorcheck Gamma");
+    let outside = save("Outside query");
+
+    let args = [
+        "find",
+        "Cursorcheck",
+        "--order",
+        "asc",
+        "--sort",
+        "created",
+        "--limit",
+        "1",
+        "--json",
+    ];
+    let page = success(vault, &args);
+    let cursor = page["page"]["nextCursor"].as_str().unwrap();
+    let mut next = args.to_vec();
+    next.extend(["--cursor", cursor]);
+
+    store
+        .call(
+            "update",
+            &json!({"id":outside["id"],"body":"Unrelated change"}),
+        )
+        .unwrap();
+    store
+        .call(
+            "update",
+            &json!({"id":second["id"],"title":"Cursorcheck Beta edit"}),
+        )
+        .unwrap();
+    let continued = success(vault, &next);
+    assert_eq!(continued["data"]["items"][0]["capture"]["id"], second["id"]);
+    assert_eq!(continued["data"]["items"][0]["rank"], 2);
+
+    store
+        .call(
+            "update",
+            &json!({"id":first["id"],"title":"Removed from matches"}),
+        )
+        .unwrap();
+    store
+        .call(
+            "update",
+            &json!({"id":outside["id"],"title":"Cursorcheck replacement"}),
+        )
+        .unwrap();
+    assert_eq!(
+        success(vault, &args)["page"]["total"],
+        page["page"]["total"]
+    );
+    let error = run(vault, &next);
+    assert_eq!(error.status.code(), Some(5));
+    let envelope = json_output(&error);
+    assert_eq!(envelope["error"]["code"], "conflict");
+    assert!(envelope["data"].is_null());
+
+    let list_args = ["capture", "list", "--limit", "1", "--json"];
+    let list = success(vault, &list_args);
+    save("New capture");
+    let mut next = list_args.to_vec();
+    next.extend(["--cursor", list["page"]["nextCursor"].as_str().unwrap()]);
+    assert_eq!(run(vault, &next).status.code(), Some(5));
+}

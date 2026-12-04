@@ -719,3 +719,44 @@ fn find_refinements_cover_filtered_matches_before_the_first_page() -> Result<()>
     assert_eq!(tags[19]["value"], "test-tag-19");
     Ok(())
 }
+
+#[test]
+fn find_cursor_detects_a_change_in_result_order() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    let store = Store::open(vault)?;
+    let old = store.call("save", &json!({"title":"Cursorrank Older"}))?;
+    let new = store.call("save", &json!({"title":"Cursorrank Newer"}))?;
+    let outside = store.call("save", &json!({"title":"Excluded"}))?;
+    let query = json!({"query":"Cursorrank","sort":"updated","limit":1});
+    let page = result(call(vault, "scrollable_find", query.clone())?);
+    assert_eq!(page["data"]["items"][0]["id"], new["id"]);
+    let mut resume = query.clone();
+    resume["cursor"] = page["page"]["nextCursor"].clone();
+    resume["include"] = json!("context");
+    store.call(
+        "update",
+        &json!({"id":outside["id"],"title":"Still excluded"}),
+    )?;
+    let continued = result(call(vault, "scrollable_find", resume.clone())?);
+    assert_eq!(continued["data"]["items"][0]["capture"]["id"], old["id"]);
+    assert_eq!(continued["data"]["items"][0]["rank"], 2);
+
+    store.call(
+        "agent_update",
+        &json!({"id":old["id"],"description":"Newer edit"}),
+    )?;
+    let fresh = result(call(vault, "scrollable_find", query)?);
+    assert_eq!(fresh["page"]["total"], page["page"]["total"]);
+    assert_eq!(fresh["data"]["items"][0]["id"], old["id"]);
+    let stale = call(vault, "scrollable_find", resume)?;
+    assert_eq!(stale["result"]["isError"], true);
+    let error = &stale["result"]["structuredContent"]["error"];
+    assert_eq!(error["code"], "conflict");
+    assert_eq!(error["retryable"], false);
+    assert!(error["suggestions"][0]
+        .as_str()
+        .unwrap()
+        .contains("Restart"));
+    Ok(())
+}

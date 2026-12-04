@@ -39,19 +39,6 @@ pub(super) fn execute(
     let context = include.is_some();
     let limit = options["limit"].as_u64().unwrap_or_default();
     validate_limit(limit, if context { 50 } else { 200 })?;
-    let rank_offset = options
-        .get("offset")
-        .and_then(Value::as_u64)
-        .or_else(|| {
-            options
-                .get("cursor")?
-                .as_str()?
-                .split_once(':')?
-                .1
-                .parse()
-                .ok()
-        })
-        .unwrap_or_default();
     let terms: Vec<_> = query
         .into_iter()
         .flat_map(str::split_whitespace)
@@ -94,32 +81,31 @@ pub(super) fn execute(
         interpretation["sort"] != "relevance" || interpretation["order"] != "asc",
         "ascending relevance is unavailable; use --sort created --order asc"
     );
-    let (rows, mut page, signature, refinements) =
-        list_rows(store, options, !paths && rank_offset == 0, true)?;
+    let mut list = list_rows(store, options, !paths, true)?;
     if paths {
-        return Ok((json!(super::primary_paths(&rows)?), Value::Null, None));
+        return Ok((json!(super::primary_paths(&list.rows)?), Value::Null, None));
     }
     let mut items = Vec::new();
-    let mut budget = FindPageBudget::new(rows.len());
-    for (index, capture) in rows.into_iter().enumerate() {
-        let mut item = find_match(&capture, query, rank_offset + index as u64 + 1);
-        item["spaces"] = json!(linked_spaces(&capture));
-        item["capture"] = find_summary(store, dates, &capture)?;
+    let mut budget = FindPageBudget::new(list.rows.len());
+    for (index, capture) in list.rows.iter().enumerate() {
+        let mut item = find_match(capture, query, list.offset + index as u64 + 1);
+        item["spaces"] = json!(linked_spaces(capture));
+        item["capture"] = find_summary(store, dates, capture)?;
         if context {
-            item["detail"] = context_detail(store, &capture)?;
+            item["detail"] = context_detail(store, capture)?;
         }
         if !budget.push(&mut items, item)? {
             break;
         }
     }
-    if let Some(warning) = budget.warning(&mut page, limit, items.len()) {
-        page["nextCursor"] = json!(format!("{signature}:{}", rank_offset + items.len() as u64));
+    if let Some(warning) = budget.warning(&mut list.page, limit, items.len()) {
+        list.page["nextCursor"] = list.cli_cursor(items.len());
         warnings.push(warning);
     }
     Ok((
         json!({"items":items,"alternatives":{},"interpretation":interpretation,
-        "refinements":refinements}),
-        page,
+        "refinements":list.refinements}),
+        list.page,
         None,
     ))
 }
@@ -591,4 +577,19 @@ pub(super) fn cursor_error() -> InputError {
         json!({"code":"invalid_input","message":"The cursor is invalid or came from an incompatible version.",
         "retryable":false,"suggestions":["Restart the query without a cursor."]}),
     )
+}
+
+pub(super) fn cursor_query_error() -> InputError {
+    InputError(json!({"code":"invalid_input","retryable":false,
+        "message":"This cursor belongs to a different query or filter set.",
+        "suggestions":["Use the cursor with its original query, or restart without one."]}))
+}
+
+pub(super) fn validate_cursor_result(expected: Option<&str>, actual: &str) -> Result<()> {
+    if expected.is_some_and(|expected| expected != actual) {
+        return Err(InputError(json!({"code":"conflict","retryable":false,
+            "message":"The matching captures changed after this cursor was created.",
+            "suggestions":["Restart the query without a cursor to avoid skipped or duplicated results."]})).into());
+    }
+    Ok(())
 }

@@ -54,3 +54,12 @@ Build 144 and the Preview 62 release helper each received 1,000 identical synthe
 | --- | ---: | ---: | ---: | ---: |
 | 50 matching notes | 43.55 ms | 50.16 ms | 0.87 ms | 1.06 ms |
 | 1,000 matching notes | 86.22 ms | 88.86 ms | 2.37 ms | 2.48 ms |
+
+## Validating a cursor over 6,000 matches
+
+Preview 63 and the Preview 64 release helper queried the same local vault of 6,000 synthetic notes. Persistent MCP requests returned twenty results each. The first page included refinements. Continuation reused each version's cursor. Five warm-ups preceded 30 timed requests per version and page. Timings include the JSON-RPC exchange and parsing.
+
+| MCP Find page | Preview 63 median | Preview 64 median | Preview 63 p95 | Preview 64 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| First | 12.61 ms | 15.39 ms | 12.89 ms | 16.47 ms |
+| Continuation | 11.23 ms | 13.19 ms | 11.65 ms | 13.39 ms |

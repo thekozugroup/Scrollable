@@ -651,7 +651,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     ) {
         Ok(result) => result,
         Err(error) => {
-            let failure = if explicit_json && json_read(command) {
+            let failure = if explicit_json && json_read(command)
+                || matches!(command, "capture.find" | "capture.list" | "capture.search")
+            {
                 error
                     .downcast_ref::<cli_find::InputError>()
                     .map(|error| error.0.clone())
@@ -752,7 +754,14 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         }
         Some("invalid_usage" | "invalid_field") if creates_note || public_update => 2,
         Some("invalid_input") if public_update => 2,
-        Some("conflict") if command == "capture.update" => 5,
+        Some("conflict")
+            if matches!(
+                command,
+                "capture.update" | "capture.find" | "capture.list" | "capture.search"
+            ) =>
+        {
+            5
+        }
         Some("interaction_required") if ui => 4,
         Some("invalid_input") if ui => 2,
         Some("invalid_input") if explicit_json && json_read(command) => 2,
@@ -981,8 +990,9 @@ fn execute_compat(
             } else {
                 resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
-            let (captures, pagination, _, _) =
-                list_rows(&store, options, false, command == "capture.list")?;
+            let list = list_rows(&store, options, false, command == "capture.list")?;
+            let captures = list.rows;
+            let pagination = list.page;
             if paths {
                 let lines = primary_paths(&captures)?;
                 return Ok((json!(lines), Value::Null, None));
@@ -1359,12 +1369,32 @@ fn history_sort(sort: Option<&str>, ascending: bool, grouped: bool) -> Option<&'
     }
 }
 
+struct CaptureListPage {
+    rows: Vec<Value>,
+    page: Value,
+    offset: u64,
+    options_hash: String,
+    result_hash: String,
+    refinements: Value,
+}
+
+impl CaptureListPage {
+    fn cli_cursor(&self, returned: usize) -> Value {
+        json!(format!(
+            "p2:{}:{}:{}",
+            self.options_hash,
+            self.offset + returned as u64,
+            self.result_hash
+        ))
+    }
+}
+
 fn list_rows(
     store: &Store,
     mut options: Map<String, Value>,
     include_refinements: bool,
     grouped: bool,
-) -> Result<(Vec<Value>, Value, String, Value)> {
+) -> Result<CaptureListPage> {
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -1409,42 +1439,40 @@ fn list_rows(
         }
     }
     use sha2::{Digest, Sha256};
-    let signature = format!("{:x}", Sha256::digest(serde_json::to_vec(&options)?));
-    let offset = match cursor {
-        Some(cursor) => {
-            let (_, offset) = cursor
-                .as_str()
-                .and_then(|cursor| cursor.split_once(':'))
-                .filter(|(hash, _)| *hash == signature)
-                .ok_or_else(cli_find::cursor_error)?;
-            offset
-                .parse::<u64>()
-                .map_err(|_| cli_find::cursor_error())?
+    let options_hash = format!("{:x}", Sha256::digest(serde_json::to_vec(&options)?));
+    let mut expected_result = None;
+    let offset = if let Some(cursor) = &cursor {
+        let cursor = cursor.as_str().ok_or_else(cli_find::cursor_error)?;
+        let (hash, tail) = cursor
+            .strip_prefix("p2:")
+            .unwrap_or(cursor)
+            .split_once(':')
+            .ok_or_else(cli_find::cursor_error)?;
+        let (offset, checksum) = if cursor.starts_with("p2:") {
+            let (offset, checksum) = tail.split_once(':').ok_or_else(cli_find::cursor_error)?;
+            (offset, Some(checksum))
+        } else {
+            (tail, None)
+        };
+        if hash != options_hash {
+            return Err(cli_find::cursor_query_error().into());
         }
-        None => offset.unwrap_or(0),
+        expected_result = checksum;
+        offset
+            .parse::<u64>()
+            .map_err(|_| cli_find::cursor_error())?
+    } else {
+        offset.unwrap_or(0)
     };
 
     if options.remove("all_states").is_some() {
         options.insert("scope".into(), json!("any_state"));
     }
-    let facets = include_refinements
-        .then(|| store.find_refinement_counts(&options))
-        .transpose()?;
-    let total = match &facets {
-        Some(counts) => counts[0].values().map(|count| *count as u64).sum(),
-        None => store
-            .call("count", &json!(options))?
-            .as_u64()
-            .context("invalid capture count")?,
-    };
-    let rows = if offset < total {
-        options.insert("limit".into(), json!(limit));
-        options.insert("offset".into(), json!(offset));
-        store.find_rows(&options)?
-    } else {
-        Vec::new()
-    };
-    let refinements = match facets {
+    options.insert("limit".into(), json!(limit));
+    options.insert("offset".into(), json!(offset));
+    let snapshot = store.find_page(&options, include_refinements && offset == 0)?;
+    cli_find::validate_cursor_result(expected_result, &snapshot.fingerprint)?;
+    let refinements = match snapshot.refinements {
         Some([kinds, tags, spaces]) => cli_find::FindRefinements {
             kinds,
             tags,
@@ -1453,12 +1481,21 @@ fn list_rows(
         .json(&store.space_labels()?),
         None => json!({"tags":[],"spaces":[],"types":[]}),
     };
-    let next = offset.saturating_add(rows.len() as u64);
-    let pagination = json!({
-        "returned":rows.len(), "total":total, "hasMore":next < total,
-        "nextCursor":(next < total).then(|| format!("{signature}:{next}"))
-    });
-    Ok((rows, pagination, signature, refinements))
+    let next = offset + snapshot.rows.len() as u64;
+    let mut result = CaptureListPage {
+        rows: snapshot.rows,
+        offset,
+        options_hash,
+        result_hash: snapshot.fingerprint,
+        refinements,
+        page: json!({"returned":next - offset,"total":snapshot.total,"hasMore":next < snapshot.total}),
+    };
+    result.page["nextCursor"] = if next < snapshot.total {
+        result.cli_cursor(result.rows.len())
+    } else {
+        Value::Null
+    };
+    Ok(result)
 }
 
 fn capture_rows(

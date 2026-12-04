@@ -655,19 +655,27 @@ fn find_captures(
         cursor_filters.remove("query");
     }
     let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&cursor_filters)?));
-    let offset = match cursor {
+    let mut expected_result = None;
+    let offset = match &cursor {
         Some(cursor) => {
-            let Some((version, offset, hash)) = cursor.as_str().and_then(|value| {
+            let Some((version, offset, tail)) = cursor.as_str().and_then(|value| {
                 let (version, body) = value.split_once(':')?;
-                let (offset, hash) = body.split_once(':')?;
-                Some((version, offset.parse::<u64>().ok()?, hash))
+                let (offset, tail) = body.split_once(':')?;
+                Some((version, offset.parse::<u64>().ok()?, tail))
             }) else {
                 return Err(super::cli_find::cursor_error().into());
             };
             let matches = match version {
-                "s3" => hash == fingerprint,
+                "s4" => {
+                    let (hash, checksum) = tail
+                        .split_once(':')
+                        .ok_or_else(super::cli_find::cursor_error)?;
+                    expected_result = Some(checksum);
+                    hash == fingerprint
+                }
+                "s3" => tail == fingerprint,
                 "s2" => {
-                    hash == format!(
+                    tail == format!(
                         "{:x}",
                         Sha256::digest(serde_json::to_vec(
                             &json!({"options":options,"include":include,"words_only":words_only})
@@ -677,16 +685,17 @@ fn find_captures(
                 _ => return Err(super::cli_find::cursor_error().into()),
             };
             if !matches {
-                return Err(InputError(json!({"code":"invalid_input","retryable":false,
-                    "message":"This cursor belongs to a different query or filter set.",
-                    "suggestions":["Use the cursor with its original query, or restart without one."]})).into());
+                return Err(super::cli_find::cursor_query_error().into());
             }
             offset
         }
         None => offset,
     };
     options.insert("offset".into(), json!(offset));
-    let (rows, mut page, _, refinements) = super::list_rows(store, options, offset == 0, false)?;
+    let list = super::list_rows(store, options, true, false)?;
+    super::cli_find::validate_cursor_result(expected_result, &list.result_hash)?;
+    let mut page = list.page;
+    let rows = list.rows;
     let dates = (include != "brief" && !rows.is_empty())
         .then(|| SourceDates::open(vault))
         .transpose()?;
@@ -746,7 +755,11 @@ fn find_captures(
     }
     let warning = budget.warning(&mut page, limit, items.len());
     page["nextCursor"] = if page["hasMore"] == true {
-        json!(format!("s3:{}:{fingerprint}", offset + items.len() as u64))
+        json!(format!(
+            "s4:{}:{fingerprint}:{}",
+            offset + items.len() as u64,
+            list.result_hash
+        ))
     } else {
         Value::Null
     };
@@ -760,7 +773,7 @@ fn find_captures(
     }
     let mut response = envelope(
         "capture.find",
-        json!({"items":items,"interpretation":interpretation,"refinements":refinements,"alternatives":{}}),
+        json!({"items":items,"interpretation":interpretation,"refinements":list.refinements,"alternatives":{}}),
         page,
     );
     if let Some(warning) = warning {
