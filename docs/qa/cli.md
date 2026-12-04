@@ -50,6 +50,8 @@ Build 144 and Scrollable reject a nonblank Find query with `--deleted` or `--all
 
 The paired CLI check matched exit codes and error details, or compared the seeded result and the total for successful requests. It covered 14 cases, including an out-of-range limit, an invalid cursor with a deleted query, explicit creation order, and all three human-facing output paths. The MCP comparison checked nine corresponding projections. [MCP Find evidence](../reference-mcp-inventory.md#resurf_find)
 
+A second fixture exercised populated browsing. Both CLI and MCP returned the same six deleted captures in order. Both apps returned the same nine all-state captures. One descending pair with identical creation timestamps remains in a different order. Ascending order matched for that pair.
+
 ### Versioned capture updates
 
 `capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. In the paired test, both helpers saved the same description, source app, pin and tag on an imported synthetic note and returned the same preserved body. Stale revisions failed with `conflict`, exit 5, and the expected and current version values. The rejected change left the saved description intact. Build 144 stayed at version 1 after the write. Scrollable advanced from 2 to 3. Build 144 accepted a cleared title. Scrollable requires a nonblank title.

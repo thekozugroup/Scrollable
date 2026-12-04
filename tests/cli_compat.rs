@@ -185,6 +185,8 @@ fn markdown_find_and_list_render_their_existing_ordered_pages() {
 fn grouped_created_sort_preserves_imported_subsecond_dates() {
     use serde_json::json;
     use std::fs;
+    use std::io::Write;
+    use std::process::Stdio;
 
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("reference");
@@ -225,6 +227,24 @@ fn grouped_created_sort_preserves_imported_subsecond_dates() {
             &["find", "--json", "--sort", "created", "--order", order],
         );
         assert_eq!(found["data"]["items"][0]["capture"]["id"], expected);
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":{"state":"all","sort":"created","order":order}
+        }});
+        let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["mcp", "serve", "--vault"])
+            .arg(&vault)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let response = json_output(&output);
+        assert_eq!(
+            response["result"]["structuredContent"]["data"]["items"][0]["id"],
+            expected
+        );
     }
 }
 

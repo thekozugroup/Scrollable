@@ -39,6 +39,8 @@ Preview 82 returns `alternatives.withoutFilters` in structured CLI and MCP Find.
 
 Preview 85 matches Build 144's `invalid_usage` response for nonblank text in the `deleted` or `all` states. Whitespace-only input is a browse request. Nine paired projections covered active text, deleted and all-state errors, named color and punctuation queries, sorting and cursor precedence, and browsing. All-state browsing verified the new capture's membership because the two disposable vaults contained different controls. [CLI lifecycle checks](qa/cli.md#find-lifecycle-in-preview-85)
 
+The populated mixed-backup check verified all six deleted IDs in order. MCP now uses the precise imported creation timestamps used by CLI Find. Both helpers return the same nine all-state IDs, with a remaining order difference for one exactly tied pair in descending order.
+
 Nine paired MCP cases and ten paired CLI cases matched their projections. Text cases checked capture ID, rank, match field, snippet, tags, Space labels, and sample shape. Browse-only cases checked count and sample size. Build 144 returned a stable filesystem enumeration order in the tested browse-only fixture. Scrollable uses creation order. Full envelopes, semantic alternatives, and the reference restriction on text search outside active captures remain open. [CLI QA](qa/cli.md#ranked-find-alternatives)
 
 ### `resurf_get`
