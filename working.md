@@ -734,3 +734,9 @@ The downloaded app passed strict ad-hoc signature checks for seven universal exe
 ## Link cover workflow
 
 Build 144 exposed upload, refresh and website screenshot actions. Taking a screenshot made it selectable. Scrollable stores page, screenshot and custom covers independently in Rust and exposes them through Library cards, the inspector, Appearance and MCP. The packaged native Link editor saved a page image and the inspector added and selected a website screenshot. The loopback fixture also checked actual screenshot pixels and offline readback. Rust passed 182 tests with three ignored, including cover replacement, stale URL rejection, backup, local replica exchange and MCP. A vault created by Preview 42 upgraded from schema 18 to 19 and preserved the test note. Preview 42 rejected the upgraded vault as expected. Update replica peers together. The fixed sample remains **38/52 (73%)**. [Cover QA](docs/qa/web-reader-redirect.md#link-cover-workflow)
+
+## Preview 43 release
+
+[Download Preview 43](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.43). Tag `ebfb7ba` includes managed link covers and schema 19. The 12,161,953-byte download matched the published archive and GitHub's SHA-256 `2543168fb196cd757503212a211a967100c5142486552ca9172ad3ed66644380`.
+
+The downloaded app passed strict ad-hoc verification for seven universal executables and the packaged MCP and local replica suites. All three extensions registered at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (40,596 KiB allocated). CleanOS verified removal of the Rust and native build and QA trees. The loopback listener stopped. Custom upload through the system picker, cross-origin page artwork, script-rendered covers, and native import of original covers remain open.
