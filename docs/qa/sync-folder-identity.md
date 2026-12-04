@@ -1,5 +1,11 @@
 # Native sync folder identity
 
+## Local APFS volume remount
+
+On one Mac, two task-owned 64 MiB sparse APFS images were mounted sequentially at the same disposable path. A native in-process fixture used the production coordinator, isolated preferences, a synthetic local vault, and a packaged helper. After explicit selection, image A published one capture. A normal eject and remount of A at the same path retained the configured identity and the next sync published zero changes. Replacing A with image B at that path caused the coordinator to reject sync and left B's selected directory empty. Explicitly reselecting B allowed the pending local capture to publish. Both images were normally ejected and removed after testing.
+
+This verifies the selected APFS directory across one local remount and a different-volume substitution, not across every filesystem, reboot, cloud provider or Apple Account transition. No account, cloud folder or GUI was used. Apple cautions that [file identifiers are not stable across all mounts](https://developer.apple.com/documentation/foundation/urlresourcevalues/fileidentifier), so other filesystems may require reselection even when the folder is legitimate. The fixture source is `tests/sync_volume_fixture.swift`; the image setup and mounts are task-owned and were not retained.
+
 ## Account and configuration audit
 
 The app uses an explicitly selected shared directory and local per-vault preferences. Its normal library scene starts the periodic coordinator; Settings supplies folder selection, enable/disable and Sync Now. The shipped app is ad-hoc signed by the build script without an iCloud entitlement; this is ordinary folder-based replication, not an Apple account identity or CloudKit integration. It does not detect an Apple Account change directly. The sandboxed extensions use separate entitlements and are not sync coordinators.
