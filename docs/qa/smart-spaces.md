@@ -41,3 +41,6 @@ The signed Preview 34 UI used the same two synthetic PNGs. Return applied the co
 Build 144's sidebar context menu opened an edit popover with a name field and 20 color buttons. The view started with a gray icon. The reference popover was dismissed without a change.
 
 Scrollable's editor offers 20 swatches and a default color action. The sidebar shows the chosen tint. The editor uses Scrollable's palette and window layout. The stored sidebar color is separate from the capture color filter. Schema 27 upgrades an existing vault with no sidebar color. A full vault backup retains the chosen color. Preview 91 and earlier cannot open the upgraded vault.
+
+
+The native candidate changed a disposable Smart Space from Rose to Cobalt. Reopening the editor showed Cobalt selected and the original search text. Resetting to the default kept the same matching capture and removed the stored tint. The independently downloaded Preview 92 helper upgraded a real Preview 91 vault and preserved its existing search term and capture-color filter. The Rust fixtures also checked invalid colors, clearing the tint, renaming without clearing it, and backup and restore.

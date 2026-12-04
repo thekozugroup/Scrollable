@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 90 | Next verification |
+| Area | Preview 92 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1202,3 +1202,18 @@ Craft Anything's installed CLI and configured MCP launch both reported the lates
 Rust passed 218 tests with three ignored and strict Clippy passed. The independent 13,749,779-byte ZIP matched SHA-256 `0bb242404da2027cc1b698f2d8c0155140b721130d5d08c3086c821ce526472f`. All seven universal executables passed strict signature and architecture checks. Packaged MCP and local replica checks passed. The 46,668 KiB canonical app registered all three extensions. CleanOS verified removal of the temporary build, test vaults, caches, release copies, and superseded local app. Available space increased by 1,818,148 KiB across the cleanup checks.
 
 **Fixed Build 144 sample 39/52 (75%), app interface and native workflows 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** The related-image mode adds no fixed-sample credit. The installed Build 144 GUI had no vault switch control and the bundled helper returned `vault_invalid` for the native path it advertised. A successful reference-created MCP selection link still needs an isolated native session. First-run and microphone comparisons, the meaning-search mismatch, broader style relevance, and signed or physical-device checks remain open. [Acceptance sample](docs/qa/acceptance.md) · [Reference connection check](docs/qa/reference-handoff.md#preview-89-isolation-follow-up)
+
+
+## Preview 91 MCP history order
+
+[Download Preview 91](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.91). Commit `85e75cc` applies the grouped CLI history ordering to MCP Find. The independently downloaded helper matched 12/12 Build 144 cursor walks across Updated, Opened, both directions and three lifecycle scopes. Preview 90 matched 6/12. The result fingerprint rejects a cursor when the ordered results change. The fixed acceptance sample remains 39/52 (75%). [Paired MCP checks](docs/qa/sort-history.md#mcp-history-sorting-in-preview-91)
+
+Rust passed 218 tests with three ignored and strict Clippy passed. The 13,749,822-byte public ZIP matched SHA-256 `936de37e7a4f994bf70a322f7f6b95d7e44a6bb3042580b23dbaf30bd20ead37`. All seven universal executables passed strict signature and architecture checks. Packaged agent and local replica checks passed.
+
+## Preview 92 Smart Space sidebar colors
+
+[Download Preview 92](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.92). Commit `a4ed662` adds a Smart Space sidebar palette, default color, and persistence in Rust. Build 144 showed a name editor and 20 swatches. In Scrollable's native fixture, a chosen tint persisted and reset without changing the active search. The palette colors and editor layout are Scrollable's own. The independently downloaded helper migrated a real Preview 91 vault and retained its existing filters. An upgraded schema 27 vault requires Preview 92 or later. [Paired UI and migration evidence](docs/qa/smart-spaces.md#sidebar-appearance-in-preview-92)
+
+Rust passed 219 tests with three ignored and strict Clippy passed. The independent 13,779,565-byte ZIP matched SHA-256 `e266be8d28e91d8440b93824596d6dee6c70667948532c971265bfc9e772830d`. All seven universal executables passed strict signature and architecture verification. Packaged agent and local replica checks passed. The downloaded helper also repeated all 12 Build 144 history matches. The canonical app occupies 46,820 KiB and its three extensions registered. CleanOS verified removal of the owned test builds, vaults, scripts, fixtures, release copies and superseded local apps. Available space increased by 1,921,572 KiB across the combined checkpoint cleanup.
+
+**Fixed Build 144 sample 39/52 (75%), app interface and native workflows 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** Both new checks fall outside the fixed sample. The successful native reference MCP handoff, first-run and physical voice behavior, and broader image style relevance remain open. [Acceptance sample](docs/qa/acceptance.md)
