@@ -14,7 +14,8 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/Scrollable.app"
 share="$app/Contents/PlugIns/ScrollableShare.appex"
 widget="$app/Contents/PlugIns/ScrollableWidget.appex"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS" "$widget/Contents/MacOS"
+safari="$app/Contents/PlugIns/ScrollableSafari.appex"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS" "$widget/Contents/MacOS" "$safari/Contents/MacOS" "$safari/Contents/Resources"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$work/cargo}"
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -55,6 +56,10 @@ for arch in "${archs[@]}"; do
     xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -application-extension \
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
         mac/WidgetSnapshot.swift mac-widget/*.swift -o "$stage/widget-$arch"
+    xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -application-extension \
+        -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
+        -Xlinker -e -Xlinker _NSExtensionMain -framework Foundation \
+        mac-safari/SafariCaptureHandler.swift -o "$stage/safari-$arch"
 done
 xcrun lipo -create "$stage"/widget-* -output "$widget/Contents/MacOS/ScrollableWidget"
 cp mac-widget/Info.plist "$widget/Contents/Info.plist"
@@ -64,6 +69,14 @@ xcrun lipo -create "$stage"/share-* -output "$share/Contents/MacOS/ScrollableSha
 cp mac-share/Info.plist "$share/Contents/Info.plist"
 xcrun lipo -create "$stage"/meaning-* -output "$app/Contents/Helpers/scrollable-meaning"
 xcrun lipo -create "$stage"/preview-* -output "$app/Contents/Helpers/scrollable-preview"
+xcrun lipo -create "$stage"/safari-* -output "$safari/Contents/MacOS/ScrollableSafari"
+cp mac-safari/Info.plist "$safari/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+    value="$(/usr/libexec/PlistBuddy -c "Print $key" mac/Info.plist)"
+    /usr/libexec/PlistBuddy -c "Set $key $value" "$safari/Contents/Info.plist"
+done
+cp browser/capture.html browser/capture.js browser/draft.js browser/menu.js "$safari/Contents/Resources/"
+cp browser/manifest.safari.json "$safari/Contents/Resources/manifest.json"
 cp mac/Info.plist "$app/Contents/Info.plist"
 if [ -f mac/AppIcon.icns ]; then cp mac/AppIcon.icns "$app/Contents/Resources/"; fi
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
@@ -73,8 +86,10 @@ codesign --force --sign - --entitlements mac-widget/Entitlements.plist "$widget"
 codesign --verify --strict "$widget"
 codesign --force --sign - --entitlements mac-share/Entitlements.plist "$share"
 codesign --verify --strict "$share"
+codesign --force --sign - --entitlements mac-safari/Entitlements.plist "$safari"
+codesign --verify --strict "$safari"
 codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
+bash mac-safari/verify-bundle.sh "$app"
 if [ -e "$out" ]; then
     [ ! -L "$out" ] && [ -d "$out" ] && \
         [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$out/Contents/Info.plist")" = "org.thekozugroup.Scrollable" ] || {

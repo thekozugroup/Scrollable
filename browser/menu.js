@@ -1,12 +1,28 @@
-importScripts("draft.js");
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
+if (typeof importScripts === "function") importScripts("draft.js");
+const captureBrowser = globalThis.browser ?? chrome;
+captureBrowser.runtime.onInstalled.addListener(() => {
+  captureBrowser.contextMenus.create({
     id: "save", title: "Save to Scrollable", contexts: ["page", "link", "selection"],
     documentUrlPatterns: ["http://*/*", "https://*/*"]
   });
 });
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+captureBrowser.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "save") return;
-  const draft = captureURL(info.linkUrl || info.pageUrl, info.linkUrl ? "" : tab?.title || "", info.selectionText || "");
-  if (draft) chrome.tabs.create({ url: draft });
+  const raw = info.linkUrl || info.pageUrl;
+  const title = info.linkUrl ? "" : tab?.title || "";
+  const note = info.selectionText || "";
+  if (captureBrowser.runtime.getManifest().permissions.includes("nativeMessaging")) {
+    const draft = captureDraft(raw, title, note);
+    if (draft) {
+      openSafariDraft(captureBrowser, draft).catch(async () => {
+        // Keep an explicit link available if the native launch fails.
+        const page = new URL(captureBrowser.runtime.getURL("capture.html"));
+        page.search = new URLSearchParams({ url: draft.url, title: draft.title, body: draft.body });
+        await captureBrowser.tabs.create({ url: page.href });
+      });
+    }
+  } else {
+    const draft = captureURL(raw, title, note);
+    if (draft) captureBrowser.tabs.create({ url: draft });
+  }
 });

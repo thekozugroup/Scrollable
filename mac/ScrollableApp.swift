@@ -1,4 +1,5 @@
 import AppKit
+import SafariServices
 import SwiftUI
 
 @main
@@ -137,6 +138,15 @@ struct ScrollableApp: App {
                 Button("Check for Updates…") { openWindow(id: "updates") }
             }
             CommandGroup(after: .appSettings) {
+                Button("Safari Extension Settings…") {
+                    SFSafariApplication.showPreferencesForExtension(withIdentifier: "org.thekozugroup.Scrollable.Safari") { error in
+                        guard error != nil else { return }
+                        Task { @MainActor in
+                            openWindow(id: "library")
+                            model.error = "Open Safari Settings → Extensions to check whether Save to Scrollable is available."
+                        }
+                    }
+                }
                 Button("Connect AI Agents…") {
                     UserDefaults.standard.set("agents", forKey: "settingsPane")
                     openSettings()

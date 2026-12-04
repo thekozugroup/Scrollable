@@ -52,6 +52,8 @@ Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. T
 
 ## Browser capture
 
-Load the `browser` directory as an unpacked Chromium extension. With the Mac app open, use the toolbar button to review the current page title and add a note. The extension opens a local Scrollable draft. Save it in the app. The context menu also accepts a link or selected text.
+**Safari on macOS:** Open Scrollable and choose **Scrollable → Safari Extension Settings…**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
+
+**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu, then review and save in Scrollable.
 
 See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.
