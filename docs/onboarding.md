@@ -24,13 +24,15 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 | Step | What you can do |
 | --- | --- |
 | Welcome | Start guided setup or use **Skip to library** to open the current default vault. |
-| Capture tutorial | Browse six lessons for the global shortcut and capture menu. Press ⇧⌘C on the Shortcut lesson to confirm that Scrollable received it. The tutorial shortcut test creates no capture. |
+| Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
 | Connect AI | Configure the Library Assistant in the same settings form as the main app, or skip AI setup. Provider settings and keys use the existing preferences and Keychain. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
 | Finish | Open the selected folder or use Change folder to pick another directly. |
 
 The finish and skip actions use the same store check. Scrollable switches to the vault and calls `onComplete` after the check succeeds. If it fails, the finish screen shows the error and offers retry or a folder change. The app owns window presentation and completion state.
+
+Launch at login reads the main app's macOS login-item status. Enabling it requests registration only when the user changes the switch; disabling it unregisters the item. If macOS requires approval, the control offers Login Items settings and refreshes when the app becomes active. Errors remain visible with Retry. The synthetic fixture exercises these transitions without registering a real login item; actual system approval remains a manual check. Apple documents the [service status](https://developer.apple.com/documentation/servicemanagement/smappservice/status-swift.enum) and [main-app registration](https://developer.apple.com/documentation/servicemanagement/smappservice/register()).
 
 ## Manual checks
 

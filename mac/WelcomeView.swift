@@ -173,6 +173,7 @@ struct WelcomeView: View {
                 action("Get started", primary: true) { step = .capture }
                     .keyboardShortcut(.defaultAction)
             case .capture:
+                LaunchAtLoginControl()
                 action("Skip to library", primary: false, perform: openLibrary)
                 action("Next", primary: true) { step = .screenCapture }
                     .keyboardShortcut(.defaultAction)

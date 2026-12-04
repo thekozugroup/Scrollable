@@ -106,6 +106,7 @@ struct ScrollableSettings: View {
                     }.formStyle(.grouped)
                 default:
                     Form {
+                        LaunchAtLoginControl()
                         LaterNotificationSettings()
                         Toggle("Share captures with Resurface widget", isOn: Binding(
                             get: { widgetEnabled },
