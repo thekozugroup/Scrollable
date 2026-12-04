@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct WelcomeView: View {
     @ObservedObject var model: LibraryModel
+    let openCapture: () -> Void
     let onComplete: () -> Void
 
     private enum Step: Int, CaseIterable {
@@ -23,12 +24,13 @@ struct WelcomeView: View {
     }
 
     private enum CaptureLesson: String, CaseIterable {
-        case shortcut = "Shortcut", note = "Note", link = "Link"
+        case shortcut = "Shortcut", copy = "Copy and keep", note = "Note", link = "Link"
         case screenshot = "Screenshot", voice = "Voice", color = "Color"
 
         var icon: String {
             switch self {
             case .shortcut: return "keyboard"
+            case .copy: return "doc.on.clipboard"
             case .note: return "note.text"
             case .link: return "link"
             case .screenshot: return "viewfinder"
@@ -39,7 +41,8 @@ struct WelcomeView: View {
 
         var instructions: String {
             switch self {
-            case .shortcut: return "Press Shift–Command–C to open a new capture from any app."
+            case .shortcut: return "Capture what's in front of you, from any app."
+            case .copy: return "Copy something"
             case .note: return "Choose Note from the Scrollable menu bar icon to save a quick thought."
             case .link: return "Choose Link from the menu bar to save a web address."
             case .screenshot: return "Choose Screenshot from the menu bar and select an area of your screen."
@@ -51,10 +54,11 @@ struct WelcomeView: View {
 
     @State private var step: Step
 
-    init(model: LibraryModel, startAtFinish: Bool = false, onComplete: @escaping () -> Void) {
+    init(model: LibraryModel, startAtFinish: Bool = false, startAtCapture: Bool = false, openCapture: @escaping () -> Void = {}, onComplete: @escaping () -> Void) {
         self.model = model
+        self.openCapture = openCapture
         self.onComplete = onComplete
-        _step = State(initialValue: startAtFinish ? .finish : .welcome)
+        _step = State(initialValue: startAtFinish ? .finish : (startAtCapture ? .capture : .welcome))
     }
     @State private var lesson: CaptureLesson = .shortcut
     @State private var shortcutReceived = false
@@ -73,7 +77,7 @@ struct WelcomeView: View {
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, step == .finish ? 62 : 36)
-                if step != .finish {
+                if step != .finish && step != .capture {
                     HStack(spacing: 6) {
                         ForEach(Step.allCases, id: \.self) { page in
                             Circle()
@@ -138,7 +142,7 @@ struct WelcomeView: View {
             detail("Save notes, links, and files in a library on your Mac.")
         case .capture:
             heading("Capture from anywhere", size: 19)
-            detail("Use the global shortcut or choose a capture type from the menu bar.")
+            detail("Pick whatever's handy. It all lands in your Inbox.")
         case .screenCapture:
             heading(screenCaptureAllowed ? "Screen capture is on" : "Set up screen capture", size: 19)
             detail("Allow screen recording to capture screenshots from other apps. You can set this up later.")
@@ -173,6 +177,9 @@ struct WelcomeView: View {
                 action("Get started", primary: true) { step = .capture }
                     .keyboardShortcut(.defaultAction)
             case .capture:
+                Text("Try one now. It becomes your first capture.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 LaunchAtLoginControl()
                 action("Skip to library", primary: false, perform: openLibrary)
                 action("Next", primary: true) { step = .screenCapture }
@@ -300,52 +307,81 @@ struct WelcomeView: View {
     }
 
     private var captureTutorial: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let lessons: [CaptureLesson] = [.shortcut, .copy, .note, .link, .screenshot, .voice, .color]
+        let index = lessons.firstIndex(of: lesson) ?? 0
+        return ZStack(alignment: .bottom) {
+            HStack(spacing: 28) {
+                lessonCard(lesson, interactive: true)
+                if index + 1 < lessons.count {
+                    lessonCard(lessons[index + 1], interactive: false)
+                        .opacity(0.45)
+                        .accessibilityHidden(true)
+                        .onTapGesture { lesson = lessons[index + 1] }
+                }
+            }
+            .fixedSize()
+            .frame(width: 529, alignment: .leading)
+            .offset(x: 120)
+            .frame(width: 529, height: 450)
+            .clipped()
+            HStack(spacing: 6) {
+                ForEach(Array(lessons.prefix(6).enumerated()), id: \.offset) { page, option in
+                    Button { lesson = option } label: {
+                        Circle().fill(page == index ? Color.primary : Color.secondary.opacity(0.45))
+                            .frame(width: 5, height: 5).frame(width: 12, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(option.rawValue), page \(page + 1) of 6")
+                    .accessibilityAddTraits(page == index ? .isSelected : [])
+                }
+            }
+            .padding(.bottom, 4)
+        }
+        .frame(width: 529, height: 500)
+        .onMoveCommand { direction in
+            if direction == .left, index > 0 { lesson = lessons[index - 1] }
+            if direction == .right, index + 1 < lessons.count { lesson = lessons[index + 1] }
+        }
+    }
+
+    private func lessonCard(_ option: CaptureLesson, interactive: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             Group {
-                if lesson == .shortcut {
+                if option == .shortcut {
                     HStack(spacing: 8) {
                         ForEach(["⇧", "⌘", "C"], id: \.self) { key in
-                            Text(key)
-                                .font(.system(size: 22, weight: .semibold))
-                                .frame(width: 54, height: 54)
+                            Text(key).font(.system(size: 22, weight: .semibold))
+                                .frame(width: 56, height: 56)
                                 .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 } else {
-                    Image(systemName: lesson.icon).font(.system(size: 48, weight: .light))
+                    Image(systemName: option.icon).font(.system(size: 48, weight: .light))
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 142)
+            .frame(maxWidth: .infinity).frame(height: 167)
             .foregroundStyle(Color.accentColor)
-            .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.primary.opacity(0.06))
             .accessibilityHidden(true)
-            Text(lesson.rawValue).font(.headline)
-            Text(lesson.instructions)
-                .foregroundStyle(.secondary)
-                .frame(minHeight: 38, alignment: .topLeading)
-            if lesson == .shortcut, shortcutReceived {
-                Label("Shortcut received", systemImage: "checkmark.circle").foregroundStyle(.green)
-            }
-            HStack(spacing: 8) {
-                ForEach(CaptureLesson.allCases, id: \.self) { option in
-                    Button {
-                        lesson = option
-                    } label: {
-                        Image(systemName: option.icon)
-                            .frame(width: 32, height: 30)
-                            .background(option == lesson ? Color.accentColor.opacity(0.16) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(option.rawValue)
-                    .accessibilityAddTraits(option == lesson ? .isSelected : [])
-                    .help(option.rawValue)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(option.rawValue).font(.headline)
+                Text(option.instructions).font(.system(size: 13)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if option == .shortcut {
+                    action("Try it", primary: true) {
+                        shortcutReceived = true
+                        openCapture()
+                    }.disabled(!interactive)
+                } else if option == .voice && interactive {
+                    Button("Color") { lesson = .color }
                 }
             }
+            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(16)
-        .frame(width: 320)
+        .frame(width: 290, height: 329)
         .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary) }
         .shadow(color: .black.opacity(0.08), radius: 18, y: 10)
     }

@@ -10,6 +10,7 @@ struct ScrollableApp: App {
     @AppStorage("appearanceMode") private var appearance = "system"
     @State private var captureService: CaptureService?
     @State private var shortcuts: CaptureShortcuts?
+    @State private var globalCapture: GlobalCaptureController?
 
     var body: some Scene {
         Window("Scrollable", id: "library") {
@@ -21,7 +22,7 @@ struct ScrollableApp: App {
                         .frame(minWidth: 760, minHeight: 500)
                         .onAppear { model.refresh() }
                 } else {
-                    WelcomeView(model: model) { finishedWelcome = true }
+                    WelcomeView(model: model, openCapture: { globalCapture?.show() }) { finishedWelcome = true }
                         .frame(width: 820, height: 548)
                         .ignoresSafeArea(.container, edges: .top)
                 }
@@ -37,6 +38,7 @@ struct ScrollableApp: App {
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil {
                     let capture = GlobalCaptureController(model: model, openLibrary: showLibrary)
+                    globalCapture = capture
                     shortcuts = CaptureShortcuts(model: model, openCapture: capture.show, activate: showLibrary)
                 }
                 if captureService == nil {
