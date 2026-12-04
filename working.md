@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 92 | Next verification |
+| Area | Preview 93 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1217,3 +1217,14 @@ Rust passed 218 tests with three ignored and strict Clippy passed. The 13,749,82
 Rust passed 219 tests with three ignored and strict Clippy passed. The independent 13,779,565-byte ZIP matched SHA-256 `e266be8d28e91d8440b93824596d6dee6c70667948532c971265bfc9e772830d`. All seven universal executables passed strict signature and architecture verification. Packaged agent and local replica checks passed. The downloaded helper also repeated all 12 Build 144 history matches. The canonical app occupies 46,820 KiB and its three extensions registered. CleanOS verified removal of the owned test builds, vaults, scripts, fixtures, release copies and superseded local apps. Available space increased by 1,921,572 KiB across the combined checkpoint cleanup.
 
 **Fixed Build 144 sample 39/52 (75%), app interface and native workflows 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** Both new checks fall outside the fixed sample. The successful native reference MCP handoff, first-run and physical voice behavior, and broader image style relevance remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+
+## Preview 93 versioned MCP submissions
+
+[Download Preview 93](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.93). Commit `af46a82` adds versioned text and link batch receipts to MCP. An identical request replays the stored ordered results through MCP or CLI in the same vault. Add-only callers cannot change an existing link's tags or Spaces through submission. Notes retain supplied descriptions, citation URLs, tags and existing Spaces.
+
+The downloaded helper matched seven Build 144 CLI receipt projections and five capture fields. The paired comparison covers partial and complete batches, stable replay, changed-request conflicts and invalid input. The Build 144 MCP probe returned `scope_denied` because Add was disabled. This comparison uses Build 144 CLI output as the behavioral reference. Direct MCP receipt and asset parity remain open. [Evidence](docs/qa/reference-submit.md#versioned-submissions-over-mcp-in-preview-93)
+
+Rust passed 220 tests with three ignored and strict Clippy passed. The independently downloaded 13,804,569-byte ZIP matched SHA-256 `4b98a3795b5dc8675bc16e027ff1e2aaa8d750cefdbfa7303fc6d2e3ce589228`. All seven universal executables passed strict architecture and signature checks. Packaged agent and local replica smoke checks passed. The canonical app occupies 46,872 KiB and all three extensions registered. CleanOS verified removal of checkpoint builds, test vaults, scripts, release copies and the superseded local app. Available space increased by 1,695,560 KiB across cleanup.
+
+**Fixed Build 144 sample 39/52 (75%), native app 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** Submission receipt checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
