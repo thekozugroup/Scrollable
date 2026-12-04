@@ -30,6 +30,7 @@ struct Capture: Codable, Identifiable, Equatable {
     let url: String?
     let space: String?
     let spaces: [String]
+    var space_ids: [String]?
     let triage: String
     let due_at: Int?
     let tags: [String]
@@ -104,12 +105,13 @@ enum LibrarySort: String, CaseIterable {
 final class LibraryModel: ObservableObject {
     @Published var items: [Capture] = []
     @Published var spaces: [String] = []
+    @Published var spaceRows: [SpaceAppearance] = []
+    var spaceAppearance: [String: SpaceAppearance] {
+        Dictionary(spaceRows.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+    }
     private(set) var spaceDragLibrary = UUID()
-    @Published private(set) var spaceCounts: [String: Int] = [:]
     @Published var tags: [String] = []
     @Published var areas: [String] = []
-    @Published var spaceAreas: [String: String] = [:]
-    @Published var spaceAppearance: [String: SpaceAppearance] = [:]
     @Published var query = "" {
         didSet {
             guard oldValue != query else { return }
@@ -241,8 +243,8 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
-        items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]; spaceAppearance = [:]
-        spaceCounts = [:]; scopeCounts = [:]; totalCount = 0
+        items = []; spaces = []; spaceRows = []; tags = []; areas = []
+        scopeCounts = [:]; totalCount = 0
         refresh()
     }
 
@@ -326,12 +328,8 @@ final class LibraryModel: ObservableObject {
                 scopeCounts = page.counts
                 tags = page.tags
                 areas = page.areas
+                spaceRows = page.spaces
                 spaces = page.spaces.map(\.name)
-                spaceCounts = Dictionary(uniqueKeysWithValues: page.spaces.map { ($0.name, $0.count) })
-                spaceAppearance = Dictionary(uniqueKeysWithValues: page.spaces.map { ($0.name, $0) })
-                spaceAreas = Dictionary(uniqueKeysWithValues: page.spaces.compactMap { space in
-                    space.area.map { (space.name, $0) }
-                })
             }
         } catch {
             guard generation == number else { return }
@@ -377,6 +375,14 @@ final class LibraryModel: ObservableObject {
         let icon: String?
         let area: String?
         let count: Int
+        var selector: String { id ?? name }
+    }
+
+    func spaceLabel(_ selector: String) -> String { spaceRows.first { $0.selector == selector }?.name ?? selector }
+
+    func spaceMenuLabel(_ row: SpaceAppearance) -> String {
+        guard spaceRows.filter({ $0.name.caseInsensitiveCompare(row.name) == .orderedSame }).count > 1 else { return row.name }
+        return "\(row.name) — \(row.area.map { $0 + " · " } ?? "")\(row.selector)"
     }
 
     func addSpace(_ name: String, color: String? = nil, icon: String? = nil) {
@@ -418,10 +424,7 @@ final class LibraryModel: ObservableObject {
         }
     }
     func renameSpace(_ old: String, _ new: String) {
-        let wasSelected = space == old
-        change("rename_space", ["name": old, "new_name": new]) {
-            if wasSelected && self.space == old { self.space = new }
-        }
+        change("rename_space", ["name": old, "new_name": new])
     }
     func deleteSpace(_ name: String) {
         change("delete_space", ["name": name]) {

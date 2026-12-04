@@ -156,7 +156,7 @@ struct LibraryView: View {
     private var title: String {
         if directory == .spaces { return "Spaces" }
         if let tag = model.tag { return "#\(tag)" }
-        if let space = model.space { return space }
+        if let space = model.space { return model.spaceLabel(space) }
         switch model.scope {
         case "inbox": return "Inbox"
         case "favorites": return "Starred"
@@ -224,7 +224,7 @@ struct LibraryView: View {
                     }
             }
             if let draft = editor {
-                CaptureEditor(draft: draft, spaces: model.spaces, close: {
+                CaptureEditor(draft: draft, spaces: model.spaceRows, close: {
                     if let attachment = draft.attachment {
                         do { try attachment.discard() }
                         catch let error as CocoaError where error.code == .fileNoSuchFile {}
@@ -356,7 +356,7 @@ struct LibraryView: View {
                     }
                 }
             } else {
-                SpaceAssignment(spaces: model.spaces, selected: action.item.spaces) { spaces in
+                SpaceAssignment(spaces: model.spaceRows, selected: action.item.space_ids ?? action.item.spaces) { spaces in
                     if action.item.triage == "inbox", !spaces.isEmpty {
                         triage(action.item, ["spaces": spaces, "triage": "archive", "due_at": NSNull()])
                     } else {
@@ -403,7 +403,7 @@ struct LibraryView: View {
                 model.deleteSpace(space)
             }
         } message: { space in
-            Text("Delete “\(space)” and remove it from its captures?")
+            Text("Delete “\(model.spaceLabel(space))” and remove it from its captures?")
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { notification in
             if let fields = notification.object as? [String: String] {
@@ -503,7 +503,7 @@ struct LibraryView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 32)
                 }
-                ForEach(model.spaces.filter { model.spaceAreas[$0] == nil }, id: \.self) { space in
+                ForEach(model.spaceRows.filter { $0.area == nil }, id: \.selector) { space in
                     spaceRow(space, sidebar: true)
                 }
                 ForEach(model.areas, id: \.self) { area in
@@ -514,7 +514,7 @@ struct LibraryView: View {
                             else { collapsedAreas.insert(area) }
                         }
                     )) {
-                        ForEach(model.spaces.filter { model.spaceAreas[$0] == area }, id: \.self) { space in
+                        ForEach(model.spaceRows.filter { $0.area == area }, id: \.selector) { space in
                             spaceRow(space, sidebar: true)
                         }
                     } label: {
@@ -593,24 +593,25 @@ struct LibraryView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func spaceRow(_ space: String, sidebar: Bool = false) -> some View {
-        let id = model.spaceAppearance[space]?.id
+    private func spaceRow(_ appearance: LibraryModel.SpaceAppearance, sidebar: Bool = false) -> some View {
+        let id = appearance.id
+        let space = appearance.selector
         let library = model.spaceDragLibrary
-        let row = destination(space, icon: model.spaceAppearance[space]?.icon ?? "folder", active: model.space == space, count: model.spaceCounts[space], iconColor: spaceTint(model.spaceAppearance[space]?.color)) { navigate("all", space: space) }
+        let row = destination(model.spaceMenuLabel(appearance), icon: appearance.icon ?? "folder", active: model.space == space, count: appearance.count, iconColor: spaceTint(appearance.color)) { navigate("all", space: space) }
             .contextMenu {
                 Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
-                Button("Rename…") { editName(.rename(space), initial: space) }
+                Button("Rename…") { editName(.rename(space), initial: appearance.name) }
                 Menu("Color") {
-                    Button("Default") { model.updateSpaceAppearance(space, color: nil, icon: model.spaceAppearance[space]?.icon) }
+                    Button("Default") { model.updateSpaceAppearance(space, color: nil, icon: appearance.icon) }
                     ForEach(["red", "orange", "yellow", "green", "blue", "purple"], id: \.self) { color in
-                        Button(color.capitalized) { model.updateSpaceAppearance(space, color: color, icon: model.spaceAppearance[space]?.icon) }
+                        Button(color.capitalized) { model.updateSpaceAppearance(space, color: color, icon: appearance.icon) }
                     }
                 }
                 Menu("Icon") {
-                    Button("Default") { model.updateSpaceAppearance(space, color: model.spaceAppearance[space]?.color, icon: nil) }
+                    Button("Default") { model.updateSpaceAppearance(space, color: appearance.color, icon: nil) }
                     ForEach(["folder", "star", "heart", "bookmark", "lightbulb", "paintpalette"], id: \.self) { icon in
-                        Button(icon.capitalized) { model.updateSpaceAppearance(space, color: model.spaceAppearance[space]?.color, icon: icon) }
+                        Button(icon.capitalized) { model.updateSpaceAppearance(space, color: appearance.color, icon: icon) }
                     }
                 }
                 Menu("Move to Area") {
@@ -619,13 +620,13 @@ struct LibraryView: View {
                             if let id, model.spaceDragLibrary == library { model.moveSpace(id: id, to: area) }
                         }
                     }
-                    if model.spaceAreas[space] != nil {
+                    if appearance.area != nil {
                         Button("Remove from Area") {
                             if let id, model.spaceDragLibrary == library { model.moveSpace(id: id, to: nil) }
                         }
                     }
                 }
-                .disabled(id == nil || (model.areas.isEmpty && model.spaceAreas[space] == nil))
+                .disabled(id == nil || (model.areas.isEmpty && appearance.area == nil))
                 Button("Delete Space…", role: .destructive) { spaceToDelete = space }
             }
         return Group {
@@ -701,7 +702,7 @@ struct LibraryView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(model.spaces.filter { model.query.isEmpty || $0.localizedCaseInsensitiveContains(model.query) }, id: \.self) { space in
+                        ForEach(model.spaceRows.filter { model.query.isEmpty || $0.name.localizedCaseInsensitiveContains(model.query) }, id: \.selector) { space in
                             spaceRow(space)
                         }
                     }.padding(14)
@@ -892,7 +893,7 @@ struct LibraryView: View {
     }
 
     private var heading: some View {
-        let count = directory == .spaces ? model.spaces.count : model.totalCount
+        let count = directory == .spaces ? model.spaceRows.count : model.totalCount
         return HStack(spacing: 7) {
             Text(title).font(.headline).foregroundStyle(.secondary).lineLimit(1)
             if model.tag != nil {
@@ -1418,15 +1419,15 @@ struct LibraryView: View {
                 Button("Star") { organize("star", ids: ids) }
                 Button("Unstar") { organize("unstar", ids: ids) }
                 Menu("Add to Space") {
-                    ForEach(model.spaces, id: \.self) { space in
-                        Button(space) { organize("add_space", ids: ids, name: space) }
+                    ForEach(model.spaceRows, id: \.selector) { space in
+                        Button(model.spaceMenuLabel(space)) { organize("add_space", ids: ids, name: space.selector) }
                     }
                 }
                 .disabled(model.spaces.isEmpty)
-                let spaces = model.spaces
+                let spaces = model.spaceRows
                 Menu("Remove from Space") {
-                    ForEach(spaces, id: \.self) { space in
-                        Button(space) { organize("remove_space", ids: ids, name: space) }
+                    ForEach(spaces, id: \.selector) { space in
+                        Button(model.spaceMenuLabel(space)) { organize("remove_space", ids: ids, name: space.selector) }
                     }
                 }
                 .disabled(spaces.isEmpty)
@@ -1627,10 +1628,10 @@ struct LibraryView: View {
                 let data = try await VaultRPC.call(operation, fields, vault: vault)
                 guard model.vault == vault, model.spaceDragLibrary == library else { return }
                 if operation == "promote_stack" {
-                    struct PromotedSpace: Decodable { let name: String }
+                    struct PromotedSpace: Decodable { let id: String }
                     let space = try JSONDecoder().decode(PromotedSpace.self, from: data)
                     openStack = nil
-                    navigate("all", space: space.name)
+                    navigate("all", space: space.id)
                     model.refresh()
                     await loadStacks()
                 } else if operation == "bulk_organize" {
@@ -1689,7 +1690,7 @@ struct LibraryView: View {
 
     private func sendToAgent(_ ids: [String] = [], space: String? = nil) {
         guard !ids.isEmpty || space != nil else { return }
-        agentSelection = AgentSelection(vault: model.vault, ids: ids, space: space)
+        agentSelection = AgentSelection(vault: model.vault, ids: ids, space: space, spaceLabel: space.map(model.spaceLabel))
     }
 
     private func sendStackToAgent(_ stack: StackDetail) {
@@ -2087,8 +2088,8 @@ struct LibraryView: View {
                     LabeledContent("Saved", value: Date(timeIntervalSince1970: Double(item.created_at)).formatted(date: .abbreviated, time: .omitted))
                     if !item.spaces.isEmpty {
                         Text("Spaces").font(.headline)
-                        ForEach(item.spaces, id: \.self) { space in
-                            Button(space) { navigate("all", space: space) }.buttonStyle(.link)
+                        ForEach(Array((item.space_ids ?? item.spaces).enumerated()), id: \.offset) { _, space in
+                            Button(model.spaceLabel(space)) { navigate("all", space: space) }.buttonStyle(.link)
                         }
                     }
                     if let url = webURL(item) {
@@ -2305,7 +2306,7 @@ struct CaptureDraft: Identifiable {
         title = item?.title ?? ""
         body = item?.body ?? ""
         url = item?.url ?? ""
-        spaces = item?.spaces ?? []
+        spaces = item?.space_ids ?? item?.spaces ?? []
         tags = item?.tags.joined(separator: ", ") ?? ""
         attribution = item?.attribution ?? ""
     }
@@ -2345,7 +2346,7 @@ struct CaptureEditor: View {
     @State private var saved = false
     @State private var failure: String?
     @State var draft: CaptureDraft
-    let spaces: [String]
+    let spaces: [LibraryModel.SpaceAppearance]
     let close: () -> Void
     let save: ([String: Any]) async throws -> Void
 
@@ -2397,25 +2398,25 @@ struct CaptureEditor: View {
 }
 
 private struct SpacesMenu: View {
-    let spaces: [String]
+    let spaces: [LibraryModel.SpaceAppearance]
     @Binding var selected: [String]
 
     var body: some View {
         Menu {
-            ForEach(Array(Set(spaces).union(selected)).sorted(), id: \.self) { space in
-                Toggle(space, isOn: Binding(
-                    get: { selected.contains(space) },
+            ForEach(spaces, id: \.selector) { space in
+                Toggle(space.name + (spaces.filter { $0.name.caseInsensitiveCompare(space.name) == .orderedSame }.count > 1 ? " — " + space.selector : ""), isOn: Binding(
+                    get: { selected.contains(space.selector) },
                     set: { active in
                         if active {
-                            if !selected.contains(space) { selected.append(space) }
+                            if !selected.contains(space.selector) { selected.append(space.selector) }
                         } else {
-                            selected.removeAll { $0 == space }
+                            selected.removeAll { $0 == space.selector }
                         }
                     }
                 ))
             }
         } label: {
-            Text(selected.isEmpty ? "None" : selected.sorted().joined(separator: ", "))
+            Text(selected.isEmpty ? "None" : selected.map { id in spaces.first { $0.selector == id }?.name ?? id }.joined(separator: ", "))
                 .lineLimit(1)
         }
     }
@@ -2423,7 +2424,7 @@ private struct SpacesMenu: View {
 
 private struct SpaceAssignment: View {
     @Environment(\.dismiss) private var dismiss
-    let spaces: [String]
+    let spaces: [LibraryModel.SpaceAppearance]
     @State var selected: [String]
     let save: ([String]) -> Void
 

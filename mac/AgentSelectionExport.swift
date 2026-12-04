@@ -6,6 +6,7 @@ struct AgentSelection: Identifiable {
     var ids: [String] = []
     var space: String?
     var stack: String?
+    var spaceLabel: String?
 
     func captureIDs() async throws -> [String] {
         if let stack {
@@ -88,7 +89,7 @@ struct AgentSelection: Identifiable {
                 }
                 try writer.write(contentsOf: Data(("\n" + Self.markdown(capture, exported: exported) + "\n\n---\n").utf8))
                 manifest.append(.init(id: capture.id, title: capture.title, kind: capture.kind, url: capture.url,
-                                      tags: capture.tags, spaces: Self.spaces(capture), preference: capture.preference,
+                                      tags: capture.tags, spaces: Self.spaces(capture), space_ids: capture.space_ids, preference: capture.preference,
                                       attachments: exported))
             }
         }
@@ -130,6 +131,7 @@ struct AgentSelection: Identifiable {
         if !capture.tags.isEmpty { lines.append("Tags: " + capture.tags.joined(separator: ", ")) }
         let spaces = spaces(capture)
         if !spaces.isEmpty { lines.append("Spaces: " + spaces.joined(separator: ", ")) }
+        if let ids = capture.space_ids, !ids.isEmpty { lines.append("Space IDs: " + ids.joined(separator: ", ")) }
         let names = exported?.map(\.path) ?? attachments(capture).map {
             $0.original_filename ?? $0.fileURL?.lastPathComponent ?? "Attachment"
         }
@@ -155,6 +157,7 @@ struct AgentSelection: Identifiable {
         let url: String?
         let tags: [String]
         let spaces: [String]
+        let space_ids: [String]?
         let preference: String
         let attachments: [ExportedAttachment]
     }

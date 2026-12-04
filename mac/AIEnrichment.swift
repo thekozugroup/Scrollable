@@ -169,11 +169,13 @@ struct CaptureAIActionView: View {
             fields["tags"] = merged
         }
         if accepted.contains(.space), let space = suggestions.space {
-            guard model.spaces.contains(space) else {
-                error = "The suggested space no longer exists. Deselect it to apply the other suggestions."
+            let matches = model.spaceRows.filter { $0.name == space }
+            guard matches.count == 1, let match = matches.first else {
+                error = "The suggested space is missing or ambiguous. Deselect it to apply the other suggestions."
                 return
             }
-            if !item.spaces.contains(space) { fields["spaces"] = item.spaces + [space] }
+            let ids = item.space_ids ?? item.spaces
+            if !ids.contains(match.selector) { fields["spaces"] = ids + [match.selector] }
         }
         if !fields.isEmpty { model.update(item.id, fields) }
         dismiss()

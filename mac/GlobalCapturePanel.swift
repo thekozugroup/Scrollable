@@ -108,7 +108,7 @@ final class GlobalCaptureController {
             let window = GlobalCapturePanel(content: NSView(), isDraft: true)
             window.title = "New \(action.title)"
             window.contentView = NSHostingView(rootView: CaptureEditor(
-                draft: draft, spaces: model.spaces, close: { [weak window] in window?.close() },
+                draft: draft, spaces: model.spaceRows, close: { [weak window] in window?.close() },
                 save: { [model] fields in
                     guard model.vault == target else {
                         throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")

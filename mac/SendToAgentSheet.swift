@@ -15,7 +15,7 @@ struct SendToAgentSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Send to Agent").font(.title2.weight(.semibold))
             if let ids {
-                Text("\(ids.count) \(ids.count == 1 ? "capture" : "captures")\(selection.space.map { " in \($0)" } ?? "")")
+                Text("\(ids.count) \(ids.count == 1 ? "capture" : "captures")\((selection.spaceLabel ?? selection.space).map { " in \($0)" } ?? "")")
                     .foregroundStyle(.secondary)
             } else if failure == nil {
                 ProgressView("Loading selection…").controlSize(.small)
