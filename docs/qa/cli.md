@@ -22,11 +22,15 @@ Used the bundled helper from Resurf 2.16.0 (144), which reported CLI 2.0.0. The 
 
 The new grouped commands and aliases use the `scrollable.cli/v1` JSON envelope. The reference helper used `resurf.cli/v1`. Capture IDs, cursor tokens, local paths, and detailed metadata are native to each app. Existing `find`, `read`, `note`, `link`, `rpc`, and MCP output and permissions keep their prior contracts.
 
-The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Markdown output for grouped reads, updated/opened sorting, sync-version checks, attribution, and source metadata on `capture update` remain open. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages.
+The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Markdown output for grouped reads and updated/opened sorting remain open. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages.
 
 ### Markdown note creation
 
 `capture create` accepts `--body TEXT` or `--stdin`, an optional title and description, source URL and application, repeatable tags, and existing Spaces. It uses the shared Rust note transaction. With the same synthetic multiline Markdown, build 144 and the Scrollable source build returned the same fallback heading, description, note type, source app and URL, tag, Inbox state, and one Space. Get returned the same Markdown bytes. Both rejected an unknown Space with `not_found` and exit 3. IDs, the raw response and default source attribution remain product-specific. The existing `file` and `note` commands retain their outputs.
+
+### Versioned capture updates
+
+`capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. An outdated revision returns `conflict` and exit 5 with the expected and current versions. Failed patches preserve the capture and its revision. Build 144 also exposed version 1 on the synthetic note and rejected a request for version 0 with the same error shape and exit code. Its version stayed at 1 after the measured metadata and pin writes. Scrollable advances its own revision on those writes. Build 144 accepted a cleared title. Scrollable requires a nonblank title.
 
 ## Verification
 

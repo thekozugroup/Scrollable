@@ -621,6 +621,20 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         assert_eq!(command["access"], access);
         assert_eq!(command["requiresVault"], access != "none");
     }
+    let update = commands
+        .iter()
+        .find(|item| item["path"] == "capture update")
+        .unwrap();
+    let syntax = update["syntax"].as_str().unwrap();
+    for flag in [
+        "--description",
+        "--source-app",
+        "--quote-attribution",
+        "--if-version",
+    ] {
+        assert!(syntax.contains(flag));
+    }
+    assert_eq!(update["aliases"][0], "edit");
     for path in [
         "capture open",
         "capture reveal",
@@ -634,6 +648,159 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         .success());
     assert!(!call(&["capabilities", "--format", "md"]).status.success());
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn capture_update_checks_versions_and_validates_the_whole_patch() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let saved = store
+        .call("save", &json!({"title":"Original","body":"Keep this body"}))
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    let get = || {
+        success(
+            vault,
+            &["capture", "get", id, "--json", "--include", "content"],
+        )["data"]["items"][0]["capture"]
+            .clone()
+    };
+    let initial = get();
+    let version = initial["version"].as_i64().unwrap().to_string();
+    let update = success(
+        vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--json",
+            "--if-version",
+            &version,
+            "--description",
+            "Synthetic description",
+            "--source-app",
+            "Fixture app",
+            "--source-url",
+            "https://example.invalid/source",
+            "--pin",
+            "--add-tag",
+            "synthetic",
+        ],
+    );
+    assert_eq!(update["data"]["capture"]["source"]["app"], "Fixture app");
+    assert_eq!(
+        update["data"]["capture"]["description"],
+        "Synthetic description"
+    );
+    let updated = get();
+    assert_eq!(updated["content"]["note"], "Keep this body");
+    assert_eq!(updated["source"]["url"], "https://example.invalid/source");
+    assert_eq!(updated["pinned"], true);
+    assert_eq!(updated["tags"], json!(["synthetic"]));
+    assert!(updated["version"].as_i64() > initial["version"].as_i64());
+
+    for (flags, status, code) in [
+        (
+            &["--if-version", &version, "--title", "Stale"][..],
+            5,
+            "conflict",
+        ),
+        (&["--if-version", "-1", "--pin"], 2, "invalid_usage"),
+        (
+            &["--if-version", "9223372036854775808", "--pin"],
+            2,
+            "invalid_usage",
+        ),
+        (&["--if-version", &version], 2, "invalid_usage"),
+        (
+            &["--quote-attribution", "Someone", "--no-pin"],
+            2,
+            "invalid_field",
+        ),
+        (
+            &["--source-url", "ftp://example.invalid", "--no-pin"],
+            2,
+            "invalid_field",
+        ),
+        (
+            &["--source-url", "https://user@example.invalid", "--no-pin"],
+            2,
+            "invalid_field",
+        ),
+        (
+            &["--triage", "invalid", "--description", "Rejected"],
+            2,
+            "invalid_input",
+        ),
+        (
+            &["--add-space", "Missing", "--description", "Rejected"],
+            3,
+            "not_found",
+        ),
+    ] {
+        let mut args = vec!["capture", "update", id, "--json"];
+        args.extend_from_slice(flags);
+        let output = run(vault, &args);
+        assert_eq!(output.status.code(), Some(status), "{flags:?}");
+        let error = json_output(&output)["error"].clone();
+        assert_eq!(error["code"], code);
+        if code == "conflict" {
+            assert_eq!(error["details"]["id"], id);
+            assert_eq!(error["details"]["expectedVersion"], initial["version"]);
+            assert_eq!(error["details"]["currentVersion"], updated["version"]);
+        }
+        assert_eq!(get(), updated);
+    }
+    let missing = run(vault, &["capture", "update", "unknown", "--pin", "--json"]);
+    assert_eq!(missing.status.code(), Some(3));
+    assert_eq!(json_output(&missing)["error"]["code"], "not_found");
+
+    success(
+        vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--description",
+            "",
+            "--source-app",
+            "",
+            "--source-url",
+            "",
+        ],
+    );
+    let cleared = get();
+    assert!(cleared["description"].is_null());
+    assert!(cleared["source"].is_null());
+
+    let quote = store
+        .call(
+            "save",
+            &json!({"kind":"quote","title":"Quote","body":"Synthetic quote"}),
+        )
+        .unwrap();
+    let quote_id = quote["id"].as_str().unwrap();
+    let attributed = success(
+        vault,
+        &[
+            "capture",
+            "update",
+            quote_id,
+            "--quote-attribution",
+            "A. Writer",
+        ],
+    );
+    assert_eq!(
+        attributed["data"]["capture"]["quoteAttribution"],
+        "A. Writer"
+    );
+    success(vault, &["edit", quote_id, "--quote-attribution", ""]);
+    let quote = store.call("read", &json!({"id":quote_id})).unwrap();
+    assert!(quote["attribution"].is_null());
+    assert_eq!(quote["body"], "Synthetic quote");
 }
 
 #[test]

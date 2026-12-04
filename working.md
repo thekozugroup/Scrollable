@@ -449,3 +449,7 @@ The verified Preview 22 bundle replaced the canonical Preview 21 bundle and occu
 ## Native social choice
 
 The app now shows a standalone utility panel for single-post media selection. Both apps expose Back and Close separately. On the Scrollable build, Back preserved the draft, Close discarded it, Command–Return saved three photos as one Stack, and Command–L saved one separate link. The three images kept the test tag. The candidate uses a 420-point window with a native title bar and footer Back button. Build 144 uses a narrower Link panel with Back in the header. The fixed sample remains **38/52 (73%)**. [Screen and action comparison](docs/qa/reference-social.md#standalone-scrollable-media-choice)
+
+## CLI versioned updates
+
+CLI Get now exposes the local capture revision. Update accepts description, source application, quote attribution and `--if-version`. Both helpers returned `conflict` and exit 5 for a stale revision. In the synthetic reference vault, version remained 1 after metadata and pin writes. Scrollable advances its local revision on writes and preserves the full capture when a patch is rejected. The complete Rust suite passed 158 tests, and strict Clippy passed. [Versioned update QA](docs/qa/cli.md#versioned-capture-updates)

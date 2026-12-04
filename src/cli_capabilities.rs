@@ -171,6 +171,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             item["aliases"] = json!(["capture find"]);
             item["legacySyntax"] = json!("find [QUERY] --vault PATH [--type KIND] [--space NAME] [--tag NAME] [--preference VALUE] [--scope SCOPE] [--limit N] [--offset N]");
         }
+        if path == "capture update" {
+            item["aliases"] = json!(["edit"]);
+        }
         commands.push(item);
     }
     println!(

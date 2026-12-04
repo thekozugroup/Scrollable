@@ -285,7 +285,7 @@ fn compatibility_usage(command: &str) -> &str {
         "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
         "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
         "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact]",
-        "capture.update" => "capture update ID [--title TITLE] [--source-url URL] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
+        "capture.update" => "capture update ID [--title TITLE] [--description TEXT] [--source-url URL] [--source-app NAME] [--quote-attribution TEXT] [--if-version N] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
         "capture.pin" => "capture pin ID",
         "capture.unpin" => "capture unpin ID",
         "capture.search" => "capture search QUERY [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc]",
@@ -317,7 +317,11 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             .collect::<Vec<_>>()
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
-    if !matches!(command, "capture.pin" | "capture.unpin") && !(structured && json_read(command)) {
+    let public_update = command == "capture.update" && skip == 2;
+    if !public_update
+        && !matches!(command, "capture.pin" | "capture.unpin")
+        && !(structured && json_read(command))
+    {
         return run_compat_inner(command, skip, argv);
     }
     if let Err(err) = run_compat_inner(command, skip, argv) {
@@ -328,7 +332,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                     command,
                     Value::Null,
                     Some(
-                        json!({"code":"invalid_input","message":format!("{err:#}"),"retryable":false})
+                        json!({"code":if public_update {"invalid_usage"} else {"invalid_input"},"message":format!("{err:#}"),"retryable":false})
                     )
                 )
             );
@@ -341,6 +345,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
 }
 
 fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
+    let public_update = command == "capture.update" && skip == 2;
     let pin_alias = matches!(command, "capture.pin" | "capture.unpin");
     let mut options = Map::new();
     let mut positional = Vec::new();
@@ -403,8 +408,8 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--no-enrich" if command == "capture.create" => continue,
             "--stdin" if creates_note => "stdin",
             "--body" if creates_note => "markdown",
-            "--description" if creates_note => "description",
-            "--source-app" if creates_note => "source_app",
+            "--description" if creates_note || command == "capture.update" => "description",
+            "--source-app" if creates_note || command == "capture.update" => "source_app",
             "--source-url" if creates_note => "source_url",
             "--create-spaces" if command == "capture.create" => "create_spaces",
             "--compact" if groups || command == "capture.get" => "compact",
@@ -474,6 +479,8 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 "title"
             }
             "--source-url" if command == "capture.update" => "url",
+            "--quote-attribution" if command == "capture.update" => "attribution",
+            "--if-version" if command == "capture.update" => "if_version",
             "--text" if command == "comment.add" => "text",
             "--include" if matches!(command, "capture.get" | "capture.find") => "include",
             "--triage" if groups || command == "capture.update" => "triage",
@@ -491,6 +498,13 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         let value = match key {
             "create_spaces" | "compact" | "paths" | "require_all" | "words_only" | "stdin" => {
                 json!(true)
+            }
+            "if_version" => {
+                let version = value(&mut args)?
+                    .parse::<i64>()
+                    .context("invalid --if-version")?;
+                ensure!(version >= 0, "--if-version must be nonnegative");
+                json!(version)
             }
             "limit" | "offset" => json!(value(&mut args)?
                 .parse::<u64>()
@@ -531,9 +545,10 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
-    if pin_alias || command == "link.read" {
+    if pin_alias || public_update || command == "link.read" {
         ensure!(
-            !positional[0].trim().is_empty(),
+            !positional[0].trim().is_empty()
+                && (!public_update || !positional[0].chars().any(char::is_control)),
             "capture ID must not be empty"
         );
         ensure!(
@@ -541,31 +556,37 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
-    let (data, page, error) =
-        match execute_compat(command, &vault, options, &positional, explicit_json) {
-            Ok(result) => result,
-            Err(error) => {
-                let failure = if explicit_json && json_read(command) {
-                    error
-                        .downcast_ref::<cli_find::InputError>()
-                        .map(|error| error.0.clone())
+    let (data, page, error) = match execute_compat(
+        command,
+        &vault,
+        options,
+        &positional,
+        explicit_json,
+        public_update,
+    ) {
+        Ok(result) => result,
+        Err(error) => {
+            let failure = if explicit_json && json_read(command) {
+                error
+                    .downcast_ref::<cli_find::InputError>()
+                    .map(|error| error.0.clone())
+            } else {
+                None
+            };
+            let failure = failure.unwrap_or_else(|| {
+                let code = if matches!(
+                    error.downcast_ref::<rusqlite::Error>(),
+                    Some(rusqlite::Error::QueryReturnedNoRows)
+                ) {
+                    "not_found"
                 } else {
-                    None
+                    "command_failed"
                 };
-                let failure = failure.unwrap_or_else(|| {
-                    let code = if matches!(
-                        error.downcast_ref::<rusqlite::Error>(),
-                        Some(rusqlite::Error::QueryReturnedNoRows)
-                    ) {
-                        "not_found"
-                    } else {
-                        "command_failed"
-                    };
-                    json!({"code":code,"message":format!("{error:#}"),"retryable":false})
-                });
-                (Value::Null, Value::Null, Some(failure))
-            }
-        };
+                json!({"code":code,"message":format!("{error:#}"),"retryable":false})
+            });
+            (Value::Null, Value::Null, Some(failure))
+        }
+    };
     if command == "link.read" && !explicit_json {
         if let Some(error) = error {
             eprintln!("{}", error["message"].as_str().unwrap_or("Read failed"));
@@ -583,8 +604,17 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         return Ok(());
     }
     let failure_exit = match error.as_ref().and_then(|error| error["code"].as_str()) {
-        Some("not_found") if creates_note || pin_alias || explicit_json && json_read(command) => 3,
-        Some("invalid_usage" | "invalid_field") if creates_note => 2,
+        Some("not_found")
+            if creates_note
+                || pin_alias
+                || public_update
+                || explicit_json && json_read(command) =>
+        {
+            3
+        }
+        Some("invalid_usage" | "invalid_field") if creates_note || public_update => 2,
+        Some("invalid_input") if public_update => 2,
+        Some("conflict") if command == "capture.update" => 5,
         Some("invalid_input") if explicit_json && json_read(command) => 2,
         Some("partial_failure") if command == "capture.get" && compatible_json_status => 6,
         _ => 1,
@@ -645,6 +675,7 @@ fn execute_compat(
     mut options: Map<String, Value>,
     positional: &[String],
     explicit_json: bool,
+    public_update: bool,
 ) -> Result<(Value, Value, Option<Value>)> {
     let vault = std::path::absolute(vault)?;
     if command == "vault.list" {
@@ -678,15 +709,15 @@ fn execute_compat(
     let dates = is_read_json
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
+    let failure = |code: &str, message: &str| {
+        Ok((
+            Value::Null,
+            Value::Null,
+            Some(json!({"code":code,"message":message,"retryable":false})),
+        ))
+    };
     let data = match command {
         "capture.note" => {
-            let failure = |code: &str, message: &str| {
-                Ok((
-                    Value::Null,
-                    Value::Null,
-                    Some(json!({"code":code,"message":message,"retryable":false})),
-                ))
-            };
             let stdin = options.remove("stdin").is_some();
             if stdin == options.contains_key("markdown") {
                 return failure("invalid_usage", "Supply exactly one of --body or --stdin.");
@@ -794,9 +825,13 @@ fn execute_compat(
             let mut items = Vec::new();
             let mut failed = 0;
             for id in positional {
-                match store.call("read", &json!({"id": id})) {
-                    Ok(capture) => {
+                let op = if explicit_json { "agent_read" } else { "read" };
+                match store.call(op, &json!({"id": id})) {
+                    Ok(mut capture) => {
                         let mut capture = if explicit_json {
+                            let fields = capture.as_object_mut().expect("store capture object");
+                            fields.remove("reader_article");
+                            fields.remove("annotations");
                             cli_find::detail(
                                 &store,
                                 dates.as_ref().unwrap(),
@@ -807,7 +842,11 @@ fn execute_compat(
                         } else {
                             capture_output(capture, include.is_some() && !compact)
                         };
-                        if !explicit_json {
+                        if explicit_json {
+                            if let Some(attribution) = capture["attribution"].as_str() {
+                                capture["quoteAttribution"] = json!(attribution);
+                            }
+                        } else {
                             let comments = capture_comments(&store, &json!({"id": id}))?;
                             capture["commentCount"] = json!(comments.len());
                             if !compact {
@@ -856,9 +895,20 @@ fn execute_compat(
             if command != "capture.update" {
                 options.insert("favorite".into(), json!(command == "capture.pin"));
             }
-            ensure!(!options.is_empty(), "capture update requires a change");
-            resolve_spaces(&store, options.get_mut("add_spaces"), false)?;
-            resolve_spaces(&store, options.get_mut("remove_spaces"), false)?;
+            if options.keys().all(|key| key == "if_version") {
+                if public_update {
+                    return failure("invalid_usage", "The update contains no changes.");
+                }
+                bail!("capture update requires a change");
+            }
+            if public_update
+                && options
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .is_some_and(|value| value.trim().is_empty())
+            {
+                return failure("invalid_field", "title must not be blank");
+            }
             if let Some(triage) = options.get("triage").and_then(Value::as_str) {
                 let (state, due) = match triage {
                     "inbox" => ("inbox", Value::Null),
@@ -870,6 +920,7 @@ fn execute_compat(
                             + 86_400;
                         ("later", json!(tomorrow))
                     }
+                    _ if public_update => return failure("invalid_input", "invalid triage state"),
                     _ => bail!("invalid triage state"),
                 };
                 options.insert("triage".into(), json!(state));
@@ -882,18 +933,80 @@ fn execute_compat(
                     let host = url
                         .strip_prefix("https://")
                         .or_else(|| url.strip_prefix("http://"))
+                        .or_else(|| {
+                            let (scheme, rest) = url.split_once("://")?;
+                            (public_update
+                                && (scheme.eq_ignore_ascii_case("https")
+                                    || scheme.eq_ignore_ascii_case("http")))
+                            .then_some(rest)
+                        })
                         .and_then(|rest| rest.split(['/', '?', '#']).next());
-                    ensure!(
-                        host.is_some_and(|host| !host.is_empty())
-                            && !url.contains(char::is_whitespace)
-                            && !url.contains(char::is_control),
-                        "source URL must use HTTP or HTTPS"
-                    );
+                    if host.is_none_or(str::is_empty)
+                        || url.contains(char::is_whitespace)
+                        || url.contains(char::is_control)
+                        || public_update
+                            && (host.is_some_and(|host| host.contains('@')) || url.contains('\\'))
+                    {
+                        if public_update {
+                            return failure("invalid_field", "source URL must use HTTP or HTTPS");
+                        }
+                        bail!("source URL must use HTTP or HTTPS");
+                    }
                 }
             }
+            let expected_version = options.get("if_version").and_then(Value::as_i64);
             options.insert("id".into(), json!(positional[0]));
-            let capture = store.call("update", &Value::Object(options))?;
-            json!({"capture": capture_output(capture, false), "outcome":"updated"})
+            let op = if command == "capture.update" {
+                "agent_update"
+            } else {
+                "update"
+            };
+            let capture = match store.call(op, &Value::Object(options)) {
+                Ok(capture) => capture,
+                Err(error) => {
+                    let message = error.to_string();
+                    match message.as_str() {
+                        "capture version conflict" => {
+                            let mut conflict = json!({
+                                "code":"conflict",
+                                "message":"The capture changed after it was read.",
+                                "retryable":false,
+                                "details":{"id":positional[0],"expectedVersion":expected_version}
+                            });
+                            if let Ok(current) = store.call("capture_version", &id()) {
+                                conflict["details"]["currentVersion"] = current;
+                            }
+                            return Ok((Value::Null, Value::Null, Some(conflict)));
+                        }
+                        "quote attribution requires a quote capture" => {
+                            return failure("invalid_field", &message)
+                        }
+                        _ if public_update
+                            && message.starts_with("space ")
+                            && message.ends_with(" does not exist") =>
+                        {
+                            return failure("not_found", &message);
+                        }
+                        _ => return Err(error),
+                    }
+                }
+            };
+            let mut capture = capture_output(capture, false);
+            if public_update {
+                let mut source = Map::new();
+                for (stored, public) in [("url", "url"), ("source_app", "app")] {
+                    if let Some(value) = capture[stored].as_str() {
+                        source.insert(public.into(), json!(value));
+                    }
+                }
+                if !source.is_empty() {
+                    capture["source"] = Value::Object(source);
+                }
+                if let Some(attribution) = capture["attribution"].as_str() {
+                    capture["quoteAttribution"] = json!(attribution);
+                }
+            }
+            json!({"capture":capture, "outcome":"updated"})
         }
         "comment.add" => {
             let text = options
