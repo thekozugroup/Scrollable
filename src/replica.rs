@@ -201,7 +201,7 @@ fn guarded_directory(parent: &Path, name: &str) -> Option<Result<()>> {
     Some((|| {
         let dir = guard_dir(parent)?;
         let name = std::ffi::CString::new(name)?;
-        let result = unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) };
+        let result = unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o777) };
         if result != 0 {
             let error = std::io::Error::last_os_error();
             if error.kind() != std::io::ErrorKind::AlreadyExists {
