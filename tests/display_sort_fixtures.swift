@@ -1,9 +1,10 @@
-import Foundation
+import AppKit
+import SwiftUI
 
 @main
 struct DisplaySortFixtures {
     @MainActor
-    static func main() {
+    static func main() async throws {
         precondition(ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"] != nil)
 
         let model = LibraryModel()
@@ -53,5 +54,42 @@ struct DisplaySortFixtures {
         model.query = ""
         precondition(model.sort == .newest)
         print("Display sort routing, navigation resets, search, and shuffle passed")
+        if CommandLine.arguments.dropFirst().contains("--offscreen-controls") {
+            try await exerciseControls(model)
+        }
+    }
+
+    @MainActor private static func exerciseControls(_ model: LibraryModel) async throws {
+        precondition(NSApplication.shared.setActivationPolicy(.prohibited))
+        let suite = "org.thekozugroup.Scrollable.QA.DisplaySort.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let bounds = CGRect(x: -3000, y: -3000, width: 1280, height: 800)
+        let panel = NSPanel(contentRect: bounds, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: LibraryView(model: model)
+            .environmentObject(model).defaultAppStorage(defaults))
+        panel.contentView = host
+        defer { panel.contentView = nil; panel.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        precondition(!panel.isVisible && !panel.isKeyWindow)
+
+        func labels(_ element: Any, depth: Int = 0) -> [String] {
+            guard depth < 24, let ax = element as? any NSAccessibilityProtocol else { return [] }
+            return [ax.accessibilityLabel()].compactMap { $0 }
+                + (ax.accessibilityChildren() ?? []).flatMap { labels($0, depth: depth + 1) }
+        }
+        let before = labels(host)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "l", charactersIgnoringModifiers: "l",
+            isARepeat: false, keyCode: 37)!
+        let handled = host.performKeyEquivalent(with: key)
+        try await Task.sleep(for: .milliseconds(150))
+        let after = labels(host)
+        print("Hidden panel accessibility labels before Cmd-L: \(before)")
+        print("Cmd-L performKeyEquivalent returned \(handled); labels after: \(after)")
+        precondition(handled, "The offscreen LibraryView did not handle Cmd-L")
+        precondition(!panel.isVisible && !panel.isKeyWindow)
     }
 }

@@ -132,11 +132,23 @@ final class CaptureShortcuts {
     private var handler: EventHandlerRef?
     private var capture: EventHotKeyRef?
     private var search: EventHotKeyRef?
+    private var screenshot: EventHotKeyRef?
 
     private let activate: (String) -> Void
+    private let model: LibraryModel
+
+    static func action(for id: UInt32) -> String? {
+        switch id {
+        case 1: return "ScrollableNewCapture"
+        case 2: return "ScrollableSearch"
+        case 3: return "ScrollableScreenshot"
+        default: return nil
+        }
+    }
 
     init(model: LibraryModel, activate: @escaping (String) -> Void) {
         self.activate = activate
+        self.model = model
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let callback: EventHandlerUPP = { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
@@ -144,8 +156,11 @@ final class CaptureShortcuts {
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             guard status == noErr, id.signature == OSType(0x5343524C) else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<CaptureShortcuts>.fromOpaque(context).takeUnretainedValue()
-            let notification = id.id == 1 ? "ScrollableNewCapture" : "ScrollableSearch"
-            DispatchQueue.main.async { owner.activate(notification) }
+            guard let notification = CaptureShortcuts.action(for: id.id) else { return OSStatus(eventNotHandledErr) }
+            DispatchQueue.main.async {
+                if notification == "ScrollableScreenshot" { QuickCaptureMenu.screenshot(model: owner.model) }
+                else { owner.activate(notification) }
+            }
             return noErr
         }
         let status = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
@@ -153,12 +168,14 @@ final class CaptureShortcuts {
         let modifiers = UInt32(cmdKey | shiftKey)
         let first = RegisterEventHotKey(UInt32(kVK_ANSI_C), modifiers, EventHotKeyID(signature: 0x5343524C, id: 1), GetApplicationEventTarget(), 0, &capture)
         let second = RegisterEventHotKey(UInt32(kVK_ANSI_F), modifiers, EventHotKeyID(signature: 0x5343524C, id: 2), GetApplicationEventTarget(), 0, &search)
-        if first != noErr || second != noErr { model.error = "A global shortcut could not be registered; it may already be in use." }
+        let third = RegisterEventHotKey(UInt32(kVK_ANSI_2), modifiers, EventHotKeyID(signature: 0x5343524C, id: 3), GetApplicationEventTarget(), 0, &screenshot)
+        if first != noErr || second != noErr || third != noErr { model.error = "A global shortcut could not be registered; it may already be in use." }
     }
 
     deinit {
         if let capture { UnregisterEventHotKey(capture) }
         if let search { UnregisterEventHotKey(search) }
+        if let screenshot { UnregisterEventHotKey(screenshot) }
         if let handler { RemoveEventHandler(handler) }
     }
 }

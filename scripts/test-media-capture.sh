@@ -10,6 +10,8 @@ scratch_root="${SCROLLABLE_TEST_TMPDIR:-/private/tmp/ai-development}"
 mkdir -p "$scratch_root"
 work="$(mktemp -d "$scratch_root/scrollable-media-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/prefs"
+export CFFIXED_USER_HOME="$work/prefs"
 export TMPDIR="$work/"
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -23,6 +25,6 @@ for source in "$work"/source/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
 module_cache="${SCROLLABLE_SWIFT_CACHE:-$work/swift-cache}"
-xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-cache-path "$module_cache" \
+xcrun swiftc -D SCROLLABLE_FIXTURE -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-cache-path "$module_cache" \
     "${sources[@]}" "$root/tests/media_capture_fixtures.swift" "$root/tests/agent_selection_fixtures.swift" -o "$app/Contents/MacOS/MediaCaptureFixtures"
 "$app/Contents/MacOS/MediaCaptureFixtures" "$work/fixtures"

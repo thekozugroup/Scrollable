@@ -18,10 +18,16 @@ struct WidgetSnapshot: Codable {
     let inboxCount: Int
 
     static var fallback: URL {
+        #if SCROLLABLE_FIXTURE
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("Scrollable Widget", isDirectory: true)
+            .appendingPathComponent(filename)
+        #else
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         return URL(fileURLWithPath: home, isDirectory: true)
             .appendingPathComponent("Library/Application Support/Scrollable Widget", isDirectory: true)
             .appendingPathComponent(filename)
+        #endif
     }
 
     static var groupFile: URL? {

@@ -98,6 +98,7 @@ struct ScrollableSettings: View {
                     Form {
                         LabeledContent("Quick capture", value: "⇧⌘C")
                         LabeledContent("Quick search", value: "⇧⌘F")
+                        LabeledContent("Screenshot selection", value: "⇧⌘2")
                         LabeledContent("New capture", value: "⌘N")
                         LabeledContent("Find in library", value: "⌘F")
                         LabeledContent("Assistant", value: "⌘J")

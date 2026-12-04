@@ -72,26 +72,38 @@ struct WelcomeView: View {
                 Color(nsColor: .underPageBackgroundColor)
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 36)
-                HStack(spacing: 6) {
-                    ForEach(Step.allCases, id: \.self) { page in
-                        Circle()
-                            .fill(page == step ? Color.primary : Color.secondary.opacity(0.35))
-                            .frame(width: 5, height: 5)
+                    .padding(.bottom, step == .finish ? 62 : 36)
+                if step != .finish {
+                    HStack(spacing: 6) {
+                        ForEach(Step.allCases, id: \.self) { page in
+                            Circle()
+                                .fill(page == step ? Color.primary : Color.secondary.opacity(0.35))
+                                .frame(width: 5, height: 5)
+                        }
                     }
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 26)
                 }
-                .accessibilityHidden(true)
-                .padding(.bottom, 26)
             }
             .frame(width: 529)
             .overlay(alignment: .trailing) { Divider() }
 
             VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: step.icon)
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 24)
+                Group {
+                    if step == .finish {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        Image(systemName: step.icon)
+                            .font(.system(size: 26, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .accessibilityHidden(true)
+                .padding(.bottom, 24)
                 intro
                 Spacer(minLength: 18)
                 controls
@@ -100,7 +112,7 @@ struct WelcomeView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 28)
             .padding(.top, 52)
-            .padding(.bottom, 28)
+            .padding(.bottom, step == .finish ? 68 : 28)
             .frame(width: 291)
             .background(Color(nsColor: .windowBackgroundColor))
         }
@@ -197,10 +209,7 @@ struct WelcomeView: View {
                     .font(.system(size: 12))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 6)
-                action("Change folder…", primary: false) {
-                    error = nil
-                    step = .location
-                }
+                action("Change folder…", primary: false, perform: chooseFolder)
                 action(opening ? "Opening…" : "Open library", primary: true, perform: openLibrary)
                     .keyboardShortcut(.defaultAction)
             }
@@ -263,7 +272,7 @@ struct WelcomeView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                 Spacer(minLength: 8)
-                Text("Ready on this Mac")
+                Text("Library on this Mac")
                     .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(vault.path(percentEncoded: false))
@@ -278,9 +287,9 @@ struct WelcomeView: View {
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
             .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.08)) }
             VStack(alignment: .leading, spacing: 12) {
-                Label("Save notes, links, and files", systemImage: "checkmark.circle.fill")
-                Label("Search your local library", systemImage: "checkmark.circle.fill")
-                Label("Choose when to connect AI", systemImage: "checkmark.circle.fill")
+                Label("Save notes, links, and files", systemImage: "square.and.pencil")
+                Label("Search your local library", systemImage: "magnifyingglass")
+                Label("Connect AI when you choose", systemImage: "sparkles")
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
@@ -412,13 +421,20 @@ struct WelcomeView: View {
         Task {
             defer { opening = false }
             do {
-                _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
-                try model.switchVault(target)
-                onComplete()
+                try await WelcomeLibraryOpening.open(target, model: model, onComplete: onComplete)
             } catch {
                 step = .finish
                 self.error = "Couldn’t open the library. \(error.localizedDescription)"
             }
         }
+    }
+}
+
+@MainActor
+enum WelcomeLibraryOpening {
+    static func open(_ target: URL, model: LibraryModel, onComplete: () -> Void) async throws {
+        _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
+        try model.switchVault(target)
+        onComplete()
     }
 }

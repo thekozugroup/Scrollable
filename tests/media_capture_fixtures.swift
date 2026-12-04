@@ -6,6 +6,10 @@ import SwiftUI
 struct MediaCaptureFixtures {
     @MainActor
     static func main() async throws {
+        precondition(CaptureShortcuts.action(for: 1) == "ScrollableNewCapture")
+        precondition(CaptureShortcuts.action(for: 2) == "ScrollableSearch")
+        precondition(CaptureShortcuts.action(for: 3) == "ScrollableScreenshot")
+        precondition(CaptureShortcuts.action(for: 99) == nil)
         NSApplication.shared.setActivationPolicy(.prohibited)
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let pdf = directory.appendingPathComponent("fixture.pdf")

@@ -19,7 +19,7 @@ The visible library had Library, Inbox, Starred, Tags, Trash, and Spaces in the 
 
 ## Scrollable setup
 
-The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. Six dots show progress through setup.
+The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. Progress dots appear before the final screen.
 
 | Step | What you can do |
 | --- | --- |
@@ -28,7 +28,7 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
 | Connect AI | Configure the Library Assistant in the same settings form as the main app, or skip AI setup. Provider settings and keys use the existing preferences and Keychain. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
-| Finish | Open the selected folder or return to the location step. |
+| Finish | Open the selected folder or use Change folder to pick another directly. |
 
 The finish and skip actions use the same store check. Scrollable switches to the vault and calls `onComplete` after the check succeeds. If it fails, the finish screen shows the error and offers retry or a folder change. The app owns window presentation and completion state.
 
@@ -48,6 +48,19 @@ The generated window initially measured 820 × 612 points because the native tit
 
 ## Final-screen offscreen comparison
 
-An independent offscreen render of the production final step matched the build 144 reference at 820 × 580. Both place the primary action in the right rail, with its label centered at approximately x = 675 points. The Scrollable label sits 40 points lower. Scrollable retains setup progress dots and shows the selected library folder. Build 144 shows trial, pricing and license controls.
+The production finish view rendered at 820 × 580 points, with a 529-point preview, a 291-point action rail, and 28-point horizontal rail insets. A nonactivating panel rendered the candidate at 2×. Vision recognized labels in both images and normalized their coordinates to points from the upper-left corner.
 
-The comparison is complete. Visual and behavioral equivalence remain unmet. Both screens offer a way to finish onboarding, but Scrollable opens a local library and offers a folder change. The reference offers purchase and license activation. The render verified visible controls and layout. Button activation and live window appearance were outside the fixture. No Swift change was indicated. Screenshots and fixture evidence are private.
+| Label center | Scrollable | Build 144 |
+| --- | --- | --- |
+| Rail heading | x=634.7, y=125.0 | x=674.0, y=124.0 |
+| Secondary action | Change folder x=674.6, y=447.8 | Activate license x=676.0, y=445.0 |
+| Finish action | Open library x=675.2, y=493.7 | Start using Resurf x=675.0, y=494.6 |
+
+The finish screen replaces its previous checkmark and readiness wording with a folder mark and an explicit local vault path. Change folder opens the existing native picker directly. Open library uses the same checked vault-open route as Skip to library. The fixture invoked that production route and verified that a regular file fails without completing onboarding, while a valid synthetic directory opens and invokes completion. The picker and button clicks remain foreground checks.
+
+The reference includes trial, purchase, license, and legal controls. Scrollable has no corresponding license routes, and its preview and rail describe the local library instead. The screenshots establish action geometry and visible controls, not an exact visual match.
+
+- Reference PNG, 820 × 580 pixels: `6118de58500bafe666e88a6680234bdd75983d29c584080814397540b9e1c28b`.
+- Candidate PNG, 1640 × 1160 pixels: `2f9ebae087b674eb81a02ac0ac7bdbde4b5716e7a2390c58616111f140c01525`. The hash records this run and can change with the fixture path or display scale.
+
+The production source is `mac/WelcomeView.swift`. The [fixture](../tests/onboarding_final_fixture.swift) runs after display-sort checks in `scripts/test-preview-mac.sh /absolute/path/to/scrollable`. It verifies the candidate's finish and folder-action positions, visible vault path, and successful and unsuccessful opens. Set `SCROLLABLE_REFERENCE_ONBOARDING_PNG` to a private 820 × 580-point reference PNG to additionally compare finish-action centers. The public runner requires no reference image.

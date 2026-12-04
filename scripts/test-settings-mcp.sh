@@ -10,6 +10,8 @@ scratch_root="${SCROLLABLE_TEST_TMPDIR:-/private/tmp/ai-development}"
 mkdir -p "$scratch_root"
 work="$(mktemp -d "$scratch_root/scrollable-settings-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/prefs"
+export CFFIXED_USER_HOME="$work/prefs"
 trap 'exit 130' INT
 trap 'exit 143' TERM
 ulimit -c 0
@@ -23,7 +25,7 @@ sources=()
 for source in "$work"/source/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
-xcrun swiftc -j 2 -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos14.0" \
+xcrun swiftc -D SCROLLABLE_FIXTURE -j 2 -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos14.0" \
     -module-cache-path "${SCROLLABLE_SWIFT_CACHE:-$work/swift-cache}" \
     "${sources[@]}" "$repo/tests/settings_mcp_fixtures.swift" -o "$work/settings-mcp"
 suite="org.thekozugroup.Scrollable.QA.Settings.$(uuidgen)"
