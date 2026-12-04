@@ -21,6 +21,21 @@ struct SyncFolderFixture {
         let coordinator = SyncCoordinator.shared(for: model)
 
         switch CommandLine.arguments[2] {
+        case "stale":
+            try files.createDirectory(at: shared, withIntermediateDirectories: true)
+            let gate = SyncFixtureGate()
+            let tested = SyncCoordinator(model: model) { _, _ in try await gate.wait() }
+            try tested.selectFolder(shared)
+            tested.setEnabled(true)
+            while !tested.working || !gate.waiting { await Task.yield() }
+            tested.setEnabled(false)
+            tested.setEnabled(true)
+            precondition(tested.status == "Ready to sync.")
+            gate.finish()
+            while tested.working { await Task.yield() }
+            precondition(tested.status == "Ready to sync.")
+            tested.setEnabled(false)
+            precondition(tested.status == "Sync is off.")
         case "configure":
             try files.createDirectory(at: shared, withIntermediateDirectories: false)
             let note = try await rpc("save", ["title": "Synthetic base"], model.vault)
@@ -88,4 +103,14 @@ struct SyncFolderFixture {
         let data = try await VaultRPC.call(operation, fields, vault: vault)
         return try JSONSerialization.jsonObject(with: data) as! [String: Any]
     }
+}
+
+@MainActor
+private final class SyncFixtureGate {
+    private var continuation: CheckedContinuation<Data, Error>?
+    var waiting: Bool { continuation != nil }
+    func wait() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation = $0 }
+    }
+    func finish() { continuation?.resume(returning: Data("{\"published\":99}".utf8)); continuation = nil }
 }

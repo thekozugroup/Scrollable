@@ -14,6 +14,7 @@ final class SyncCoordinator: ObservableObject {
     }
 
     private let model: LibraryModel
+    private let syncCall: (URL, URL) async throws -> Data
     private let preferencesKey = "syncFoldersByVault"
     @Published private(set) var enabled = false
     @Published private(set) var folder: URL?
@@ -21,6 +22,7 @@ final class SyncCoordinator: ObservableObject {
     @Published private(set) var status = "Sync is off."
     private var configuredVault: URL
     private var folderIdentity: String?
+    private var settingsGeneration = 0
 
     private static func identity(of folder: URL) throws -> String {
         // Read a fresh URL so Foundation does not reuse cached volume properties.
@@ -53,13 +55,17 @@ final class SyncCoordinator: ObservableObject {
         }
     }
 
-    private init(model: LibraryModel) {
+    init(model: LibraryModel, syncCall: @escaping (URL, URL) async throws -> Data = { vault, folder in
+        try await VaultRPC.call("sync", ["path": folder.path], vault: vault)
+    }) {
         self.model = model
+        self.syncCall = syncCall
         configuredVault = model.vault
         loadSettings()
     }
 
     func loadSettings() {
+        settingsGeneration &+= 1
         configuredVault = model.vault
         let all = UserDefaults.standard.dictionary(forKey: preferencesKey) as? [String: [String: Any]] ?? [:]
         let settings = all[configuredVault.standardizedFileURL.path] ?? [:]
@@ -98,6 +104,7 @@ final class SyncCoordinator: ObservableObject {
             throw LibraryFailure("The sync settings changed. Choose the folder again.")
         }
         let identity = try Self.identity(of: selected)
+        settingsGeneration &+= 1
         folder = selected
         folderIdentity = identity
         saveSettings()
@@ -107,6 +114,7 @@ final class SyncCoordinator: ObservableObject {
     func setEnabled(_ value: Bool) {
         if value && folder == nil { chooseFolder() }
         guard !value || folder != nil else { return }
+        if enabled != value { settingsGeneration &+= 1 }
         enabled = value
         saveSettings()
         updateStatus()
@@ -122,12 +130,13 @@ final class SyncCoordinator: ObservableObject {
             return
         }
         let vault = configuredVault
+        let generation = settingsGeneration
         working = true
         status = "Syncing…"
         defer { working = false }
         do {
-            let data = try await VaultRPC.call("sync", ["path": folder.path], vault: vault)
-            guard model.vault == vault, enabled else { return }
+            let data = try await syncCall(vault, folder)
+            guard model.vault == vault, configuredVault == vault, enabled, settingsGeneration == generation else { return }
             guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw LibraryFailure("The sync service returned an invalid result.")
             }
@@ -139,7 +148,7 @@ final class SyncCoordinator: ObservableObject {
             status = counts.isEmpty ? "Sync completed." : "Sync completed. " + counts.joined(separator: ", ")
             model.refresh()
         } catch {
-            if model.vault == vault, enabled { status = "Sync failed: \(error.localizedDescription)" }
+            if model.vault == vault, configuredVault == vault, enabled, settingsGeneration == generation { status = "Sync failed: \(error.localizedDescription)" }
         }
     }
 }
