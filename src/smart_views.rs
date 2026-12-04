@@ -13,6 +13,7 @@ const FILTERS: &[&str] = &[
     "named_color",
     "space",
     "tag",
+    "author",
     "area",
     "preference",
     "source",
@@ -130,6 +131,9 @@ impl Store {
                         .is_some_and(|days| (1..=i64::MAX / 86_400).contains(&days)),
                     "created_days must be a positive integer that fits in seconds"
                 ),
+                "author" => {
+                    authors::check_name(value.as_str().context("author must be a string")?)?;
+                }
                 "like_this" => ensure!(
                     value.as_str().is_some_and(|id| !id.trim().is_empty()
                         && id.len() <= 256

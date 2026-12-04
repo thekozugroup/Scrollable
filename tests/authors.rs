@@ -117,3 +117,61 @@ fn existing_vault_migrates_without_changing_capture_content() -> Result<()> {
     assert!(capture["attribution"].is_null());
     Ok(())
 }
+
+#[test]
+fn saved_author_alias_filters_library_pages_and_selection() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let vault = scratch.path().join("vault");
+    let store = Store::open(&vault)?;
+    store.call(
+        "add_author",
+        &json!({"name":"Avery Clay","aliases":["A. Clay"]}),
+    )?;
+    let mut expected = Vec::new();
+    for (title, author) in [
+        ("Glaze control", None),
+        ("Glaze first", Some("Avery Clay")),
+        ("Glaze second", Some("A. Clay")),
+        ("Glaze outside", Some("Jamie Stone")),
+    ] {
+        let capture = store.call("save", &json!({"title":title,"body":"Glaze test"}))?;
+        if let Some(name) = author {
+            store.call("link_author", &json!({"id":capture["id"],"name":name}))?;
+        }
+        if matches!(title, "Glaze first" | "Glaze second") {
+            expected.push(capture["id"].clone());
+        }
+    }
+    let filters = json!({"query":"glaze","author":"A. CLAY","sort":"oldest"});
+    let persisted = json!({"query":"glaze","author":"A. CLAY"});
+    let view = store.call(
+        "add_smart_view",
+        &json!({"name":"Avery references","filters":persisted}),
+    )?;
+    for invalid in [json!(" "), json!("bad\nname"), json!(false)] {
+        assert!(store
+            .call(
+                "update_smart_view",
+                &json!({"id":view["id"],"filters":{"author":invalid}})
+            )
+            .is_err());
+    }
+    let mut page = filters.clone();
+    page["limit"] = json!(1);
+    let first = store.call("library_page", &page)?;
+    assert_eq!(first["total"], 2);
+    assert_eq!(first["items"][0]["id"], expected[0]);
+    page["offset"] = json!(1);
+    assert_eq!(
+        store.call("library_page", &page)?["items"][0]["id"],
+        expected[1]
+    );
+    assert_eq!(store.call("list_ids", &filters)?, json!(expected));
+
+    let backup = scratch.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let copy = Store::open(&backup)?;
+    assert_eq!(copy.call("smart_views", &json!({}))?, json!([view]));
+    assert_eq!(copy.call("list_ids", &filters)?, json!(expected));
+    Ok(())
+}

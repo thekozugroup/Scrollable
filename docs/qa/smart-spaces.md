@@ -44,3 +44,9 @@ Scrollable's editor offers 20 swatches and a default color action. The sidebar s
 
 
 The native candidate changed a disposable Smart Space from Rose to Cobalt. Reopening the editor showed Cobalt selected and the original search text. Resetting to the default kept the same matching capture and removed the stored tint. The independently downloaded Preview 92 helper upgraded a real Preview 91 vault and preserved its existing search term and capture-color filter. The Rust fixtures also checked invalid colors, clearing the tint, renaming without clearing it, and backup and restore.
+
+## Author filter in Preview 94
+
+Build 144 exposes **Author** under Library → Filter → Add filter. It opens a searchable picker with the placeholder **Search authors…**. The picker showed **No authors** in the empty reference Library. A disposable quote save reported success in its receipt, but neither Library nor Inbox showed the quote afterward. The populated reference selection and persistence check remains open.
+
+Scrollable exposes **Author…** in the Library filter menu and a removable Author chip. The chooser searches the existing Rust author registry by name or alias and saves the canonical author name. A Smart Space can store the filter with its existing criteria. No schema migration is needed. The persistence check verifies that Library paging, count and Select All return precisely the same author-filtered results and that backup preserves the filter.

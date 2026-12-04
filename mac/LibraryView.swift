@@ -68,6 +68,7 @@ struct LibraryView: View {
     @State private var previousSmartFilters: SmartSpace.Filters?
     @State private var editingDates = false
     @State private var editingColor = false
+    @State private var editingAuthor = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
     private struct ExternalLinkCover {
@@ -484,6 +485,10 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $editingDates) { dateRangeSheet }
         .sheet(isPresented: $editingColor) { colorFilterSheet }
+        .sheet(isPresented: $editingAuthor) {
+            AuthorFilterPicker(vault: model.vault, selected: model.author) { model.author = $0 }
+                .id(model.vault)
+        }
         .fileImporter(isPresented: $choosingLinkCover, allowedContentTypes: [.png, .jpeg, .tiff, .heic]) { result in
             guard let target = linkCoverTarget else { return }
             linkCoverTarget = nil
@@ -623,6 +628,7 @@ struct LibraryView: View {
             smartSpaceToDelete = nil
             editingDates = false
             editingColor = false
+            editingAuthor = false
             selectOnly(nil)
             directory = nil
             backStack.removeAll()
@@ -999,7 +1005,7 @@ struct LibraryView: View {
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
                            color: model.color, named_color: model.namedColor,
-                           kind: model.kind, space: model.space, tag: model.tag, area: model.area,
+                           kind: model.kind, space: model.space, tag: model.tag, author: model.author, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
@@ -1014,6 +1020,7 @@ struct LibraryView: View {
         model.scope = filters.scope ?? "all"
         model.space = filters.space
         model.tag = filters.tag
+        model.author = filters.author
         setTextCriteria(filters.text_criteria ?? filters.query.map { [$0] } ?? [])
         model.relatedCaptureFilter = filters.relatedCaptureFilter
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
@@ -1177,6 +1184,19 @@ struct LibraryView: View {
                 if let name = model.namedColor {
                     colorFilterChip(name.capitalized, swatch: nil) { model.namedColor = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let author = model.author {
+                    HStack(spacing: 6) {
+                        Button("Author: \(author)") { editingAuthor = true }
+                            .buttonStyle(.plain)
+                        Button("Clear Author Filter", systemImage: "xmark.circle.fill") { model.author = nil }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary, in: Capsule())
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let filter = model.relatedCaptureFilter {
                     HStack {
@@ -1582,6 +1602,7 @@ struct LibraryView: View {
                 Text("Any Kind").tag(nil as String?)
                 ForEach(kinds, id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
+            Button("Author…") { editingAuthor = true }
             Picker("Preference", selection: $model.preference) {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
@@ -1633,7 +1654,7 @@ struct LibraryView: View {
     }
 
     private var hasCaptureFilters: Bool {
-        model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
+        model.kind != nil || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
             || model.relatedCaptureFilter != nil || model.namedColor != nil || !textCriteria.isEmpty
     }
@@ -1645,6 +1666,7 @@ struct LibraryView: View {
         model.color = nil
         model.namedColor = nil
         model.area = nil
+        model.author = nil
         model.preference = nil
         model.createdDays = nil
         model.createdToday = false

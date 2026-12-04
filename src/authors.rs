@@ -18,7 +18,7 @@ pub(super) fn name_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-fn check_name(name: &str) -> Result<&str> {
+pub(super) fn check_name(name: &str) -> Result<&str> {
     let name = name.trim();
     ensure!(
         !name.is_empty() && name.len() <= 512 && !name.chars().any(char::is_control),

@@ -39,6 +39,7 @@ struct SmartSpace: Decodable, Identifiable {
         var kind: String?
         var space: String?
         var tag: String?
+        var author: String?
         var area: String?
         var preference: String?
         var source: String?
@@ -206,6 +207,8 @@ struct SmartSpaceEditor: View {
             filterPicker("Tag", selection: $draft.filters.tag) {
                 ForEach(model.tags, id: \.self) { Text($0).tag(Optional($0)) }
             }
+            AuthorFilterControl(author: $draft.filters.author, vault: model.vault)
+                .id(model.vault)
             filterPicker("Preference", selection: $draft.filters.preference) {
                 ForEach(["like", "dislike", "neutral"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }

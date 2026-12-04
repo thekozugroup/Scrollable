@@ -132,3 +132,82 @@ struct CaptureAuthorsView: View {
         }
     }
 }
+
+struct AuthorFilterControl: View {
+    @Binding var author: String?
+    let vault: URL
+    @State private var choosing = false
+
+    var body: some View {
+        LabeledContent("Author") {
+            Button(author ?? "Any Author") { choosing = true }
+                .popover(isPresented: $choosing) {
+                    AuthorFilterPicker(vault: vault, selected: author) { author = $0 }
+                }
+        }
+    }
+}
+
+struct AuthorFilterPicker: View {
+    let vault: URL
+    let selected: String?
+    let choose: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var searchFocused: Bool
+    @State private var query = ""
+    @State private var matches: [CaptureAuthor]?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Author").font(.headline)
+            TextField("Search authors…", text: $query)
+                .focused($searchFocused)
+            if let failure {
+                Text(failure).foregroundStyle(.secondary)
+            } else if let matches {
+                if matches.isEmpty {
+                    Text(query.isEmpty ? "No authors" : "No matching authors").foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(matches) { author in
+                                Button(author.name) { apply(author.name) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(author.name == selected ? .isSelected : [])
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 200)
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            HStack {
+                if selected != nil { Button("Clear Filter") { apply(nil) } }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
+        .onAppear { searchFocused = true }
+        .task(id: query) {
+            matches = nil
+            failure = nil
+            do {
+                let data = try await VaultRPC.call("authors", ["query": query], vault: vault)
+                try Task.checkCancellation()
+                matches = try JSONDecoder().decode([CaptureAuthor].self, from: data)
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func apply(_ name: String?) {
+        choose(name)
+        dismiss()
+    }
+}

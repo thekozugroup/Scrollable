@@ -248,6 +248,7 @@ final class LibraryModel: ObservableObject {
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
+    @Published var author: String? { didSet { if oldValue != author { scheduleRefresh() } } }
     @Published var source: String? { didSet { if oldValue != source { scheduleRefresh() } } }
     @Published var statusFilters: Set<CaptureStatusFilter> = [] { didSet { if oldValue != statusFilters { scheduleRefresh() } } }
     var pinnedOnly: Bool {
@@ -401,7 +402,7 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         relatedCaptureFilter = nil
-        scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
+        scope = "all"; query = ""; space = nil; area = nil; tag = nil; author = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
         scopeCounts = [:]; searchKinds = []; totalCount = 0
@@ -456,6 +457,7 @@ final class LibraryModel: ObservableObject {
         filter["space"] = space
         filter["area"] = area
         filter["tag"] = tag
+        filter["author"] = author
         filter["kind"] = kind
         filter["source"] = source
         for flag in statusFilters { filter[flag.rawValue] = "true" }
