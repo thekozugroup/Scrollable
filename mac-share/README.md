@@ -1,10 +1,10 @@
 # Native Share extension
 
-The macOS Share extension accepts a single file or image, a web link, or plain text. Choose **Open Capture Draft**, then review the file name and capture fields in Scrollable. **Save** copies the attachment into the selected vault. **Cancel** discards the staged copy. A failed save keeps the draft available for retry. If Scrollable quits before review finishes, it offers the oldest published share when the library next opens.
+Share one local PDF to **Scrollable** from Finder or Preview to save it directly to the active library. If the app cannot finish, the PDF stays pending and Scrollable offers **Retry**. Other supported files, images, links and text use **Open Capture Draft**, then **Save** or **Cancel**. A failed manual save keeps the draft for retry.
 
 The extension copies regular files in 1 MiB chunks, up to 256 MiB, into a private inbox under the account’s Library/Application Support folder. Its sandbox entitlement grants write access to that inbox. Provider file representations are copied before their completion callback returns. The handoff URL contains a UUID. The host resolves it within the inbox and rejects symbolic links and unexpected URL fields.
 
-For a live check, use a host that provides a macOS Share menu, such as Finder or Preview. If Scrollable is missing, the user may need to enable the bundled extension under System Settings → General → Login Items & Extensions → Sharing. Then share a disposable file and confirm that the editor appears. Test Save and Cancel with separate shares. Ad-hoc signing and an in-process provider harness verify the build and handoff code. They do not establish that macOS registered the extension or that a particular host exposes it.
+If Scrollable is missing from a host’s Share menu, open the copy of Scrollable you intend to use. In System Settings, open **General → Login Items & Extensions → Sharing** and check whether Scrollable is available and enabled. Reopen the host’s Share menu after changing the setting. Use one retained app copy for testing so removing a temporary app does not also remove its registration. For a live check, share a disposable PDF and confirm the saved capture and file bytes in a test library.
 
 ## Read-only verification
 

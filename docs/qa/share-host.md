@@ -16,3 +16,10 @@ The synthetic native fixture exercised the file provider, staged URL, pending re
 ## Signed Preview 13 direct-save availability
 
 The signed build 13 Share extension registered at the disposable app path. Apple Preview opened a one-page synthetic PDF and showed the real system Share sheet. The sheet offered Resurf and **Edit Extensions…**, but did not offer Scrollable. No settings were changed. The Preview 13 direct-save behavior and its managed-byte hash remain unverified through Apple Preview.
+
+
+### Registration and headless host probe
+
+The retained Preview 13 app and its embedded Share extension both passed strict signature verification. Their bundle builds were both 13, and the Share extension advertised single-file support. Launch Services still listed earlier disposable candidates at paths that no longer exist. PluginKit initially had no active Scrollable Share registration. Registering a disposable copy of the containing app with Launch Services did not add a PluginKit match in this probe. Explicitly registering that copy’s embedded extension produced one match at the expected Preview 13 path, without a user-election marker. The test registration was removed afterward. No Sharing preferences or reference registrations changed.
+
+An AppKit probe queried a synthetic local PDF, text and a web URL after registration. It returned neither Scrollable nor Resurf, even though the earlier Preview Share sheet had offered Resurf. The provider harness passed. Neither check invoked a Share service. AppKit’s public `perform(withItems:)` needs a service and may show a sharing window. A live check still needs a foreground lease and a user-enabled Scrollable Share extension. No packaging or activation-rule defect was demonstrated. [Apple AppKit documentation](https://developer.apple.com/documentation/appkit/nssharingservice/perform%28withitems%3A%29)
