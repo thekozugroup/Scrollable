@@ -5,6 +5,18 @@ import Foundation
 struct AIProviderFixtures {
     static func main() async throws {
         precondition(AIProvider.anthropic.displayName == "Claude")
+        var models = AIProviderModels(data: Data())
+        let verified = [AIProvider.anthropic.rawValue: "verified-claude"]
+        let claude = models.switchModel(from: .openAI, current: "legacy-model", to: .anthropic, verified: verified)
+        precondition(claude == "verified-claude")
+        let restoredModel = models.switchModel(from: .anthropic, current: "edited-claude", to: .openAI, verified: verified)
+        precondition(restoredModel == "legacy-model")
+        let edited = models.switchModel(from: .openAI, current: "new-openai", to: .anthropic, verified: verified)
+        precondition(edited == "edited-claude")
+        let reloaded = AIProviderModels(data: models.data)
+        precondition(reloaded.model(for: .anthropic, active: .anthropic, activeModel: "current-edit", verified: verified) == "current-edit")
+        precondition(reloaded.model(for: .openAI, active: .anthropic, activeModel: "current-edit", verified: verified) == "new-openai")
+        precondition(verified[AIProvider.openAI.rawValue] == nil && verified[AIProvider.anthropic.rawValue] == "verified-claude")
         var saved: [(AIProvider, String)] = []
         for provider in AIProvider.allCases {
             try await provider.connect(model: "fixture-model", credential: " fixture-key ", verify: { actual, model, key in

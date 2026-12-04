@@ -1,6 +1,26 @@
 import Foundation
 import Security
 
+struct AIProviderModels {
+    var values: [String: String]
+
+    init(data: Data) {
+        values = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    func model(for provider: AIProvider, active: AIProvider, activeModel: String, verified: [String: String]) -> String {
+        if provider == active { return activeModel }
+        return values[provider.rawValue] ?? verified[provider.rawValue] ?? ""
+    }
+
+    mutating func switchModel(from: AIProvider, current: String, to: AIProvider, verified: [String: String]) -> String {
+        values[from.rawValue] = current
+        return values[to.rawValue] ?? verified[to.rawValue] ?? ""
+    }
+
+    var data: Data { (try? JSONEncoder().encode(values)) ?? Data() }
+}
+
 enum AIProvider: String, CaseIterable, Identifiable {
     case openAI = "OpenAI"
     case anthropic = "Anthropic"

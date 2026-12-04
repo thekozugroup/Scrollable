@@ -149,6 +149,7 @@ private struct ProviderSettings: View {
     @AppStorage("assistant.provider") private var active = AIProvider.openAI
     @AppStorage("assistant.model") private var activeModel = ""
     @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
+    @AppStorage("assistant.providerModels") private var modelData = Data()
     @State private var selected: AIProvider?
 
     private var configurations: [String: String] {
@@ -159,8 +160,11 @@ private struct ProviderSettings: View {
         Form {
             Picker("Active provider", selection: Binding(get: { active }, set: { provider in
                 guard provider != active else { return }
+                var models = AIProviderModels(data: modelData)
+                let nextModel = models.switchModel(from: active, current: activeModel, to: provider, verified: configurations)
+                modelData = models.data
                 active = provider
-                activeModel = configurations[provider.rawValue] ?? ""
+                activeModel = nextModel
             })) {
                 ForEach(AIProvider.allCases) { Text($0.displayName).tag($0) }
             }
@@ -183,11 +187,15 @@ private struct ProviderSettings: View {
         .formStyle(.grouped)
         .sheet(item: $selected) { provider in
             ProviderConnectionSheet(provider: provider,
-                initialModel: configurations[provider.rawValue] ?? (provider == active ? activeModel : ""),
+                initialModel: AIProviderModels(data: modelData).model(for: provider, active: active,
+                                                                      activeModel: activeModel, verified: configurations),
                 connected: { model in
                     var updated = configurations
                     updated[provider.rawValue] = model
                     configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData
+                    var models = AIProviderModels(data: modelData)
+                    models.values[provider.rawValue] = model
+                    modelData = models.data
                     if provider == active { activeModel = model }
                 }, removed: {
                     var updated = configurations
