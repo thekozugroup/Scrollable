@@ -19,3 +19,9 @@ Google removed command-line `--load-extension` from branded Chrome starting with
 ### Disposable Chrome profile UI attempt
 
 A separate Chrome process was started with a fresh task-owned `--user-data-dir` and `chrome://extensions`. The available computer-use surface resolved to the existing “Michael” profile; its Window menu showed only that profile's window, not a reliably identifiable disposable-profile window. Developer mode was not changed, and no unpacked extension was installed. The task-owned process and profile were removed. The interactive popup and loopback draft remain unverified.
+
+### Chrome for Testing headless extension probe
+
+Google Chrome for Testing 158.0.8127.107 (macOS ARM64 stable) ran headlessly from a task-owned download and fresh profile. With `--load-extension` pointing at the checkout's browser folder, DevTools exposed the Scrollable `menu.js` extension service worker. A task-owned loopback server provided a synthetic HTML page. Opening the extension popup as an ordinary tab did not reproduce toolbar activation: the popup treated its own extension page as the active tab and reported no web page. Opening the popup with the loopback URL and title supplied as query parameters (the extension's existing explicit-source route) produced a `scrollable://capture` link containing the expected encoded loopback URL and title. This verifies link construction in an installed extension context, not the normal toolbar gesture, native delivery, save, or cancel. No social site, account, native app, or system handler was invoked.
+
+The Chrome process, temporary download, profile, loopback server and test files were removed. No paired reference behavior or parity credit is claimed.
