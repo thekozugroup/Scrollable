@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 73 | Next verification |
+| Area | Preview 74 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1054,3 +1054,11 @@ For the one-hit warm MCP context benchmark, median latency was 0.846 ms in Previ
 The 13,364,596-byte release matched a separate GitHub download and published SHA-256 `b982262b201e3f19842a6e62b9179056079cd03e4eafb27eb0692814572aab95`. All seven universal executables passed strict verification. Rust passed 208 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app occupies 44,836 KiB and registers all three extensions. The task-owned synthetic vaults, build, benchmark code, and duplicate downloads were removed. Free space increased by 2,048,616 KiB between the immediately preceding and following checks.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** These additional Find projections are outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 74 saved comments in search
+
+[Download Preview 74](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.74). Commit `ffe6205` adds saved comments to the Rust lexical index used by the Library, CLI, and MCP. The packaged helper matched 16/16 CLI and 24/24 MCP comment-search projections against Build 144. It preserved comment Markdown in queried excerpts. Build 144 median warm MCP comment search took 4.482 ms versus 0.600 ms in Preview 74. The equivalent body query took 4.463 ms in Build 144 and 0.624 ms in Preview 74. Highlights and internal substrings remain open. [Find QA](docs/qa/find-excerpts.md#saved-comments-in-preview-74) · [Performance](docs/qa/performance.md#saved-comment-find-in-preview-74)
+
+The independent GitHub download matched the uploaded 13,375,637-byte universal ZIP and published SHA-256 `0b169b43cf2368d738c56540a7a73c6c5e40634e0cdd515408f310896c6912b0`. All seven universal executables passed strict verification. Rust passed 209 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,868 KiB and has three registered extensions. CleanOS verified removal of the synthetic vaults, build outputs, test scripts, duplicate downloads, and superseded bundle. Available space increased by 2,015,420 KiB between the checks immediately before and after removal.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Comment search is outside the fixed sample. Spherical e-means remains queued after Build 144 parity. [Acceptance sample](docs/qa/acceptance.md)

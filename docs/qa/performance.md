@@ -127,3 +127,14 @@ One lexical query returned one note from each disposable 15-note vault. Each pro
 | Context | 5.400 / 5.911 | 0.882 / 0.951 | 0.846 / 0.974 |
 
 The candidate timing uses the optimized arm64 helper from the release build. Larger pages, long-document throughput, and cold-start latency are separate measurements. [Projection evidence](find-excerpts.md)
+
+## Saved comment Find in Preview 74
+
+Each packaged helper used a separate, equivalent one-note vault and a persistent stdio MCP process. The note had two comments. Ten warm-ups preceded 51 measured context requests for each query and build. The test timed request serialization through response parsing. Each cell reports median / 95th percentile in milliseconds.
+
+| Query | Build 144 | Preview 73 | Preview 74 |
+| --- | ---: | ---: | ---: |
+| Body term, one result in all builds | 4.463 / 4.878 | 0.588 / 0.750 | 0.624 / 0.748 |
+| Comment term, one result in Build 144 and Preview 74 | 4.482 / 4.802 | 0.114 / 0.129 (zero results) | 0.600 / 0.686 |
+
+The body query measures the effect of returning comment text in an ordinary Find excerpt. These values describe warm one-result queries. [Projection evidence](find-excerpts.md#saved-comments-in-preview-74)
