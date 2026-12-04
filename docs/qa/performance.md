@@ -21,3 +21,15 @@ Same Mac, builds, vaults, inputs and warm-up/sample counts as above. Each helper
 | MCP Find, two matching captures | 3.38 | 3.77 | 0.30 | 0.38 |
 
 One initialization measured 50.82 ms for the reference and 5.00 ms for Scrollable. Startup needs repeated samples before a stable comparison.
+
+## 1,500-note baseline on December 4, 2026
+
+Both helpers received the same 1,500 synthetic notes through their public submit commands. The Build 144 seed vault also contained two unrelated notes. Its rebuilt index covered 1,502 captures. The fixed search term appeared in 30 generated notes. Both helpers reported 30 total lexical hits. Build 144 returned 24 on the first page when asked for 30, so the timing used a page of 20 to compare equal response counts. The list row returned 50 from each helper. The warm-up and sample counts match the smaller benchmark.
+
+| Workflow | Build 144 median | Build 144 p95 | Scrollable median | Scrollable p95 |
+| --- | ---: | ---: | ---: | ---: |
+| CLI word search, 20 returned | 67.93 ms | 71.42 ms | 7.44 ms | 8.06 ms |
+| CLI list, 50 returned | 63.47 ms | 66.03 ms | 13.59 ms | 14.31 ms |
+| Persistent MCP Find, 20 returned | 59.44 ms | 67.99 ms | 1.01 ms | 1.19 ms |
+
+The figures cover steady-state lexical queries and end-to-end response handling. Native input and rendering latency, semantic search and mixed-media workloads remain separate comparisons.

@@ -27,7 +27,51 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     }
 
     let mut commands = Vec::new();
-    for (path, syntax, formats, access) in [
+    for (path, syntax, formats, access) in commands_catalog() {
+        let mut item = json!({"path":path,"syntax":if access == "none" {syntax.to_owned()}
+            else {format!("{syntax} --vault PATH")},"outputFormats":formats,"access":access,
+            "requiresVault":access != "none"});
+        if path == "find" {
+            item["syntax"] = json!(format!("{syntax} --json --vault PATH"));
+            item["aliases"] = json!(["capture find"]);
+            item["legacySyntax"] = json!("find [QUERY] --vault PATH [--type KIND] [--space NAME] [--tag NAME] [--preference VALUE] [--scope SCOPE] [--limit N] [--offset N]");
+        }
+        if path == "capture update" {
+            item["aliases"] = json!(["edit"]);
+        }
+        commands.push(item);
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&envelope(
+            "capabilities",
+            json!({
+                "commands":commands,
+                "aliases":{"list":"capture list","get":"capture get","search":"capture search",
+                    "edit":"capture update","spaces":"space list","tags":"tag list",
+                    "stats":"vault stats","vaults":"vault list","mcp":"mcp serve"},
+                "outputFormats":["json","paths","json-rpc","md"],
+                "writeRequirements":{
+                    "cli":"Select a writable vault with --vault PATH. CLI writes have no MCP permission flag.",
+                    "rpc":"Operation-dependent. Read a single JSON request from stdin.",
+                    "mcp":"Read-only tools by default. Writes require --allow-write and enabled vault permissions. Scoped flags limit the write ceiling."
+                }
+            }),
+            None
+        ))?
+    );
+    Ok(())
+}
+
+type CommandInfo = (
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+);
+
+pub(super) fn commands_catalog() -> [CommandInfo; 31] {
+    [
         (
             "capabilities",
             "capabilities [--json | --format json]",
@@ -185,6 +229,18 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             &["pretty", "md", "json"][..],
             "vault.write",
         ),
+        (
+            "install cli",
+            super::cli_install::CLI_USAGE,
+            &["pretty", "md", "json"],
+            "none",
+        ),
+        (
+            "install completions",
+            super::cli_install::COMPLETIONS_USAGE,
+            &["pretty", "md", "json"],
+            "none",
+        ),
         ("rpc", "rpc", &["json"][..], "vault.operation"),
         (
             "mcp serve",
@@ -192,38 +248,5 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             &["json-rpc"][..],
             "vault.read",
         ),
-    ] {
-        let mut item = json!({"path":path,"syntax":if access == "none" {syntax.to_owned()}
-            else {format!("{syntax} --vault PATH")},"outputFormats":formats,"access":access,
-            "requiresVault":access != "none"});
-        if path == "find" {
-            item["syntax"] = json!(format!("{syntax} --json --vault PATH"));
-            item["aliases"] = json!(["capture find"]);
-            item["legacySyntax"] = json!("find [QUERY] --vault PATH [--type KIND] [--space NAME] [--tag NAME] [--preference VALUE] [--scope SCOPE] [--limit N] [--offset N]");
-        }
-        if path == "capture update" {
-            item["aliases"] = json!(["edit"]);
-        }
-        commands.push(item);
-    }
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&envelope(
-            "capabilities",
-            json!({
-                "commands":commands,
-                "aliases":{"list":"capture list","get":"capture get","search":"capture search",
-                    "edit":"capture update","spaces":"space list","tags":"tag list",
-                    "stats":"vault stats","vaults":"vault list","mcp":"mcp serve"},
-                "outputFormats":["json","paths","json-rpc","md"],
-                "writeRequirements":{
-                    "cli":"Select a writable vault with --vault PATH. CLI writes have no MCP permission flag.",
-                    "rpc":"Operation-dependent. Read a single JSON request from stdin.",
-                    "mcp":"Read-only tools by default. Writes require --allow-write and enabled vault permissions. Scoped flags limit the write ceiling."
-                }
-            }),
-            None
-        ))?
-    );
-    Ok(())
+    ]
 }

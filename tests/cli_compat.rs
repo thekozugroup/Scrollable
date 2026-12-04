@@ -607,7 +607,7 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 29);
+    assert_eq!(commands.len(), 31);
     for (path, access) in [
         ("capabilities", "none"),
         ("capture create", "vault.write"),
@@ -619,6 +619,8 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         ("vault current", "vault.read"),
         ("index status", "vault.read"),
         ("index rebuild", "vault.write"),
+        ("install cli", "none"),
+        ("install completions", "none"),
         ("mcp serve", "vault.read"),
         ("mcp skill", "none"),
     ] {

@@ -199,3 +199,9 @@ The paired command checks matched the `interaction_required` and `not_found` cod
 The packaged reader opened the title and body from Library B, whose Unicode folder contained a note with the same ID as a different note in active Library A. Dismissing the reader showed Library A still selected. Finder selected the managed attachment from Library B, and readback matched the fixture bytes. The initial run had exposed an older registered app copy and an identity mismatch caused by path normalization. The final bundled helper addressed its own app path and verified the selected database independently of Unicode path spelling.
 
 Rust Anything 5.1.1 recorded four Build 144 public CLI cases and replayed them against Scrollable. Both passed 4/4 projected command names, success flags, exit statuses and error codes. [Rust Anything release](https://github.com/erkamyaman/rust-anything/releases/tag/v5.1.1)
+
+## Install commands
+
+In separate disposable home directories, Build 144 and Scrollable matched 12 projected cases. Both installed default completions for zsh, Bash and fish, rejected a default unsupported shell, and wrote a custom relative output. The link installer cases covered dry-run, creation, an unchanged repeat, stale link replacement, regular-file conflict, forced regular-file replacement, and an executable earlier on PATH. The comparison checked exit status, request ID, output location or action, and relevant structured fields. Bash, zsh and fish passed syntax and command-context checks.
+
+Scrollable generates shell suggestions for commands and flags from its capabilities. It leaves directories and special files at the link path in place, including when given `--force`. Build 144 removed an empty directory in that case. Scrollable requires an explicit choice to replace a regular CLI file and does not edit shell startup files.

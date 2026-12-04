@@ -17,6 +17,8 @@ open dist/Scrollable.app
 
 The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_UNIVERSAL=1` with both Apple Rust targets installed to build Apple silicon and Intel slices. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
 
+From a stable bundle location, run `Scrollable.app/Contents/Helpers/scrollable install cli --dry-run` to preview a link in `~/.local/bin`. Run without `--dry-run` to create it. Run `scrollable install completions --shell zsh` for zsh, or choose `bash` or `fish`. Both commands print any shell setup required. [Installer QA](docs/qa/cli.md#install-commands)
+
 For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vault** and preview the extracted folder. Review [supported records and import limits](docs/resurf-vault-import.md).
 
 Preview 48 upgrades Scrollable vaults to schema 21 for automatic AI suggestions. Back up before upgrading. Earlier builds cannot open an upgraded vault. Saved suggestions stay in that vault and its backups. Applied title, tag and Space changes use the existing replica format. Schema 19 added link cover selection.
