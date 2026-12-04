@@ -540,13 +540,13 @@ fn find_response_budget_advances_cursor_by_items_returned() -> Result<()> {
             "title":format!("MCP budget probe {index}"),"body":format!("budgetprobe {}", "é".repeat(14_000))
         }))?;
     }
-    let mut options = json!({"query":"budgetprobe","limit":50});
+    let mut options = json!({"query":"budgetprobe","limit":50,"include":"context"});
     let mut seen = std::collections::HashSet::new();
     for count in 1..=3 {
         let response = result(call(path, "scrollable_find", options.clone())?);
         assert_eq!(response["page"]["total"], 3);
         assert_eq!(response["page"]["returned"], 1);
-        assert!(seen.insert(response["data"]["items"][0]["id"].clone()));
+        assert!(seen.insert(response["data"]["items"][0]["capture"]["id"].clone()));
         if count < 3 {
             assert_eq!(
                 response["warnings"][0]["details"],
@@ -561,5 +561,72 @@ fn find_response_budget_advances_cursor_by_items_returned() -> Result<()> {
             assert_eq!(response["page"]["nextCursor"], Value::Null);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path();
+    let store = Store::open(path)?;
+    for index in 0..8 {
+        store.call("save", &json!({
+            "title":format!("Type case {index}"), "body":format!("typetest {}", "letterpress ".repeat(32)),
+            "preference":"like", "tags":["design"], "spaces":["Board"]
+        }))?;
+    }
+    let find =
+        |arguments| -> Result<Value> { Ok(result(call(path, "scrollable_find", arguments)?)) };
+    let args = || json!({"query":"typetest","words_only":true});
+    let brief = find(args())?;
+    let mut mode = args();
+    mode["include"] = json!("brief");
+    assert_eq!(brief, find(mode.clone())?);
+    let hit = &brief["data"]["items"][0];
+    assert_eq!(hit["rank"], 1);
+    assert_eq!(hit["matchedField"], "Content");
+    assert_eq!(hit["preference"], "like");
+    assert!(hit.get("body").is_none());
+    assert!(hit.get("capture").is_none());
+    assert!(hit.get("detail").is_none());
+    assert_eq!(brief["page"]["returned"], 8);
+
+    mode["include"] = json!("summary");
+    let summary = find(mode.clone())?;
+    let item = &summary["data"]["items"][0];
+    assert_eq!(item["capture"]["id"], hit["id"]);
+    assert_eq!(item["spaces"][0]["name"], "Board");
+    assert!(item["capture"].get("body").is_none());
+    assert!(item.get("detail").is_none());
+
+    mode["include"] = json!("context");
+    let context = find(mode.clone())?;
+    assert_eq!(context["page"]["returned"], 5);
+    assert_eq!(context["page"]["total"], 8);
+    assert_eq!(context["warnings"], json!([]));
+    assert_eq!(
+        context["data"]["items"][0]["detail"]["context"]["sections"][0]["kind"],
+        "note"
+    );
+    assert!(
+        context["data"]["items"][0]["detail"]["context"]["sections"][0]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with(&"letterpress ".repeat(32))
+    );
+    mode["cursor"] = context["page"]["nextCursor"].clone();
+    let next = find(mode)?;
+    assert_eq!(next["page"]["returned"], 3);
+    assert_eq!(next["data"]["items"][0]["rank"], 6);
+
+    let invalid = call(
+        path,
+        "scrollable_find",
+        json!({"include":"context","limit":51}),
+    )?;
+    assert_eq!(
+        invalid["result"]["structuredContent"]["error"]["details"],
+        json!({"limit":51,"maximum":50})
+    );
     Ok(())
 }

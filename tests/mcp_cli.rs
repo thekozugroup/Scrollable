@@ -165,10 +165,13 @@ fn mcp_capture_space_ids_survive_rename_and_reopen() {
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
         serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap()
     };
-    let find = call("scrollable_find", json!({"query":"MCP"}));
+    let find = call(
+        "scrollable_find",
+        json!({"query":"MCP","include":"summary"}),
+    );
     let get = call("scrollable_get", json!({"ids":[capture["id"]]}));
     for item in [
-        &find["result"]["structuredContent"]["data"]["items"][0],
+        &find["result"]["structuredContent"]["data"]["items"][0]["capture"],
         &get["result"]["structuredContent"]["data"]["items"][0]["capture"],
     ] {
         assert_eq!(item["spaces"], json!(["Renamed", "Second"]));
@@ -1508,8 +1511,11 @@ fn mcp_find_pages_after_pin_state_and_preference_filters() {
     assert_eq!(descending["data"]["items"][0]["title"], "Two");
     let dislike =
         search(json!({"pinned":true,"preference":"dislike","include":"context","words_only":true}));
-    assert_eq!(dislike["data"]["items"][0]["title"], "Three");
-    assert_eq!(dislike["data"]["items"][0]["annotations"], json!([]));
+    assert_eq!(dislike["data"]["items"][0]["capture"]["title"], "Three");
+    assert_eq!(
+        dislike["data"]["items"][0]["detail"]["annotations"],
+        json!([])
+    );
     assert_eq!(dislike["data"]["interpretation"]["wordsOnly"], true);
     assert_eq!(search(json!({"limit":0}))["error"]["code"], "invalid_input");
     assert_eq!(search(json!({"sort":"opened"}))["ok"], true);
@@ -1587,14 +1593,15 @@ fn large_space_preferences_and_ordered_mcp_context() {
             assert_eq!(envelope["ok"], true, "{result}");
             assert_eq!(envelope["page"]["total"], 500);
             for item in envelope["data"]["items"].as_array().unwrap() {
-                assert_eq!(item["preference"], preference);
-                assert_eq!(item["trashed"], false);
-                assert_eq!(item["annotations"], json!([]));
-                assert!(item["spaces"]
+                let capture = &item["capture"];
+                assert_eq!(capture["preference"], preference);
+                assert_eq!(capture["deleted"], false);
+                assert_eq!(item["detail"]["annotations"], json!([]));
+                assert!(capture["spaces"]
                     .as_array()
                     .unwrap()
                     .contains(&json!("Inspiration")));
-                let id = item["id"].as_str().unwrap().to_owned();
+                let id = capture["id"].as_str().unwrap().to_owned();
                 assert!(preferences.insert(id.clone(), preference).is_none());
                 hits.push(id);
             }

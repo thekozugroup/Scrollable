@@ -113,37 +113,9 @@ pub(super) fn execute(
     let mut items = Vec::new();
     let mut budget = FindPageBudget::new(rows.len());
     for (index, capture) in rows.into_iter().enumerate() {
-        let body = capture["body"].as_str().unwrap_or_default();
-        let title = capture["title"].as_str().unwrap_or_default();
-        let linked: Vec<_> = string_array(&capture, "space_ids")
-            .zip(string_array(&capture, "spaces"))
-            .map(|(id, name)| json!({"id":id,"name":name,"available":true}))
-            .collect();
-        let mut item = json!({"capture":summary(store, dates, capture_output(capture.clone(), false))?,
-            "rank":rank_offset + index as u64 + 1, "spaces":linked});
-        if query.is_some() {
-            item["matchedBy"] = json!("words");
-            for (name, value) in [
-                ("Title", title),
-                ("Content", body),
-                ("URL", capture["url"].as_str().unwrap_or_default()),
-            ] {
-                if !terms.is_empty()
-                    && query
-                        .into_iter()
-                        .flat_map(words)
-                        .all(|term| words(value).any(|word| word.starts_with(&term)))
-                {
-                    item["matchedField"] = json!(name);
-                    break;
-                }
-            }
-            let snippet = body
-                .lines()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or(title);
-            item["snippet"] = json!(snippet.chars().take(240).collect::<String>());
-        }
+        let mut item = find_match(&capture, query, rank_offset + index as u64 + 1);
+        item["spaces"] = json!(linked_spaces(&capture));
+        item["capture"] = summary(store, dates, capture_output(capture.clone(), false))?;
         if context {
             item["detail"] = context_detail(store, &capture)?;
         }
@@ -208,6 +180,43 @@ impl FindPageBudget {
             "message":format!("This page contains {returned} results to limit response size. Use page.nextCursor to continue.")}),
         )
     }
+}
+
+pub(super) fn linked_spaces(capture: &Value) -> Vec<Value> {
+    string_array(capture, "space_ids")
+        .zip(string_array(capture, "spaces"))
+        .map(|(id, name)| json!({"id":id,"name":name,"available":true}))
+        .collect()
+}
+
+pub(super) fn find_match(capture: &Value, query: Option<&str>, rank: u64) -> Value {
+    let mut item = json!({"rank":rank});
+    if let Some(query) = query {
+        let body = capture["body"].as_str().unwrap_or_default();
+        let title = capture["title"].as_str().unwrap_or_default();
+        let terms: Vec<_> = words(query).collect();
+        item["matchedBy"] = json!("words");
+        for (name, value) in [
+            ("Title", title),
+            ("Content", body),
+            ("URL", capture["url"].as_str().unwrap_or_default()),
+        ] {
+            if !terms.is_empty()
+                && terms
+                    .iter()
+                    .all(|term| words(value).any(|word| word.starts_with(term)))
+            {
+                item["matchedField"] = json!(name);
+                break;
+            }
+        }
+        let snippet = body
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or(title);
+        item["snippet"] = json!(snippet.chars().take(240).collect::<String>());
+    }
+    item
 }
 
 fn words(value: &str) -> impl Iterator<Item = String> + '_ {
@@ -320,7 +329,7 @@ fn files(capture: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
+pub(super) fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
     let mut sections = Vec::new();
     if !body.is_empty() {

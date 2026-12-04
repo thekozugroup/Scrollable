@@ -6,6 +6,9 @@ pub(super) mod meaning;
 #[path = "mcp_write.rs"]
 pub(super) mod write_contract;
 
+use super::cli_find::{
+    context_detail, find_match, linked_spaces, summary, FindPageBudget, InputError, SourceDates,
+};
 use anyhow::{ensure, Result};
 use scrollable::Store;
 use serde_json::{json, Value};
@@ -45,11 +48,11 @@ fn tools(p: Permissions) -> Vec<Value> {
     ];
     let mut find = tool(
         "scrollable_find",
-        "Search local captures by indexed words or dominant image color. Sort by creation, update, last native open, or relevance.",
+        "Search local captures by indexed words or dominant image color. Brief returns compact hits, summary adds capture metadata, and context adds saved content and annotations.",
         json!({
             "query":{"type":"string"}, "cursor":{"type":"string"},
             "color":{"type":"string","description":"Find captures near a color in #RRGGBB format."},
-            "limit":{"type":"integer","minimum":1,"maximum":200,"default":20},
+            "limit":{"type":"integer","minimum":1,"maximum":200,"default":20,"description":"Defaults to 5 with context, which accepts at most 50."},
             "include":{"type":"string","enum":["brief","summary","context"],"default":"brief"},
             "order":{"type":"string","enum":["asc","desc"],"default":"desc"},
             "sort":{"type":"string","enum":["relevance","created","updated","opened"]},
@@ -527,7 +530,11 @@ fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Valu
     structured(id, value)
 }
 
-fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> Result<Value> {
+fn find_captures(
+    store: &Store,
+    vault: &Path,
+    mut options: serde_json::Map<String, Value>,
+) -> Result<Value> {
     if let Some(spaces) = options.get_mut("spaces").and_then(Value::as_array_mut) {
         for space in spaces {
             let selector = space
@@ -540,17 +547,26 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
             }
         }
     }
-    let limit = options.get("limit").and_then(Value::as_u64).unwrap_or(20);
-    ensure!(
-        (1..=200).contains(&limit),
-        "limit must be between 1 and 200"
-    );
-    options.insert("limit".into(), json!(limit));
     let include = options.remove("include").unwrap_or(json!("brief"));
-    ensure!(
-        include != "context" || limit <= 50,
-        "context results are limited to 50 captures"
-    );
+    let context = include == "context";
+    let limit = options
+        .get("limit")
+        .and_then(Value::as_i64)
+        .unwrap_or(if context { 5 } else { 20 });
+    let maximum = if context { 50 } else { 200 };
+    if !(1..=maximum).contains(&limit) {
+        let qualifier = if context {
+            " when include is context"
+        } else {
+            ""
+        };
+        return Err(InputError(json!({"code":"invalid_input",
+            "message":format!("limit must be between 1 and {maximum}{qualifier}."),
+            "details":{"limit":limit,"maximum":maximum},"retryable":false}))
+        .into());
+    }
+    let limit = limit as u64;
+    options.insert("limit".into(), json!(limit));
     let words_only = options
         .remove("words_only")
         .and_then(|value| value.as_bool())
@@ -577,10 +593,13 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         .get("order")
         .and_then(Value::as_str)
         .unwrap_or("desc");
-    let has_query = options
+    let query = options
         .get("query")
         .and_then(Value::as_str)
-        .is_some_and(|query| !query.trim().is_empty());
+        .map(str::trim)
+        .filter(|query| !query.is_empty())
+        .map(str::to_owned);
+    let has_query = query.is_some();
     let default_sort =
         if (has_query || options.contains_key("color")) && state != "all" && order == "desc" {
             "relevance"
@@ -637,23 +656,61 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
     };
     options.insert("offset".into(), json!(offset));
     let (rows, mut page, _) = super::list_rows(store, options, None, false)?;
+    let dates = (include != "brief" && !rows.is_empty())
+        .then(|| SourceDates::open(vault))
+        .transpose()?;
     let mut items = Vec::with_capacity(rows.len());
-    let mut budget = super::cli_find::FindPageBudget::new(rows.len());
-    for mut capture in rows {
-        let id = capture["id"].as_str().unwrap().to_owned();
-        capture["uri"] = json!(format!("scrollable://open/{id}"));
-        capture["type"] = capture["kind"].clone();
-        super::public_triage(capture.as_object_mut().unwrap());
-        super::cli_find::add_space_ids(capture.as_object_mut().unwrap())?;
-        for (raw, display) in [("updated_at", "updatedAt"), ("opened_at", "openedAt")] {
-            if let Some(date) = super::history_date(&capture[raw]) {
-                capture[display] = date;
+    let mut budget = FindPageBudget::new(rows.len());
+    for (index, capture) in rows.into_iter().enumerate() {
+        let mut item = find_match(&capture, query.as_deref(), offset + index as u64 + 1);
+        if let Some(dates) = &dates {
+            let mut capture_summary =
+                summary(store, dates, super::capture_output(capture.clone(), false))?;
+            for key in [
+                "attachments",
+                "authors",
+                "user_note",
+                "reader_text",
+                "primaryPath",
+            ] {
+                capture_summary.as_object_mut().unwrap().remove(key);
             }
+            item["spaces"] = json!(linked_spaces(&capture));
+            item["capture"] = capture_summary;
+            if context {
+                item["detail"] = context_detail(store, &capture)?;
+                item["detail"]["annotations"] =
+                    store.call("annotations", &json!({"id":capture["id"]}))?;
+                if let Some(note) = capture["user_note"]
+                    .as_str()
+                    .filter(|note| !note.is_empty())
+                {
+                    item["detail"]["userNote"] = json!(note);
+                }
+            }
+        } else {
+            item["type"] = capture["kind"].clone();
+            item["pinned"] = capture["favorite"].clone();
+            item["uri"] = json!(format!(
+                "scrollable://open/{}",
+                capture["id"].as_str().unwrap()
+            ));
+            for key in [
+                "id",
+                "title",
+                "tags",
+                "url",
+                "preference",
+                "triage",
+                "trashed",
+            ] {
+                if let Some(value) = capture.get(key).filter(|value| !value.is_null()) {
+                    item[key] = value.clone();
+                }
+            }
+            super::public_triage(item.as_object_mut().unwrap());
         }
-        if include == "context" {
-            capture["annotations"] = store.call("annotations", &json!({"id":id}))?;
-        }
-        if !budget.push(&mut items, capture)? {
+        if !budget.push(&mut items, item)? {
             break;
         }
     }
@@ -663,11 +720,17 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
     } else {
         Value::Null
     };
+    let mut interpretation = json!({"include":include,"contextIncluded":context,
+        "sort":sort,"order":order,"wordsOnly":words_only,
+        "terms":query.as_deref().into_iter().flat_map(str::split_whitespace).map(str::to_lowercase).collect::<Vec<_>>()});
+    if let Some(query) = query {
+        interpretation["text"] = json!(query);
+        interpretation["meaning"] =
+            json!({"status":if words_only {"words_only"} else {"not_ready"},"found":0});
+    }
     let mut response = envelope(
         "capture.find",
-        json!({"items":items,"interpretation":{
-            "include":include,"sort":sort,"order":order,"wordsOnly":words_only
-        }}),
+        json!({"items":items,"interpretation":interpretation}),
         page,
     );
     if let Some(warning) = warning {
@@ -1072,7 +1135,10 @@ fn handle(
                 let valid_type = match spec["type"].as_str() {
                     Some("string") => value.is_string(),
                     Some("boolean") => value.is_boolean(),
-                    Some("integer") if name == "scrollable_get" && key == "size" => {
+                    Some("integer")
+                        if (name == "scrollable_get" && key == "size")
+                            || (name == "scrollable_find" && key == "limit") =>
+                    {
                         value.as_i64().is_some()
                     }
                     Some("integer") => value.as_i64().is_some_and(|value| value >= 0),
@@ -1090,7 +1156,7 @@ fn handle(
                     || spec
                         .get("enum")
                         .is_some_and(|choices| !choices.as_array().unwrap().contains(value))
-                    || (key == "limit" && value.as_u64() == Some(0))
+                    || (name != "scrollable_find" && key == "limit" && value.as_u64() == Some(0))
                 {
                     return Some(invalid_argument("Invalid argument value"));
                 }
@@ -1112,14 +1178,24 @@ fn handle(
             let op = match name {
                 "search" => "list",
                 "scrollable_find" => {
-                    return Some(match find_captures(store, object.clone()) {
+                    return Some(match find_captures(store, vault, object.clone()) {
                         Ok(value) => structured(id, value),
-                        Err(error) => structured_error(
-                            id,
-                            "capture.find",
-                            "invalid_input",
-                            &error.to_string(),
-                        ),
+                        Err(error) => match error.downcast_ref::<InputError>() {
+                            Some(error) => {
+                                let mut response =
+                                    envelope("capture.find", Value::Null, Value::Null);
+                                response.as_object_mut().unwrap().remove("data");
+                                response["ok"] = json!(false);
+                                response["error"] = error.0.clone();
+                                structured(id, response)
+                            }
+                            None => structured_error(
+                                id,
+                                "capture.find",
+                                "invalid_input",
+                                &error.to_string(),
+                            ),
+                        },
                     });
                 }
                 "scrollable_get" => {
