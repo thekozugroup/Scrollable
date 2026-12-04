@@ -31,7 +31,8 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
 
     let filters = json!({"scope":"all","query":"probe","kind":"note","space":"missing-space",
         "tag":"test","area":"Research","preference":"like","source":"youtube","pinned":false,
-        "created_days":7});
+        "created_today":true,"created_days":7,"created_since":100,"created_before":200,
+        "untagged":false,"unopened":true,"has_note":true,"has_comments":true,"has_reminder":false});
     let view = store.call(
         "add_smart_view",
         &json!({"name":"  Saved Search  ","filters":filters}),
@@ -46,20 +47,18 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     assert!(matches!(&id[19..20], "8" | "9" | "a" | "b"));
     let renamed = store.call("update_smart_view", &json!({"id":id,"name":"Renamed"}))?;
     assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
-    let cleared = store.call("update_smart_view", &json!({"id":id,"filters":{}}))?;
-    assert_eq!(cleared, json!({"id":id,"name":"Renamed","filters":{}}));
     drop(store);
 
     let store = Store::open(&vault)?;
     assert_eq!(
         store.call("library_page", &json!({"query":"no matches"}))?["smart_views"],
-        json!([cleared])
+        json!([renamed])
     );
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     assert_eq!(
         Store::open(&backup)?.call("smart_views", &empty)?,
-        json!([cleared])
+        json!([renamed])
     );
     let shared = root.path().join("shared");
     std::fs::create_dir(&shared)?;
@@ -68,6 +67,8 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     peer.call("sync", &json!({"path":shared}))?;
     assert_eq!(peer.call("count", &empty)?, 1);
     assert_eq!(peer.call("smart_views", &empty)?, json!([]));
+    let cleared = store.call("update_smart_view", &json!({"id":id,"filters":{}}))?;
+    assert_eq!(cleared, json!({"id":id,"name":"Renamed","filters":{}}));
     assert_eq!(store.call("delete_smart_view", &json!({"id":id}))?, cleared);
     assert_eq!(store.call("smart_views", &empty)?, json!([]));
     Ok(())
@@ -80,7 +81,11 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
     let view = store.call("add_smart_view", &json!({"name":"Original","filters":{}}))?;
     for filters in [
         json!([]),
-        json!({"created_since":1}),
+        json!({"created_since":2,"created_before":1}),
+        json!({"created_since":null}),
+        json!({"created_before":"100"}),
+        json!({"has_note":null}),
+        json!({"has_reminder":1}),
         json!({"limit":10}),
         json!({"scope":"unknown"}),
         json!({"preference":"unknown"}),
@@ -90,6 +95,7 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"tag":null}),
         json!({"query":"\0"}),
         json!({"query":"x".repeat(4097)}),
+        json!({"created_today":"true"}),
         json!({"created_days":0}),
         json!({"created_days":1.5}),
         json!({"created_days":i64::MAX}),

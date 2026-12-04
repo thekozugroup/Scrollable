@@ -12,7 +12,15 @@ const FILTERS: &[&str] = &[
     "preference",
     "source",
     "pinned",
+    "untagged",
+    "unopened",
+    "has_note",
+    "has_comments",
+    "has_reminder",
     "created_days",
+    "created_today",
+    "created_since",
+    "created_before",
 ];
 
 impl Store {
@@ -80,7 +88,14 @@ impl Store {
                 "unknown saved filter {key}"
             );
             match key.as_str() {
-                "pinned" => ensure!(value.is_boolean(), "pinned must be a boolean"),
+                "pinned" | "untagged" | "unopened" | "has_note" | "has_comments"
+                | "has_reminder" => {
+                    // Validated by capture_filter.
+                }
+                "created_since" | "created_before" => {
+                    ensure!(value.is_i64(), "{key} must be an integer")
+                }
+                "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
                 "created_days" => ensure!(
                     value
                         .as_i64()

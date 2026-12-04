@@ -497,3 +497,78 @@ fn promote_stack_keeps_trashed_members_in_trash() -> Result<()> {
     assert_eq!(trashed["spaces"], json!(["New space"]));
     Ok(())
 }
+
+#[test]
+fn status_presence_and_date_filters_apply_before_paging() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
+    let now: i64 = db.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+    for (title, date) in [
+        ("lower", 100),
+        ("middle", 101),
+        ("upper", 102),
+        ("before", 99),
+        ("tagged", 101),
+        ("opened", 101),
+        ("blank note", 101),
+        ("highlight", 101),
+        ("expired", 101),
+        ("inbox", 101),
+        ("no due date", 101),
+    ] {
+        let item = store.call("save", &json!({
+            "title":title, "body":"body", "user_note":if title == "blank note" {" \t "} else {"annotation"},
+            "tags":if title == "tagged" {vec!["tag"]} else {vec![]},
+            "triage":if title == "inbox" {"inbox"} else {"later"},
+            "due_at":match title {"expired" => Some(now), "no due date" => None, _ => Some(now + 3600)},
+        }))?;
+        let id = item["id"].as_str().unwrap();
+        db.execute(
+            "UPDATE captures SET created_at = ? WHERE id = ?",
+            rusqlite::params![date, id],
+        )?;
+        store.call("add_annotation", &json!({
+            "id":id, "kind":if title == "highlight" {"highlight"} else {"comment"}, "text":"annotation"
+        }))?;
+        if title == "opened" {
+            store.call("record_open", &json!({"id":id}))?;
+        }
+    }
+    let mut args = json!({
+        "untagged":true,"unopened":true,"has_note":true,"has_comments":true,"has_reminder":true,
+        "created_since":100,"created_before":102,"sort":"oldest","limit":1
+    });
+    assert_eq!(store.call("count", &args)?, 2);
+    for (offset, title) in [(0, "lower"), (1, "middle")] {
+        args["offset"] = json!(offset);
+        let page = store.call("library_page", &args)?;
+        assert_eq!(page["total"], 2);
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["title"], title);
+    }
+    args["offset"] = json!(2);
+    assert_eq!(store.call("list", &args)?, json!([]));
+    for key in [
+        "untagged",
+        "unopened",
+        "has_note",
+        "has_comments",
+        "has_reminder",
+    ] {
+        assert!(store.call("count", &json!({key:null})).is_err(), "{key}");
+        assert_eq!(store.call("count", &json!({key:false}))?, 11, "{key}");
+    }
+    assert_eq!(store.call("count", &json!({"created_before":100}))?, 1);
+    assert_eq!(
+        store.call("count", &json!({"created_since":100,"created_before":100}))?,
+        0
+    );
+    assert!(store
+        .call("count", &json!({"created_since":101,"created_before":100}))
+        .is_err());
+    assert!(store
+        .call("count", &json!({"created_before":100.5}))
+        .is_err());
+    Ok(())
+}

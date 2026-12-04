@@ -46,6 +46,9 @@ struct LibraryView: View {
     @State private var smartSpaceSave: SmartSpaceEditor.Draft?
     @State private var smartSpaceID: String?
     @State private var previousSmartFilters: SmartSpace.Filters?
+    @State private var editingDates = false
+    @State private var fromDate = Date()
+    @State private var throughDate = Date()
     @State private var areaToDelete: String?
     @State private var agentSelection: AgentSelection?
     @State private var selection: String?
@@ -429,6 +432,7 @@ struct LibraryView: View {
         .sheet(item: $smartSpaceEditor) { draft in
             SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
         }
+        .sheet(isPresented: $editingDates) { dateRangeSheet }
         .confirmationDialog("Delete Smart Space?", isPresented: Binding(
             get: { smartSpaceToDelete != nil }, set: { if !$0 { smartSpaceToDelete = nil } }
         ), titleVisibility: .visible, presenting: smartSpaceToDelete) { view in
@@ -491,8 +495,10 @@ struct LibraryView: View {
             model.area = nil
             model.preference = nil
             model.createdDays = nil
+            model.createdToday = false
+            model.absoluteDateRange = nil
             model.source = nil
-            model.pinnedOnly = false
+            model.statusFilters = []
             inboxPreviewVisible = true
             Task { @MainActor in
                 await Task.yield()
@@ -537,6 +543,7 @@ struct LibraryView: View {
             smartSpaceEditor = nil
             smartSpaceSave = nil
             smartSpaceToDelete = nil
+            editingDates = false
             selectOnly(nil)
             directory = nil
             backStack.removeAll()
@@ -895,8 +902,14 @@ struct LibraryView: View {
         SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
                            kind: model.kind, space: model.space, tag: model.tag, area: model.area,
                            preference: model.preference, source: model.source,
-                           pinned: model.pinnedOnly ? true : nil, created_days: model.createdDays)
+                           pinned: model.pinnedOnly ? true : nil,
+                           untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
+                           has_note: savedFlag(.note), has_comments: savedFlag(.comments), has_reminder: savedFlag(.reminder),
+                           created_days: model.createdDays, created_today: model.createdToday ? true : nil,
+                           created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end)
     }
+
+    private func savedFlag(_ filter: CaptureStatusFilter) -> Bool? { model.statusFilters.contains(filter) ? true : nil }
 
     private func applySmartFilters(_ filters: SmartSpace.Filters) {
         model.scope = filters.scope ?? "all"
@@ -907,8 +920,14 @@ struct LibraryView: View {
         model.area = filters.area
         model.preference = filters.preference
         model.source = filters.source
-        model.pinnedOnly = filters.pinned ?? false
+        model.statusFilters = Set([
+            (.pinned, filters.pinned), (.untagged, filters.untagged), (.unopened, filters.unopened),
+            (.note, filters.has_note), (.comments, filters.has_comments), (.reminder, filters.has_reminder)
+        ].compactMap { flag, value in value == true ? flag : nil })
         model.createdDays = filters.created_days
+        model.createdToday = filters.created_today == true
+        model.absoluteDateRange = filters.created_since == nil && filters.created_before == nil ? nil :
+            CaptureDateRange(start: filters.created_since, end: filters.created_before)
         showingSearch = !model.query.isEmpty
     }
 
@@ -1173,11 +1192,13 @@ struct LibraryView: View {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
-            Picker("Saved", selection: $model.createdDays) {
-                Text("Any Date").tag(nil as Int?)
-                Text("Last 7 Days").tag(Optional(7))
-                Text("Last 30 Days").tag(Optional(30))
-                Text("Last 365 Days").tag(Optional(365))
+            Menu("Saved") {
+                Button("Any Date") { applyDateFilter(days: nil) }
+                Button("Today") { applyDateFilter(days: nil, today: true) }
+                ForEach([7, 30, 365], id: \.self) { days in
+                    Button("Last \(days) Days") { applyDateFilter(days: days) }
+                }
+                Button("Custom Range…") { startDateEditing() }
             }
             Picker("Area", selection: $model.area) {
                 Text("Any Area").tag(nil as String?)
@@ -1187,15 +1208,22 @@ struct LibraryView: View {
                 Text("Any Source").tag(nil as String?)
                 Text("YouTube").tag(Optional("youtube"))
             }
-            Toggle("Pinned Only", isOn: $model.pinnedOnly)
+            Menu("Status") {
+                ForEach([CaptureStatusFilter.pinned, .untagged, .unopened], id: \.self) { statusToggle($0) }
+            }
+            Menu("Has") {
+                ForEach([CaptureStatusFilter.note, .comments, .reminder], id: \.self) { statusToggle($0) }
+            }
             if hasCaptureFilters {
                 Button("Clear Filters") {
                     model.kind = nil
                     model.area = nil
                     model.preference = nil
                     model.createdDays = nil
+                    model.createdToday = false
+                    model.absoluteDateRange = nil
                     model.source = nil
-                    model.pinnedOnly = false
+                    model.statusFilters = []
                 }
             }
             if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
@@ -1214,7 +1242,52 @@ struct LibraryView: View {
     }
 
     private var hasCaptureFilters: Bool {
-        model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.source != nil || model.pinnedOnly
+        model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
+            || model.absoluteDateRange != nil || model.source != nil || !model.statusFilters.isEmpty
+    }
+
+    private func statusToggle(_ filter: CaptureStatusFilter) -> some View {
+        Toggle(filter.title, isOn: Binding(get: { model.statusFilters.contains(filter) }, set: { enabled in
+            if enabled { model.statusFilters.insert(filter) }
+            else { model.statusFilters.remove(filter) }
+        }))
+    }
+
+    private func applyDateFilter(days: Int?, today: Bool = false, range: CaptureDateRange? = nil) {
+        model.createdDays = days
+        model.createdToday = today
+        model.absoluteDateRange = range
+    }
+
+    private func startDateEditing() {
+        fromDate = model.absoluteDateRange?.start.map { Date(timeIntervalSince1970: Double($0)) } ?? .now
+        throughDate = model.absoluteDateRange?.end.flatMap {
+            Calendar.current.date(byAdding: .day, value: -1, to: Date(timeIntervalSince1970: Double($0)))
+        } ?? .now
+        editingDates = true
+    }
+
+    private var dateRangeSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Capture date range").font(.headline)
+            DatePicker("From", selection: $fromDate, displayedComponents: .date)
+            DatePicker("Through", selection: $throughDate, displayedComponents: .date)
+            HStack {
+                Button("Cancel", role: .cancel) { editingDates = false }
+                Spacer()
+                Button("Apply") {
+                    let calendar = Calendar.current
+                    let start = calendar.startOfDay(for: fromDate)
+                    let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: throughDate))
+                    applyDateFilter(days: nil, range: CaptureDateRange(start: Int(start.timeIntervalSince1970), end: end.map { Int($0.timeIntervalSince1970) }))
+                    editingDates = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(Calendar.current.startOfDay(for: fromDate) > Calendar.current.startOfDay(for: throughDate))
+            }
+        }
+        .padding(20)
+        .frame(width: 325)
     }
 
     private var displayBar: some View {

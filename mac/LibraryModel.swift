@@ -170,14 +170,16 @@ final class LibraryModel: ObservableObject {
     @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
     @Published var source: String? { didSet { if oldValue != source { scheduleRefresh() } } }
-    @Published var pinnedOnly = false { didSet { if oldValue != pinnedOnly { scheduleRefresh() } } }
+    @Published var statusFilters: Set<CaptureStatusFilter> = [] { didSet { if oldValue != statusFilters { scheduleRefresh() } } }
+    var pinnedOnly: Bool {
+        get { statusFilters.contains(.pinned) }
+        set { if newValue { statusFilters.insert(.pinned) } else { statusFilters.remove(.pinned) } }
+    }
     @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
     @Published var createdDays: Int? { didSet { if oldValue != createdDays { scheduleRefresh() } } }
-    private var createdSince: Int? { createdDays.flatMap { days in
-        Calendar.current.date(byAdding: .day, value: -days, to: Date())
-            .map { Int($0.timeIntervalSince1970) }
-    } }
+    @Published var createdToday = false { didSet { if oldValue != createdToday { scheduleRefresh() } } }
+    @Published var absoluteDateRange: CaptureDateRange? { didSet { if oldValue != absoluteDateRange { scheduleRefresh() } } }
     @Published private var browseSort: LibrarySort = .newest
     @Published private var searchSort: LibrarySort?
     @Published private var browseShuffleSeed = 0
@@ -258,7 +260,7 @@ final class LibraryModel: ObservableObject {
     private let pageSize = 60
     private var reload: Task<Void, Never>?
     private var nextOffset = 0
-    private var pageCreatedSince: Int?
+    private var pageDateRange = CaptureDateRange()
     private(set) var generation = 0
     private var meaningIDs: [String] = []
     private var reminderTimer: Timer?
@@ -296,7 +298,8 @@ final class LibraryModel: ObservableObject {
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
-        scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil; pinnedOnly = false
+        scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
+        statusFilters = []; absoluteDateRange = nil; createdToday = false
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
         scopeCounts = [:]; totalCount = 0
         refresh()
@@ -347,9 +350,12 @@ final class LibraryModel: ObservableObject {
         filter["tag"] = tag
         filter["kind"] = kind
         filter["source"] = source
-        filter["pinned"] = pinnedOnly ? "true" : nil
+        for flag in statusFilters { filter[flag.rawValue] = "true" }
         filter["preference"] = preference
         filter["created_days"] = createdDays.map(String.init)
+        filter["created_today"] = createdToday ? "true" : nil
+        filter["created_since"] = absoluteDateRange?.start.map(String.init)
+        filter["created_before"] = absoluteDateRange?.end.map(String.init)
         return filter
     }
 
@@ -357,17 +363,26 @@ final class LibraryModel: ObservableObject {
         var args: [String: Any] = captureFilter
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "created_days")
+        args.removeValue(forKey: "created_today")
         if !meaningIDs.isEmpty { args["meaning_ids"] = meaningIDs }
         args["seed"] = shuffleSeed
-        args["pinned"] = pinnedOnly ? true : nil
-        args["created_since"] = createdSince
+        for flag in statusFilters { args[flag.rawValue] = true }
+        let calendar = Calendar.current
+        let now = Date()
+        let today = calendar.startOfDay(for: now)
+        let rollingStart = createdDays.flatMap { calendar.date(byAdding: .day, value: -$0, to: now) }
+        args["created_since"] = absoluteDateRange?.start ?? (createdToday ? today : rollingStart).map { Int($0.timeIntervalSince1970) }
+        args["created_before"] = absoluteDateRange?.end ?? (createdToday ? calendar.date(byAdding: .day, value: 1, to: today) : nil).map { Int($0.timeIntervalSince1970) }
         return args
     }
 
     private func fetchPage(number: Int, append: Bool) async {
         let target = vault
         var args = captureArguments
-        if append { args["created_since"] = pageCreatedSince }
+        if append {
+            args["created_since"] = pageDateRange.start
+            args["created_before"] = pageDateRange.end
+        }
         args["limit"] = pageSize
         args["offset"] = append ? nextOffset : 0
         do {
@@ -389,7 +404,7 @@ final class LibraryModel: ObservableObject {
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
                 meaningIDs = args["meaning_ids"] as? [String] ?? []
-                pageCreatedSince = args["created_since"] as? Int
+                pageDateRange = CaptureDateRange(start: args["created_since"] as? Int, end: args["created_before"] as? Int)
                 items = page.items
                 nextOffset = items.count
                 hasMore = nextOffset < page.total

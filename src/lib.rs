@@ -565,9 +565,18 @@ impl Store {
                 } else { value.to_owned() }));
             }
         }
-        if let Some(pinned) = args.get("pinned") {
-            if pinned.as_bool().context("pinned must be a boolean")? {
-                sql.push_str(" AND c.favorite = 1");
+        for (key, clause) in [
+            ("pinned", " AND c.favorite = 1"),
+            ("untagged", " AND NOT EXISTS (SELECT 1 FROM capture_tags WHERE capture = c.seq)"),
+            ("unopened", " AND NOT EXISTS (SELECT 1 FROM capture_history WHERE capture_id = c.id AND opened_at IS NOT NULL)"),
+            ("has_note", " AND c.user_note IS NOT NULL"),
+            ("has_comments", " AND EXISTS (SELECT 1 FROM annotations WHERE capture_id = c.id AND kind = 'comment')"),
+            ("has_reminder", " AND c.triage = 'later' AND c.due_at > unixepoch()"),
+        ] {
+            if let Some(value) = args.get(key) {
+                if value.as_bool().with_context(|| format!("{key} must be a boolean"))? {
+                    sql.push_str(clause);
+                }
             }
         }
         if let Some(source) = optional(args, "source")? {
@@ -581,9 +590,21 @@ impl Store {
             );
             values.push(authors::name_key(author).into());
         }
-        if let Some(created_since) = optional_integer(args, "created_since")? {
+        let created_since = optional_integer(args, "created_since")?;
+        let created_before = optional_integer(args, "created_before")?;
+        if let (Some(since), Some(before)) = (created_since, created_before) {
+            ensure!(
+                since <= before,
+                "created_since must not exceed created_before"
+            );
+        }
+        if let Some(created_since) = created_since {
             sql.push_str(" AND c.created_at >= ?");
             values.push(created_since.into());
+        }
+        if let Some(created_before) = created_before {
+            sql.push_str(" AND c.created_at < ?");
+            values.push(created_before.into());
         }
         if let Some(due_before) = optional_integer(args, "due_before")? {
             sql.push_str(" AND c.due_at <= ?");
