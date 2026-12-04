@@ -148,3 +148,16 @@ The native CSV preview accepted all six relative `note_path` rows, then import f
 | volcano | None | None |
 
 The paired result remained five of six. The exact source bytes and missing title were controlled. The six notes went to recoverable Trash, the task-downloaded model was removed, and meaning search returned to Off. The separately observed complete note still admits `bike` in both apps.
+
+### Build 144 threshold sweep
+
+A second fresh index read six active notes from the same hash-checked loopback inputs. The Library reported zero word matches for `bike` at each threshold.
+
+| Threshold | Ordered meaning results |
+| --- | --- |
+| 0.70 | Careful repair, Harbor crossing |
+| 0.72 | Careful repair |
+| 0.74 | Careful repair |
+| 0.75 | None |
+
+The query was held constant while changing the setting. The product cutoff for the truncated Careful repair note lies between the measured 0.74 and 0.75 settings. The threshold value is an observed control value, and its relation to raw vector scores remains unverified. The threshold returned to 0.75, meaning search returned to Off, the downloaded model was removed and all six synthetic notes moved to recoverable Trash.
