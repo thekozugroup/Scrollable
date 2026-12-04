@@ -11,3 +11,11 @@ The two test notes were moved to recoverable Trash. The empty test Space was rem
 ## Signed Preview 16 spot check
 
 The final app passed deep, strict signature verification and reported build 16. A disposable copy used its own vault and preferences. Library Command-N → Note → Save opened a floating **Capture Saved** window showing **Saved to Inbox**, the synthetic title, **Pin**, and **Remind**. The window was still visible 4.8 seconds after the first observation. The vault held one saved note. The test ended before measuring expiration or the candidate's standalone receipt.
+
+## Build 144 export field mapping
+
+A native backup with Library at 0 and Trash at 31 contained the exact synthetic body **QA standalone receipt.** under capture `cap_D93436040D264673BCF2`. In the exported `capture.json`, the separate plain-text receipt note is the top-level string `"userNote": "QA receipt annotation"`. The original body is in `note.md`, referenced by `content.notePath`. The tag lives in `organization.tags` as `qareceiptcedar` without the typed hash. Pin and Trash are timestamps at `state.pinnedAt` and `state.deletedAt`. The record has no comments or Space memberships.
+
+Public `capture get` exposed the same top-level `userNote`, plus `tags`, `pinned: true`, and `deleted: true`. With `--include content`, it separately returned `content.note` as **QA standalone receipt.** The receipt text was absent from the comments array.
+
+Both `find annotation --words-only --deleted` and the `--all-states` variant exited 2 with `invalid_usage` and “Text search currently supports live captures only.” The body-term control `standalone` gave the same error for both flags. These results establish the Trash text-search restriction. Whether active search indexes `userNote` remains unverified. The live note stayed in Trash throughout.
