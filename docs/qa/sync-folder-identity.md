@@ -1,5 +1,13 @@
 # Native sync folder identity
 
+## Guarded helper handoff
+
+The native coordinator now passes the checked directory's device, inode and birth time to a private `sync_guarded` RPC. The helper canonicalizes the selected path, opens and retains the directory, compares its identity before creating the replica root, and rechecks the held and current directory before replica directory creation and object publication. A controlled native fixture replaces the folder after the coordinator check but before the helper call; the helper rejects it and the replacement remains empty. Rust tests also replace the directory before guarded RPC and between guard setup and publication; the ordinary local replica suite and existing native folder phases pass.
+
+This reduces the window but is not an atomic directory-handle traversal: path-based directory creation, staging and rename still leave a swap window after each check. It does not identify an Apple Account, cancel in-flight writes, or protect direct unguarded `sync` RPC calls. A directory-fd-based implementation would be needed to close the remaining path race.
+
+Replica channel history currently uses the canonical path. Explicitly selecting a different folder at the same path can therefore inherit old channel state; this change does not reset it. A prospective design must bind channel state to an approved folder generation and keep the previous channel and remote data intact, then treat the replacement as a fresh exchange with conflict-safe import. Migration, in-flight sync, and old-folder reselection require tests before any reset. Until then, same-path replacement is not a verified safe fresh channel.
+
 ## Local APFS volume remount
 
 On one Mac, two task-owned 64 MiB sparse APFS images were mounted sequentially at the same disposable path. A native in-process fixture used the production coordinator, isolated preferences, a synthetic local vault, and a packaged helper. After explicit selection, image A published one capture. A normal eject and remount of A at the same path retained the configured identity and the next sync published zero changes. Replacing A with image B at that path caused the coordinator to reject sync and left B's selected directory empty. Explicitly reselecting B allowed the pending local capture to publish. Both images were normally ejected and removed after testing.

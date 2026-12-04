@@ -143,6 +143,8 @@ for phase in configure replace retry reselect; do
 done
 mkdir "$work/stale-check"
 SCROLLABLE_VAULT="$work/stale-check/vault" "$fixture_app/Contents/MacOS/sync_folder_fixture" "$work/stale-check" stale
+mkdir "$work/guarded-race"
+SCROLLABLE_VAULT="$work/guarded-race/vault" "$fixture_app/Contents/MacOS/sync_folder_fixture" "$work/guarded-race" guarded-race
 
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
 

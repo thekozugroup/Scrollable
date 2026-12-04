@@ -125,9 +125,112 @@ struct Replica {
 
 type State = (Option<String>, String);
 
+#[cfg(target_os = "macos")]
+thread_local! { static SYNC_GUARD: std::cell::RefCell<Option<FolderGuard>> = const { std::cell::RefCell::new(None) }; }
+
+#[cfg(target_os = "macos")]
+struct FolderGuard {
+    path: PathBuf,
+    handle: File,
+    device: u64,
+    inode: u64,
+    birth_sec: i64,
+    birth_nsec: i64,
+}
+
+#[cfg(target_os = "macos")]
+fn check_guard() -> Result<()> {
+    use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as UnixMetadataExt;
+    SYNC_GUARD.with(|slot| {
+        if let Some(guard) = slot.borrow().as_ref() {
+            let same = |metadata: &fs::Metadata| {
+                metadata.is_dir()
+                    && metadata.dev() as u64 == guard.device
+                    && metadata.ino() == guard.inode
+                    && metadata.st_birthtime() == guard.birth_sec
+                    && metadata.st_birthtime_nsec() == guard.birth_nsec
+            };
+            ensure!(
+                same(&guard.handle.metadata()?) && same(&fs::metadata(&guard.path)?),
+                "sync folder identity changed"
+            );
+        }
+        Ok(())
+    })
+}
+#[cfg(not(target_os = "macos"))]
+fn check_guard() -> Result<()> {
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod guard_tests {
+    use super::*;
+    use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as UnixMetadataExt;
+
+    #[test]
+    fn replacement_is_rejected_before_directory_creation_and_publication() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let folder = root.path().join("shared");
+        fs::create_dir(&folder)?;
+        let canonical = folder.canonicalize()?;
+        let metadata = fs::metadata(&canonical)?;
+        let handle = File::open(&canonical)?;
+        SYNC_GUARD.with(|slot| {
+            *slot.borrow_mut() = Some(FolderGuard {
+                path: canonical.clone(),
+                handle,
+                device: metadata.dev() as u64,
+                inode: metadata.ino(),
+                birth_sec: metadata.st_birthtime(),
+                birth_nsec: metadata.st_birthtime_nsec(),
+            })
+        });
+        fs::rename(&folder, root.path().join("old"))?;
+        fs::create_dir(&folder)?;
+        assert!(directory(&canonical, "scrollable-replica-v1").is_err());
+        assert_eq!(fs::read_dir(&folder)?.count(), 0);
+        assert!(publish_file(&canonical.join("object"), "unused", &mut &b"data"[..]).is_err());
+        assert_eq!(fs::read_dir(&folder)?.count(), 0);
+        SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
+        Ok(())
+    }
+}
+
 impl Store {
+    pub(super) fn sync_guarded(&self, folder: &Path, identity: &Value) -> Result<Value> {
+        #[cfg(target_os = "macos")]
+        {
+            let path = folder.canonicalize()?;
+            let number = |name: &str| {
+                identity[name]
+                    .as_i64()
+                    .with_context(|| format!("invalid sync identity {name}"))
+            };
+            let guard = FolderGuard {
+                path: path.clone(),
+                handle: File::open(&path)?,
+                device: number("device")? as u64,
+                inode: number("inode")? as u64,
+                birth_sec: number("birth_sec")?,
+                birth_nsec: number("birth_nsec")?,
+            };
+            SYNC_GUARD.with(|slot| *slot.borrow_mut() = Some(guard));
+            let result = check_guard().and_then(|()| self.sync(folder));
+            SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
+            result
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (folder, identity);
+            anyhow::bail!("guarded sync requires macOS")
+        }
+    }
     pub(super) fn sync(&self, folder: &Path) -> Result<Value> {
         let folder = folder.canonicalize()?;
+        check_guard()?;
         let vault = self.files.parent().context("vault has no parent")?;
         ensure!(
             folder.is_dir() && !folder.starts_with(vault) && !vault.starts_with(&folder),
@@ -859,6 +962,7 @@ fn regular_file(path: &Path) -> Result<File> {
 }
 
 fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
+    check_guard()?;
     let path = parent.join(name);
     match fs::create_dir(&path) {
         Ok(()) => File::open(parent)?.sync_all()?,
@@ -873,6 +977,7 @@ fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
 }
 
 fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bool> {
+    check_guard()?;
     let verify_existing = || -> Result<bool> {
         let mut file = regular_file(path)?;
         ensure!(
@@ -893,6 +998,7 @@ fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bo
         "source changed during upload"
     );
     stage.as_file().sync_all()?;
+    check_guard()?;
     match stage.persist_noclobber(path) {
         Ok(_) => {
             File::open(parent)?.sync_all()?;

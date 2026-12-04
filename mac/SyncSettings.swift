@@ -14,7 +14,7 @@ final class SyncCoordinator: ObservableObject {
     }
 
     private let model: LibraryModel
-    private let syncCall: (URL, URL) async throws -> Data
+    private let syncCall: (URL, URL, [String: Int64]) async throws -> Data
     private let preferencesKey = "syncFoldersByVault"
     @Published private(set) var enabled = false
     @Published private(set) var folder: URL?
@@ -55,8 +55,8 @@ final class SyncCoordinator: ObservableObject {
         }
     }
 
-    init(model: LibraryModel, syncCall: @escaping (URL, URL) async throws -> Data = { vault, folder in
-        try await VaultRPC.call("sync", ["path": folder.path], vault: vault)
+    init(model: LibraryModel, syncCall: @escaping (URL, URL, [String: Int64]) async throws -> Data = { vault, folder, identity in
+        try await VaultRPC.call("sync_guarded", ["path": folder.path, "identity": identity], vault: vault)
     }) {
         self.model = model
         self.syncCall = syncCall
@@ -129,13 +129,23 @@ final class SyncCoordinator: ObservableObject {
             status = error.localizedDescription
             return
         }
+        var info = stat()
+        let fresh = URL(fileURLWithPath: folder.path, isDirectory: true)
+        guard stat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              let volume = try? fresh.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString,
+              "\(volume):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)" == folderIdentity else {
+            status = "The sync folder has changed. Choose it again to confirm where this library can sync."
+            return
+        }
+        let identity: [String: Int64] = ["device": Int64(info.st_dev), "inode": Int64(info.st_ino),
+                                         "birth_sec": Int64(info.st_birthtimespec.tv_sec), "birth_nsec": Int64(info.st_birthtimespec.tv_nsec)]
         let vault = configuredVault
         let generation = settingsGeneration
         working = true
         status = "Syncing…"
         defer { working = false }
         do {
-            let data = try await syncCall(vault, folder)
+            let data = try await syncCall(vault, folder, identity)
             guard model.vault == vault, configuredVault == vault, enabled, settingsGeneration == generation else { return }
             guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw LibraryFailure("The sync service returned an invalid result.")

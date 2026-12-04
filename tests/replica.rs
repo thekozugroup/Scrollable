@@ -8,6 +8,27 @@ fn sync(store: &Store, folder: &Path) -> Result<Value> {
     store.call("sync", &json!({"path":folder}))
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn guarded_rpc_rejects_replacement_before_creating_replica() -> Result<()> {
+    use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as UnixMetadataExt;
+    let root = tempfile::tempdir()?;
+    let folder = root.path().join("shared");
+    fs::create_dir(&folder)?;
+    let metadata = fs::metadata(&folder)?;
+    let identity = json!({"device":metadata.dev(),"inode":metadata.ino(),"birth_sec":metadata.st_birthtime(),"birth_nsec":metadata.st_birthtime_nsec()});
+    let vault = Store::open(&root.path().join("vault"))?;
+    vault.call("save", &json!({"title":"Synthetic"}))?;
+    fs::rename(&folder, root.path().join("old"))?;
+    fs::create_dir(&folder)?;
+    assert!(vault
+        .call("sync_guarded", &json!({"path":folder,"identity":identity}))
+        .is_err());
+    assert_eq!(fs::read_dir(&folder)?.count(), 0);
+    Ok(())
+}
+
 #[test]
 fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
     let root = tempfile::tempdir()?;
