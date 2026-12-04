@@ -74,3 +74,5 @@ From a clean preferences home, **Get started** opened **Capture from anywhere**.
 ### Build 144 tutorial evidence limit
 
 The preserved **Capture from anywhere** screenshot shows the Shift–Command–C lesson, **Try it**, and **Next**. It does not show a shortcut invocation, dismissal, or acknowledgment. The following screen was also preserved, but the evidence does not establish that it was reached after invoking the shortcut. The mounted app has already completed onboarding, and no supported disposable onboarding profile was verified. The paired shortcut check remains open. The signed Preview 12 result above covers invocation, dismissal, acknowledgment, and progression in Scrollable.
+
+A follow-up inspected the installed build's Help, application and workspace menus and its General, Capture and Shortcuts settings. None exposed a tutorial replay. The publisher documents first launch and resuming unfinished setup. The test left preferences, permissions, license and captures unchanged. [Resurf first-run guide](https://resurf.so/guides/start-guide)
