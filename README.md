@@ -19,7 +19,9 @@ The script builds for the current Mac architecture, bundles the Rust helper, and
 
 For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vault** and preview the extracted folder. Review [supported records and import limits](docs/resurf-vault-import.md).
 
-Preview 47 upgrades Scrollable vaults to schema 20 for saved AI suggestions. Back up before upgrading. Earlier builds cannot open an upgraded vault. Saved suggestions stay in that vault and its backups. Applied title, tag and Space changes use the existing replica format. Schema 19 added link cover selection.
+Preview 48 upgrades Scrollable vaults to schema 21 for automatic AI suggestions. Back up before upgrading. Earlier builds cannot open an upgraded vault. Saved suggestions stay in that vault and its backups. Applied title, tag and Space changes use the existing replica format. Schema 19 added link cover selection.
+
+In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Open **AI Actions** on the capture to review the result. Applying suggestions remains a separate step.
 
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 10 upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 

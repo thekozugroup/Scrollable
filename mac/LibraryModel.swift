@@ -167,6 +167,9 @@ final class LibraryModel: ObservableObject {
     private(set) var spaceDragLibrary = UUID()
     @Published var tags: [String] = []
     @Published var areas: [String] = []
+    @Published private(set) var automaticAIInProgress: Set<String> = []
+    private var automaticAIJob: Task<Void, Never>?
+    private var automaticAIQueue: [String] = []
     @Published var useMeaningInLibrary = UserDefaults.standard.bool(forKey: "search.libraryMeaning") {
         didSet {
             guard oldValue != useMeaningInLibrary else { return }
@@ -339,6 +342,10 @@ final class LibraryModel: ObservableObject {
         if vault != url { resetSortForNavigation() }
         presentCaptureReceipt?(nil)
         incomingReceipt = nil
+        automaticAIJob?.cancel()
+        automaticAIJob = nil
+        automaticAIQueue.removeAll()
+        automaticAIInProgress.removeAll()
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -561,6 +568,7 @@ final class LibraryModel: ObservableObject {
                     didCapture(data, in: target, library: identity, persistent: keepReceipt,
                                reused: result.added == 0, batchIDs: result.added_ids ?? [])
                 }
+                else if let added = result.added_ids { queueAutomaticAI(added, in: target, library: identity) }
             }
         } else {
             try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
@@ -611,15 +619,15 @@ final class LibraryModel: ObservableObject {
         else if target == vault { refresh() }
     }
 
-    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false, batchIDs: [String] = []) {
+    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false, batchIDs: [String] = [], suggest: Bool = true) {
         guard let capture = try? JSONDecoder().decode(Capture.self, from: data) else {
             if target == vault, library == spaceDragLibrary { refresh() }
             return
         }
-        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs)
+        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs, suggest: suggest)
     }
 
-    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = []) {
+    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = [], suggest: Bool = true) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard !capture.trashed else { return }
@@ -630,6 +638,50 @@ final class LibraryModel: ObservableObject {
             vault: target, library: library, persistent: persistent, reused: reused,
             pinned: capture.favorite, batchIDs: batchIDs.count > 1 ? batchIDs : []
         ))
+        if suggest && !reused { queueAutomaticAI(batchIDs.isEmpty ? [capture.id] : batchIDs, in: target, library: library) }
+    }
+
+    func queueAutomaticAI(_ ids: [String], in target: URL, library: UUID) {
+        guard target == vault, library == spaceDragLibrary,
+              let approval = AutomaticCaptureAI.approved() else { return }
+        for id in ids where automaticAIInProgress.insert(id).inserted { automaticAIQueue.append(id) }
+        guard !automaticAIQueue.isEmpty, automaticAIJob == nil else { return }
+        automaticAIJob = Task {
+            defer {
+                if library == spaceDragLibrary {
+                    automaticAIJob = nil
+                    automaticAIQueue.removeAll()
+                    automaticAIInProgress.removeAll()
+                }
+            }
+            let isCurrent = { !Task.isCancelled && target == self.vault && library == self.spaceDragLibrary && AutomaticCaptureAI.approved() == approval }
+            while isCurrent(), let id = automaticAIQueue.first {
+                automaticAIQueue.removeFirst()
+                do {
+                    let data = try await VaultRPC.call("read", ["id": id], vault: target)
+                    let item = try JSONDecoder().decode(Capture.self, from: data)
+                    if !item.trashed && (item.kind != "audio" || !item.body.isEmpty) {
+                        let state = try await CaptureAIReviewState.read(item, vault: target)
+                        if state.same_source && state.review == nil && isCurrent() {
+                            let known = try await VaultRPC.call("spaces", [:], vault: target)
+                            let names = try JSONDecoder().decode([String].self, from: known)
+                            let instructions = UserDefaults.standard.data(forKey: "capture.writingPreferences") ?? Data()
+                            let request = CaptureAIRequest(id: id, title: item.title, body: item.body, spaces: names,
+                                                           writingPreferences: .decode(instructions))
+                            guard isCurrent() else { break }
+                            let claim = try await VaultRPC.call("claim_automatic_ai", ["id": id, "if_version": state.version], vault: target)
+                            if try JSONDecoder().decode(Bool.self, from: claim) {
+                                _ = try await CaptureAIReviewState.generate(request, provider: approval.provider,
+                                    model: approval.model, captureID: id, version: state.version, vault: target, isCurrent: isCurrent)
+                            }
+                        }
+                    }
+                } catch {
+                    // Saving succeeded; Capture AI Actions can retry a suggestion request.
+                }
+                if library == spaceDragLibrary { automaticAIInProgress.remove(id) }
+            }
+        }
     }
 
     func refreshStacks() {
@@ -814,6 +866,9 @@ final class LibraryModel: ObservableObject {
                     fields["space"] = destination
                     let data = try await VaultRPC.call("save", fields, vault: target)
                     if urls.count == 1 { didCapture(data, in: target, library: library) }
+                    else if let capture = try? JSONDecoder().decode(Capture.self, from: data) {
+                        queueAutomaticAI([capture.id], in: target, library: library)
+                    }
                 } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
             }
             if target == vault, urls.count > 1 { refresh() }

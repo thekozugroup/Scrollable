@@ -3,6 +3,41 @@ use scrollable::Store;
 use serde_json::json;
 
 #[test]
+fn automatic_claim_requires_current_capture_and_survives_restart() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let capture = store.call("save", &json!({"title":"Synthetic"}))?;
+    let id = &capture["id"];
+    let version = store.call("capture_version", &json!({"id":id}))?;
+    let claim = json!({"id":id,"if_version":version});
+    assert_eq!(
+        store.call(
+            "claim_automatic_ai",
+            &json!({"id":id,"if_version":i64::MAX})
+        )?,
+        false
+    );
+    let barrier = std::sync::Barrier::new(2);
+    let successes = std::thread::scope(|scope| -> Result<_> {
+        let start = || -> Result<bool> {
+            let connection = Store::open(root.path())?;
+            barrier.wait();
+            Ok(connection.call("claim_automatic_ai", &claim)? == true)
+        };
+        let first = scope.spawn(start);
+        let second = scope.spawn(start);
+        Ok([first.join().unwrap()?, second.join().unwrap()?])
+    })?;
+    assert_eq!(successes.into_iter().filter(|claimed| *claimed).count(), 1);
+    drop(store);
+    assert_eq!(
+        Store::open(root.path())?.call("claim_automatic_ai", &claim)?,
+        false
+    );
+    Ok(())
+}
+
+#[test]
 fn review_survives_reopen_and_applies_fields_independently() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path())?;

@@ -41,6 +41,7 @@ extension LibraryModel {
                     self.didCapture(capture, in: draft.vault, library: library, persistent: draft.persistentReceipt)
                 } else {
                     self.refresh()
+                    self.queueAutomaticAI(draft.savedIDs, in: draft.vault, library: library)
                 }
             }
         ))
@@ -59,6 +60,7 @@ final class MediaCaptureReview: ObservableObject {
     let destination: String?
     let persistentReceipt: Bool
     private(set) var savedCapture: Data?
+    private(set) var savedIDs: [String] = []
     @Published var takingScreenshot = false
     @Published var sourceText = ""
     var hasScreenshots: Bool { !temporaryFiles.isEmpty }
@@ -96,17 +98,19 @@ final class MediaCaptureReview: ObservableObject {
                                         destination: destination, vault: vault,
                                         screenshots: temporaryFiles, source: source)
         savedCapture = result.capture
+        savedIDs = result.ids
         for file in result.saved { remove(file) }
         if !result.errors.isEmpty { message = result.errors.joined(separator: "\n") }
         return result.errors.isEmpty
     }
 
     static func persist(files: [URL], grouped: Bool, title: String, destination: String?, vault: URL,
-                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?) {
-        guard !files.isEmpty else { return ([], [], nil) }
+                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?, ids: [String]) {
+        guard !files.isEmpty else { return ([], [], nil, []) }
         var saved: [URL] = []
         var failures: [String] = []
         var receipt: Data?
+        var ids: [String] = []
         if grouped {
             do {
                 let attachments = try PostAttachment.ordered(files)
@@ -128,11 +132,12 @@ final class MediaCaptureReview: ObservableObject {
                     if screenshots.contains(file) { fields["url"] = source?.absoluteString }
                     let data = try await VaultRPC.call("save", fields, vault: vault)
                     if files.count == 1 { receipt = data }
+                    if let item = try? JSONDecoder().decode(Capture.self, from: data) { ids.append(item.id) }
                     saved.append(file)
                 } catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
             }
         }
-        return (saved, failures, receipt)
+        return (saved, failures, receipt, ids)
     }
 
     func add(_ urls: [URL]) {

@@ -71,6 +71,14 @@ impl Store {
             "SELECT review_id,capture_version,payload FROM capture_ai_reviews WHERE capture_id=?", [id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).optional()?;
+        if op == "claim_automatic_ai" {
+            let claimed = !trashed
+                && stored.is_none()
+                && args.get("if_version").and_then(Value::as_i64) == Some(version)
+                && tx.execute("INSERT OR IGNORE INTO capture_ai_attempts VALUES(?)", [id])? == 1;
+            tx.commit()?;
+            return Ok(claimed.into());
+        }
 
         let review = match op {
             "ai_review" => stored

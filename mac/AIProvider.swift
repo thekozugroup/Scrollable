@@ -21,7 +21,7 @@ struct AIProviderModels {
     var data: Data { (try? JSONEncoder().encode(values)) ?? Data() }
 }
 
-enum AIProvider: String, CaseIterable, Identifiable {
+enum AIProvider: String, CaseIterable, Identifiable, Codable {
     case openAI = "OpenAI"
     case anthropic = "Anthropic"
     case gemini = "Gemini"

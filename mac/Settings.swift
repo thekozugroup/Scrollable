@@ -220,11 +220,38 @@ struct ScrollableSettings: View {
 struct AIActionSettings: View {
     @AppStorage(CaptureAIActionView.enabledPreference) private var captureAIEnabled = false
     @AppStorage("assistant.enabled") private var enabled = false
+    @AppStorage("assistant.provider") private var provider = AIProvider.openAI
+    @AppStorage("assistant.model") private var modelID = ""
+    @AppStorage(AutomaticCaptureAI.preference) private var automaticApproval = Data()
+    @State private var showAutomaticConsent = false
+
+    private var active: AutomaticCaptureAI? {
+        let model = modelID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (try? provider.validateModel(model)) != nil else { return nil }
+        return AutomaticCaptureAI(provider: provider, model: model)
+    }
 
     var body: some View {
         Toggle("Enable Library Assistant", isOn: $enabled)
         Toggle("Enable Capture AI Actions", isOn: $captureAIEnabled)
-        Text("Review the selected capture and provider before each request. Apply only the suggestions you select.")
+        Toggle("Suggest as you capture", isOn: Binding(get: {
+            active != nil && (try? JSONDecoder().decode(AutomaticCaptureAI.self, from: automaticApproval)) == active
+        }, set: { value in
+            if value { showAutomaticConsent = true }
+            else { automaticApproval = Data() }
+        }))
+        .disabled(!captureAIEnabled || active == nil)
+        .alert("Enable automatic suggestions?", isPresented: $showAutomaticConsent, presenting: active) { approval in
+            Button("Cancel", role: .cancel) {}
+            Button("Enable") {
+                if captureAIEnabled, approval == active { automaticApproval = (try? JSONEncoder().encode(approval)) ?? Data() }
+            }
+        } message: { approval in
+            Text("New captures send their title, a bounded text excerpt, and up to 32 Space names to \(approval.provider.destination) using \(approval.model). Review suggestions before applying them.")
+        }
+        .onChange(of: captureAIEnabled) { _, enabled in if !enabled { automaticApproval = Data() } }
+        .onChange(of: active) { _, _ in automaticApproval = Data() }
+        Text("Apply only the suggestions you select. Automatic suggestions use the approved provider and model.")
             .foregroundStyle(.secondary)
     }
 }

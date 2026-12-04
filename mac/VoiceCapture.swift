@@ -74,7 +74,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
             let auto = UserDefaults.standard.bool(forKey: VoiceTranscription.preference)
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let version = object?["version"] as? Int
-            model.didCapture(data, in: vault, library: library, persistent: true)
+            model.didCapture(data, in: vault, library: library, persistent: true, suggest: false)
             guard auto else { return }
             guard let version, let file = saved.file else {
                 model.error = "Voice recording saved, but automatic transcription could not start."
@@ -94,6 +94,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
                 } catch {
                     model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) You can transcribe it from the recording."
                 }
+                model.queueAutomaticAI([saved.id], in: vault, library: library)
             }
         }
     }

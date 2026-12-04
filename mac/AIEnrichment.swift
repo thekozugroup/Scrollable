@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 struct CaptureAIActionView: View {
     @AppStorage("capture.writingPreferences") private var writingData = Data()
-    static let enabledPreference = "assistant.captureActionsEnabled"
+    nonisolated static let enabledPreference = "assistant.captureActionsEnabled"
 
     let item: Capture
     @ObservedObject var model: LibraryModel
@@ -15,23 +15,11 @@ struct CaptureAIActionView: View {
 
     @State private var vault: URL?
     @State private var pending: Task<Void, Never>?
-    @State private var review: Review?
+    @State private var review: CaptureAIReview?
     @State private var version: Int?
     @State private var saving = false
     @State private var error: String?
     @State private var accepted: Set<Field> = []
-
-    private struct Review: Decodable {
-        let id: String
-        let stale: Bool
-        let suggestions: CaptureAISuggestions
-    }
-
-    private struct ReviewState: Decodable {
-        let version: Int
-        let same_source: Bool
-        let review: Review?
-    }
 
     private enum Field: String, CaseIterable {
         case title, tags, space
@@ -58,6 +46,8 @@ struct CaptureAIActionView: View {
             if enabled {
                 if let review {
                     reviewSuggestions(review)
+                } else if model.automaticAIInProgress.contains(item.id) {
+                    ProgressView("Generating suggestions…")
                 } else {
                     reviewRequest(request)
                 }
@@ -90,7 +80,7 @@ struct CaptureAIActionView: View {
                     if pending != nil { ProgressView().controlSize(.small) }
                     Button("Send to \(provider.rawValue)") { send(request) }
                         .buttonStyle(.borderedProminent)
-                        .disabled(pending != nil || version == nil || current != item)
+                        .disabled(pending != nil || version == nil || current != item || model.automaticAIInProgress.contains(item.id))
                 }
             }
         }
@@ -102,6 +92,9 @@ struct CaptureAIActionView: View {
         }
         .onDisappear { pending?.cancel() }
         .onChange(of: model.vault) { _, _ in dismiss() }
+        .onChange(of: model.automaticAIInProgress.contains(item.id)) { _, running in
+            if !running { Task { await load() } }
+        }
         .onChange(of: provider) { _, _ in reset() }
         .onChange(of: modelID) { _, _ in reset() }
         .onChange(of: enabled) { _, _ in reset() }
@@ -138,7 +131,7 @@ struct CaptureAIActionView: View {
         }
     }
 
-    private func reviewSuggestions(_ review: Review) -> some View {
+    private func reviewSuggestions(_ review: CaptureAIReview) -> some View {
         let suggestions = review.suggestions
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -174,15 +167,8 @@ struct CaptureAIActionView: View {
         pending = Task {
             defer { if !Task.isCancelled { pending = nil } }
             do {
-                let text = try await provider.send(model: modelID, question: request.question, sources: [request.source],
-                                                   instruction: request.instructions)
-                try Task.checkCancellation()
-                let suggestions = try CaptureAISuggestions.parse(text, spaces: request.spaces)
-                let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(suggestions))
-                let data = try await VaultRPC.call("save_ai_review", ["id": item.id, "if_version": version,
-                                                                     "suggestions": payload], vault: vault)
-                try Task.checkCancellation()
-                review = try JSONDecoder().decode(Review.self, from: data)
+                review = try await CaptureAIReviewState.generate(request, provider: provider, model: modelID,
+                    captureID: item.id, version: version, vault: vault) { enabled && vault == model.vault && current == item }
             } catch {
                 if !Task.isCancelled {
                     self.error = (error as? AIError)?.localizedDescription ?? (error as? LibraryFailure)?.localizedDescription
@@ -195,9 +181,8 @@ struct CaptureAIActionView: View {
     private func load() async {
         guard let vault else { return }
         do {
-            let data = try await VaultRPC.call("ai_review", ["id": item.id, "title": item.title, "body": item.body], vault: vault)
+            let state = try await CaptureAIReviewState.read(item, vault: vault)
             guard !Task.isCancelled, vault == model.vault else { return }
-            let state = try JSONDecoder().decode(ReviewState.self, from: data)
             review = state.review
             version = state.same_source ? state.version : nil
             if !state.same_source { error = "This capture changed. Reopen Capture AI Actions to continue." }
@@ -206,7 +191,7 @@ struct CaptureAIActionView: View {
         }
     }
 
-    private func changeReview(_ review: Review, discard: Bool) {
+    private func changeReview(_ review: CaptureAIReview, discard: Bool) {
         guard enabled, !saving, let vault, vault == model.vault, discard || current == item else { return }
         saving = true
         error = nil

@@ -39,3 +39,9 @@ The fixture recorded the compatibility probe and one synthetic capture request. 
 The native app sent one synthetic note to a loopback Ollama fixture. The saved review reopened with all three choices unchecked. Three separate applications accepted tags, Space, and title in that order. After tags and Space, the Library still displayed the original title. After adopting the title, the inspector and Rust readback showed the same original body, the expected tag, and the expected Space. The summary appeared separately in the review. The provider log contained a single completion request.
 
 Pending suggestions are private to the local vault and restorable backups. Accepting a field uses the normal capture update and replica path. Rust tests covered stale capture and review conflicts, missing Spaces, and rejection of attempts to apply the summary to the body. The reference automatically presents some AI results and offers per-action configuration. The complete Build 144 keyword and Space acceptance sequence remains open.
+
+## Preview 48 suggestions on save
+
+The native fixture saved three synthetic notes. The first saved before opt-in. The second saved after the user enabled **Suggest as you capture** for the loopback Ollama model. The third saved after changing the active model without granting approval again. The server recorded exactly one completion request for the second note. Its saved title, body, and tags stayed unchanged. The title, keyword, and summary were visible in **AI Actions** without pressing Send there.
+
+The store claimed one automatic attempt per capture across concurrent helpers and restarts. Manual review remains available if the automatic request fails. The migration from Preview 47 preserved an existing suggestion and recorded that the capture already had a review. Runtime comparisons here cover notes. Automatic action rules, the reference's inline presentation and automatic behavior on other capture types remain open.

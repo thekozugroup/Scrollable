@@ -264,7 +264,10 @@ struct SocialCaptureReview: View {
             do {
                 if media {
                     result = try await capture.saveMedia(to: vault)
-                    if model.vault == vault, model.spaceDragLibrary == library { model.refreshStacks() }
+                    if model.vault == vault, model.spaceDragLibrary == library {
+                        model.refreshStacks()
+                        model.queueAutomaticAI(result?.added_ids ?? [], in: vault, library: library)
+                    }
                 } else {
                     try await model.persistDraft(["title": capture.handle, "kind": "link", "url": capture.url.absoluteString], id: nil)
                     dismiss()
