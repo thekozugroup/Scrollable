@@ -71,7 +71,7 @@ def smoke(helper, scratch):
     def rpc(op, **args):
         return json.loads(run("rpc", input_text=json.dumps({"op": op, "args": args}) + "\n"))
 
-    def mcp(*calls):
+    def mcp(*calls, expected_tool_errors=()):
         messages = [
             {"id": 0, "method": "initialize", "params": {
                 "protocolVersion": "2025-06-18", "capabilities": {},
@@ -94,7 +94,8 @@ def smoke(helper, scratch):
         for index, reply in responses.items():
             method = "initialize" if index == 0 else calls[index - 1][0]
             require("result" in reply, f"MCP {method} failed: {reply.get('error')}")
-            require(not reply["result"].get("isError"), f"MCP {method} failed: {reply['result']}")
+            require(bool(reply["result"].get("isError")) == (index in expected_tool_errors),
+                    f"MCP {method} returned an unexpected outcome: {reply['result']}")
         require(bool(responses[0]["result"]["serverInfo"]["name"]), "Missing MCP server identity")
         return [responses[index]["result"] for index in range(1, len(calls) + 1)]
 
@@ -135,6 +136,7 @@ def smoke(helper, scratch):
         tool("find", query="Inspiration", spaces=[space], preference="dislike"),
         tool("find", query="Inspiration", spaces=["Missing Smoke Space"], preference="like"),
         tool("get", ids=selection, include_images=True, size=128),
+        expected_tool_errors=(3,),
     )
     for result, expected in ((positive, [liked["id"]]), (negative, [disliked["id"]])):
         require([item["id"] for item in data(result)["items"]] == expected,
