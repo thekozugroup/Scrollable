@@ -5,6 +5,14 @@ enum LibraryWallGeometry {
     static let gridAspect: CGFloat = 4 / 3
     static let gridCaptionHeight: CGFloat = 28
 
+    static func tilePercent(for size: Double) -> Double {
+        size.isFinite ? min(180, max(75, size / 155 * 100)) : 100
+    }
+
+    static func tileSize(for percent: Double) -> Double {
+        percent.isFinite ? min(180, max(75, percent)) / 100 * 155 : 155
+    }
+
     static func gridColumns(containerWidth: CGFloat, scale: CGFloat, gap: CGFloat) -> (count: Int, width: CGFloat) {
         let width = max(1, containerWidth - 2 * gridInset)
         let minimum = 220 * scale / 100

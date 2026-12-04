@@ -35,6 +35,8 @@ struct LibraryView: View {
     @AppStorage("libraryTileSize") private var tileSize = 155.0
     @AppStorage("libraryTileGap") private var tileGap = 32.0
     @AppStorage("libraryShowNames") private var showNames = true
+    @AppStorage("libraryShowJustifiedNames") private var showJustifiedNames = false
+    @AppStorage("libraryCompactList") private var compactList = false
     @AppStorage("libraryShowFileType") private var showFileType = true
     @State private var displaySettings = false
     @State private var showingSearch = false
@@ -1526,9 +1528,9 @@ struct LibraryView: View {
 
     private var tileScale: Binding<Double> {
         Binding {
-            min(180, max(75, tileSize.isFinite ? tileSize / 155 * 100 : 100))
+            LibraryWallGeometry.tilePercent(for: tileSize)
         } set: { value in
-            tileSize = min(180, max(75, value)) / 100 * 155
+            tileSize = LibraryWallGeometry.tileSize(for: value)
         }
     }
 
@@ -1551,15 +1553,21 @@ struct LibraryView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
-                HStack {
-                    Slider(value: tileScale, in: 75...180, step: 1) { Text("Tile size") }
-                        .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
-                    Text("\(Int(tileScale.wrappedValue.rounded()))%")
-                        .monospacedDigit()
-                        .accessibilityHidden(true)
+                if currentLayout == .list {
+                    Picker("List density", selection: $compactList) {
+                        Text("Compact").tag(true)
+                        Text("Comfortable").tag(false)
+                    }.pickerStyle(.segmented)
+                } else {
+                    HStack {
+                        Slider(value: tileScale, in: 75...180, step: 1) { Text("Tile size") }
+                            .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
+                        Text("\(Int(tileScale.wrappedValue.rounded()))%")
+                            .monospacedDigit()
+                            .accessibilityHidden(true)
+                    }
                 }
-                .disabled(currentLayout == .list)
-                Toggle("Show names", isOn: $showNames)
+                Toggle("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
                 Toggle("Show file type", isOn: $showFileType)
             }
             .toggleStyle(.checkbox)
@@ -1592,7 +1600,7 @@ struct LibraryView: View {
                         VStack(spacing: 12) {
                             switch mode {
                             case .list:
-                                LazyVStack(spacing: 4) {
+                                LazyVStack(spacing: compactList ? 2 : 4) {
                                     ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                                 }
                             case .grid:
@@ -2283,6 +2291,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func captureCell(_ item: Capture, mode: LibraryLayout, stackCount: Int) -> some View {
         let active = selectedIDs.contains(item.id)
+        let showsTitle = mode == .justified ? showJustifiedNames : showNames
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
@@ -2298,7 +2307,7 @@ struct LibraryView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.aspectRatio(aspect(item), contentMode: .fit)
                             .overlay { preview(item).clipped() }
-                        if showNames || showFileType { caption(item).padding(10) }
+                        if showsTitle || showFileType { caption(item, showsTitle: showsTitle).padding(10) }
                     }
                 } else {
                     HStack(spacing: 10) {
@@ -2312,11 +2321,12 @@ struct LibraryView: View {
                                 .frame(width: 26)
                                 .foregroundStyle(.secondary)
                         }
-                        caption(item)
+                        caption(item, showsTitle: showsTitle)
                         if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, compactList ? 4 : 8)
                 }
             }
             .background(mode == .grid ? Color.clear : Color(nsColor: .controlBackgroundColor),
@@ -2443,9 +2453,9 @@ struct LibraryView: View {
         }
     }
 
-    private func caption(_ item: Capture) -> some View {
+    private func caption(_ item: Capture, showsTitle: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if showNames {
+            if showsTitle {
                 Text(item.title).font(.callout.weight(.medium)).lineLimit(1)
             }
             if showFileType {
@@ -2977,7 +2987,7 @@ private struct LaterEditor: View {
     }
 }
 
-private enum LibraryLayout: String, Codable, CaseIterable {
+enum LibraryLayout: String, Codable, CaseIterable {
     case grid = "Grid", masonry = "Masonry", justified = "Justified", list = "List"
 
     var usesAdjustableGap: Bool { self != .list }

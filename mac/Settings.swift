@@ -8,6 +8,13 @@ struct ScrollableSettings: View {
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
+    @AppStorage("libraryLayouts") private var savedLayouts = Data()
+    @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
+    @AppStorage("libraryCompactList") private var compactList = false
+    @AppStorage("libraryTileSize") private var tileSize = 155.0
+    @AppStorage("libraryTileGap") private var tileGap = 32.0
+    @AppStorage("libraryShowNames") private var showNames = true
+    @AppStorage("libraryShowJustifiedNames") private var showJustifiedNames = false
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @Environment(\.openWindow) private var openWindow
@@ -101,6 +108,33 @@ struct ScrollableSettings: View {
                     Form {
                         Picker("Appearance", selection: $appearance) {
                             Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                        }
+                        Section("Library layout") {
+                            Picker("Default layout", selection: Binding(
+                                get: { LibraryLayout(rawValue: defaultLayout) ?? .masonry },
+                                set: { defaultLayout = $0.rawValue }
+                            )) {
+                                ForEach(LibraryLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }.pickerStyle(.segmented)
+                            Button("Use everywhere") {
+                                if defaultLayout.isEmpty { defaultLayout = LibraryLayout.masonry.rawValue }
+                                savedLayouts = Data()
+                            }
+                            Picker("List density", selection: $compactList) {
+                                Text("Compact").tag(true)
+                                Text("Comfortable").tag(false)
+                            }.pickerStyle(.segmented)
+                        }
+                        Section("Cards") {
+                            Slider(value: Binding(
+                                get: { LibraryWallGeometry.tilePercent(for: tileSize) },
+                                set: { tileSize = LibraryWallGeometry.tileSize(for: $0) }
+                            ), in: 75...180, step: 1) { Text("Card size") }
+                                .accessibilityValue("\(Int(LibraryWallGeometry.tilePercent(for: tileSize).rounded())) percent")
+                            Slider(value: $tileGap, in: 4...44, step: 2) { Text("Spacing") }
+                                .accessibilityValue("\(Int((tileGap.isFinite ? min(44, max(4, tileGap)) : 32).rounded())) points")
+                            Toggle("Show names", isOn: $showNames)
+                            Toggle("Show names in Justified", isOn: $showJustifiedNames)
                         }
                         Section("Video previews") {
                             Picker("On hover", selection: $videoHover) {
