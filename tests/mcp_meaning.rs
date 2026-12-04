@@ -67,26 +67,39 @@ fn local_meaning_opt_in_and_filtered_paging() {
 
     let corpus: Value =
         serde_json::from_str(include_str!("fixtures/semantic-corpus.json")).unwrap();
+    let mut repair_space = Value::Null;
     for note in corpus["notes"].as_array().unwrap() {
         let preference = if note["title"] == "Careful repair" {
             "like"
         } else {
             "dislike"
         };
-        call(
+        let saved = call(
             binary,
             &vault,
             "rpc",
             json!({"op":"save","args":{
-            "title":note["title"],"body":note["body"],"kind":"note","preference":preference}}),
+            "title":note["title"],"body":note["body"],"kind":"note","preference":preference,
+            "space": if preference == "like" { "Studio" } else { "Archive" }}}),
         );
+        if preference == "like" {
+            repair_space = saved["space_ids"][0].clone();
+        }
     }
+    assert!(repair_space.is_string());
     let lexical = find(
         binary,
-        json!({"query":"bicycle","preference":"like","limit":1}),
+        json!({"query":"bicycle","preference":"like","space":"Studio","limit":1}),
     );
     assert_eq!(lexical["data"]["mode"], "keyword");
     assert_eq!(lexical["data"]["items"][0]["title"], "Careful repair");
+    let other_space = find(
+        binary,
+        json!({"query":"bicycle","preference":"like","space":"Archive"}),
+    );
+    assert_eq!(other_space["data"]["items"], json!([]));
+    let blank_space = find(binary, json!({"query":"bicycle","space":" "}));
+    assert_eq!(blank_space["error"]["code"], "invalid_input");
     assert_eq!(
         find(binary, json!({"query":"bike","limit":0}))["error"]["code"],
         "invalid_input"
@@ -191,6 +204,13 @@ fn local_meaning_opt_in_and_filtered_paging() {
         assert_eq!(result["data"]["mode"], "semantic");
     }
     if result["data"]["mode"] == "semantic" {
+        let studio = find(
+            &bundled,
+            json!({"query":"bike","preference":"like","space":repair_space}),
+        );
+        assert_eq!(studio["data"]["mode"], "semantic");
+        assert_eq!(studio["page"]["total"], 1);
+        assert_eq!(studio["data"]["items"][0]["title"], "Careful repair");
         assert_eq!(result["page"]["total"], 2);
         let beyond = find(
             &bundled,

@@ -19,6 +19,7 @@ pub(super) fn definition() -> Value {
             "properties":{
                 "query":{"type":"string","minLength":1,"maxLength":512},
                 "preference":{"type":"string","enum":["neutral","like","dislike"]},
+                "space":{"type":"string","minLength":1,"description":"A Space name or its stable ID."},
                 "scope":{"type":"string","enum":["all","inbox","later","archive","trash","favorites"]},
                 "limit":{"type":"integer","minimum":1,"maximum":50,"default":20},
                 "offset":{"type":"integer","minimum":0,"maximum":199,"default":0}
@@ -33,6 +34,7 @@ pub(super) fn definition() -> Value {
 struct Request {
     query: String,
     preference: Option<String>,
+    space: Option<String>,
     scope: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
@@ -79,6 +81,13 @@ pub(super) fn search(store: &Store, vault: &Path, args: &Value) -> Result<(Value
     let mut filters = json!({"scope":scope});
     if let Some(preference) = request.preference {
         filters["preference"] = json!(preference);
+    }
+    if let Some(space) = request.space {
+        ensure!(
+            !space.trim().is_empty() && !space.chars().any(char::is_control),
+            "Invalid Space selector."
+        );
+        filters["space"] = json!(space);
     }
 
     if let Some(helper) = bundled_helper() {
