@@ -182,6 +182,18 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    @Published private(set) var meaningThreshold = MeaningThreshold.normalized(
+        UserDefaults.standard.object(forKey: MeaningThreshold.preference) as? Double ?? MeaningThreshold.standard
+    )
+
+    func setMeaningThreshold(_ threshold: Double) {
+        let threshold = MeaningThreshold.normalized(threshold)
+        guard threshold != meaningThreshold else { return }
+        meaningThreshold = threshold
+        UserDefaults.standard.set(threshold, forKey: MeaningThreshold.preference)
+        if useMeaningInLibrary && Self.hasTextQuery(query) { scheduleRefresh() }
+    }
+
     @Published var query = "" {
         didSet {
             guard oldValue != query else { return }
@@ -456,7 +468,9 @@ final class LibraryModel: ObservableObject {
         do {
             let decoder = JSONDecoder()
             if !append, useMeaningInLibrary, Self.hasTextQuery(query) {
-                let ranked = try? await VaultRPC.call("library_meaning_ids", args, vault: target)
+                var search = args
+                search["meaning_threshold"] = meaningThreshold
+                let ranked = try? await VaultRPC.call("library_meaning_ids", search, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return }
                 let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
                 args["search_ranked_ids"] = ids

@@ -15,6 +15,8 @@ if request["query"] == "ocean":
     while os.getppid() == parent and time.monotonic() < deadline:
         time.sleep(0.025)
     ids = []
+elif request.get("threshold", 0.75) > 0.75:
+    ids = []
 else:
     ids = [row["id"] for row in documents]
 print(json.dumps({"ids": ids, "total": len(ids), "available": True}))

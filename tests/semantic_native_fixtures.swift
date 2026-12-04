@@ -68,7 +68,7 @@ enum SemanticNativeFixtures {
                     }
                     var ranked = RankedSearchResults<String>(limit: documents.count)
                     for document in documents {
-                        if let score = try ranker.score(document), score > 0 {
+                        if let score = try ranker.score(document), ranker.includes(score) {
                             let title = String(document.body.prefix(while: { !$0.isNewline }))
                             ranked.insert(title, id: document.id, distance: 1 - score)
                         }

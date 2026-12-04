@@ -10,6 +10,11 @@ use std::{
 
 const MAX_RANKED: usize = 200;
 
+enum RankMode {
+    Agent,
+    Library { threshold: Option<f64> },
+}
+
 pub(super) fn definition() -> Value {
     json!({
         "name":"scrollable_find_meaning",
@@ -98,7 +103,7 @@ pub(super) fn search(store: &Store, vault: &Path, args: &Value) -> Result<(Value
             query,
             &filters,
             offset + limit,
-            false,
+            RankMode::Agent,
         ) {
             if ranked.available {
                 let mut items = Vec::new();
@@ -143,6 +148,15 @@ pub(crate) fn library_ids(store: &Store, vault: &Path, args: &Value) -> Result<V
     if query.is_empty() || query.chars().count() > 512 {
         return Ok(json!([]));
     }
+    let threshold = args
+        .get("meaning_threshold")
+        .map(|value| {
+            value
+                .as_f64()
+                .filter(|threshold| (0.50..=0.95).contains(threshold))
+                .context("Similarity threshold must be between 0.50 and 0.95.")
+        })
+        .transpose()?;
     let Some(helper) = bundled_helper() else {
         return Ok(json!([]));
     };
@@ -151,6 +165,7 @@ pub(crate) fn library_ids(store: &Store, vault: &Path, args: &Value) -> Result<V
         "query",
         "meaning_ids",
         "meaning_only",
+        "meaning_threshold",
         "sort",
         "limit",
         "offset",
@@ -158,7 +173,15 @@ pub(crate) fn library_ids(store: &Store, vault: &Path, args: &Value) -> Result<V
         filters.as_object_mut().unwrap().remove(field);
     }
     Ok(
-        match rank(store, vault, &helper, query, &filters, MAX_RANKED, true) {
+        match rank(
+            store,
+            vault,
+            &helper,
+            query,
+            &filters,
+            MAX_RANKED,
+            RankMode::Library { threshold },
+        ) {
             Ok(result) if result.available => json!(result.ids),
             _ => json!([]),
         },
@@ -212,11 +235,15 @@ fn rank(
     query: &str,
     filters: &Value,
     capacity: usize,
-    cancel_with_parent: bool,
+    mode: RankMode,
 ) -> Result<Ranked> {
     let mut command = Command::new(helper);
-    if cancel_with_parent {
+    let mut request = json!({"query":query,"vault":vault,"capacity":capacity});
+    if let RankMode::Library { threshold } = mode {
         command.env("SCROLLABLE_MEANING_PARENT", std::process::id().to_string());
+        if let Some(threshold) = threshold {
+            request["threshold"] = json!(threshold);
+        }
     }
     let mut child = command
         .stdin(Stdio::piped())
@@ -230,8 +257,8 @@ fn rank(
             writer.write_all(b"\n")?;
             Ok(())
         };
-        let count = store.call("count", filters)?;
-        send(&json!({"query":query,"vault":vault,"capacity":capacity,"count":count}))?;
+        request["count"] = store.call("count", filters)?;
+        send(&request)?;
         let mut page = filters.clone();
         page["limit"] = json!(64);
         page["sort"] = json!("oldest");

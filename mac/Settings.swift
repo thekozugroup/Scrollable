@@ -102,6 +102,17 @@ struct ScrollableSettings: View {
                     Form {
                         Toggle("Search by meaning", isOn: $nativeMeaning)
                         Toggle("Use in library search", isOn: $model.useMeaningInLibrary)
+                        HStack {
+                            Slider(value: Binding(get: { model.meaningThreshold }, set: model.setMeaningThreshold),
+                                   in: MeaningThreshold.range, step: MeaningThreshold.increment) {
+                                Text("Similarity threshold")
+                            }
+                            .accessibilityValue(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
+                            Text(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
+                                .monospacedDigit()
+                                .accessibilityHidden(true)
+                        }
+                        .help("Adjusts meaning matches. Exact word matches stay available.")
                         Button("Open Search by Meaning…") { openWindow(id: "semantic-search") }
                     }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model).formStyle(.grouped)

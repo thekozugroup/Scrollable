@@ -1,6 +1,19 @@
 import Foundation
 import NaturalLanguage
 
+enum MeaningThreshold {
+    static let range = 0.50...0.95
+    static let standard = 0.75
+    static let increment = 0.01
+    static let preference = "search.meaningThreshold"
+
+    static func normalized(_ value: Double) -> Double {
+        guard value.isFinite else { return standard }
+        let rounded = (value * 100).rounded() / 100
+        return min(range.upperBound, max(range.lowerBound, rounded))
+    }
+}
+
 struct SemanticDocument: Decodable {
     let id: String
     let title: String
@@ -43,6 +56,7 @@ final class SemanticRanker {
     private let wordModel: NLEmbedding?
     private let queryWords: [String]
     private let word: String?
+    private let minimumScore: Double
     private var termScores: [String: Double] = [:]
     private let queryCentroid: [Float]?
     private var wordVectors: [String: [Float]] = [:]
@@ -51,12 +65,15 @@ final class SemanticRanker {
 
     init?(query: String, vault: URL,
           cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures"),
+          threshold: Double = MeaningThreshold.standard,
           embeddingForLanguage: (NLLanguage) -> NLEmbedding? = { NLEmbedding.sentenceEmbedding(for: $0) }) {
         let sample = String(query.prefix(512))
         guard let (language, embedding) = Self.embedding(for: sample, embeddingForLanguage: embeddingForLanguage),
               let needle = Self.vector(sample, using: embedding) else { return nil }
         self.embedding = embedding
         self.needle = needle
+        // The default anchors the existing Apple word and sentence cutoffs.
+        minimumScore = MeaningThreshold.normalized(threshold) - MeaningThreshold.standard
         cache = SearchFeatureCache(vault: vault, namespace: "text-v2-\(language.rawValue)-r\(embedding.revision)", root: cacheRoot)
         let tokens = Self.words(sample)
         let wordModel = NLEmbedding.wordEmbedding(for: language)
@@ -66,6 +83,10 @@ final class SemanticRanker {
         queryCentroid = wordModel.flatMap { model in
             Self.centroid(tokens.compactMap { Self.vector($0, using: model) })
         }
+    }
+
+    func includes(_ score: Double) -> Bool {
+        score > minimumScore
     }
 
     func score(_ document: SemanticDocument) throws -> Double? {

@@ -4,6 +4,8 @@ Use **Search by Meaning…** from Scrollable’s menu. The window searches activ
 
 Apple’s NaturalLanguage framework supplies local word and sentence embeddings. Short recognized words use word similarity against capture terms. Longer queries use sentence similarity against the title, tags and Spaces, and up to eight opening body passages. Both use positive cosine similarity as a retrieval cutoff and return up to 24 captures. That cutoff is not a calibrated relevance or confidence score. Sentence vectors are cached by vault, model revision, and content. If the embedding is unavailable, the window states that it is showing keyword results and applies the same preference filter.
 
+In **Settings → Experiments**, **Similarity threshold** adjusts which results qualify in native meaning search. A higher value makes search more selective. The 0.75 default preserves the previous cutoff, and the control ranges from 0.50 to 0.95. Library keeps its exact word matches when the setting changes. CLI and MCP retain the default ranker settings. [Paired threshold QA](semantic-corpus.md#preview-70-similarity-threshold)
+
 The publisher describes concept search without exact terms, word search over extracted content, and best-match ordering. The independent build-144 CLI test reported semantic search as `not_ready`, even after a public index rebuild. Its result sequences establish a lexical baseline. Enabled reference ranking remains unmeasured. [Publisher search description](https://resurf.so/) · [Publisher sort guide](https://resurf.so/guides/sort) · [Independent corpus QA](semantic-corpus.md)
 
 ## Measurements

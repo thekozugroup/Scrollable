@@ -19,10 +19,12 @@ struct SemanticSearchView: View {
         let vault: URL
         let preference: String?
         let meaning: Bool
+        let threshold: Double
     }
 
     var body: some View {
-        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault, preference: preference, meaning: nativeMeaning)
+        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault,
+                              preference: preference, meaning: nativeMeaning, threshold: model.meaningThreshold)
         VStack(alignment: .leading, spacing: 12) {
             TextField("Search by meaning", text: $query)
                 .textFieldStyle(.roundedBorder)
@@ -98,7 +100,8 @@ struct SemanticSearchView: View {
         do {
             try await Task.sleep(for: .milliseconds(220))
             let result = try await SemanticTextSearch.shared.search(query: request.query, vault: request.vault,
-                                                                   preference: request.preference, meaning: request.meaning)
+                                                                   preference: request.preference, meaning: request.meaning,
+                                                                   threshold: request.threshold)
             try Task.checkCancellation()
             response = result
             searching = false
@@ -167,13 +170,14 @@ actor SemanticTextSearch {
         self.embeddingForLanguage = embeddingForLanguage
     }
 
-    func search(query: String, vault: URL, preference: String? = nil, meaning: Bool = true) async throws -> Response {
+    func search(query: String, vault: URL, preference: String? = nil, meaning: Bool = true,
+                threshold: Double = MeaningThreshold.standard) async throws -> Response {
         try Task.checkCancellation()
         let filters: [String: Any] = preference.map { ["preference": $0] } ?? [:]
         guard meaning else {
             return try await keywords(query, vault: vault, filters: filters, notice: "Search by meaning is off.")
         }
-        guard let ranker = SemanticRanker(query: query, vault: vault, cacheRoot: cacheRoot,
+        guard let ranker = SemanticRanker(query: query, vault: vault, cacheRoot: cacheRoot, threshold: threshold,
                                           embeddingForLanguage: embeddingForLanguage) else {
             return try await keywords(query, vault: vault, filters: filters,
                                       notice: "A local sentence embedding is unavailable for this query.")
@@ -186,7 +190,7 @@ actor SemanticTextSearch {
         func add(_ document: SemanticDocument, hit: Hit) throws {
             guard let score = try ranker.score(document) else { return }
             hasFeatures = true
-            if score > 0 { ranked.insert(hit, id: hit.id, distance: 1 - score) }
+            if ranker.includes(score) { ranked.insert(hit, id: hit.id, distance: 1 - score) }
         }
         var offset = 0
         while true {

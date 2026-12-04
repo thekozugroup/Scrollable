@@ -31,10 +31,23 @@ struct LibraryMeaningNativeFixture {
         model.resultSource = .meaning
         try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
         precondition(model.captureArguments["meaning_only"] as? Bool == true)
+        model.setMeaningThreshold(0.95)
+        try await waitUntil { !model.loading && model.items.isEmpty }
+        precondition(model.searchCounts == nil || model.searchCounts?.meaning == 0)
+        precondition(LibraryModel(vault: model.vault).meaningThreshold == 0.95)
+        model.setMeaningThreshold(0.75)
+        try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
+        model.resultSource = .all
+        model.query = "fruit"
+        model.setMeaningThreshold(0.95)
+        try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
+        precondition(model.searchCounts?.words == 1 && model.searchCounts?.meaning == 0)
+        model.setMeaningThreshold(0.75)
+        model.query = "orchard"
         model.useMeaningInLibrary = false
         try await waitUntil { !model.loading && model.items.isEmpty }
         precondition(model.captureArguments["meaning_ids"] == nil)
-        print("Library meaning fixture passed: semantic-only hit, stale request cancellation, word fallback.")
+        print("Library meaning fixture passed: semantic-only hit, stale request cancellation, threshold refresh, word fallback.")
     }
 
     @MainActor private static func waitUntil(attempts: Int = 240, _ predicate: () -> Bool) async throws {

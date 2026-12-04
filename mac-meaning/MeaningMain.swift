@@ -8,6 +8,7 @@ enum MeaningMain {
         let vault: String
         let capacity: Int
         let count: UInt64?
+        let threshold: Double?
     }
 
     private struct Response: Encodable {
@@ -25,14 +26,16 @@ enum MeaningMain {
         let decoder = JSONDecoder()
         let request = try decoder.decode(Request.self, from: Data(line.utf8))
         guard (1...200).contains(request.capacity) else { throw CocoaError(.fileReadCorruptFile) }
+        let threshold = request.threshold ?? MeaningThreshold.standard
+        guard MeaningThreshold.range.contains(threshold) else { throw CocoaError(.fileReadCorruptFile) }
         let vault = URL(fileURLWithPath: request.vault, isDirectory: true)
         #if SCROLLABLE_FIXTURE
         let scratch = ProcessInfo.processInfo.environment["TMPDIR"]
             .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory
         let ranker = SemanticRanker(query: request.query, vault: vault,
-                                    cacheRoot: scratch.appendingPathComponent("MeaningCache"))
+                                    cacheRoot: scratch.appendingPathComponent("MeaningCache"), threshold: threshold)
         #else
-        let ranker = SemanticRanker(query: request.query, vault: vault)
+        let ranker = SemanticRanker(query: request.query, vault: vault, threshold: threshold)
         #endif
         var ranked = RankedSearchResults<String>(limit: request.capacity)
         var total = 0
@@ -40,9 +43,9 @@ enum MeaningMain {
         // shortcut: Rerank at most 256 coarse candidates for large sentence searches.
         let shortlist = (request.count ?? 0) > 512 && ranker?.canShortlist == true
         var candidates = SemanticCandidates<Void>()
-        func add(_ document: SemanticDocument, score: Double) {
+        func add(_ document: SemanticDocument, score: Double, using ranker: SemanticRanker) {
             hasFeatures = true
-            if score > 0 {
+            if ranker.includes(score) {
                 total += 1
                 ranked.insert(document.id, id: document.id, distance: 1 - score)
             }
@@ -54,13 +57,13 @@ enum MeaningMain {
             if shortlist {
                 candidates.add(document, value: (), using: ranker)
             } else if let score = try ranker.score(document) {
-                add(document, score: score)
+                add(document, score: score, using: ranker)
             }
         }
         if let ranker, shortlist {
             for (document, _) in candidates.values {
                 guard !wasCancelled() else { return }
-                if let score = try ranker.score(document) { add(document, score: score) }
+                if let score = try ranker.score(document) { add(document, score: score, using: ranker) }
             }
         }
         let result = Response(ids: ranked.values, total: total, available: hasFeatures, shortlisted: shortlist)
