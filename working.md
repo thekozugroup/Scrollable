@@ -772,3 +772,13 @@ All three extensions registered from `/Users/michaelwong/Developer/Scrollable/di
 ## Reviewed external artwork
 
 **Refresh cover** now shows the destination when an image is hosted on another origin. In a foreground development build, Cancel left the fixture unchanged and the loopback server recorded no image request. **Load Image** fetched the PNG and made Page image selectable. The Rust vault returned the saved page-image attachment. The Swift reader fixture passed. The reference app fetches this artwork automatically. **38/52 fixed checks pass (73%)**. [Artwork evidence](docs/qa/web-reader-redirect.md#cross-origin-artwork-and-script-fixture)
+
+## Reference AI title adoption
+
+Build 144 automatically displayed the synthetic title while marking its origin. Opening the title editor and pressing Return stored an explicit title and removed the AI marker. The original sentence and keyword stayed visible and no Space was assigned. The Ollama fixture received one compatibility request and one synthetic capture request. Tags and Space acceptance remain open. The reference provider settings were restored and the synthetic note went to recoverable Trash. [AI evidence](docs/qa/local-provider.md#build-144-title-adoption)
+
+## Preview 46 release
+
+[Download Preview 46](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.46). Tag `76c64a8` adds reviewed external artwork. The 12,349,362-byte archive matched the upload, independent download and updater download from Preview 45. SHA-256 is `9ff73932ea7aa17aaa310dd17f5557d1d1a6c8574921d8a844338e34243a0478`. All seven universal executables passed strict ad-hoc verification and the downloaded helper passed packaged MCP and replica tests.
+
+All three extensions registered under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (41,600 KiB allocated). CleanOS verified removal of the release workspace and both loopback listeners stopped. The fixed sample remains **38/52 (73%)**. [Acceptance sample](docs/qa/acceptance.md)

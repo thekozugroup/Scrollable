@@ -27,3 +27,9 @@ Build 144 exposes **AI actions** with no capture selected. It opened a short set
 A foreground run of the development app used an empty disposable vault. Clicking the toolbar button opened Settings → AI. Both the Assistant and Capture AI Actions switches appeared off. The test left both switches off and submitted no request.
 
 Preview 45 adds a dismissible setup panel in front of Settings. The packaged app opened the panel with no capture selected. **Set Up AI** reached the AI pane, and selecting a capture opened its existing Capture AI Actions sheet. No provider was configured or called. On this repeat, Build 144 opened its setup panel. Its setup button opened the Settings window on the previously selected Appearance pane, where AI remained available in the sidebar. Independent application of suggestions in Build 144 remains open.
+
+## Build 144 title adoption
+
+With the loopback fixture connected, Build 144 used the suggested **QA AI 46 Juniper** for an untitled synthetic note before any click. Its inspector marked the title as AI-generated and showed `qa-46-juniper` under Tags without a `#`. Opening title editing and pressing Return removed the AI marker. Reopening the note showed an explicit heading with the adopted title and the unchanged sentence **Synthetic juniper copper lantern.** The keyword remained visible and no Space was assigned. The action editors showed separate AI Tags and AI Space suggestions. This run established title adoption and preserved body text. It did not exercise conversion of the keyword to a tag or acceptance of a suggested Space. The publisher's guide describes those as separate actions. [AI suggestions guide](https://resurf.so/guides/ai-suggestions)
+
+The fixture recorded the compatibility probe and one synthetic capture request. The note went back to recoverable Trash, the local provider was disconnected, and the original AI features switch was restored to On. No external provider was contacted.
