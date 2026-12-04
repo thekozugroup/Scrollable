@@ -165,6 +165,11 @@ impl Store {
                 .or_else(|| files.first().map(|(_, file, _)| file)),
             Some((&record.id, Some(record.created))),
         )?;
+        super::agent_write::patch_source_metadata(
+            &tx,
+            &record.id,
+            record.fields.as_object().unwrap(),
+        )?;
         if !files.is_empty() {
             self.write_attachment_set(&tx, &record.id, &files)?;
         }
@@ -455,7 +460,8 @@ fn parse_record(
         "unsupported source URL"
     );
     let description = optional(&data, "description")?.filter(|value| !value.trim().is_empty());
-    if let Some(description) = description {
+    let separate_description = matches!(kind, "note" | "quote") && note_hash.is_some();
+    if let Some(description) = description.filter(|_| !separate_description) {
         if !body.is_empty() {
             body.push_str("\n\n");
         }
@@ -477,9 +483,14 @@ fn parse_record(
     let title = title
         .or(fallback_title.as_deref())
         .context("missing title")?;
-    let fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
+    let mut fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
         "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
         "due_at":due,"original_filename":original_filename,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
+    if separate_description {
+        if let Some(description) = description {
+            fields["description"] = serde_json::json!(description);
+        }
+    }
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
     let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
     let fingerprint = if let Some((_, hash)) = &thumbnail {

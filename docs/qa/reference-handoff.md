@@ -16,3 +16,11 @@ Only the two task notes were moved to recoverable Trash, returning Library to 0 
 - `resources/read` on its `file_note` URI returned the original UTF-8 Markdown, including its terminal newline, as `text/markdown`. The two originals were 17 and 13 bytes.
 
 These reads verified capture and original-note resources. Comments, highlights, and actual MCP handoff contents were not tested.
+
+## Standalone note-original check and Scrollable resource
+
+The installed build 144 helper created three synthetic notes via public `note --stdin` in a disposable empty backup. CLI Get advertised exactly one registered file, `file_note`, on each. MCP resource and tool reads returned identical original text. The inputs were 10 UTF-8 bytes with no final newline, 22 bytes containing accented text, an emoji and repeated CRLF, and 5 bytes ending with two LF characters. Get sizes and SHA-256 matched the payloads. A public title edit left the bytes, checksum and count unchanged. The helper's public update command edits metadata, so reference note-body editing was outside this probe. A missing registered file and a missing capture both returned resource error `-32002`, with different messages.
+
+Scrollable Get lists a virtual `note` file for a nonempty note or quote body, including Trash and imported notes. Its URI is `scrollable://file/{id}/note` and its resource MIME is `text/markdown`. Byte size and SHA-256 describe the saved UTF-8 body. Hashes share Get's existing 8 MiB metadata budget. Reads through either MCP route are limited to 1 MiB. The URI is stable across edits and resolves the current body, with original line endings and no inserted newline. When a real Markdown attachment exists, Get exposes that original on its existing URI and omits the virtual file. Links, cached articles, and comments do not acquire a virtual note file.
+
+New directory imports with a registered Markdown note or quote keep the description in its own field so it cannot change the Markdown bytes. Earlier imports that combined fields still expose their current saved body. Three genuine notes from the live public CLI probe imported byte-for-byte and returned their original SHA-256 through the new URI. Rust tests cover body edits, missing content, size limits, and existing attachment resolution.
