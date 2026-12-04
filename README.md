@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.10). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.11). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -22,6 +22,8 @@ For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vaul
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 10 upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 
 A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
+
+Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Library opens the five-action picker. The global panel also offers Screenshot, Search and Open App.
 
 ## Give an agent context
 
