@@ -3,6 +3,29 @@ use super::*;
 /// Applies a validated agent patch in one write transaction, including related rows.
 impl Store {
     pub(super) fn agent_write(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        if op == "receipt_update" {
+            ensure!(
+                args.get("if_version").and_then(Value::as_i64).is_some(),
+                "capture version is required"
+            );
+            ensure!(
+                args.keys().all(|key| matches!(
+                    key.as_str(),
+                    "id" | "if_version"
+                        | "favorite"
+                        | "tags"
+                        | "add_tags"
+                        | "spaces"
+                        | "add_spaces"
+                        | "create_spaces"
+                        | "triage"
+                        | "due_at"
+                        | "trashed"
+                        | "add_comments"
+                )),
+                "unsupported receipt update"
+            );
+        }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let create = op == "agent_create";
         if !create {

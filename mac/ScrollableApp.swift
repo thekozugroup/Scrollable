@@ -36,6 +36,15 @@ struct ScrollableApp: App {
                 NSApp.appearance = value == "system" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
             }
             .onAppear {
+                let controller = receipt
+                let open = openWindow
+                model.presentCaptureReceipt = { [weak model] result in
+                    guard let result, let model else { controller.dismiss(); return }
+                    controller.show(result, model: model) {
+                        open(id: "library")
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
                 recoverSharedPDFs()
                 NSApp.setActivationPolicy(.regular)
                 CopyHintController.shared.attach(model: model)
@@ -52,10 +61,6 @@ struct ScrollableApp: App {
                     }
                     NSApp.servicesProvider = captureService
                 }
-            }
-            .onChange(of: model.captureReceipt) { _, saved in
-                if let saved { receipt.show(saved, model: model) { showLibrary(nil) } }
-                else { receipt.dismiss() }
             }
             .onChange(of: finishedWelcome) { _, finished in if finished { recoverSharedPDFs() } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
