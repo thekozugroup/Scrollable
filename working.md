@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 68 | Next verification |
+| Area | Preview 69 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1009,3 +1009,11 @@ Eleven Build 144 capture projections matched across two disposable backups. Each
 The 12,935,202-byte ZIP matched the independent download and GitHub SHA-256 `2b46af5f11b0f84a947f2837edbac597a8ac8f4f84a47fcb3fc6b924e74928a9`. Seven universal executables, 206 Rust tests, strict Clippy and packaged MCP and local replicas passed. Three tests were ignored. CleanOS verified removal of owned test vaults, temporary builds and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,580 KiB and registers all three extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Live onboarding, voice, meaning ranking, genuine handoff contents, signed platform checks, legacy import and two-Mac sync remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 69 Library keyboard zoom
+
+[Download Preview 69](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.69). Commit `e64a6a0` matches the 12% keyboard multiplier and its reciprocal, uses the 60% to 220% range in Library and Appearance, and retains the current size when a step would exceed either limit. Both packaged apps reached 112%, 125.44%, and 100% with keyboard input. The wall fixture checked the exact arithmetic and boundary cases. Trackpad pinch, zoomed card geometry, and native input latency remain open. [Paired zoom QA](docs/qa/native.md#library-keyboard-zoom)
+
+The 12,936,364-byte universal ZIP matched the independent GitHub download and published SHA-256 `045773c80f19d239a1134c8168d0e8543713d997f65ee860423c52c7cdf11dc7`. All seven executables passed strict package verification. Packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,584 KiB.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Keyboard zoom is outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
