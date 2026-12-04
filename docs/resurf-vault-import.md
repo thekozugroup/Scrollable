@@ -12,7 +12,7 @@ In Scrollable, open **Settings → Data → Resurf 2.x vault**. Choose the extra
 
 This path targets the schema-1 folder layout observed in Resurf 2.16.0 (144). A manifest with a declared 2.x minimum supported version is required. The public vault guide documents the roles of `capture.json`, `note.md`, and `files`. The publisher’s CSV format describes a separate export path. [Vault layout](https://resurf.so/guides/vault) · [CSV format](https://resurf.so/guides/csv-format)
 
-Supported records preserve IDs, titles, Markdown, source URLs, tags, ordered space memberships, dates, archive and Later state, pins, soft trash, and plain comment text and creation dates. An untitled note gets a display title from its first nonblank Markdown text line. Original note and attachment bytes are checked against their recorded SHA-256 digests. The importer validates the listed image OCR, color, PDF thumbnail and PDF extracted-text sidecars.
+Supported records preserve IDs, titles, Markdown, source URLs and application names, tags, ordered space memberships, dates, archive and Later state, pins, soft trash, and plain comment text and creation dates. An untitled note gets a display title from its first nonblank Markdown text line. Original note and attachment bytes are checked against their recorded SHA-256 digests. The importer validates the listed image OCR, color, PDF thumbnail and PDF extracted-text sidecars.
 
 Preview reports valid, skipped, and invalid records. Import repeats validation and commits each capture, comments, and receipt together. Exact retries skip previously imported captures even after local edits. Changed source records, duplicate source IDs, destination ID collisions, traversal, symlinks, and unlisted files are rejected.
 

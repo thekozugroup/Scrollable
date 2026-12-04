@@ -63,3 +63,15 @@ Preview 63 and the Preview 64 release helper queried the same local vault of 6,0
 | --- | ---: | ---: | ---: | ---: |
 | First | 12.61 ms | 15.39 ms | 12.89 ms | 16.47 ms |
 | Continuation | 11.23 ms | 13.19 ms | 11.65 ms | 13.39 ms |
+
+## PDF Find context in Preview 65
+
+The same disposable nine-capture vault included one PDF with 200,000 bytes of extracted Unicode text. Each persistent connection returned one PDF per request. Five warm-ups preceded 30 timed requests. Times include the JSON-RPC exchange and parsing.
+
+| Helper | Median | p95 |
+| --- | ---: | ---: |
+| Build 144 | 6.42 ms | 6.71 ms |
+| Preview 64 | 3.85 ms | 4.27 ms |
+| Preview 65 | 1.82 ms | 2.23 ms |
+
+Build 144 and Preview 65 both returned a 33,334-byte excerpt and a separate resource URI. Preview 64 returned the imported 200,000-byte search body, so its request had a larger response. [Find context QA](mcp-attachment-metadata.md#find-context-in-preview-65)

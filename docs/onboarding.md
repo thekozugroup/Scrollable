@@ -86,3 +86,7 @@ The unmodified Build 144 bundle declares App Sandbox, an application group and i
 ### Screen access recovery
 
 If the onboarding request leaves access off, **Open System Settings** opens the macOS screen-recording pane used by the screenshot flow. Returning to Scrollable checks the authorization state again. **Continue without access** still advances to AI setup. The screenshot permission fixture exercises cancellation and readiness with simulated authorization.
+
+### Preview 65 offscreen check
+
+The finish action was 0.1 points right and 0.9 points above the action in the preserved Build 144 image. The production open route rejected a regular file, completed for a valid vault, retained the pending receipt when opening the same vault, and cleared it after changing vaults. The fixture used isolated preferences and invisible windows. The reference's first-run interaction and the differing finish actions remain open.

@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 64 | Next verification |
+| Area | Preview 65 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -969,3 +969,13 @@ The Build 144 comparison matched 46/46 projected CLI and MCP outcomes, including
 The 12,857,525-byte public archive matched the local ZIP. SHA-256 is `1dca8419298240db66db0769453bb5927f71140427daab08b767fe0f8b5ceba0`. All seven universal executables, 206 Rust tests, strict Clippy, and packaged agent and replica checks passed. Three Rust tests were ignored. CleanOS verified removal of the checkpoint scratch. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,408 KiB and exposes all three registered extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** First-run behavior, remaining native support checks, semantic rank, and platform capabilities remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 65 Find context for saved notes and media
+
+[Download Preview 65](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.65). Commit \`5f38000\` exposes OCR and extracted PDF text in CLI and MCP Find, includes saved capture notes in summaries, and distinguishes comments from highlights in context. The Rust helper links text to readable managed resources and marks truncated or unavailable sections. Native backup import preserves a supplied source app on new imports.
+
+The Build 144 comparison matched 17 projected results across CLI and MCP. The 14 media comparisons checked the available and truncated flags, excerpt text, byte count, listed file role and original resource bytes for six images and one PDF. The other three checked a separate saved note, comment and highlight. A 200,000-byte PDF text fixture had a median persistent MCP Find time of 1.82 ms in Preview 65, 3.85 ms in Preview 64 and 6.42 ms in Build 144. Build 144 and Preview 65 returned the same 33,334-byte excerpt. Preview 64 returned the entire indexed body. Source domains, historical origin, device metadata and vendor identifiers remain open. [Find QA](docs/qa/mcp-attachment-metadata.md#find-context-in-preview-65) · [Performance](docs/qa/performance.md#pdf-find-context-in-preview-65)
+
+The 12,897,846-byte release ZIP matched an independent download and GitHub SHA-256 \`917cfc4c98ca0cab02a655e49257bd072e3fff3515d9a356cc1e5d37367e9909\`. All seven universal executables passed strict verification. Packaged MCP and local replicas passed. Rust passed 206 tests with three ignored. Formatting and strict Clippy passed. CleanOS verified removal of the checkpoint’s test vaults, build scratch and superseded local bundle. The canonical app at \`/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app\` occupies 43,496 KiB and registers all three extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The offscreen finish action remained within one point of the preserved Build 144 control. The production folder route passed the valid, invalid and changed-vault checks. First-run interaction, finish-screen differences and semantic rank remain open. [Onboarding](docs/onboarding.md#preview-65-offscreen-check) · [Acceptance sample](docs/qa/acceptance.md)
