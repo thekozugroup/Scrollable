@@ -24,4 +24,10 @@ A separate Chrome process was started with a fresh task-owned `--user-data-dir` 
 
 Google Chrome for Testing 158.0.8127.107 (macOS ARM64 stable) ran headlessly from a task-owned download and fresh profile. With `--load-extension` pointing at the checkout's browser folder, DevTools exposed the Scrollable `menu.js` extension service worker. A task-owned loopback server provided a synthetic HTML page. Opening the extension popup as an ordinary tab did not reproduce toolbar activation: the popup treated its own extension page as the active tab and reported no web page. Opening the popup with the loopback URL and title supplied as query parameters (the extension's existing explicit-source route) produced a `scrollable://capture` link containing the expected encoded loopback URL and title. This verifies link construction in an installed extension context, not the normal toolbar gesture, native delivery, save, or cancel. No social site, account, native app, or system handler was invoked.
 
-The Chrome process, temporary download, profile, loopback server and test files were removed. No paired reference behavior or parity credit is claimed.
+The Chrome process and loopback server stopped. CleanOS cleanup is blocked because macOS Notification Center holds a resource from the temporary app open; the task-owned scratch remains pending cleanup. No paired reference behavior or parity credit is claimed.
+
+### Headed Chrome for Testing toolbar check
+
+The same disposable Chrome for Testing 158 profile opened a synthetic loopback page. Its Extensions menu listed Save to Scrollable; selecting it opened the real toolbar popup, which showed the page title and a `scrollable://capture` link containing the loopback URL and title. The link was not activated because that would invoke the existing system default handler; native draft delivery, save and cancel remain unverified. No extension setting or user Chrome profile was changed.
+
+The browser and loopback server exited. The owned ZIP, profile and all unheld bundle files were removed. Notification Center continued to hold one 96-byte `InfoPlist.strings` resource; its ancestor directories and CleanOS manifest remain at `/private/tmp/ai-development/chrome-testing-1796359471427216000-16191-0`, measuring 8 KiB allocated. CleanOS cannot finish while that system process holds the file.
