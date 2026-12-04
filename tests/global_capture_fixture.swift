@@ -28,18 +28,49 @@ enum GlobalCaptureFixture {
         let view = panel.contentView!
         panel.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
-        precondition(view.bounds.size == NSSize(width: 300, height: 330) && !panel.isVisible)
-        let rows = view.subviews.compactMap { $0 as? NSStackView }.first!
-        let buttons = rows.arrangedSubviews.compactMap { $0 as? NSButton }
+        precondition(panel.frame.size == NSSize(width: 380, height: 213) && !panel.isVisible)
+        precondition(view.bounds.size == panel.frame.size && view.isFlipped)
+        let controls = view.subviews.compactMap { $0 as? NSButton }
+        let buttons = Array(controls.dropFirst())
         precondition(buttons.map(\.title) == actions.map(\.title))
         precondition(buttons.map(\.keyEquivalent) == actions.map { String($0.key) })
+        precondition(controls.first?.keyEquivalent == "\u{1b}")
+        precondition(controls.first?.frame == NSRect(x: 343.5, y: 5.5, width: 29, height: 29))
+        let tileWidth = 380.0 / 3
+        for (index, tile) in buttons.prefix(6).enumerated() {
+            precondition(tile.frame == NSRect(x: CGFloat(index % 3) * tileWidth,
+                                             y: 40 + CGFloat(index / 3) * 68,
+                                             width: tileWidth, height: 68))
+        }
+        precondition(buttons.suffix(2).map { $0.frame.midX } == [98, 288])
+        precondition(buttons.suffix(2).allSatisfy { $0.frame.minY == 177 && $0.frame.midY == 195 })
+        precondition(panel.initialFirstResponder === view)
+        precondition(buttons[0].isAccessibilitySelected())
+        view.insertNewline(nil)
+        precondition(chosen == [.note])
+        chosen = []
         for button in buttons { button.performClick(nil) }
         precondition(chosen == actions)
-        view.moveDown(nil)
+        view.moveRight(nil)
         view.insertNewline(nil)
         precondition(chosen.last == .quote)
+        view.moveDown(nil)
+        view.insertNewline(nil)
+        precondition(chosen.last == .voice)
+        precondition(buttons[4].isAccessibilitySelected() && !buttons[0].isAccessibilitySelected())
+        for (key, action) in [("n", GlobalCaptureAction.note), ("f", .search), ("o", .openApp)] {
+            precondition(view.performKeyEquivalent(with: keyEvent(key)))
+            precondition(chosen.last == action)
+        }
+        precondition(view.performKeyEquivalent(with: keyEvent("\u{1b}")))
         panel.cancelOperation(nil)
         precondition(!panel.isVisible)
         print("Global capture panel layout, button and keyboard routing, and draft validation passed")
+    }
+
+    private static func keyEvent(_ key: String) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                         windowNumber: 0, context: nil, characters: key,
+                         charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
     }
 }

@@ -47,11 +47,17 @@ enum GlobalCaptureAction: String, CaseIterable {
 
 @MainActor
 final class GlobalCapturePanel: NSPanel {
-    init(content: NSView) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 330),
-                   styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+    init(content: NSView, isDraft: Bool = false) {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: isDraft ? 510 : 380, height: isDraft ? 480 : 213),
+                   styleMask: isDraft ? [.titled, .closable, .utilityWindow, .nonactivatingPanel]
+                                      : [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         title = "Quick Capture"
+        if !isDraft {
+            isOpaque = false
+            backgroundColor = .clear
+            hasShadow = true
+        }
         isFloatingPanel = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
@@ -79,8 +85,12 @@ final class GlobalCaptureController {
             panel = GlobalCapturePanel(content: Self.picker { [weak self] action in self?.choose(action) })
         }
         guard let panel else { return }
-        if !panel.isVisible { panel.center() }
+        if !panel.isVisible {
+            (panel.contentView as? GlobalCapturePicker)?.resetSelection()
+            panel.center()
+        }
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(panel.contentView)
     }
 
     static func picker(choose: @escaping (GlobalCaptureAction) -> Void) -> NSView {
@@ -95,9 +105,8 @@ final class GlobalCaptureController {
             var draft = CaptureDraft()
             draft.kind = kind
             draft.spaces = model.space.map { [$0] } ?? []
-            let window = GlobalCapturePanel(content: NSView())
+            let window = GlobalCapturePanel(content: NSView(), isDraft: true)
             window.title = "New \(action.title)"
-            window.setContentSize(NSSize(width: 510, height: 480))
             window.contentView = NSHostingView(rootView: CaptureEditor(
                 draft: draft, spaces: model.spaces, close: { [weak window] in window?.close() },
                 save: { [model] fields in
@@ -125,69 +134,128 @@ final class GlobalCaptureController {
 
 private final class GlobalCapturePicker: NSView {
     private let choose: (GlobalCaptureAction) -> Void
-    private let rows = NSStackView()
+    private var buttons: [GlobalCaptureButton] = []
     private var index = 0
 
+    override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
     init(choose: @escaping (GlobalCaptureAction) -> Void) {
         self.choose = choose
-        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 330))
-        rows.orientation = .vertical
-        rows.alignment = .leading
-        rows.spacing = 4
-        rows.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(rows)
-        NSLayoutConstraint.activate([
-            rows.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12)
-        ])
+        super.init(frame: NSRect(x: 0, y: 0, width: 380, height: 213))
+        wantsLayer = true
+        layer?.cornerRadius = 12
+        layer?.masksToBounds = true
+
+        let heading = NSTextField(labelWithString: "Quick Capture")
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        heading.frame = NSRect(x: 12, y: 12, width: 260, height: 18)
+        addSubview(heading)
+
+        let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")!,
+                             target: self, action: #selector(closePicker))
+        close.setAccessibilityLabel("Close")
+        close.isBordered = false
+        close.frame = NSRect(x: 343.5, y: 5.5, width: 29, height: 29)
+        close.keyEquivalent = "\u{1b}"
+        close.keyEquivalentModifierMask = []
+        addSubview(close)
+
+        let width = bounds.width / 3
         for (index, action) in GlobalCaptureAction.allCases.enumerated() {
-            if action == .search {
-                let separator = NSBox()
-                separator.boxType = .separator
-                rows.addArrangedSubview(separator)
-                separator.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
-            }
-            let button = NSButton(title: action.title, target: self, action: #selector(selectAction(_:)))
+            let button = GlobalCaptureButton(title: action.title, target: self, action: #selector(selectAction(_:)))
             button.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
-            button.imagePosition = .imageLeading
-            button.alignment = .left
-            button.bezelStyle = .rounded
             button.tag = index
             button.keyEquivalent = String(action.key)
             button.keyEquivalentModifierMask = []
             button.toolTip = "Press \(String(action.key).uppercased())"
-            rows.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 33).isActive = true
+            button.setAccessibilityLabel(action.title)
+            button.isFooter = index >= 6
+            if button.isFooter {
+                let center: CGFloat = index == 6 ? 98 : 288
+                button.frame = NSRect(x: center - 92, y: 177, width: 184, height: 36)
+            } else {
+                button.frame = NSRect(x: CGFloat(index % 3) * width,
+                                      y: 40 + CGFloat(index / 3) * 68, width: width, height: 68)
+            }
+            buttons.append(button)
+            addSubview(button)
         }
+        resetSelection()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.setFill()
+        bounds.fill()
+        NSColor.separatorColor.setFill()
+        for y: CGFloat in [39.5, 107.5, 176.5] {
+            NSRect(x: 0, y: y, width: bounds.width, height: 0.5).fill()
+        }
+        for column in 1...2 {
+            NSRect(x: CGFloat(column) * bounds.width / 3, y: 40, width: 0.5, height: 136).fill()
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.initialFirstResponder = self
     }
 
+    func resetSelection() { select(0) }
+
     @objc private func selectAction(_ sender: NSButton) {
         choose(GlobalCaptureAction.allCases[sender.tag])
     }
 
-    override func moveUp(_ sender: Any?) { moveSelection(by: -1) }
-    override func moveDown(_ sender: Any?) { moveSelection(by: 1) }
+    @objc private func closePicker() { window?.cancelOperation(nil) }
+
+    override func cancelOperation(_ sender: Any?) { closePicker() }
+    override func moveUp(_ sender: Any?) { select(index >= 6 ? index - 4 : max(0, index - 3)) }
+    override func moveDown(_ sender: Any?) { select(index < 3 ? index + 3 : index < 6 ? (index == 3 ? 6 : 7) : index) }
+    override func moveLeft(_ sender: Any?) { select(max(0, index - 1)) }
+    override func moveRight(_ sender: Any?) { select(min(buttons.count - 1, index + 1)) }
     override func insertNewline(_ sender: Any?) { choose(GlobalCaptureAction.allCases[index]) }
 
     override func keyDown(with event: NSEvent) {
         interpretKeyEvents([event])
     }
 
-    private func moveSelection(by delta: Int) {
-        let buttons = rows.arrangedSubviews.compactMap { $0 as? NSButton }
-        buttons[index].highlight(false)
-        index = (index + delta + buttons.count) % buttons.count
-        buttons[index].highlight(true)
+    private func select(_ next: Int) {
+        buttons[index].isCurrent = false
+        index = next
+        buttons[index].isCurrent = true
+    }
+}
+
+private final class GlobalCaptureButton: NSButton {
+    var isFooter = false
+    var isCurrent = false {
+        didSet {
+            setAccessibilitySelected(isCurrent)
+            needsDisplay = true
+        }
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if isCurrent || isHighlighted {
+            NSColor.controlAccentColor.withAlphaComponent(0.19).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 6, yRadius: 6).fill()
+        }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: NSColor.labelColor
+        ]
+        let label = NSAttributedString(string: title, attributes: attributes)
+        let size = label.size()
+        let x = isFooter ? (bounds.width - size.width - 18) / 2 : 12
+        let y = isFooter ? (bounds.height - size.height) / 2 : 15
+        let imageRect = NSRect(x: x, y: isFooter ? 11 : 40, width: 14, height: 14)
+        image?.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1,
+                    respectFlipped: true, hints: nil)
+        label.draw(at: NSPoint(x: isFooter ? x + 18 : x, y: y))
     }
 }
