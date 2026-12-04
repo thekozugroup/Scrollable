@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 88 | Next verification |
+| Area | Preview 89 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and compare Composition on varied real designs |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and compare visual style on human-labeled graphic designs |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1180,3 +1180,16 @@ Rust passed 218 tests with three ignored. Strict Clippy and List geometry fixtur
 [Download Preview 88](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.88). Commit `edbc18b` adds the Composition mode. Composition is an opt-in image comparison in the native reader, CLI and MCP. The held-out alternating-palette design cards yielded 18 of 18 possible top-three same-layout matches with Composition, eight with Vision, and six with a palette histogram. The one-palette layout stress variant yielded 18 with Composition and the palette histogram and seven with Vision. The comparison covers generated layout families. Broader visual-style testing and E-Means remain open. This extension leaves the fixed Build 144 sample at **39/52 (75%)**. [Scoring evidence](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
 
 Rust passed 218 tests with three ignored. Strict Clippy and the native style fixture passed. The independent 13,732,610-byte GitHub download matched SHA-256 `a80b0d3d2afdf1ca3ee90d77c415c3f097309ee8881b4cb97a4abd1f7e311586`. All seven universal executables passed strict signature and architecture checks. The downloaded build passed packaged MCP and local replica smoke checks. The canonical app occupies 46,332 KiB and all three extensions registered. CleanOS verified removal of the build products, scripts, synthetic vaults, release copies and superseded bundle. Available space increased by 2,556,000 KiB across the cleanup checks.
+
+
+## Preview 89 creation-time ties
+
+[Download Preview 89](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.89). Commit `1c0c356` sorts exactly tied imported capture dates by ascending ID in CLI Find and List and MCP Find. The downloaded helper matched all 36 ordered Build 144 projections. The Rust regression verifies one-item pages on both sides of an exact tie. Rust Anything 5.1.1 matched all four projected public CLI cases after the replay treated opaque cursors by presence. All four complete response payloads still differed. [Creation-time evidence](docs/qa/cli.md#imported-creation-time-ties)
+
+On nine public-domain Met paintings crossing artist and subject, Vision returned a same-subject image first in nine cases and Composition in six. Each returned zero same-artist images first. Keep Composition as an opt-in layout comparison. A larger graphic-design corpus with human similarity judgments is the next relevance check. E-Means follows the core parity milestone. [Image relevance evidence](docs/qa/similar-inspector.md#paintings-with-crossed-artist-and-subject-labels)
+
+Rust passed 218 tests with three ignored and strict Clippy passed. The independent 13,736,249-byte ZIP matched SHA-256 `54032784219e0a014af7bca7fa28042037503d608e394d57e9a72d2462cc36b2`. All seven universal executables passed strict signature and architecture verification. Packaged agent and local replica checks passed. Rust 1.98.1 produced the signed preview after the 1.97.1 release build hit the host linker's alignment error. The successful build reported a debug-stripping warning. The canonical app occupies 46,620 KiB and all three extensions registered. CleanOS verified removal of this checkpoint's builds, vaults, downloads, temporary Rust Anything install, and superseded local bundle. Available space increased by 1,941,132 KiB across the cleanup checks.
+
+Craft Anything's installed CLI and configured MCP launch both reported the latest `0.6.1`. The existing chat connection still reported `0.6.0`. The new comparisons used the public Build 144 interfaces. [Tooling](docs/qa/tooling-and-migration.md)
+
+**Fixed Build 144 sample 39/52 (75%).** CLI availability remains **31/31 (100%)**, sampled MCP **4/4 (100%)**, and sampled native workflows **24/28 (86%)**. The new creation-order cases are outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)

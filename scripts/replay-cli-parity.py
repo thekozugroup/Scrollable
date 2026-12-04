@@ -24,7 +24,9 @@ def projection(payload):
     output = {
         "command": command,
         "ok": payload["ok"],
-        "page": payload["page"],
+        "page": {**payload["page"], "nextCursor": bool(payload["page"]["nextCursor"])}
+        if payload["page"] and "nextCursor" in payload["page"]
+        else payload["page"],
         "captures": [
             [item["capture"][field] for field in
              ("id", "title", "type", "tags", "pinned", "deleted", "commentCount", "createdAt")]
