@@ -27,14 +27,14 @@ struct MediaCaptureFixtures {
         }
 
         let vault = directory.appendingPathComponent("Synthetic Vault", isDirectory: true)
-        let review = MediaCaptureReview()
+        let review = MediaCaptureReview(vault: vault, destination: nil)
         precondition(review.files.isEmpty && !review.grouped)
         review.add(mixed + extra)
         precondition(review.files == mixed + extra && review.previews[png] != nil)
         let separateErrors = await MediaCaptureReview.persist(
             files: review.files, grouped: review.grouped, title: review.title, destination: nil, vault: vault
         )
-        precondition(separateErrors.isEmpty, separateErrors.joined(separator: "\n"))
+        precondition(separateErrors.errors.isEmpty, separateErrors.errors.joined(separator: "\n"))
         let separate = try await captures(vault: vault)
         precondition(separate.count == 6 && separate.allSatisfy { $0.kind != "post" && $0.file != nil })
         precondition(Set(separate.map(\.title)).isSuperset(of: ["extra-1", "extra-2", "extra-3"]))
@@ -45,7 +45,7 @@ struct MediaCaptureFixtures {
         let groupErrors = await MediaCaptureReview.persist(
             files: review.files, grouped: review.grouped, title: "Mixed post", destination: nil, vault: vault
         )
-        precondition(groupErrors.isEmpty, groupErrors.joined(separator: "\n"))
+        precondition(groupErrors.errors.isEmpty, groupErrors.errors.joined(separator: "\n"))
         let all = try await captures(vault: vault)
         precondition(all.count == 7)
         let posts = all.filter { $0.kind == "post" }
@@ -70,7 +70,82 @@ struct MediaCaptureFixtures {
         let originalsAfter = try mixed.map { try Data(contentsOf: $0) }
         precondition(originalsAfter == originals)
         print("Media capture fixtures passed: six default captures and one ordered PNG/text/PDF post.")
+        try await screenshotReview(in: directory, png: png)
         try await AgentSelectionFixtures.run(in: directory)
+    }
+
+    @MainActor
+    private static func screenshotReview(in directory: URL, png: URL) async throws {
+        let target = directory.appendingPathComponent("Screenshot Vault")
+        let other = directory.appendingPathComponent("Other Vault")
+        let cancelled = directory.appendingPathComponent("cancelled.png")
+        try FileManager.default.copyItem(at: png, to: cancelled)
+        let review = MediaCaptureReview(vault: target, destination: "Pinned", screenshot: cancelled)
+        precondition(review.files == [cancelled] && review.previews[cancelled] != nil && !review.grouped)
+        review.cancel()
+        let savedAfterCancel = await review.save()
+        precondition(!savedAfterCancel)
+        precondition(!FileManager.default.fileExists(atPath: cancelled.path))
+        let afterCancel = try await captures(vault: target)
+        precondition(afterCancel.isEmpty)
+
+        let retry = directory.appendingPathComponent("retry.png")
+        let missing = directory.appendingPathComponent("missing.png")
+        try FileManager.default.copyItem(at: png, to: retry)
+        try FileManager.default.copyItem(at: png, to: missing)
+        let draft = MediaCaptureReview(vault: target, destination: "Pinned", screenshot: retry,
+                                       source: URL(string: "https://example.invalid/original")!)
+        precondition(draft.sourceText == "https://example.invalid/original")
+        draft.sourceText = "file:///tmp/example"
+        let invalid = await draft.save()
+        precondition(!invalid && draft.files == [retry] && draft.message != nil)
+        precondition(FileManager.default.fileExists(atPath: retry.path))
+        let afterInvalid = try await captures(vault: target)
+        precondition(afterInvalid.isEmpty)
+        draft.sourceText = "  https://example.invalid/edited  "
+        draft.add([missing])
+        try FileManager.default.removeItem(at: missing)
+        let first = await draft.save()
+        precondition(!first && draft.files == [missing] && draft.message != nil)
+        precondition(!FileManager.default.fileExists(atPath: retry.path))
+        try FileManager.default.copyItem(at: png, to: missing)
+        let second = await draft.save()
+        precondition(second && draft.files.isEmpty)
+        let saved = try await captures(vault: target)
+        let otherCaptures = try await captures(vault: other)
+        precondition(saved.count == 2 && saved.allSatisfy { $0.spaces == ["Pinned"] })
+        precondition(otherCaptures.isEmpty)
+        precondition(saved.first { $0.title == "retry" }?.url == "https://example.invalid/edited")
+        precondition(saved.contains { $0.title == "missing" && $0.url == nil })
+
+        let groupedImage = directory.appendingPathComponent("grouped-screenshot.png")
+        try FileManager.default.copyItem(at: png, to: groupedImage)
+        let group = MediaCaptureReview(vault: target, destination: nil, screenshot: groupedImage,
+                                       source: URL(string: "https://example.invalid/grouped")!)
+        group.add([png])
+        group.grouped = true
+        let grouped = await group.save()
+        precondition(grouped && !FileManager.default.fileExists(atPath: groupedImage.path))
+        let withGroup = try await captures(vault: target)
+        let post = withGroup.first { $0.kind == "post" }
+        precondition(post?.url == "https://example.invalid/grouped" && post?.attachments?.count == 2)
+
+        let blockedVault = directory.appendingPathComponent("Blocked Vault")
+        try Data().write(to: blockedVault)
+        let blockedImage = directory.appendingPathComponent("blocked.png")
+        try FileManager.default.copyItem(at: png, to: blockedImage)
+        let blocked = MediaCaptureReview(vault: blockedVault, destination: nil, screenshot: blockedImage,
+                                         source: URL(string: "https://example.invalid/remove")!)
+        blocked.sourceText = " "
+        let failed = await blocked.save()
+        precondition(!failed && blocked.files == [blockedImage])
+        precondition(FileManager.default.fileExists(atPath: blockedImage.path))
+        try FileManager.default.removeItem(at: blockedVault)
+        let recovered = await blocked.save()
+        precondition(recovered && !FileManager.default.fileExists(atPath: blockedImage.path))
+        let recoveredCaptures = try await captures(vault: blockedVault)
+        precondition(recoveredCaptures.count == 1 && recoveredCaptures[0].url == nil)
+        print("Screenshot review passed: prefill, cancel, pinned destination, and retry without duplicate saves.")
     }
 
     private static func captures(vault: URL) async throws -> [Capture] {

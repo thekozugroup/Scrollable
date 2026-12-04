@@ -67,20 +67,20 @@ struct QuickCaptureMenu: View {
     }
 
     static func screenshot(model: LibraryModel) {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrollable-\(UUID().uuidString).png")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-i", "-x", url.path]
-        process.terminationHandler = { process in
-            Task { @MainActor in
-                guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: url.path) else {
-                    try? FileManager.default.removeItem(at: url)
-                    return
+        let source = ScreenshotSource.frontmost()
+        let target = model.vault
+        let destination = model.space
+        ScreenshotPermission.run {
+            MediaCaptureReview.captureScreenshot { result in
+                switch result {
+                case .success(let file?):
+                    NSApp.activate(ignoringOtherApps: true)
+                    model.reviewMediaCapture(screenshot: file, source: source, vault: target, space: destination)
+                case .success(nil): break
+                case .failure(let error): model.error = error.localizedDescription
                 }
-                await model.importTemporary(url)
             }
         }
-        do { try process.run() } catch { model.error = error.localizedDescription }
     }
 
     static func recordVoice(model: LibraryModel) {
