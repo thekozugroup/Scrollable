@@ -14,6 +14,9 @@ struct DisplaySortFixtures {
         precondition(LibraryWallGeometry.tilePercent(for: 155) == 100)
         precondition(LibraryWallGeometry.tilePercent(for: .nan) == 100)
         precondition(LibraryWallGeometry.tilePercent(for: LibraryWallGeometry.tileSize(for: 180)) == 180)
+        precondition(LibraryLayout.inboxLayout(nil) == .list)
+        precondition(LibraryLayout.inboxLayout(.masonry) == .masonry)
+        precondition(LibraryLayout.inboxLayout(.grid) == .list)
         for modifiers: NSEvent.ModifierFlags in [.command, .shift, [.shift, .command], .option, .control] {
             precondition(!LibraryCardOpening.singleClick.opens(on: 1, modifiers: modifiers))
             precondition(!LibraryCardOpening.doubleClick.opens(on: 2, modifiers: modifiers))

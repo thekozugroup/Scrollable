@@ -31,3 +31,9 @@ Preview 40 adds **Settings → Appearance → Library interaction**. Its initial
 Build 144 Appearance showed Masonry as the selected default, a **Use everywhere** action for per-view layouts, Comfortable list density, 100% card size, 32-point spacing, Show names on, and Show names in Justified off. The reference settings stayed unchanged. [Publisher layout guide](https://resurf.so/guides/layouts)
 
 Preview 41 shares card size, gap, list density, and name visibility between Appearance and Library Display. In a disposable three-note vault, selecting List as the default preserved a Grid override. Display showed the 130% size and 20-point gap selected in Appearance. **Use everywhere** cleared the Grid override and Display showed the default List layout with Compact selected. Justified initially hid names independently of the general toggle. Changing its toggle in Display updated Appearance. The native fixture covers conversion and bounds for the card-size setting. Compact row measurements and the geometry of reference settings still need paired checks.
+
+## Inbox layout
+
+Build 144 displayed **Layout · List** in Inbox, Later, and Archive. The Inbox popover offered only List and Masonry. The reference test did not change the layout.
+
+Preview 42 adds both choices to the three triage views. With no saved view or global layout, they use List. A global List or Masonry can be overridden for each view. Grid and Justified resolve to List in triage views. With three disposable captures, the packaged app changed Inbox from Masonry to List, showed the correct note in each of Later and Archive, and retained the List override when returning to Inbox. One capture remained visible in its reader during the Inbox switch. The reference popover's layout and its behavior across populated scopes remain open comparisons.

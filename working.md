@@ -720,3 +720,7 @@ Measured the two stored `bike` runs with Apple's English word and sentence embed
 Rust Anything 5.1.1 replayed four public CLI reads against build 144 and the downloaded Preview 41 helper. The synthetic source imported one note with its original ID. The matching find, empty find, one-item list, and Get matched on all documented comparison fields. All four raw response envelopes differed. The reference replay matched its own recording in all four cases. CleanOS verified removal of the downloaded test tool, vault copies and replay scratch. [Replay method](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
 
 Both official legacy installer routes again returned HTTP 429. Direct legacy import still needs a genuine fixture or installer. [Publisher migration guide](https://resurf.so/blog/migrate-from-resurf-1)
+
+## Inbox, Later, and Archive layout
+
+Build 144 offers List and Masonry in its Inbox layout popover. Scrollable now offers the two modes in Inbox, Later, and Archive. The packaged test switched both directions, retained the Inbox override across navigation, and confirmed the reader displayed the correct synthetic capture in each view. The fixed acceptance sample remains **38/52 (73%)**. [Inbox layout QA](docs/qa/library-organization.md#inbox-layout)

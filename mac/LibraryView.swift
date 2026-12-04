@@ -179,7 +179,8 @@ struct LibraryView: View {
         else { viewKey = "scope:" + model.scope }
         return Binding {
             let values = try? JSONDecoder().decode([String: LibraryLayout].self, from: savedLayouts)
-            return values?[viewKey] ?? LibraryLayout(rawValue: defaultLayout) ?? (isInbox ? .list : .masonry)
+            let selectedLayout = values?[viewKey] ?? LibraryLayout(rawValue: defaultLayout)
+            return isInbox ? LibraryLayout.inboxLayout(selectedLayout) : selectedLayout ?? .masonry
         } set: { layout in
             var values = (try? JSONDecoder().decode([String: LibraryLayout].self, from: savedLayouts)) ?? [:]
             values[viewKey] = layout
@@ -852,6 +853,17 @@ struct LibraryView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .fixedSize()
+                Menu {
+                    Picker("Layout", selection: layout) {
+                        Text("List").tag(LibraryLayout.list)
+                        Text("Masonry").tag(LibraryLayout.masonry)
+                    }
+                } label: {
+                    Label("Layout", systemImage: layout.wrappedValue.icon)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Layout · \(layout.wrappedValue.rawValue)")
                 Button {
                     inboxPreviewVisible.toggle()
                 } label: { Label("Toggle Inbox Preview", systemImage: "rectangle.righthalf.inset.filled") }
@@ -2991,6 +3003,10 @@ enum LibraryLayout: String, Codable, CaseIterable {
     case grid = "Grid", masonry = "Masonry", justified = "Justified", list = "List"
 
     var usesAdjustableGap: Bool { self != .list }
+
+    static func inboxLayout(_ saved: Self?) -> Self {
+        saved == .masonry ? .masonry : .list
+    }
 
     var icon: String {
         switch self {
