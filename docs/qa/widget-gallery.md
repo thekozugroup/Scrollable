@@ -1,0 +1,7 @@
+# WidgetKit gallery check
+
+On macOS 27.2, PluginKit listed the Resurf 2.16.0 widget from the mounted app and the Scrollable Preview 14 widget from the earlier candidate copy. Registering the embedded widget in the retained Preview 14 bundle produced a second Scrollable registration at the expected path. The task removed that registration and confirmed both pre-existing entries remained.
+
+The normal gallery could not be opened through the available native controls. The Finder desktop was visible, but its desktop container rejected an accessibility right-click, and the coordinate action returned `noWindowsAvailable`. Finder’s desktop Edit and View menus had no widget command. The Notification Center and Control Center targets timed out. This check therefore established registration only. Gallery search, preview rendering, live timeline population and deep-link opening remain unverified for both apps.
+
+No widget was added, no snapshot sharing was enabled, and no personal vault or Share setting was used. Finder’s menu was dismissed. The closed synthetic PDF from the previous Share check remained mapped by the pre-existing Preview process, so the task retained that scratch directory.
