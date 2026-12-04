@@ -1053,7 +1053,13 @@ struct LibraryView: View {
             .frame(height: 52)
             if showingSearch || !model.query.isEmpty {
                 searchField
-                if directory == nil { searchKindChips }
+                if directory == nil {
+                    searchKindChips
+                    if model.useMeaningInLibrary, !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       let counts = model.searchCounts, counts.meaning > 0 || model.resultSource != .all {
+                        searchSourceFilters(counts)
+                    }
+                }
             } else if directory == nil, let kind = model.kind {
                 searchKindChip(kind)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1071,6 +1077,27 @@ struct LibraryView: View {
         .onChange(of: showingSearch && directory == nil, initial: true) { _, showsKinds in
             model.showsSearchKinds = showsKinds
         }
+    }
+
+    private func searchSourceFilters(_ counts: LibraryModel.SearchCounts) -> some View {
+        HStack(spacing: 10) {
+            Text("\(counts.words) by words, \(counts.meaning) by meaning")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Toggle("Words", isOn: Binding(
+                get: { model.resultSource != .meaning },
+                set: { model.resultSource = $0 ? .all : .meaning }
+            ))
+            .disabled(model.resultSource == .words)
+            Toggle("Meaning", isOn: Binding(
+                get: { model.resultSource != .words },
+                set: { model.resultSource = $0 ? .all : .words }
+            ))
+            .disabled(model.resultSource == .meaning)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .padding(.vertical, 3)
     }
 
     @ViewBuilder private var smartSpaceActions: some View {

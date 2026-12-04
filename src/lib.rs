@@ -556,19 +556,30 @@ impl Store {
                 .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
                 .collect();
             if !terms.is_empty() {
+                let meaning_only = args.get("meaning_only") == Some(&Value::Bool(true));
+                if meaning_only {
+                    sql.push_str(" AND NOT (");
+                } else {
+                    sql.push_str(" AND (");
+                }
                 sql.push_str(
-                    " AND (c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
+                    "c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
                         OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
                         OR c.seq IN (SELECT ca.capture FROM capture_authors ca
                             JOIN author_names n ON n.author = ca.author
                             WHERE n.normalized >= ? AND n.normalized < ?)",
                 );
-                values.push(SqlValue::from(terms.join(" AND ")));
-                values.push(SqlValue::from(terms.join(" AND ")));
+                let terms = terms.join(" AND ");
+                values.push(SqlValue::from(terms.clone()));
+                values.push(SqlValue::from(terms));
                 let author = authors::name_key(query);
                 values.push(author.clone().into());
                 values.push(format!("{author}\u{10ffff}").into());
-                if let Some(ids) = library_meaning_ids(args)? {
+                let ids = library_meaning_ids(args)?;
+                if meaning_only {
+                    sql.push_str(") AND c.id IN (SELECT value FROM json_each(?)");
+                    values.push(ids.unwrap_or_else(|| "[]".into()).into());
+                } else if let Some(ids) = ids {
                     sql.push_str(" OR c.id IN (SELECT value FROM json_each(?))");
                     values.push(ids.into());
                 }
@@ -833,7 +844,7 @@ impl Store {
         let empty = serde_json::json!({});
         let kinds = if args.get("include_search_kinds") == Some(&Value::Bool(true)) {
             let mut scope = args.clone();
-            for key in ["kind", "query", "meaning_ids"] {
+            for key in ["kind", "query", "meaning_ids", "meaning_only"] {
                 scope.remove(key);
             }
             let (filter, values) = self.capture_filter(&scope)?;
@@ -847,10 +858,22 @@ impl Store {
         } else {
             Vec::new()
         };
-        let page = serde_json::json!({"items":items, "total":self.filtered_count(args)?,
+        let total = self.filtered_count(args)?;
+        let search_counts = if let Some(ids) = args.get("search_ranked_ids") {
+            let mut filters = args.clone();
+            filters.remove("meaning_only");
+            filters.remove("meaning_ids");
+            let words = self.filtered_count(&filters)?;
+            filters.insert("meaning_ids".into(), ids.clone());
+            let both = self.filtered_count(&filters)?;
+            Some(serde_json::json!({"words":words,"meaning":both.saturating_sub(words)}))
+        } else {
+            None
+        };
+        let page = serde_json::json!({"items":items, "total":total,
             "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
             "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
-            "search_kinds":kinds});
+            "search_kinds":kinds, "search_counts":search_counts});
         tx.commit()?;
         Ok(page)
     }

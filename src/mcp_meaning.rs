@@ -147,7 +147,14 @@ pub(crate) fn library_ids(store: &Store, vault: &Path, args: &Value) -> Result<V
         return Ok(json!([]));
     };
     let mut filters = args.clone();
-    for field in ["query", "meaning_ids", "sort", "limit", "offset"] {
+    for field in [
+        "query",
+        "meaning_ids",
+        "meaning_only",
+        "sort",
+        "limit",
+        "offset",
+    ] {
         filters.as_object_mut().unwrap().remove(field);
     }
     Ok(

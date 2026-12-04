@@ -668,3 +668,7 @@ The Rust importer now retains note and PDF highlight text and PDF page numbers. 
 CleanOS verified removal of the release, QA and isolated launch scratch. The canonical Preview 37 app occupies 39,076 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`, and all three extensions registered. A 2,428 KiB private fixture containing the four original import cases remains at `/Users/michaelwong/Developer/Scrollable/qa-private/fixtures/build144-reader-import-cases.zip`. The earlier 68 KiB Babysitter journal remains active. Two older 8 KiB scratch directories remain mapped by Preview and Notification Center, as recorded above.
 
 The fixed **38/52 (73%)** sample still has open onboarding, meaning search, microphone, provider, legacy import, widget, updater restart and physical iCloud checks. Local replica tests cover the single-Mac path. The downloadable app remains an ad-hoc signed preview.
+
+## Words and Meaning in Library search
+
+Build 144 exposes Words and Meaning toggles after a semantic result appears. Scrollable now offers the controls in its native Library with separate result counts. Rust excludes word matches from the meaning-only subset and applies the same active filters and rank order across pages. A new query restores both sources. These controls do not change the fixed corpus or its one remaining `bike` difference. [Search controls and comparison](docs/qa/semantic-corpus.md#words-and-meaning-controls)

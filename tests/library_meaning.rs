@@ -105,6 +105,18 @@ fn meaning_ids_expand_word_results_with_strict_shared_filters_and_paging() -> Re
     let page = store.call("library_page", &args)?;
     assert_eq!(page["total"], 3);
     assert_eq!(page["items"][0]["id"], title["id"]);
+    let mut meaning = args.clone();
+    meaning["meaning_only"] = json!(true);
+    meaning["search_ranked_ids"] = args["meaning_ids"].clone();
+    assert_eq!(ids(&meaning)?, json!([semantic["id"]]));
+    let meaning_page = store.call("library_page", &meaning)?;
+    assert_eq!(meaning_page["total"], 1);
+    assert_eq!(
+        meaning_page["search_counts"],
+        json!({"words":2,"meaning":1})
+    );
+    meaning["meaning_ids"] = json!([]);
+    assert_eq!(ids(&meaning)?, json!([]));
     for offset in [1, 2] {
         args["offset"] = json!(offset);
         assert_eq!(store.call("list", &args)?[0]["id"], ordered[offset]);

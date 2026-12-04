@@ -20,10 +20,17 @@ struct LibraryMeaningNativeFixture {
         try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
         precondition(model.totalCount == 1)
         precondition(model.captureArguments["meaning_ids"] as? [String] == [id])
+        precondition(model.searchCounts?.words == 0 && model.searchCounts?.meaning == 1)
         try await waitUntil(attempts: 80) {
             kill(pid, 0) == -1 && errno == ESRCH
         }
         precondition(model.query == "orchard" && model.items.map(\.id) == [id])
+        model.resultSource = .words
+        try await waitUntil { !model.loading && model.items.isEmpty }
+        precondition(model.searchCounts?.meaning == 1)
+        model.resultSource = .meaning
+        try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
+        precondition(model.captureArguments["meaning_only"] as? Bool == true)
         model.useMeaningInLibrary = false
         try await waitUntil { !model.loading && model.items.isEmpty }
         precondition(model.captureArguments["meaning_ids"] == nil)

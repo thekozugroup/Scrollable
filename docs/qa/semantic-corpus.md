@@ -115,3 +115,9 @@ Build 144 read six synthetic notes with EmbeddingGemma 2 and a threshold of 0.75
 Scrollable applies a minimum score to Apple word embeddings. It also requires a stronger Apple sentence score, or supporting word evidence for a borderline sentence score. The cutoffs were measured on this English corpus. The updated Swift helper agreed with all eleven reference result counts on the exact stored bytes. Ten query outputs were checked for both count and result identity, including the three empty results. On the earlier six truncated notes, the updated helper still matched five of the six observed outputs. It dropped the unrelated Railway commute hit for `bike` and retained Careful repair. The reference model, non-English behavior and large-library recall require separate verification.
 
 After the check, the downloaded reference model was removed, **Use in library search** was restored to off, and the synthetic captures were moved to recoverable Trash. The reference Library showed zero active captures.
+
+### Words and Meaning controls
+
+Build 144 displayed separate **Words** and **Meaning** controls below the search filters once a query returned a meaning-only result. With `bike` it reported one meaning result and zero word matches.
+
+Scrollable now exposes both controls in the Library when meaning search is enabled and produces a meaning-only hit. A capture that matches both modes counts under Words. The counts stay visible while either source is selected. Switching the source retains the query and its existing filters. Editing the query restores both sources. A native fixture exercises the modes after a cancelled rank request. The Rust fixture covers duplicate IDs, word overlap, filtered counts and pagination. [Library search fixture](../../tests/library_meaning_native_fixture.swift)

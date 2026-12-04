@@ -170,15 +170,18 @@ final class LibraryModel: ObservableObject {
         didSet {
             guard oldValue != useMeaningInLibrary else { return }
             UserDefaults.standard.set(useMeaningInLibrary, forKey: "search.libraryMeaning")
-            scheduleRefresh()
+            if resultSource == .all { scheduleRefresh() }
+            else { resultSource = .all }
         }
     }
 
     @Published var query = "" {
         didSet {
             guard oldValue != query else { return }
+            searchCounts = nil
             if color == nil, Self.hasTextQuery(oldValue) != Self.hasTextQuery(query) { resetSearchSort() }
-            scheduleRefresh()
+            if resultSource == .all { scheduleRefresh() }
+            else { resultSource = .all }
         }
     }
     @Published var color: String? {
@@ -281,6 +284,12 @@ final class LibraryModel: ObservableObject {
     @Published var showsSearchKinds = false { didSet { if oldValue != showsSearchKinds { scheduleRefresh() } } }
     @Published private(set) var searchKinds: [String] = []
     @Published private(set) var totalCount = 0
+    enum ResultSource { case all, words, meaning }
+    @Published var resultSource = ResultSource.all {
+        didSet { if oldValue != resultSource { scheduleRefresh() } }
+    }
+    struct SearchCounts: Decodable { let words: Int; let meaning: Int }
+    @Published private(set) var searchCounts: SearchCounts?
     @Published var incomingID: String?
     @Published var incomingReceipt: ReceiptSelection?
     @Published private(set) var stackChanges = 0
@@ -398,7 +407,10 @@ final class LibraryModel: ObservableObject {
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "created_days")
         args.removeValue(forKey: "created_today")
-        if !meaningIDs.isEmpty { args["meaning_ids"] = meaningIDs }
+        if useMeaningInLibrary && Self.hasTextQuery(query) {
+            if resultSource != .words && !meaningIDs.isEmpty { args["meaning_ids"] = meaningIDs }
+            if resultSource == .meaning { args["meaning_only"] = true }
+        }
         args["seed"] = shuffleSeed
         for flag in statusFilters { args[flag.rawValue] = true }
         let calendar = Calendar.current
@@ -425,7 +437,8 @@ final class LibraryModel: ObservableObject {
                 let ranked = try? await VaultRPC.call("library_meaning_ids", args, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return }
                 let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
-                args["meaning_ids"] = ids
+                args["search_ranked_ids"] = ids
+                if resultSource != .words { args["meaning_ids"] = ids }
             }
             if append {
                 let page = try decoder.decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
@@ -438,12 +451,13 @@ final class LibraryModel: ObservableObject {
                 args["include_search_kinds"] = showsSearchKinds || isSearching
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
-                meaningIDs = args["meaning_ids"] as? [String] ?? []
+                meaningIDs = args["search_ranked_ids"] as? [String] ?? []
                 pageDateRange = CaptureDateRange(start: args["created_since"] as? Int, end: args["created_before"] as? Int)
                 items = page.items
                 nextOffset = items.count
                 hasMore = nextOffset < page.total
                 totalCount = page.total
+                searchCounts = page.search_counts
                 scopeCounts = page.counts
                 searchKinds = page.search_kinds ?? []
                 tags = page.tags
@@ -643,6 +657,7 @@ final class LibraryModel: ObservableObject {
         let areas: [String]
         let counts: [String: Int]
         let total: Int
+        let search_counts: LibraryModel.SearchCounts?
     }
 
     func saveSmartSpace(_ id: String?, name: String, filters: SmartSpace.Filters) async throws -> SmartSpace? {
