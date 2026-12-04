@@ -6,6 +6,7 @@ struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @Environment(\.openWindow) private var openWindow
@@ -99,6 +100,12 @@ struct ScrollableSettings: View {
                     Form {
                         Picker("Appearance", selection: $appearance) {
                             Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                        }
+                        Section("Video previews") {
+                            Picker("On hover", selection: $videoHover) {
+                                Text("Scrub").tag(VideoHoverMode.scrub)
+                                Text("Play").tag(VideoHoverMode.play)
+                            }.pickerStyle(.segmented)
                         }
                     }.formStyle(.grouped)
                 case "shortcuts":

@@ -32,6 +32,28 @@ struct MovieResumeFixture {
         precondition(duration >= 15 && duration <= 25)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         precondition(!tracks.isEmpty)
+        let early = await LibraryVideoPreview.videoFrame(movie, at: 0.1)
+        let late = await LibraryVideoPreview.videoFrame(movie, at: 0.8)
+        precondition(early?.width == 64 && late?.width == 64)
+        precondition(early?.dataProvider?.data != late?.dataProvider?.data)
+        let stripPath = movie.deletingLastPathComponent().appendingPathComponent("strip.png")
+        let metadataPath = stripPath.deletingPathExtension().appendingPathExtension("json")
+        let context = CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 2, y: 0, width: 2, height: 2))
+        try NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.write(to: stripPath)
+        try Data(#"{"frameCount":2,"frameWidth":2,"frameHeight":2}"#.utf8).write(to: metadataPath)
+        let strip = VideoPreviewStrip(imageURL: stripPath, metadataURL: metadataPath)!
+        precondition(VideoPreviewStrip.index(-1, count: 2) == 0 && VideoPreviewStrip.index(1, count: 2) == 1)
+        let first = strip.frame(at: 0)!, last = strip.frame(at: 1)!
+        precondition(first.width == 2 && last.height == 2)
+        let firstPixel = NSBitmapImageRep(cgImage: first).colorAt(x: 0, y: 0)!
+        let lastPixel = NSBitmapImageRep(cgImage: last).colorAt(x: 0, y: 0)!
+        precondition(firstPixel.redComponent > 0.9 && lastPixel.blueComponent > 0.9)
+        try Data(#"{"frameCount":3,"frameWidth":2,"frameHeight":2}"#.utf8).write(to: metadataPath)
+        precondition(VideoPreviewStrip(imageURL: stripPath, metadataURL: metadataPath) == nil)
+        print("Library video frames and imported preview strip validated")
         let vault = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let model = LibraryModel()
         precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)

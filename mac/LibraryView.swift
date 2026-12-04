@@ -14,6 +14,7 @@ struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
+    @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
@@ -2438,7 +2439,10 @@ struct LibraryView: View {
 
     private func preview(_ item: Capture) -> some View {
         Group {
-            if let file = item.kind == "image" ? item.file : item.attachments?.first(where: { $0.kind == "video_thumbnail" })?.path {
+            if item.kind == "video", let path = item.file {
+                LibraryVideoPreview(file: URL(fileURLWithPath: path), mode: videoHover, attachments: item.attachments ?? [])
+                    .id(path)
+            } else if item.kind == "image", let file = item.file {
                 CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
             } else if let swatch = item.swatch {
                 swatch.color.clipShape(RoundedRectangle(cornerRadius: 10))
