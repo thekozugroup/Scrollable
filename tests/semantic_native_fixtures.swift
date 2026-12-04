@@ -12,7 +12,11 @@ enum SemanticNativeFixtures {
 
     private struct ReferenceCorpus: Decodable {
         struct Note: Decodable { let title: String?; let body: String; let sha256: String }
-        struct Query: Decodable { let query: String; let expected_scrollable: [String] }
+        struct Query: Decodable {
+            let query: String
+            let expected_scrollable: [String]
+            let reference_count: Int
+        }
         let notes: [Note]
         let queries: [Query]
     }
@@ -49,26 +53,33 @@ enum SemanticNativeFixtures {
             }
         }
         if english != nil && vocabulary != nil {
-            let referenceURL = corpusURL.deletingLastPathComponent().appendingPathComponent("semantic-corpus-build144-complete.json")
-            let reference = try JSONDecoder().decode(ReferenceCorpus.self, from: Data(contentsOf: referenceURL))
-            let documents = reference.notes.map { note in
-                precondition(SearchFeatureCache.digest(note.body) == note.sha256)
-                return SemanticDocument(id: note.sha256, title: note.title ?? "", body: note.body, tags: [], spaces: [])
-            }
-            for query in reference.queries {
-                guard let ranker = SemanticRanker(query: query.query, vault: vault, cacheRoot: cache) else {
-                    preconditionFailure("No embedding for \(query.query)")
+            for (label, expectedDifferences) in [("complete", []), ("native", ["bike"])] {
+                let referenceURL = corpusURL.deletingLastPathComponent()
+                    .appendingPathComponent("semantic-corpus-build144-\(label).json")
+                let reference = try JSONDecoder().decode(ReferenceCorpus.self, from: Data(contentsOf: referenceURL))
+                let documents = reference.notes.map { note in
+                    precondition(SearchFeatureCache.digest(note.body) == note.sha256)
+                    return SemanticDocument(id: note.sha256, title: note.title ?? "", body: note.body, tags: [], spaces: [])
                 }
-                var ranked = RankedSearchResults<String>(limit: documents.count)
-                for document in documents {
-                    if let score = try ranker.score(document), score > 0 {
-                        let label = String(document.body.prefix(while: { !$0.isNewline }))
-                        ranked.insert(label, id: document.id, distance: 1 - score)
+                var differences: [String] = []
+                for query in reference.queries {
+                    guard let ranker = SemanticRanker(query: query.query, vault: vault, cacheRoot: cache) else {
+                        preconditionFailure("No embedding for \(query.query)")
                     }
+                    var ranked = RankedSearchResults<String>(limit: documents.count)
+                    for document in documents {
+                        if let score = try ranker.score(document), score > 0 {
+                            let title = String(document.body.prefix(while: { !$0.isNewline }))
+                            ranked.insert(title, id: document.id, distance: 1 - score)
+                        }
+                    }
+                    precondition(ranked.values == query.expected_scrollable,
+                                 "Unexpected \(label) results for \(query.query): \(ranked.values)")
+                    if ranked.values.count != query.reference_count { differences.append(query.query) }
                 }
-                precondition(ranked.values == query.expected_scrollable, "Unexpected results for \(query.query): \(ranked.values)")
+                precondition(differences == expectedDifferences, "Unexpected \(label) differences: \(differences)")
+                print("Build 144 \(label) corpus: \(reference.queries.count - differences.count)/\(reference.queries.count) reference result counts match.")
             }
-            print("Complete Build 144 corpus and all eleven candidate queries passed.")
         }
         let articleURL = "https://example.invalid/"
         let linkData = try await VaultRPC.call("save", [

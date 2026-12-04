@@ -165,3 +165,9 @@ The query was held constant while changing the setting. The product cutoff for t
 ### Candidate score comparison across both corpora
 
 The shipped Apple ranker reproduced all eleven complete-note expectations and five of the six truncated-note observations. Both bicycle passages produced the same peak Apple word similarity for `bike` (0.343158). Testing the word-vector centroid and the whole-passage sentence score also favored the truncated note. Contextual scores at the best matching word favored the complete note (0.628466 versus 0.609498), but a cutoff between them removed both measured `woodland` matches. Requiring support from a second distinct word reduced complete-corpus agreement to nine of eleven. The independent public model comparison likewise found no configuration that matched both corpora. The shipped ranking stays in use. [Public model comparison](embeddinggemma-public-replay.md#both-build-144-corpora)
+
+### Preview 63 regression coverage
+
+The bundled Preview 62 ranker was replayed on both hash-checked corpora and reproduced 11/11 complete-note results and 5/6 truncated-note results. The Swift fixture now runs both sets and records the extra `bike` match as an open discrepancy. The same fixture verifies keyword fallback, preference filtering, and retrieval of the selected capture through a handoff.
+
+An additional local Apple embedding probe replaced the closest related word with the query in windows of one to five neighboring words on either side. At radius three, similarity to the original context was 0.767 for the complete bicycle note and 0.760 for the truncated note. At radius four, the order inverted. A single cutoff also dropped expected forest results. The ranker stays unchanged.

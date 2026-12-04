@@ -37,5 +37,13 @@
       "body": "Careful repair\n\n<br />\n\nA mechanic fixes a bicycle with a brokenRailway commute\n\nA passenger boards the train for the morning journey.\n",
       "sha256": "5e4e0a94540e31d53738cff678397ffe7b72fd6b98e0d5fab4b73a9f2b26d63a"
     }
+  ],
+  "queries": [
+    {"query": "ocean", "expected_scrollable": [], "reference_count": 0, "reference_identity_verified": true},
+    {"query": "bicycle", "expected_scrollable": ["Careful repair"], "reference_count": 1, "reference_identity_verified": true},
+    {"query": "sea", "expected_scrollable": [], "reference_count": 0, "reference_identity_verified": true},
+    {"query": "bike", "expected_scrollable": ["Careful repair"], "reference_count": 0, "reference_identity_verified": true},
+    {"query": "woodland", "expected_scrollable": ["Forest paths"], "reference_count": 1, "reference_identity_verified": true},
+    {"query": "volcano", "expected_scrollable": [], "reference_count": 0, "reference_identity_verified": true}
   ]
 }

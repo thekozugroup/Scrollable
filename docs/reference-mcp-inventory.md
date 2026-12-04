@@ -25,6 +25,8 @@ Live comparison with Preview 61 used eight synthetic notes in each vault. `brief
 
 Preview 62 adds first-page refinements across all filtered matches. Thirteen live paired cases matched the projected counts, applied selectors, page fields, or error code and details. The fixtures covered tags, Spaces, capture types, case-insensitive selectors, zero results, and empty refinements on continuation. The reference capped tag and Space refinements at 20. The same cursor could resume with a different limit or `include` value and rejected a changed query. Scrollable accepts that behavior for newly issued cursors. IDs, complete result payloads, provenance, and any nonempty `alternatives` response remain outside this comparison.
 
+Preview 63 carries the local revision with structured Find results and lists the saved Markdown resource in context results. A seeded note in each product had a source URL and app, a comment, and a context section tied to a readable file entry with the same byte count. Scrollable Find and Get agreed on the local version before and after a description edit, and a stale revision returned `conflict`. Build 144 Find and Get agreed with each other but both reported version 1 before and after the observed edit. Vendor device names, source-domain and origin metadata, and original file IDs are separate from Scrollable's local data.
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.

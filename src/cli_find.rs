@@ -2,6 +2,7 @@
 use super::{capture_comments, capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
 pub(super) fn execute(
@@ -103,7 +104,7 @@ pub(super) fn execute(
     for (index, capture) in rows.into_iter().enumerate() {
         let mut item = find_match(&capture, query, rank_offset + index as u64 + 1);
         item["spaces"] = json!(linked_spaces(&capture));
-        item["capture"] = summary(store, dates, capture_output(capture.clone(), false))?;
+        item["capture"] = find_summary(store, dates, &capture)?;
         if context {
             item["detail"] = context_detail(store, &capture)?;
         }
@@ -243,6 +244,15 @@ fn string_array<'a>(capture: &'a Value, key: &str) -> impl Iterator<Item = &'a s
         .filter_map(Value::as_str)
 }
 
+pub(super) fn find_summary(store: &Store, dates: &SourceDates, capture: &Value) -> Result<Value> {
+    let mut result = summary(store, dates, capture_output(capture.clone(), false))?;
+    if super::mcp::note_body(capture).is_some() {
+        let file_count = result["fileCount"].as_u64().context("capture file count")?;
+        result["fileCount"] = json!(file_count + 1);
+    }
+    Ok(result)
+}
+
 pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) -> Result<Value> {
     let id = capture["id"].as_str().context("capture id")?;
     let uri = format!("scrollable://open/{id}");
@@ -263,7 +273,6 @@ pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) ->
     if fields["url"]
         .as_str()
         .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"))
-        && fields["type"] == "link"
     {
         source.insert("kind".into(), json!("url"));
     }
@@ -313,7 +322,7 @@ pub(super) fn add_space_ids(fields: &mut Map<String, Value>) -> Result<()> {
 
 fn files(capture: &Value) -> Vec<Value> {
     let id = &capture["id"];
-    capture["attachments"]
+    let mut files: Vec<_> = capture["attachments"]
         .as_array()
         .into_iter()
         .flatten()
@@ -335,23 +344,40 @@ fn files(capture: &Value) -> Vec<Value> {
             ));
             file
         })
-        .collect()
+        .collect();
+    if let (Some(id), Some(body)) = (id.as_str(), super::mcp::note_body(capture)) {
+        let mut note = json!({
+            "id":"note","kind":"note","uri":format!("scrollable://file/{id}/note"),
+            "originalFilename":"note.md","mimeType":"text/markdown","sizeBytes":body.len()
+        });
+        if body.len() <= super::mcp::NOTE_LIMIT {
+            note["checksum"] = json!(format!("sha256:{:x}", Sha256::digest(body.as_bytes())));
+        }
+        files.push(note);
+    }
+    files
 }
 
 pub(super) fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
     let mut sections = Vec::new();
     if !body.is_empty() {
-        sections.push(text_section(
-            if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
-                "note"
-            } else {
-                "body"
-            },
-            body,
-        ));
+        let kind = if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
+            "note"
+        } else {
+            "body"
+        };
+        let mut section = text_section(kind, body);
+        if super::mcp::note_body(capture).is_some() {
+            section["fileId"] = json!("note");
+        }
+        sections.push(section);
     }
-    if capture["kind"] == "link" && capture["trashed"] == false {
+    if capture["kind"]
+        .as_str()
+        .is_some_and(|kind| matches!(kind, "link" | "url" | "web" | "article"))
+        && capture["trashed"] == false
+    {
         let article = store.call("reader_article", &json!({"id":capture["id"]}))?;
         if let Some(text) = article["text"].as_str().filter(|text| !text.is_empty()) {
             sections.push(text_section("reader", text));

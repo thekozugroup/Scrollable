@@ -1440,7 +1440,7 @@ fn list_rows(
     let rows = if offset < total {
         options.insert("limit".into(), json!(limit));
         options.insert("offset".into(), json!(offset));
-        serde_json::from_value::<Vec<Value>>(store.call("list", &json!(options))?)?
+        store.find_rows(&options)?
     } else {
         Vec::new()
     };

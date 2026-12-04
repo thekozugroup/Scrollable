@@ -1008,6 +1008,18 @@ impl Store {
         Ok(page)
     }
 
+    pub fn find_rows(&self, args: &Map<String, Value>) -> Result<Vec<Value>> {
+        self.list(args)?
+            .into_iter()
+            .map(|capture| {
+                let version = capture.version;
+                let mut row = serde_json::to_value(capture)?;
+                row["version"] = Value::from(version);
+                Ok(row)
+            })
+            .collect()
+    }
+
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
         let (filter, mut values) = self.capture_filter(args)?;
         let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;

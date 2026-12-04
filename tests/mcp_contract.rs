@@ -595,6 +595,13 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
     let summary = find(mode.clone())?;
     let item = &summary["data"]["items"][0];
     assert_eq!(item["capture"]["id"], hit["id"]);
+    let hydrated = result(call(path, "scrollable_get", json!({"ids":[hit["id"]]}))?);
+    assert_eq!(
+        item["capture"]["version"],
+        hydrated["data"]["items"][0]["capture"]["version"]
+    );
+    assert!(item["capture"]["version"].is_i64());
+    assert_eq!(item["capture"]["fileCount"], 1);
     assert_eq!(item["spaces"][0]["name"], "Board");
     assert!(item["capture"].get("body").is_none());
     assert!(item.get("detail").is_none());
@@ -613,6 +620,18 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
             .as_str()
             .unwrap()
             .ends_with(&"letterpress ".repeat(32))
+    );
+    let context_item = &context["data"]["items"][0];
+    let note = &context_item["detail"]["files"][0];
+    assert_eq!(note["id"], "note");
+    assert_eq!(
+        context_item["detail"]["context"]["sections"][0]["fileId"],
+        note["id"]
+    );
+    let exact = call(path, "scrollable_read", json!({"uri":note["uri"],"size":0}))?;
+    assert_eq!(
+        exact["result"]["content"][0]["text"],
+        context_item["detail"]["context"]["sections"][0]["text"]
     );
     mode["cursor"] = context["page"]["nextCursor"].clone();
     let next = find(mode)?;

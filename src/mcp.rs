@@ -7,7 +7,7 @@ pub(super) mod meaning;
 pub(super) mod write_contract;
 
 use super::cli_find::{
-    context_detail, find_match, linked_spaces, resolve_filters, summary, FindPageBudget,
+    context_detail, find_match, find_summary, linked_spaces, resolve_filters, FindPageBudget,
     InputError, SourceDates,
 };
 use anyhow::{ensure, Result};
@@ -169,7 +169,7 @@ fn attachment_uri(uri: &str) -> Option<(&str, usize)> {
     (!id.is_empty() && index < scrollable::MAX_CAPTURE_ATTACHMENTS).then_some((id, index))
 }
 
-const NOTE_LIMIT: usize = 1024 * 1024;
+pub(super) const NOTE_LIMIT: usize = 1024 * 1024;
 
 fn note_uri(uri: &str) -> Option<&str> {
     let id = if let Some(path) = uri.strip_prefix("scrollable://file/") {
@@ -192,7 +192,7 @@ fn note_uri(uri: &str) -> Option<&str> {
     valid_capture_id(id).then_some(id)
 }
 
-fn note_body(capture: &Value) -> Option<&str> {
+pub(super) fn note_body(capture: &Value) -> Option<&str> {
     let body = capture["body"].as_str()?;
     let has_markdown = capture["attachments"]
         .as_array()
@@ -695,8 +695,7 @@ fn find_captures(
     for (index, capture) in rows.into_iter().enumerate() {
         let mut item = find_match(&capture, query.as_deref(), offset + index as u64 + 1);
         if let Some(dates) = &dates {
-            let mut capture_summary =
-                summary(store, dates, super::capture_output(capture.clone(), false))?;
+            let mut capture_summary = find_summary(store, dates, &capture)?;
             for key in [
                 "attachments",
                 "authors",

@@ -1083,6 +1083,8 @@ fn find_matches_and_updates_capture_source_metadata() {
             "violetcaption",
             "--source-app",
             "magentaeditor",
+            "--source-url",
+            "https://example.invalid/provenance",
             "--json",
         ],
     );
@@ -1091,6 +1093,30 @@ fn find_matches_and_updates_capture_source_metadata() {
     for query in ["violetcap", "magentaed", "ceruleanbody violetcaption"] {
         assert_eq!(search(query)["data"]["items"][0]["capture"]["id"], id);
     }
+    let found = search("ceruleanbody");
+    let found_capture = &found["data"]["items"][0]["capture"];
+    let initial = success(vault, &["capture", "get", id, "--json"]);
+    let version = initial["data"]["items"][0]["capture"]["version"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(found_capture["version"], version);
+    assert_eq!(found_capture["source"]["kind"], "url");
+    assert_eq!(found_capture["source"]["app"], "magentaeditor");
+    assert_eq!(
+        found_capture["source"]["url"],
+        "https://example.invalid/provenance"
+    );
+    assert_eq!(found_capture["fileCount"], 1);
+    let contextual = success(
+        vault,
+        &["find", "ceruleanbody", "--include", "context", "--json"],
+    );
+    let detail = &contextual["data"]["items"][0]["detail"];
+    assert_eq!(detail["context"]["sections"][0]["fileId"], "note");
+    let file = &detail["files"][0];
+    assert_eq!(file["id"], "note");
+    assert_eq!(file["sizeBytes"], "ceruleanbody".len());
+    assert_eq!(file["mimeType"], "text/markdown");
     success(
         vault,
         &[
@@ -1104,6 +1130,21 @@ fn find_matches_and_updates_capture_source_metadata() {
             "--json",
         ],
     );
+    let stale = run(
+        vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--if-version",
+            &version.to_string(),
+            "--title",
+            "Stale title",
+            "--json",
+        ],
+    );
+    assert_eq!(stale.status.code(), Some(5));
+    assert_eq!(json_output(&stale)["error"]["code"], "conflict");
     for query in ["violetcaption", "magentaeditor"] {
         assert_eq!(search(query)["data"]["items"], serde_json::json!([]));
     }
