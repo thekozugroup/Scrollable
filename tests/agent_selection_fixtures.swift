@@ -18,6 +18,18 @@ enum AgentSelectionFixtures {
             "preference": "like", "tags": ["media", "fixture"], "spaces": ["Research", "Archive"],
             "attachments": [first, second].map { ["path": $0.path, "kind": "text", "original_filename": "same.txt"] }
         ], vault: vault)
+        var annotatedJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(note)) as! [String: Any]
+        annotatedJSON["annotations"] = [
+            ["key":"h1", "kind":"highlight", "text":"", "page":0, "start":3, "length":4, "quote":"One\nTwo"],
+            ["key":"c1", "kind":"comment", "text":"Remember this", "start":8, "length":2, "quote":"🧪"],
+            ["key":"c2", "kind":"comment", "text":"Unanchored comment"]
+        ]
+        let annotated = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: annotatedJSON))
+        let formatted = AgentSelection.annotationMarkdown(annotated)
+        for text in ["#### Highlight", "Page: 1", "UTF-16 offset: 3", "UTF-16 length: 4", "> One\n> Two", "#### Comment", "Remember this", "> 🧪", "Unanchored comment"] {
+            precondition(formatted.contains(text), "Missing annotation field: \(text)")
+        }
+        precondition(AgentSelection.annotationMarkdown(note).contains("### Annotations") == false)
         let selection = AgentSelection(vault: vault, ids: [post.id, note.id])
         let ids = try await selection.captureIDs()
         precondition(ids == [post.id, note.id])
