@@ -36,6 +36,7 @@
 //! contains immutable capture revisions and content-addressed attachments.
 
 mod agent_write;
+mod ai_review;
 mod annotations;
 mod attachments;
 pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
@@ -224,7 +225,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 19 {
+        if version(&db)? < 20 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -283,10 +284,13 @@ impl Store {
             if version(&tx)? == 18 {
                 tx.execute_batch(include_str!("store_v19.sql"))?;
             }
+            if version(&tx)? == 19 {
+                tx.execute_batch(include_str!("store_v20.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 19, "unsupported vault schema version {version}");
+        ensure!(version == 20, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
@@ -366,6 +370,9 @@ impl Store {
                 self.author_operation(op, args)
             }
             "agent_create" | "agent_update" | "receipt_update" => self.agent_write(op, args),
+            "ai_review" | "save_ai_review" | "apply_ai_review" | "discard_ai_review" => {
+                self.ai_review(op, args)
+            }
             "receipt_update_batch" => self.receipt_update_batch(args),
             "reader_article" => Ok(serde_json::to_value(
                 self.article(&self.db, required(args, "id")?)?,

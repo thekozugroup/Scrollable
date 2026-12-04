@@ -782,3 +782,11 @@ Build 144 automatically displayed the synthetic title while marking its origin. 
 [Download Preview 46](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.46). Tag `76c64a8` adds reviewed external artwork. The 12,349,362-byte archive matched the upload, independent download and updater download from Preview 45. SHA-256 is `9ff73932ea7aa17aaa310dd17f5557d1d1a6c8574921d8a844338e34243a0478`. All seven universal executables passed strict ad-hoc verification and the downloaded helper passed packaged MCP and replica tests.
 
 All three extensions registered under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (41,600 KiB allocated). CleanOS verified removal of the release workspace and both loopback listeners stopped. The fixed sample remains **38/52 (73%)**. [Acceptance sample](docs/qa/acceptance.md)
+
+## Saved AI suggestions
+
+Preview 47 stores pending AI suggestions in the Rust vault. Foreground QA used one synthetic Ollama completion, reopened the review, and applied the suggested tag, Space, and title individually. The body remained byte-identical and the proposed summary stayed separate. Rust rejected stale writes and confirmed atomicity when a requested Space was missing. The full Rust suite passed 188 tests with three ignored, and strict Clippy passed. A vault created by Preview 46 upgraded from schema 19 to 20 and retained the original note. Preview 46 refused the upgraded vault. Pending suggestions survived a local backup and stayed private to the original vault during a replica exchange. **38/52 fixed checks pass (73%)**. [AI evidence](docs/qa/local-provider.md#preview-47-saved-review)
+
+## Exact semantic corpus seed
+
+The public Build 144 CLI stored all six recovered Markdown bodies byte for byte. It derived titles during submission. Clearing them through the public update command produced six exact body hashes and six null titles on Get. Words-only returned one match for `bicycle` and zero for the other five queries. Meaning search still reported `not_ready`. The fresh enabled comparison needs an isolated reference GUI with access to this seed. [Semantic evidence](docs/qa/semantic-corpus.md#exact-corpus-seeded-through-the-public-cli)

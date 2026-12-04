@@ -1,0 +1,80 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::json;
+
+#[test]
+fn review_survives_reopen_and_applies_fields_independently() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    store.call("add_space", &json!({"name":"Design"}))?;
+    let capture = store.call("save", &json!({"title":"Original","body":"Keep this."}))?;
+    let id = capture["id"].as_str().unwrap();
+    let snapshot = json!({"id":id,"title":"Original","body":"Keep this."});
+    let state = store.call("ai_review", &snapshot)?;
+    assert_eq!(state["same_source"], true);
+    let save = json!({"id":id,"if_version":state["version"],"suggestions":{
+        "title":"Adopted","summary":"A separate summary.","tags":["design"],"space":"Design"
+    }});
+    let saved = store.call("save_ai_review", &save)?;
+    assert!(store.call("save_ai_review", &save).is_err());
+    drop(store);
+
+    let store = Store::open(root.path())?;
+    assert_eq!(store.call("ai_review", &snapshot)?["review"], saved);
+    let apply = |review: &serde_json::Value, field| {
+        store.call(
+            "apply_ai_review",
+            &json!({"id":id,"review_id":review["id"],"fields":[field]}),
+        )
+    };
+    let read = || store.call("read", &json!({"id":id}));
+    let tagged = apply(&saved, "tags")?;
+    assert!(apply(&saved, "title").is_err());
+    assert_eq!(read()?["tags"], json!(["design"]));
+    assert_eq!(read()?["title"], "Original");
+    assert_eq!(read()?["spaces"], json!([]));
+    let filed = apply(&tagged, "space")?;
+    assert_eq!(read()?["spaces"], json!(["Design"]));
+    assert_eq!(read()?["title"], "Original");
+    let titled = apply(&filed, "title")?;
+    assert_eq!(read()?["title"], "Adopted");
+    assert_eq!(titled["suggestions"]["summary"], "A separate summary.");
+    assert_eq!(read()?["body"], "Keep this.");
+    assert!(apply(&titled, "summary").is_err());
+    store.call(
+        "discard_ai_review",
+        &json!({"id":id,"review_id":titled["id"]}),
+    )?;
+    assert!(store.call("ai_review", &snapshot)?["review"].is_null());
+    Ok(())
+}
+
+#[test]
+fn stale_review_and_invalid_space_cannot_overwrite_capture() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let capture = store.call("save", &json!({"title":"Original","body":"Original body"}))?;
+    let id = capture["id"].as_str().unwrap();
+    let current = || store.call("ai_review", &json!({"id":id}));
+    let review = store.call(
+        "save_ai_review",
+        &json!({"id":id,"if_version":current()?["version"],
+        "suggestions":{"title":"Suggested","space":"Missing"}}),
+    )?;
+    let apply = json!({"id":id,"review_id":review["id"],"fields":["title","space"]});
+    assert!(store.call("apply_ai_review", &apply).is_err());
+    assert_eq!(store.call("read", &json!({"id":id}))?["title"], "Original");
+    store.call("update", &json!({"id":id,"title":"User title"}))?;
+    assert_eq!(current()?["review"]["stale"], true);
+    assert!(store
+        .call(
+            "apply_ai_review",
+            &json!({"id":id,"review_id":review["id"],"fields":["title"]})
+        )
+        .is_err());
+    assert_eq!(
+        store.call("read", &json!({"id":id}))?["title"],
+        "User title"
+    );
+    Ok(())
+}

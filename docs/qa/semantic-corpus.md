@@ -1,5 +1,11 @@
 # Semantic search corpus QA
 
+## Exact corpus seeded through the public CLI
+
+The Build 144 helper submitted all six recovered bodies to a disposable copy of the synthetic vault. Omitting the title, setting it to an empty string, and setting it to null during submission all derived a title from the first line. The public `capture update ID --title ''` then cleared each derived title. Targeted Get confirmed all six null title fields and all six exact Markdown SHA-256 digests. `capture find bike` still reported `interpretation.meaning.status: not_ready`. This establishes a reproducible exact-input seed. A supported way to point the reference GUI at that disposable vault and index it is still unverified.
+
+## Original comparison
+
 On 3 December 2026, the supplied Resurf build 144 helper was run against an explicit disposable copy of the synthetic pass6 vault. Six notes were created through its public `note` command; the fixture already contained one unrelated synthetic QA note. Their stable titles, bodies, query labels, and intended relationships are in [semantic-corpus.json](../../tests/fixtures/semantic-corpus.json). `related_title` expresses the test author's intended relationship, not a reference relevance judgment.
 
 For each query, `find QUERY --json` and `find QUERY --words-only --json` were run before and after the public `index rebuild`. The rebuild reported seven indexed captures. No app UI, private code, provider call, or real library was used.

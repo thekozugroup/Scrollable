@@ -346,7 +346,7 @@ struct CaptureAIRequest {
     }
 }
 
-struct CaptureAISuggestions: Decodable {
+struct CaptureAISuggestions: Codable {
     let title: String?
     let summary: String?
     let tags: [String]?
