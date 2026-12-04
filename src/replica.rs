@@ -146,7 +146,7 @@ fn check_guard() -> Result<()> {
         if let Some(guard) = slot.borrow().as_ref() {
             let same = |metadata: &fs::Metadata| {
                 metadata.is_dir()
-                    && metadata.dev() as u64 == guard.device
+                    && metadata.dev() == guard.device
                     && metadata.ino() == guard.inode
                     && metadata.st_birthtime() == guard.birth_sec
                     && metadata.st_birthtime_nsec() == guard.birth_nsec
