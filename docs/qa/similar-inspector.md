@@ -156,3 +156,9 @@ Build 144 showed an empty state for three anchors and labeled every displayed ma
 | 98518597 | 98517129 |
 
 The 12 images moved to recoverable Trash. Library returned to the one pre-existing test quote, and Trash increased from 93 to 105. The task-downloaded model and its index were removed through Settings. Use in library search returned to Off. Sync was off for this device.
+
+## Five native still-image results in Preview 96
+
+Build 144 displayed five related images for Spare our trees. Preview 96 raises the native Similar inspector and its linked Library results from three to up to five still images. Reopening a Like This Smart Space uses the same ranking and mode. The CLI and MCP default to three and accept a limit up to 20. The image reader keeps its compact three-image list.
+
+With the same 12 JPEGs in a disposable local vault, the foreground Swift fixture showed five Visual and five Composition results for that anchor. **Show all in library** produced the five Composition rows in their inspector order. Saving the filter as a Smart Space, navigating away and reopening kept that order. The native regression also checked source and Trash exclusion, saved Visual defaults, and agreement of the top three with CLI and MCP. The two native apps shared a five-result case. Enrollment thresholds and the complete ordering can still differ.

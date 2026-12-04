@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 95 | Next verification |
+| Area | Preview 96 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1250,3 +1250,9 @@ The targeted Rust test suites passed 42 checks and strict Clippy passed. The ind
 Build 144 indexed all 12 posters and returned two same-style, different-theme matches in the top three across 12 anchors. Vision returned ten and Composition returned twelve. Three reference anchors showed the empty state. Every displayed reference match carried the same-day label. This comparison measures the native result lists on one collection. Reference inclusion rules and the effect of recency remain open. [Ordered reference results](docs/qa/similar-inspector.md#build-144-native-replay)
 
 The populated Build 144 Author picker found the test quote's author and applied the chip. Its Save as smart space action opened the naming dialog. The test canceled and cleared the filter. All twelve poster captures moved to recoverable Trash, leaving the original synthetic quote active. The model and index were removed, and the fixed acceptance sample stays **39/52 (75%)**. [Author verification](docs/qa/smart-spaces.md#author-filter-in-preview-94)
+
+## Preview 96 native Similar result count
+
+[Download Preview 96](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.96). Commit `33bc555` lets the native Similar inspector, Like This Library filter, and saved Smart Space return up to five still images. The foreground Swift fixture showed five matches for the same Spare our trees poster that returned five in Build 144. Both Scrollable modes showed five, and the saved Composition view reopened with the same order. The downloaded helper passed native fixture checks for the top three in CLI and MCP and explicit preference filtering. The fixed acceptance sample remains **39/52 (75%)**. [Native result check](docs/qa/similar-inspector.md#five-native-still-image-results-in-preview-96)
+
+The independently downloaded 13,872,264-byte ZIP matched SHA-256 `3a38299a81e413e8c17573a362889728decc6b905170e9ed63db37003e4a5a96`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica checks passed. The release build reported a debug-stripping warning. The canonical app occupies 47,280 KiB and all three extensions registered. CleanOS verified removal of build outputs, fixture apps and vaults, compiler caches, release copies, and the superseded app. Available space increased by 1,351,060 KiB across cleanup.
