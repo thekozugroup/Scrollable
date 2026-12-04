@@ -71,7 +71,7 @@ pub(super) fn execute(
         "sort":options.get("sort").and_then(Value::as_str).unwrap_or(if query.is_some() {"relevance"} else {"created"}),
         "order":options.get("order").and_then(Value::as_str).unwrap_or("desc"),
         "terms":terms,
-        "searchedFields":if query.is_some() {json!(["title","note","reader text","tags","URL","author"])} else {json!([])}
+        "searchedFields":if query.is_some() {json!(["title","user note","description","note","reader text","tags","URL","source app","author"])} else {json!([])}
     });
     for (from, to) in [("triage", "triage"), ("favorite", "pinned")] {
         if let Some(value) = options.get(from) {

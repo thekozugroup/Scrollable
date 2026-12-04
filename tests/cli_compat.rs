@@ -1066,3 +1066,50 @@ fn agent_guide_is_available_without_a_vault() {
         .contains("scrollable_find_meaning"));
     assert!(!guide(&["mcp", "skill", "--unknown"]).status.success());
 }
+
+#[test]
+fn find_matches_and_updates_capture_source_metadata() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let created = success(
+        vault,
+        &[
+            "capture",
+            "create",
+            "--title",
+            "Metadata fixture",
+            "--body",
+            "ceruleanbody",
+            "--description",
+            "violetcaption",
+            "--source-app",
+            "magentaeditor",
+            "--json",
+        ],
+    );
+    let id = created["data"]["capture"]["id"].as_str().unwrap();
+    let search = |query| success(vault, &["find", query, "--words-only", "--json"]);
+    for query in ["violetcap", "magentaed", "ceruleanbody violetcaption"] {
+        assert_eq!(search(query)["data"]["items"][0]["capture"]["id"], id);
+    }
+    success(
+        vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--description",
+            "",
+            "--source-app",
+            "emeraldeditor",
+            "--json",
+        ],
+    );
+    for query in ["violetcaption", "magentaeditor"] {
+        assert_eq!(search(query)["data"]["items"], serde_json::json!([]));
+    }
+    assert_eq!(
+        search("emeraldeditor ceruleanbody")["data"]["items"][0]["capture"]["id"],
+        id
+    );
+}

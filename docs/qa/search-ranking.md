@@ -11,3 +11,9 @@ Scrollable now ranks captures matching all query terms in the FTS title field ah
 The store uses the same order for list pages and `list_ids`, so native select-all follows the displayed search. Native search defaults to Relevance; choosing Newest First or another sort is explicit. CLI `find`, compatibility `capture search`, and MCP searches use relevance when no sort is supplied. Cursor and offset pagination keep this ordering; concurrent library edits can still shift offsets.
 
 Regression tests cover title and body matches, both query prefixes, explicit sorts, pagination, select-all IDs, CLI, and MCP. The comparison uses synthetic data and an explicit reference vault; no proprietary assets are in this repository.
+
+## Search by capture description and source app
+
+On the same Mac, Build 144 found a synthetic note by words unique to its description and source app. A query combining terms from the note body and description also found the capture. Preview 55 missed the description-only query. The updated Rust index matched Build 144 on five controlled queries, including a metadata prefix, a source app, terms across fields, a body term and an absent term.
+
+The candidate opened a disposable vault written by packaged Preview 55 and backfilled the two metadata fields during the schema 21 to 22 migration. The Rust regression checks replacement and clearing of indexed metadata. Preview 55 refused to open an upgraded vault. The exact semantic rank, response snippets and the other reference search fields remain separate checks.
