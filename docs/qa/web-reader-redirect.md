@@ -45,3 +45,9 @@ Build 144 saved a PNG page image for a loopback link and accepted a synthetic cu
 Two exported Build 144 link records contained five PNGs. Preview 43 rejected both records. The new importer previewed and imported both, preserved Trash state and the screenshot source, and skipped both on repeat import. The import left the original-file field empty. MCP Get and Read returned the five file roles and exact original byte streams. Reported MIME, sizes, supplied filenames and dimensions agreed with the reference data. The two genuine fixtures also passed the opt-in Rust tests. Other image formats and cover source values still need direct evidence.
 
 In packaged Preview 44, the custom upload opened an actionable native sheet. The synthetic PNG was selected and saved through the sheet. The menu switched to **Replace image** and offered **Remove custom cover**. **Use default** removed those actions and restored **Upload image**.
+
+## Cross-origin artwork and script fixture
+
+One loopback page referenced its `og:image` on a second port. Its script changed the page background and requested an execution marker. Build 144 fetched the external image and offered **Page image**. Its page renderer requested the marker. **Take screenshot** reported an empty screenshot, so this test did not establish how Build 144's saved screenshots handle script changes.
+
+Packaged Preview 45 saved the same page and offered a **Website screenshot** after capture. Rust readback confirmed the screenshot attachment and no page-image attachment. Neither the second-origin image nor the script execution marker was requested during the candidate test. The reference link went back to recoverable Trash, the candidate vault was discarded, and both listeners stopped.

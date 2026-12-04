@@ -758,3 +758,13 @@ Build 144 shows a Library overview with no selection and opens a setup panel fro
 ## WidgetKit simulator
 
 Build 144 rendered 12 Medium timeline entries in Apple's WidgetKit Simulator. Scrollable Preview 44 was discoverable by app name, but its extension did not return a descriptor. macOS recorded an ad-hoc signature validation error. Available signing identities remained at zero. Gallery placement, Scrollable rendering and deep link are open. [Simulator evidence](docs/qa/widget-gallery.md#preview-44-simulator-comparison)
+
+## Cross-origin artwork
+
+The same two-port loopback link produced a Page image in Build 144 and no Page image in Scrollable. The reference ran the fixture's script but reported an empty screenshot. Scrollable saved a screenshot with scripts disabled. The synthetic reference item went back to Trash. The fixed sample remains **38/52 (73%)**. [Paired link QA](docs/qa/web-reader-redirect.md#cross-origin-artwork-and-script-fixture)
+
+## Preview 45 release
+
+[Download Preview 45](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.45). Tag `cfef2bf` adds the Library overview and AI setup panel. The 12,325,543-byte archive matched the upload, independent GitHub download and production updater download from Preview 44. SHA-256 is `1505add9e4b9b3354d83d69b6900b109f28ceb42374afad93e06fb7651ad1098`. The downloaded bundle passed strict ad-hoc verification for seven universal executables and packaged MCP and local replica checks.
+
+All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (41,420 KiB allocated). CleanOS verified removal of the Preview 45 build, test app, disposable vaults, backup, archives and scratch. The two prior scratch directories mapped by Apple Preview and Notification Center remain retained. Physical iCloud, live microphone, cloud providers, legacy import, signed update restart, semantic ranking, and the remaining screen comparisons are open. [Fixed sample](docs/qa/acceptance.md)
