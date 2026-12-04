@@ -9,12 +9,23 @@ enum StackKeyboardNavigation {
 }
 import UniformTypeIdentifiers
 
+enum LibraryCardOpening: String {
+    static let preference = "library.cardOpening"
+    case singleClick, doubleClick
+
+    func opens(on count: Int, modifiers: NSEvent.ModifierFlags) -> Bool {
+        let selectionModifiers: NSEvent.ModifierFlags = [.command, .shift, .control, .option]
+        return count == (self == .singleClick ? 1 : 2) && modifiers.intersection(selectionModifiers).isEmpty
+    }
+}
+
 @MainActor
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
+    @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
@@ -2101,6 +2112,14 @@ struct LibraryView: View {
         openStack = stackDetails.first { $0.id == stacks[item.id] }
     }
 
+    private func openLibraryCapture(_ item: Capture, stackCount: Int) {
+        if stackCount > 1 {
+            showStack(item)
+        } else {
+            reader = item
+        }
+    }
+
     private var selectionIDsForCopy: [String] {
         let loaded = visibleCaptures.map(\.id).filter(selectedIDs.contains)
         return loaded + selectedIDs.subtracting(loaded).sorted()
@@ -2223,9 +2242,8 @@ struct LibraryView: View {
         guard let selected else { return .ignored }
         switch key {
         case .return:
-            if showStacks, let stack = stacks[selected.id], stackCounts[stack, default: 0] > 1 {
-                showStack(selected)
-            } else { reader = selected }
+            let count = showStacks ? stacks[selected.id].flatMap { stackCounts[$0] } ?? 0 : 0
+            openLibraryCapture(selected, stackCount: count)
         case .space: peeking.toggle()
         case "s" where isInbox && !model.spaces.isEmpty:
             organization = OrganizationAction(item: selected, later: false)
@@ -2266,9 +2284,12 @@ struct LibraryView: View {
     private func captureCell(_ item: Capture, mode: LibraryLayout, stackCount: Int) -> some View {
         let active = selectedIDs.contains(item.id)
         let cell = Button {
-            let modifiers = NSEvent.modifierFlags
+            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
             resultsFocused = true
+            if cardOpening.opens(on: 1, modifiers: modifiers) {
+                openLibraryCapture(item, stackCount: stackCount)
+            }
         } label: {
             Group {
                 if mode == .grid {
@@ -2313,10 +2334,9 @@ struct LibraryView: View {
         .accessibilityLabel(item.title)
         .accessibilityValue(item.swatch?.hex ?? "")
         .simultaneousGesture(TapGesture(count: 2).onEnded {
+            guard cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
             selectOnly(item.id)
-            if stackCount > 1 {
-                showStack(item)
-            } else { reader = item }
+            openLibraryCapture(item, stackCount: stackCount)
         })
         .id(item.id)
         .contextMenu {

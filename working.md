@@ -688,3 +688,7 @@ Build 144 Appearance showed Scrub and Play for video covers, with Scrub selected
 [Download Preview 39](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.39). Tag `0802e33` includes Library video hover previews (`e32beb7`). The 11,959,103-byte archive from GitHub matched the locally published archive, the updater download, and GitHub's SHA-256 `bbe5718dd3cc9d6eab6e2a26ecaafc700a326112fc7e762abe93405c2110ec07`.
 
 The extracted download passed strict ad-hoc signature and architecture checks for all seven universal executables. The canonical local app passed packaged MCP and replica checks. The native movie fixture verified frame generation, strip validation and reader reopening. All three extensions registered under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (39,604 KiB allocated). CleanOS removed and verified the Preview 39 release, build and QA scratch. **38/52 fixed checks pass (73%)**. Foreground pointer comparison of the two hover modes remains open.
+
+## Library click preference
+
+Build 144 opened a note on one click and selected it on Command-click. Scrollable now defaults to **Single click** and offers **Double click** in Appearance. Foreground packaged checks passed for default opening, Command-click multiselection, single-click selection in Double click mode, and double-click opening. The fixed acceptance sample remains **38/52 (73%)**. [Library click QA](docs/qa/library-organization.md#library-card-opening)

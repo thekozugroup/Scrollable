@@ -7,6 +7,15 @@ struct DisplaySortFixtures {
     static func main() async throws {
         precondition(ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"] != nil)
 
+        precondition(LibraryCardOpening.singleClick.opens(on: 1, modifiers: []))
+        precondition(!LibraryCardOpening.singleClick.opens(on: 2, modifiers: []))
+        precondition(!LibraryCardOpening.doubleClick.opens(on: 1, modifiers: []))
+        precondition(LibraryCardOpening.doubleClick.opens(on: 2, modifiers: []))
+        for modifiers: NSEvent.ModifierFlags in [.command, .shift, [.shift, .command], .option, .control] {
+            precondition(!LibraryCardOpening.singleClick.opens(on: 1, modifiers: modifiers))
+            precondition(!LibraryCardOpening.doubleClick.opens(on: 2, modifiers: modifiers))
+        }
+
         let model = LibraryModel()
         precondition(model.captureFilter["sort"] == "newest")
         precondition(!model.availableSorts.contains(.relevance))

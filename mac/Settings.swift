@@ -7,6 +7,7 @@ struct ScrollableSettings: View {
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
+    @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @Environment(\.openWindow) private var openWindow
@@ -105,6 +106,12 @@ struct ScrollableSettings: View {
                             Picker("On hover", selection: $videoHover) {
                                 Text("Scrub").tag(VideoHoverMode.scrub)
                                 Text("Play").tag(VideoHoverMode.play)
+                            }.pickerStyle(.segmented)
+                        }
+                        Section("Library interaction") {
+                            Picker("Open captures", selection: $cardOpening) {
+                                Text("Single click").tag(LibraryCardOpening.singleClick)
+                                Text("Double click").tag(LibraryCardOpening.doubleClick)
                             }.pickerStyle(.segmented)
                         }
                     }.formStyle(.grouped)
