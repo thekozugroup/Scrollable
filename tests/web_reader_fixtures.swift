@@ -26,6 +26,11 @@ struct WebReaderFixtures {
         let final = source.deletingLastPathComponent().appendingPathComponent("article")
         let article = try await ContentExtraction.webArticle(from: source)
         precondition(article.sourceURL == source && article.finalURL == final)
+        let coverURL = source.deletingLastPathComponent().appendingPathComponent("cover.png")
+        precondition(article.imageURL == coverURL)
+        let cover = try await ContentExtraction.webImage(from: coverURL)
+        let raster = InlineNoteImage.raster(cover)
+        precondition(raster?.width == 24 && raster?.height == 16)
         let saved = try rpc("save", try await ContentExtraction.fields(forLink: source), helper: helper, vault: vault) as! [String: Any]
         verify(saved, source: source)
         for path in ["file", "other-origin", "credentials", "download", "loop"] {
@@ -64,6 +69,24 @@ struct WebReaderFixtures {
         precondition(title == "Redirected fixture")
         let ranScript = try await view.evaluateJavaScript("document.body.dataset.live || 'blocked'") as? String
         precondition(ranScript == "blocked")
+        let screenshot = try await LiveWebSurface.screenshot(of: source)
+        let screenshotRaster = InlineNoteImage.raster(screenshot)
+        precondition(screenshotRaster.map { $0.width >= 1000 && $0.height >= 625 } == true)
+        let sample = NSBitmapImageRep(cgImage: screenshotRaster!).colorAt(x: 900, y: 500)?.usingColorSpace(.deviceRGB)
+        precondition(sample.map { $0.greenComponent > $0.redComponent + 0.2 && $0.greenComponent > $0.blueComponent + 0.15 } == true)
+        let imagePath = URL(fileURLWithPath: vault).appendingPathComponent("test-cover.png")
+        try cover.write(to: imagePath)
+        defer { try? FileManager.default.removeItem(at: imagePath) }
+        let result = try rpc("set_link_cover", ["id": saved["id"]!, "source_url": source.absoluteString,
+                                               "mode": "page", "images": ["page": imagePath.path]],
+                             helper: helper, vault: vault)
+        let captured = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: result))
+        precondition(captured.file == nil)
+        precondition(captured.link_cover == "page")
+        precondition(LinkCoverSource.image(in: captured, preferred: .screenshot)?.hasSuffix(".png") == true)
+        precondition(LinkTitleVisibility.always.visible(layoutShowsNames: false))
+        precondition(!LinkTitleVisibility.hidden.visible(layoutShowsNames: true))
+        print("Page image, website screenshot, and typed cover selection passed")
         print("Capture and WebKit followed the same-origin redirect to \(final.path)")
     }
 

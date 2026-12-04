@@ -1,16 +1,27 @@
 """Loopback-only web capture fixture. Killed by the caller before offline checks."""
 import sys
+import struct
+import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-ARTICLE = b"""<!doctype html><html><head><title>Redirected fixture</title></head>
-<body><nav>Navigation noise</nav><main><article><h1>Local reader fixture</h1>
+ARTICLE = b"""<!doctype html><html><head><title>Redirected fixture</title>
+<meta property="og:image" content="/cover.png"></head>
+<body style="background:#208844"><nav>Navigation noise</nav><main><article><h1>Local reader fixture</h1>
 <p>The offline paragraph survives shutdown.</p></article></main>
 <script>document.body.dataset.live = 'ready'</script>
 <img src="http://localhost:PORT/private-probe">
 <img src="/same-origin-probe">
 <img src="file:///etc/hosts">
 </body></html>"""
+
+
+def png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+COVER = (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 24, 16, 8, 2, 0, 0, 0))
+         + png_chunk(b"IDAT", zlib.compress((b"\x00" + b"\x20\x88\x44" * 24) * 16)) + png_chunk(b"IEND", b""))
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -34,6 +45,12 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", " attachment; filename=x.txt")
             self.end_headers()
             self.wfile.write(b"download body")
+            return
+        if self.path == "/cover.png":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.end_headers()
+            self.wfile.write(COVER)
             return
         if self.path != "/article":
             self.send_error(404)

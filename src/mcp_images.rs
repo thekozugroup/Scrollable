@@ -190,10 +190,16 @@ pub(super) fn get_previews(id: Value, mut value: Value, vault: &Path, size: u64)
     for item in items {
         let attachments = item["capture"]["attachments"]
             .as_array()
-            .into_iter()
-            .flatten();
-        for (index, attachment) in attachments.enumerate() {
-            if attachment["kind"] == scrollable::PDF_THUMBNAIL_KIND {
+            .map_or(&[][..], Vec::as_slice);
+        let cover =
+            scrollable::preferred_link_cover(item["capture"]["link_cover"].as_str(), attachments);
+        for (index, attachment) in attachments.iter().enumerate() {
+            if attachment["kind"] == scrollable::PDF_THUMBNAIL_KIND
+                || (attachment["kind"]
+                    .as_str()
+                    .is_some_and(scrollable::is_link_cover)
+                    && Some(index) != cover)
+            {
                 continue;
             }
             let Some(mut path) = attachment["path"]

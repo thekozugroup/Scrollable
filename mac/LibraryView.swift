@@ -26,6 +26,8 @@ struct LibraryView: View {
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
+    @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
+    @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
@@ -2303,7 +2305,9 @@ struct LibraryView: View {
     @ViewBuilder
     private func captureCell(_ item: Capture, mode: LibraryLayout, stackCount: Int) -> some View {
         let active = selectedIDs.contains(item.id)
-        let showsTitle = mode == .justified ? showJustifiedNames : showNames
+        let layoutShowsNames = mode == .justified ? showJustifiedNames : showNames
+        let showsTitle = mode != .list && LinkCoverSource.supported(item)
+            ? linkTitleVisibility.visible(layoutShowsNames: layoutShowsNames) : layoutShowsNames
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
@@ -2314,7 +2318,7 @@ struct LibraryView: View {
         } label: {
             Group {
                 if mode == .grid {
-                    gridTile(item, active: active)
+                    gridTile(item, active: active, showsTitle: showsTitle)
                 } else if mode != .list {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.aspectRatio(aspect(item), contentMode: .fit)
@@ -2423,7 +2427,7 @@ struct LibraryView: View {
         }
     }
 
-    private func gridTile(_ item: Capture, active: Bool) -> some View {
+    private func gridTile(_ item: Capture, active: Bool, showsTitle: Bool) -> some View {
         let ext = item.file.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
         let suffix = ext.isEmpty ? "" : "." + ext
         let filename: String
@@ -2454,7 +2458,7 @@ struct LibraryView: View {
                         RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2)
                     }
                 }
-            if showNames {
+            if showsTitle {
                 Text(filename)
                     .font(.callout)
                     .lineLimit(1)
@@ -2481,7 +2485,9 @@ struct LibraryView: View {
 
     private func preview(_ item: Capture) -> some View {
         Group {
-            if item.kind == "video", let path = item.file {
+            if LinkCoverSource.supported(item), let path = LinkCoverSource.image(in: item, preferred: preferredLinkCover) {
+                CaptureThumbnail(path: path, version: nil).id(path)
+            } else if item.kind == "video", let path = item.file {
                 LibraryVideoPreview(file: URL(fileURLWithPath: path), mode: videoHover, attachments: item.attachments ?? [])
                     .id(path)
             } else if item.kind == "image", let file = item.file {
@@ -2521,10 +2527,20 @@ struct LibraryView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
-                    preview(item)
-                        .frame(height: 140)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    if let source = activeLinkSource(item) {
+                        Menu {
+                            linkCoverActions(item, source: source)
+                        } label: {
+                            preview(item).frame(height: 140).clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .accessibilityLabel("Change cover")
+                    } else {
+                        preview(item).frame(height: 140).clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
                     Text(item.title).font(.title3.weight(.semibold)).textSelection(.enabled)
                     HStack {
                         Button { reader = item } label: { Label("Open", systemImage: "book") }
@@ -2625,6 +2641,9 @@ struct LibraryView: View {
         if let url = webURL(item) {
             Button("Open Source") { openURL(url) }
         }
+        if let source = activeLinkSource(item) {
+            Menu("Cover image") { linkCoverActions(item, source: source) }
+        }
         if let file = item.file {
             Button("Reveal File in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
@@ -2649,6 +2668,52 @@ struct LibraryView: View {
             }
             Button("Move to Trash", role: .destructive) { trash(item) }
 
+        }
+    }
+
+    private func activeLinkSource(_ item: Capture) -> URL? {
+        guard !item.trashed, LinkCoverSource.supported(item), let source = webURL(item),
+              ContentExtraction.isWebURL(source) else { return nil }
+        return source
+    }
+
+    @ViewBuilder
+    private func linkCoverActions(_ item: Capture, source: URL) -> some View {
+        Button("Upload image…") {
+            if let file = LinkCoverSource.chooseImage() {
+                model.changeLinkCover(item, selection: .custom, image: .custom) {
+                    try await LinkCoverSource.upload(file)
+                }
+            }
+        }
+        Divider()
+        Button("Use default") { model.changeLinkCover(item, useDefault: true) }
+        ForEach([LinkCoverSource.page, .screenshot, .custom], id: \.self) { kind in
+            if kind.image(in: item) != nil {
+                Button {
+                    model.changeLinkCover(item, selection: kind)
+                } label: {
+                    if item.link_cover == kind.rawValue { Label(kind.label, systemImage: "checkmark") }
+                    else { Text(kind.label) }
+                }
+            }
+        }
+        if LinkCoverSource.custom.image(in: item) != nil {
+            Button("Remove custom image", role: .destructive) {
+                model.changeLinkCover(item, useDefault: item.link_cover == LinkCoverSource.custom.rawValue,
+                                      image: .custom)
+            }
+        }
+        Divider()
+        Button("Refresh cover") {
+            model.changeLinkCover(item, image: .page) {
+                let article = try await ContentExtraction.webArticle(from: source)
+                guard let image = article.imageURL else { throw LibraryFailure("This page has no supported cover image.") }
+                return try await ContentExtraction.webImage(from: image)
+            }
+        }
+        Button(LinkCoverSource.screenshot.image(in: item) == nil ? "Take screenshot" : "Retake screenshot") {
+            model.changeLinkCover(item, image: .screenshot) { try await LiveWebSurface.screenshot(of: source) }
         }
     }
 

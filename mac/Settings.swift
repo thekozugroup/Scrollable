@@ -8,6 +8,8 @@ struct ScrollableSettings: View {
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
+    @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
+    @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("libraryCompactList") private var compactList = false
@@ -140,6 +142,17 @@ struct ScrollableSettings: View {
                             Picker("On hover", selection: $videoHover) {
                                 Text("Scrub").tag(VideoHoverMode.scrub)
                                 Text("Play").tag(VideoHoverMode.play)
+                            }.pickerStyle(.segmented)
+                        }
+                        Section("Link previews") {
+                            Picker("Default cover", selection: $preferredLinkCover) {
+                                Text("Page image").tag(LinkCoverSource.page)
+                                Text("Screenshot").tag(LinkCoverSource.screenshot)
+                            }.pickerStyle(.segmented)
+                            Picker("Show title", selection: $linkTitleVisibility) {
+                                Text("Automatic").tag(LinkTitleVisibility.automatic)
+                                Text("Always").tag(LinkTitleVisibility.always)
+                                Text("Hidden").tag(LinkTitleVisibility.hidden)
                             }.pickerStyle(.segmented)
                         }
                         Section("Library interaction") {

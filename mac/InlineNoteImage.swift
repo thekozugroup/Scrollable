@@ -80,6 +80,10 @@ enum InlineNoteImage {
 
     static func png(_ data: Data) -> Data? {
         guard let image = raster(data) else { return nil }
+        return png(image)
+    }
+
+    static func png(_ image: CGImage) -> Data? {
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, nil)

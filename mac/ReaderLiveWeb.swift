@@ -68,6 +68,30 @@ struct LiveWebSurface: NSViewRepresentable {
         return view
     }
 
+    @MainActor static func screenshot(of source: URL) async throws -> Data {
+        let coordinator = Coordinator(source: source, pendingLink: .constant(nil), failure: .constant(nil))
+        let view = makeWebView(source: source, coordinator: coordinator)
+        view.frame.size = CGSize(width: 1000, height: 625)
+        defer {
+            coordinator.stop()
+            view.stopLoading()
+            view.navigationDelegate = nil
+            view.uiDelegate = nil
+        }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while coordinator.completed == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard coordinator.completed == true else { throw LibraryFailure("The website could not be loaded for a screenshot.") }
+        let snapshot = WKSnapshotConfiguration()
+        snapshot.rect = view.bounds
+        snapshot.snapshotWidth = NSNumber(value: 1000)
+        let image = try await view.takeSnapshot(configuration: snapshot)
+        guard let raster = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let bytes = InlineNoteImage.png(raster) else { throw URLError(.cannotDecodeContentData) }
+        return bytes
+    }
+
     func updateNSView(_ view: WKWebView, context: Context) {}
 
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
@@ -92,6 +116,7 @@ struct LiveWebSurface: NSViewRepresentable {
         @Binding var failure: String?
         @Binding var finalURL: URL?
         private var loadingRules: Task<Void, Never>?
+        private(set) var completed: Bool?
 
         init(source: URL, pendingLink: Binding<URL?>, failure: Binding<String?>,
              finalURL: Binding<URL?> = .constant(nil)) {
@@ -132,7 +157,10 @@ struct LiveWebSurface: NSViewRepresentable {
                     view.configuration.userContentController.add(list)
                     view.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
                 } catch {
-                    if !Task.isCancelled { self?.failure = "Could not configure the live page." }
+                    if !Task.isCancelled {
+                        self?.failure = "Could not configure the live page."
+                        self?.completed = false
+                    }
                 }
             }
         }
@@ -147,6 +175,7 @@ struct LiveWebSurface: NSViewRepresentable {
             if decision == .offerBrowser { pendingLink = target }
             if decision == .block, action.targetFrame?.isMainFrame == true {
                 failure = "This navigation can’t be opened in the reader."
+                completed = false
             }
             decisionHandler(decision == .allow ? .allow : .cancel)
         }
@@ -158,7 +187,10 @@ struct LiveWebSurface: NSViewRepresentable {
             let http = response.response as? HTTPURLResponse
             let show = allowed == .allow && response.canShowMIMEType
                 && http.map { (200..<300).contains($0.statusCode) && !ContentExtraction.isAttachment($0) } == true
-            if !show && response.isForMainFrame { failure = "This page can’t be displayed here." }
+            if !show && response.isForMainFrame {
+                failure = "This page can’t be displayed here."
+                completed = false
+            }
             decisionHandler(show ? .allow : .cancel)
         }
 
@@ -179,6 +211,7 @@ struct LiveWebSurface: NSViewRepresentable {
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
             finalURL = view.url
             failure = nil
+            completed = true
         }
 
         func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -191,12 +224,14 @@ struct LiveWebSurface: NSViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
             failure = "The live page stopped responding."
+            completed = false
         }
 
         private func report(_ error: Error) {
             let issue = error as NSError
             if issue.domain == NSURLErrorDomain && issue.code == NSURLErrorCancelled { return }
             failure = "Could not load the live page."
+            completed = false
         }
     }
 }

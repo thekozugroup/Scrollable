@@ -162,7 +162,7 @@ fn attachment_uri(uri: &str) -> Option<(&str, usize)> {
     } else {
         suffix.strip_prefix("attachment/")?.parse::<usize>().ok()?
     };
-    (!id.is_empty() && index < 64).then_some((id, index))
+    (!id.is_empty() && index < scrollable::MAX_CAPTURE_ATTACHMENTS).then_some((id, index))
 }
 
 const NOTE_LIMIT: usize = 1024 * 1024;
@@ -1187,6 +1187,7 @@ fn handle(
                                             Some(scrollable::PDF_TEXT_KIND) => "extractedText",
                                             Some(scrollable::VIDEO_PREVIEW_STRIP_KIND) => "previewStrip",
                                             Some(scrollable::VIDEO_PREVIEW_METADATA_KIND) => "previewStripMeta",
+                                            Some(kind) if scrollable::is_link_cover(kind) => kind,
                                             _ => "original",
                                         };
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});
@@ -1257,7 +1258,14 @@ fn handle(
                                 if attachment["mimeType"].is_string() {
                                     block["mimeType"] = attachment["mimeType"].clone();
                                 }
-                                block["name"] = json!("Original attachment");
+                                block["name"] = if attachment["kind"]
+                                    .as_str()
+                                    .is_some_and(scrollable::is_link_cover)
+                                {
+                                    json!("Link cover")
+                                } else {
+                                    json!("Original attachment")
+                                };
                             }
                         }
                         return Some(response);

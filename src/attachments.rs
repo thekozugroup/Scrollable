@@ -34,8 +34,9 @@ impl Store {
             row.get(0)
         })?;
         tx.execute(
-            "DELETE FROM capture_attachments WHERE capture = ? AND (? OR kind != ?)",
-            params![seq, replace_inline_image, note_inline_image::KIND],
+            "DELETE FROM capture_attachments WHERE capture = ? AND (? OR (kind != ? AND kind NOT IN (?, ?, ?)))",
+            params![seq, replace_inline_image, note_inline_image::KIND,
+                LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind()],
         )?;
         let mut position = 0;
         for (kind, file, original) in files {
@@ -45,27 +46,22 @@ impl Store {
                 .file_name()
                 .and_then(|name| name.to_str())
                 .context("invalid managed file name")?;
+            let reserved = if kind == note_inline_image::KIND {
+                Some(MAX_ATTACHMENTS)
+            } else {
+                link_cover_position(kind)
+            };
             tx.execute(
                 "INSERT INTO capture_attachments VALUES (?,?,?,?,?)",
-                params![
-                    seq,
-                    if kind == note_inline_image::KIND {
-                        MAX_ATTACHMENTS
-                    } else {
-                        position
-                    },
-                    name,
-                    kind,
-                    original
-                ],
+                params![seq, reserved.unwrap_or(position), name, kind, original],
             )?;
-            if kind != note_inline_image::KIND {
+            if reserved.is_none() {
                 position += 1;
             }
         }
         let primary_file = files
             .iter()
-            .find(|(kind, _, _)| kind != note_inline_image::KIND);
+            .find(|(kind, _, _)| kind != note_inline_image::KIND && !is_link_cover(kind));
         let primary = primary_file
             .and_then(|(_, file, _)| file.path().file_name())
             .and_then(|name| name.to_str());

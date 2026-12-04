@@ -72,6 +72,7 @@ enum ContentExtraction {
         let finalURL: URL
         let title: String
         let body: String
+        let imageURL: URL?
 
         func readerFields(source: String) -> [String: Any] {
             ["source_url": source, "final_url": finalURL.absoluteString, "text": body]
@@ -92,12 +93,31 @@ enum ContentExtraction {
         let isHTML = response.mimeType?.lowercased() != "text/plain"
         let fallbackTitle = finalURL.host ?? finalURL.absoluteString
         let result = try isHTML ? article(from: data, encoding: response.textEncodingName, fallbackTitle: fallbackTitle) :
-            (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)))
+            (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)), nil)
         guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
-        return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1)
+        let imageURL = result.2.flatMap { URL(string: $0, relativeTo: finalURL)?.absoluteURL }
+            .flatMap { allowsWebNavigation(from: finalURL, to: $0) ? $0 : nil }
+        return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1, imageURL: imageURL)
     }
 
     static func webPage(from url: URL, allowRedirects: Bool = true) async throws -> (Data, HTTPURLResponse) {
+        try await download(from: url, allowRedirects: allowRedirects,
+                           accept: "text/html, application/xhtml+xml, text/plain", limit: byteLimit) {
+            ["text/html", "application/xhtml+xml", "text/plain"].contains($0)
+        }
+    }
+
+    static func webImage(from url: URL) async throws -> Data {
+        let (data, _) = try await download(from: url, allowRedirects: true,
+                                           accept: "image/*", limit: InlineNoteImage.maxBytes) {
+            $0.hasPrefix("image/")
+        }
+        guard let png = InlineNoteImage.png(data) else { throw URLError(.cannotDecodeContentData) }
+        return png
+    }
+
+    private static func download(from url: URL, allowRedirects: Bool, accept: String, limit: Int,
+                                 accepts: (String) -> Bool) async throws -> (Data, HTTPURLResponse) {
         guard isWebURL(url) else { throw URLError(.unsupportedURL) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -109,21 +129,19 @@ enum ContentExtraction {
 
         var request = URLRequest(url: url)
         request.httpShouldHandleCookies = false
-        request.setValue("text/html, application/xhtml+xml, text/plain", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects(source: url, allow: allowRedirects))
         guard let response = response as? HTTPURLResponse,
               let finalURL = response.url, allowsWebNavigation(from: url, to: finalURL),
               allowRedirects || finalURL == url,
               (200..<300).contains(response.statusCode), !isAttachment(response) else { throw URLError(.badServerResponse) }
 
-        let mime = response.mimeType?.lowercased()
-        let isHTML = mime == "text/html" || mime == "application/xhtml+xml"
-        guard isHTML || mime == "text/plain" else { throw URLError(.cannotDecodeContentData) }
-        guard response.expectedContentLength <= Int64(byteLimit) else { throw URLError(.dataLengthExceedsMaximum) }
+        guard let mime = response.mimeType?.lowercased(), accepts(mime) else { throw URLError(.cannotDecodeContentData) }
+        guard response.expectedContentLength <= Int64(limit) else { throw URLError(.dataLengthExceedsMaximum) }
 
         var data = Data()
         for try await byte in bytes {
-            guard data.count < byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
         return (data, response)
@@ -190,7 +208,7 @@ enum ContentExtraction {
             String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
     }
 
-    private static func article(from data: Data, encoding: String?, fallbackTitle: String) throws -> (String, String) {
+    private static func article(from data: Data, encoding: String?, fallbackTitle: String) throws -> (String, String, String?) {
         // A static HTML parser with network access disabled preserves semantic HTML elements.
         let utf8 = encoding != nil || String(data: data, encoding: .utf8) != nil
         let html = utf8 ? Data(decode(data, encoding: encoding).utf8) : data
@@ -205,11 +223,34 @@ enum ContentExtraction {
         var title = ""
         var body = ""
         var main = ""
-        collect(from: xmlDocGetRootElement(document), text: &body, title: &title, main: &main)
+        let root = xmlDocGetRootElement(document)
+        collect(from: root, text: &body, title: &title, main: &main)
         // shortcut: Prefer semantic article and main elements, revisit for site-specific boilerplate.
         let article = normalize(main)
         title = normalize(title)
-        return (title.isEmpty ? fallbackTitle : title, article.isEmpty ? normalize(body) : article)
+        return (title.isEmpty ? fallbackTitle : title, article.isEmpty ? normalize(body) : article, imageMetadata(root))
+    }
+
+    private static func imageMetadata(_ root: xmlNodePtr?) -> String? {
+        func name(_ node: xmlNodePtr) -> String? { node.pointee.name.map { String(cString: $0) } }
+        func attribute(_ node: xmlNodePtr, _ key: String) -> String? {
+            guard let bytes = xmlGetProp(node, key) else { return nil }
+            defer { xmlFree(bytes) }
+            return String(cString: bytes)
+        }
+        var section = root?.pointee.children
+        while let node = section, name(node) != "head" { section = node.pointee.next }
+        var meta = section?.pointee.children
+        var fallback: String?
+        while let node = meta {
+            meta = node.pointee.next
+            guard name(node) == "meta", let field = (attribute(node, "property") ?? attribute(node, "name"))?.lowercased(),
+                  let content = attribute(node, "content")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !content.isEmpty, content.utf8.count <= 4_096 else { continue }
+            if field == "og:image" { return content }
+            if fallback == nil, ["og:image:secure_url", "twitter:image"].contains(field) { fallback = content }
+        }
+        return fallback
     }
 
     private static let discardedElements: Set<String> = [

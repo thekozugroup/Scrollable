@@ -400,3 +400,62 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
     assert_eq!(store.call("read", &json!({"id":"cap_Colors"}))?, update);
     Ok(())
 }
+
+#[test]
+fn link_covers_have_derived_labels_and_readable_indexed_uris() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let png = root.path().join("cover.png");
+    let mut encoder = png::Encoder::new(fs::File::create(&png)?, 1, 1);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.write_header()?.write_image_data(&[80])?;
+    let url = "https://example.invalid/";
+    let capture = store.call("save", &json!({"title":"Link","url":url}))?;
+    let id = &capture["id"];
+    store.call(
+        "set_link_cover",
+        &json!({"id":id,"source_url":url,"mode":"page","images":{"custom":png,"page":png}}),
+    )?;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = root.path().join("Scrollable.app/Contents/Helpers");
+    fs::create_dir_all(&dir)?;
+    let binary = dir.join("scrollable");
+    fs::copy(env!("CARGO_BIN_EXE_scrollable"), &binary)?;
+    let helper = binary.as_path();
+    let renderer = dir.join("scrollable-preview");
+    fs::write(&renderer, "#!/bin/sh\nexec /bin/cat\n")?;
+    fs::set_permissions(&renderer, fs::Permissions::from_mode(0o700))?;
+    let reply = call(helper, &vault, "scrollable_get", json!({"ids":[id]}))?;
+    let capture = &reply["result"]["structuredContent"]["data"]["items"][0]["capture"];
+    assert!(capture.get("attachment_uri").is_none());
+    assert_eq!(capture["fileCount"], 2);
+    assert_eq!(capture["files"][0]["kind"], "link_cover_custom");
+    assert_eq!(capture["files"][1]["kind"], "link_cover_page");
+    assert_eq!(capture["files"][1]["mimeType"], "image/png");
+    assert_eq!(capture["files"][1]["width"], 1);
+    let uri = &capture["files"][1]["uri"];
+    let read = call(
+        helper,
+        &vault,
+        "scrollable_read",
+        json!({"uri":uri,"size":0}),
+    )?;
+    assert_eq!(read["result"]["content"][0]["mimeType"], "image/png");
+    let previews = call(
+        helper,
+        &vault,
+        "scrollable_get",
+        json!({"ids":[id],"include_images":true}),
+    )?;
+    let links: Vec<_> = previews["result"]["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|block| block["type"] == "resource_link")
+        .collect();
+    assert_eq!(links.len(), 1);
+    assert_eq!(&links[0]["uri"], uri);
+    assert_eq!(links[0]["name"], "Link cover");
+    Ok(())
+}

@@ -47,22 +47,26 @@ pub const VIDEO_PREVIEW_STRIP_KIND: &str = "video_preview_strip";
 pub const VIDEO_PREVIEW_METADATA_KIND: &str = "video_preview_metadata";
 
 pub fn is_derived_attachment(kind: &str) -> bool {
-    matches!(
-        kind,
-        PDF_THUMBNAIL_KIND
-            | IMAGE_COLORS_KIND
-            | IMAGE_OCR_KIND
-            | PDF_TEXT_KIND
-            | VIDEO_THUMBNAIL_KIND
-            | VIDEO_PREVIEW_STRIP_KIND
-            | VIDEO_PREVIEW_METADATA_KIND
-    )
+    is_link_cover(kind)
+        || matches!(
+            kind,
+            PDF_THUMBNAIL_KIND
+                | IMAGE_COLORS_KIND
+                | IMAGE_OCR_KIND
+                | PDF_TEXT_KIND
+                | VIDEO_THUMBNAIL_KIND
+                | VIDEO_PREVIEW_STRIP_KIND
+                | VIDEO_PREVIEW_METADATA_KIND
+        )
 }
 mod authors;
 mod backup;
 mod color_search;
 mod handoffs;
 mod link_capture;
+mod link_cover;
+pub use link_cover::{is_link_cover, preferred_link_cover, MAX_CAPTURE_ATTACHMENTS};
+use link_cover::{link_cover_position, LinkCover};
 mod note_inline_image;
 mod organization;
 mod reader_articles;
@@ -107,7 +111,7 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
     (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note";
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -142,6 +146,8 @@ struct Capture {
     opened_at: Option<i64>,
     file: Option<PathBuf>,
     attachments: Vec<attachments::Attachment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    link_cover: Option<String>,
     #[serde(skip)]
     explicit_attachments: bool,
     #[serde(skip)]
@@ -215,7 +221,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 18 {
+        if version(&db)? < 19 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -271,10 +277,13 @@ impl Store {
             if version(&tx)? == 17 {
                 tx.execute_batch(include_str!("store_v18.sql"))?;
             }
+            if version(&tx)? == 18 {
+                tx.execute_batch(include_str!("store_v19.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 18, "unsupported vault schema version {version}");
+        ensure!(version == 19, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
@@ -384,6 +393,7 @@ impl Store {
             "submit_once" => self.submit_once(args),
             "save_social_post" => self.save_social_post(args),
             "save_or_organize_link" => self.save_or_organize_link(args),
+            "set_link_cover" => self.set_link_cover(args),
             "save_sampled_color" => self.save_sampled_color(args),
             "save_voice" => {
                 let capture = self.write("save", args)?;
@@ -477,7 +487,7 @@ impl Store {
         if let Some(path) = &file {
             if attachments
                 .iter()
-                .all(|item| item.kind == note_inline_image::KIND)
+                .all(|item| item.kind == note_inline_image::KIND || is_link_cover(&item.kind))
             {
                 attachments.insert(
                     0,
@@ -524,6 +534,7 @@ impl Store {
             file,
             attachments,
             explicit_attachments,
+            link_cover: row.get(26)?,
             triage: row.get(12)?,
             due_at: row.get(13)?,
         })
@@ -1047,6 +1058,8 @@ impl Store {
             required(args, "id")?.to_owned()
         };
         let mut capture = self.read(tx, &id)?;
+        let previous_kind = capture.kind.clone();
+        let previous_url = capture.url.clone();
         for (key, field) in [
             ("title", &mut capture.title),
             ("body", &mut capture.body),
@@ -1059,6 +1072,9 @@ impl Store {
         }
         if args.contains_key("url") {
             capture.url = optional(args, "url")?.map(str::to_owned);
+        }
+        if previous_kind != capture.kind || previous_url != capture.url {
+            self.clear_link_cover(tx, &id)?;
         }
         if args.contains_key("user_note") {
             capture.user_note = optional(args, "user_note")?
@@ -1153,7 +1169,9 @@ impl Store {
                 "use attachments to replace a multi-file capture"
             );
             tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)
-                        AND (? OR kind != ?)", params![id, imported.is_some(), note_inline_image::KIND])?;
+                        AND (? OR (kind != ? AND kind NOT IN (?, ?, ?)))",
+                params![id, imported.is_some(), note_inline_image::KIND,
+                    LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind()])?;
 
             capture.file = attachment.map(|file| file.path().to_path_buf());
             let original_filename = if attachment.is_some() {

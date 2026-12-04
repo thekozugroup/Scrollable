@@ -7,7 +7,7 @@ struct PostAttachment: Codable, Equatable {
     var original_filename: String?
 
     var isOriginal: Bool {
-        !["pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
+        !kind.hasPrefix("link_cover_") && !["pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
           "video_thumbnail", "video_preview_strip", "video_preview_metadata"].contains(kind)
     }
 
@@ -27,6 +27,7 @@ struct Capture: Codable, Identifiable, Equatable {
         let text: String
     }
     var reader_article: ReaderArticle?
+    var link_cover: String?
     var annotations: [ReaderAnnotation]?
     var version: Int?
     var user_note: String?
@@ -565,8 +566,10 @@ final class LibraryModel: ObservableObject {
         if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
            ContentExtraction.isWebURL(url) {
             let kind = (fields["kind"] as? String ?? "link").lowercased()
+            var imageURL: URL?
             if ["link", "url", "article", "web"].contains(kind),
                let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
+                imageURL = article.imageURL
                 values["kind"] = fields["kind"] ?? "link"
                 values["reader_article"] = article.readerFields(source: raw)
                 let title = fields["title"] as? String ?? ""
@@ -578,6 +581,18 @@ final class LibraryModel: ObservableObject {
                 let data = try await VaultRPC.call("save_or_organize_link", values, vault: target)
                 let link = try JSONDecoder().decode(LinkResult.self, from: data)
                 didCapture(link.capture, in: target, library: library, persistent: keepReceipt, reused: link.outcome == "reused")
+                let prefersScreenshot = UserDefaults.standard.string(forKey: LinkCoverSource.preference) == LinkCoverSource.screenshot.rawValue
+                if link.outcome == "saved", imageURL != nil || prefersScreenshot {
+                    Task {
+                        if let imageURL, let image = try? await ContentExtraction.webImage(from: imageURL) {
+                            try? await saveLinkCover(link.capture, images: [.page: image], in: target, library: library)
+                        }
+                        if prefersScreenshot, target == vault, library == spaceDragLibrary,
+                           let image = try? await LiveWebSurface.screenshot(of: url) {
+                            try? await saveLinkCover(link.capture, images: [.screenshot: image], in: target, library: library)
+                        }
+                    }
+                }
                 return
             }
         }
@@ -617,6 +632,53 @@ final class LibraryModel: ObservableObject {
         var args = fields; args["id"] = id
         let target = vault
         Task { await perform("update", args, at: target) }
+    }
+
+    func changeLinkCover(_ item: Capture, selection: LinkCoverSource? = nil, useDefault: Bool = false,
+                         image: LinkCoverSource? = nil,
+                         load: (() async throws -> Data)? = nil) {
+        let target = vault, library = spaceDragLibrary
+        Task {
+            do {
+                var images: [LinkCoverSource: Data?] = [:]
+                if let image { images.updateValue(try await load?(), forKey: image) }
+                let mode: Any? = useDefault ? NSNull() : selection?.rawValue
+                try await saveLinkCover(item, mode: mode, images: images, in: target, library: library)
+            } catch {
+                if !Task.isCancelled, target == vault, library == spaceDragLibrary {
+                    self.error = "Could not change the link cover. " + error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func saveLinkCover(_ item: Capture, mode: Any? = nil, images: [LinkCoverSource: Data?],
+                               in target: URL, library: UUID) async throws {
+        guard target == vault, library == spaceDragLibrary, let source = item.url else { return }
+        try Task.checkCancellation()
+        var args: [String: Any] = ["id": item.id, "source_url": source]
+        args["mode"] = mode
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scrollable-link-cover-\(UUID())", isDirectory: true)
+        let hasImage = images.values.contains { $0 != nil }
+        if hasImage {
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+        defer { if hasImage { try? FileManager.default.removeItem(at: scratch) } }
+        var inputs: [String: Any] = [:]
+        for (role, data) in images {
+            if let data {
+                let file = scratch.appendingPathComponent(role.rawValue + ".png")
+                try data.write(to: file)
+                inputs[role.rawValue] = file.path
+            } else {
+                inputs[role.rawValue] = NSNull()
+            }
+        }
+        if !inputs.isEmpty { args["images"] = inputs }
+        _ = try await VaultRPC.call("set_link_cover", args, vault: target)
+        if target == vault, library == spaceDragLibrary { refresh() }
     }
 
     struct SpaceAppearance: Decodable {

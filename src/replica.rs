@@ -1,7 +1,10 @@
 mod areas;
 mod remote_dir;
 mod spaces;
-use super::{note_inline_image, validate_preference, validate_triage, Capture, Store};
+use super::{
+    is_link_cover, note_inline_image, reader_articles, validate_preference, validate_triage,
+    Capture, LinkCover, Store,
+};
 use anyhow::{ensure, Context, Result};
 use remote_dir::RemoteDir;
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
@@ -42,6 +45,8 @@ struct Payload {
     asset: Option<Asset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assets: Option<Vec<PostAsset>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link_cover: Option<LinkCover>,
     annotations: Vec<Annotation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     authors: Option<Vec<super::authors::Author>>,
@@ -705,7 +710,8 @@ impl Store {
                                         self.stage_replica_asset(
                                             &replica,
                                             &item.asset,
-                                            item.kind == note_inline_image::KIND,
+                                            item.kind == note_inline_image::KIND
+                                                || is_link_cover(&item.kind),
                                         )?,
                                         item.asset.original_filename.clone(),
                                     ))
@@ -750,6 +756,17 @@ impl Store {
                 if let Some(files) = files {
                     self.write_attachment_set(&tx, target, files, true)?;
                 }
+                let mode = payload
+                    .link_cover
+                    .filter(|mode| *mode != LinkCover::Default);
+                tx.execute(
+                    "UPDATE captures SET link_cover = ? WHERE id = ? AND link_cover IS NOT ?",
+                    params![
+                        mode.map(LinkCover::name),
+                        target.as_str(),
+                        mode.map(LinkCover::name)
+                    ],
+                )?;
                 if let Some(updated_at) = payload
                     .updated_at
                     .or_else(|| (!existed).then(|| payload.created_at.saturating_mul(1000)))
@@ -802,7 +819,7 @@ impl Store {
         &self,
         replica: &Replica,
         asset: &Asset,
-        inline: bool,
+        validated_png: bool,
     ) -> Result<NamedTempFile> {
         let mut source = RemoteDir::open(&replica.blobs)?.file(asset.hash.as_ref())?;
         let suffix = if asset.extension.is_empty() {
@@ -813,7 +830,7 @@ impl Store {
         let mut file = tempfile::Builder::new()
             .suffix(&suffix)
             .tempfile_in(&self.files)?;
-        let actual = if inline {
+        let actual = if validated_png {
             let bytes = note_inline_image::png_bytes(source)?;
             file.write_all(&bytes)?;
             digest(&bytes)
@@ -1047,7 +1064,27 @@ impl Revision {
                 "invalid replica Space identities"
             );
         }
+        if payload.link_cover.is_some() {
+            ensure!(
+                reader_articles::link_kind(&payload.kind)
+                    && payload.url.is_some()
+                    && payload
+                        .assets
+                        .as_ref()
+                        .is_some_and(|assets| assets.iter().any(|item| is_link_cover(&item.kind))),
+                "invalid replica link cover selection"
+            );
+        }
         if let Some(assets) = &payload.assets {
+            let mut covers = HashSet::new();
+            for item in assets.iter().filter(|item| is_link_cover(&item.kind)) {
+                ensure!(
+                    payload.link_cover.is_some()
+                        && covers.insert(&item.kind)
+                        && item.asset.extension == "png",
+                    "invalid replica link cover"
+                );
+            }
             let inline = assets
                 .iter()
                 .filter(|item| item.kind == note_inline_image::KIND)
@@ -1061,7 +1098,7 @@ impl Revision {
             ensure!(
                 payload.asset.is_none()
                     && !assets.is_empty()
-                    && assets.len() - inline <= super::attachments::MAX_ATTACHMENTS,
+                    && assets.len() - inline - covers.len() <= super::attachments::MAX_ATTACHMENTS,
                 "invalid replica attachment set"
             );
             for item in assets {
@@ -1174,6 +1211,17 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         updated_at: Some(capture.updated_at),
         asset: None,
         assets: None,
+        // Coverless links keep the legacy wire shape, even with a local preference.
+        link_cover: capture
+            .attachments
+            .iter()
+            .any(|item| is_link_cover(&item.kind))
+            .then(|| match capture.link_cover.as_deref() {
+                Some("custom") => LinkCover::Custom,
+                Some("page") => LinkCover::Page,
+                Some("screenshot") => LinkCover::Screenshot,
+                _ => LinkCover::Default,
+            }),
         annotations,
         authors: Some(capture.authors.clone()),
         attribution: capture.attribution.clone(),
