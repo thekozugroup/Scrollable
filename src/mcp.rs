@@ -696,6 +696,9 @@ fn format_agent_capture(capture: &Value) -> String {
     if let Some(body) = capture["body"].as_str().filter(|s| !s.is_empty()) {
         text.push_str(&format!("\n\n### Text context\n\n{body}"));
     }
+    if let Some(note) = capture["user_note"].as_str().filter(|s| !s.is_empty()) {
+        text.push_str(&format!("\n\n### User note\n\n{note}"));
+    }
     if let Some(article) = capture["reader_article"]["text"].as_str() {
         text.push_str(&format!("\n\n### Reader article\n\n{article}"));
     }

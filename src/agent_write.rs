@@ -22,6 +22,7 @@ impl Store {
                         | "due_at"
                         | "trashed"
                         | "add_comments"
+                        | "user_note"
                 )),
                 "unsupported receipt update"
             );

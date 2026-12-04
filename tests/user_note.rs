@@ -1,0 +1,97 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::json;
+
+#[test]
+fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let a = Store::open(&root.path().join("a"))?;
+    let capture = a.call("save", &json!({"title":"Synthetic","body":"Original body"}))?;
+    let id = capture["id"].as_str().unwrap();
+    let comment = a.call(
+        "add_annotation",
+        &json!({"id":id,"kind":"comment","text":"Existing comment"}),
+    )?;
+    let version = a.call("agent_read", &json!({"id":id}))?["version"]
+        .as_i64()
+        .unwrap();
+    let saved = a.call(
+        "receipt_update",
+        &json!({"id":id,"if_version":version,"user_note":"Personal note\nsecond line"}),
+    )?;
+    assert_eq!(saved["user_note"], "Personal note\nsecond line");
+    assert_eq!(saved["body"], "Original body");
+    assert!(a
+        .call(
+            "receipt_update",
+            &json!({"id":id,"if_version":version,"user_note":"stale"})
+        )
+        .is_err());
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_get","arguments":{"ids":[id]}}});
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut process = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args([
+            "mcp",
+            "serve",
+            "--vault",
+            root.path().join("a").to_str().unwrap(),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    writeln!(process.stdin.take().unwrap(), "{request}")?;
+    let output = process.wait_with_output()?;
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(
+        result["result"]["structuredContent"]["data"]["items"][0]["capture"]["user_note"],
+        saved["user_note"]
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args([
+            "read",
+            &format!("scrollable://open/{id}"),
+            "--vault",
+            root.path().join("a").to_str().unwrap(),
+        ])
+        .output()?;
+    let markdown = String::from_utf8(output.stdout)?;
+    assert!(markdown.contains("### User note\n\nPersonal note\nsecond line"));
+    assert_eq!(a.call("annotations", &json!({"id":id}))?, json!([comment]));
+    let exported = root.path().join("export");
+    a.call("csv_export", &json!({"path":exported}))?;
+    let b = Store::open(&root.path().join("b"))?;
+    b.call("csv_import", &json!({"path":exported}))?;
+    let read = b.call("read", &json!({"id":id}))?;
+    assert_eq!(read["user_note"], saved["user_note"]);
+    assert_eq!(read["body"], "Original body");
+    let backup = root.path().join("backup");
+    a.call("backup", &json!({"path":backup}))?;
+    let restored = Store::open(&backup)?;
+    assert_eq!(
+        restored.call("read", &json!({"id":id}))?["user_note"],
+        saved["user_note"]
+    );
+    assert_eq!(
+        restored.call("annotations", &json!({"id":id}))?,
+        json!([comment])
+    );
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared)?;
+    let peer = Store::open(&root.path().join("peer"))?;
+    a.call("sync", &json!({"path":shared}))?;
+    peer.call("sync", &json!({"path":shared}))?;
+    assert_eq!(
+        peer.call("read", &json!({"id":id}))?["user_note"],
+        saved["user_note"]
+    );
+    let current = a.call("agent_read", &json!({"id":id}))?["version"].clone();
+    a.call(
+        "receipt_update",
+        &json!({"id":id,"if_version":current,"user_note":null}),
+    )?;
+    a.call("sync", &json!({"path":shared}))?;
+    peer.call("sync", &json!({"path":shared}))?;
+    assert!(peer.call("read", &json!({"id":id}))?["user_note"].is_null());
+    Ok(())
+}

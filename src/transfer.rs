@@ -281,6 +281,7 @@ impl Store {
                 "type" => public_kind(&capture.kind, capture.file.is_some()),
                 "title" => capture.title.as_str(),
                 "description" => capture.description.as_deref().unwrap_or(""),
+                "user_note" => capture.user_note.as_deref().unwrap_or(""),
                 "source_app" => capture.source_app.as_deref().unwrap_or(""),
                 "source_url" => capture.url.as_deref().unwrap_or(""),
                 "tags" => &tags,
@@ -350,18 +351,12 @@ fn parse_row(
 
     let note = local_file(root, field("note_path"), field("note_url"))?;
     let attachment = local_file(root, field("asset_path"), field("asset_url"))?;
-    let mut body = note
+    let body = note
         .map(fs::read_to_string)
         .transpose()
         .context("read UTF-8 note")?
         .unwrap_or_default();
     let user_note = cell("user_note");
-    if !user_note.trim().is_empty() {
-        if !body.is_empty() {
-            body.push_str("\n\n");
-        }
-        body.push_str(user_note);
-    }
     let url = field("source_url");
     let title = [cell("title"), field("original_filename"), url]
         .into_iter()
@@ -461,6 +456,9 @@ fn parse_row(
         .unwrap_or(kind);
     let mut fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
         "spaces":spaces,"tags":tags,"preference":preference,"triage":triage,"due_at":due_at,"favorite":favorite});
+    if columns.contains_key("user_note") {
+        fields["user_note"] = json!((!user_note.trim().is_empty()).then_some(user_note));
+    }
     // Older exports included these headers but left the cells blank.
     for key in ["description", "source_app"] {
         if !field(key).is_empty() {
@@ -487,10 +485,7 @@ fn parse_row(
     Ok(Some(ImportRow {
         id: (!id.is_empty()).then(|| id.to_owned()),
         omitted: [
-            (
-                "body",
-                !field("note_path").is_empty() || !field("user_note").is_empty(),
-            ),
+            ("body", !field("note_path").is_empty()),
             ("title", !field("title").is_empty()),
             (
                 "favorite",
