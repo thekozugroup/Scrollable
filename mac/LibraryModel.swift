@@ -873,11 +873,13 @@ final class LibraryModel: ObservableObject {
         let search_counts: LibraryModel.SearchCounts?
     }
 
-    func saveSmartSpace(_ id: String?, name: String, filters: SmartSpace.Filters) async throws -> SmartSpace? {
+    func saveSmartSpace(_ id: String?, name: String, filters: SmartSpace.Filters,
+                        sidebarColor: String? = nil, saveColor: Bool = false) async throws -> SmartSpace? {
         let target = vault, library = spaceDragLibrary
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(filters))
         var fields: [String: Any] = ["name": name, "filters": encoded]
         fields["id"] = id
+        if saveColor { fields["sidebar_color"] = sidebarColor as Any? ?? NSNull() }
         let data = try await VaultRPC.call(id == nil ? "add_smart_view" : "update_smart_view", fields, vault: target)
         guard library == spaceDragLibrary else { return nil }
         let row = try JSONDecoder().decode(SmartSpace.self, from: data)

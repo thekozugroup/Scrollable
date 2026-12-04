@@ -35,3 +35,9 @@ Native Preview 78 filtered as the user typed. Preview 79 separates draft and app
 The packaged candidate used a disposable three-note Library. The first term returned two notes, the second narrowed the result to one, and clearing restored all three. Escape discarded the draft and then closed Search. Clicking the quoted action found its one note. Opening Inbox and returning to Library cleared the unsaved criterion. A saved two-criterion Smart Space reopened with **+1** and the same matching note. The test also confirmed that text and Yellow could coexist and that removing text kept Yellow. Build 144's live Library stayed empty with 90 entries in Trash.
 
 The signed Preview 34 UI used the same two synthetic PNGs. Return applied the coral hex suggestion, Escape left the chip visible, and clearing it restored both images. Filters → Color applied navy. Saving that filter as a Smart Space reopened the navy-only result with the same chip. The downloaded build's MCP Find returned just Coral for the coral hex on the same fixture.
+
+## Sidebar appearance in Preview 92
+
+Build 144's sidebar context menu opened an edit popover with a name field and 20 color buttons. The view started with a gray icon. The reference popover was dismissed without a change.
+
+Scrollable's editor offers 20 swatches and a default color action. The sidebar shows the chosen tint. The editor uses Scrollable's palette and window layout. The stored sidebar color is separate from the capture color filter. Schema 27 upgrades an existing vault with no sidebar color. A full vault backup retains the chosen color. Preview 91 and earlier cannot open the upgraded vault.

@@ -31,7 +31,7 @@ const FILTERS: &[&str] = &[
 impl Store {
     pub(super) fn smart_views(&self) -> Result<Value> {
         let mut statement = self.db.prepare(
-            "SELECT id, name, filters FROM smart_views ORDER BY name COLLATE NOCASE, name, id",
+            "SELECT id, name, filters, sidebar_color FROM smart_views ORDER BY name COLLATE NOCASE, name, id",
         )?;
         let rows = statement.query_map([], smart_view_row)?;
         Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
@@ -42,7 +42,7 @@ impl Store {
             return self
                 .db
                 .query_row(
-                    "DELETE FROM smart_views WHERE id = ? RETURNING id, name, filters",
+                    "DELETE FROM smart_views WHERE id = ? RETURNING id, name, filters, sidebar_color",
                     [required(args, "id")?],
                     smart_view_row,
                 )
@@ -58,12 +58,17 @@ impl Store {
             .get("filters")
             .map(|value| self.saved_filters(value))
             .transpose()?;
+        let sidebar_color = optional(args, "sidebar_color")?
+            .map(color_search::normalized)
+            .transpose()?;
+        let set_color = args.contains_key("sidebar_color");
         if op == "add_smart_view" {
             return Ok(self.db.query_row(
-                "INSERT INTO smart_views(name, filters) VALUES (?, ?) RETURNING id, name, filters",
+                "INSERT INTO smart_views(name, filters, sidebar_color) VALUES (?, ?, ?) RETURNING id, name, filters, sidebar_color",
                 params![
                     name.context("name is required")?,
-                    filters.context("filters is required")?
+                    filters.context("filters is required")?,
+                    sidebar_color
                 ],
                 smart_view_row,
             )?);
@@ -71,14 +76,15 @@ impl Store {
 
         let id = required(args, "id")?;
         ensure!(
-            name.is_some() || filters.is_some(),
-            "name or filters is required"
+            name.is_some() || filters.is_some() || set_color,
+            "name, filters or sidebar_color is required"
         );
         self.db
             .query_row(
-                "UPDATE smart_views SET name = coalesce(?, name), filters = coalesce(?, filters)
-             WHERE id = ? RETURNING id, name, filters",
-                params![name, filters, id],
+                "UPDATE smart_views SET name = coalesce(?, name), filters = coalesce(?, filters),
+                 sidebar_color = CASE WHEN ? THEN ? ELSE sidebar_color END
+             WHERE id = ? RETURNING id, name, filters, sidebar_color",
+                params![name, filters, set_color, sidebar_color, id],
                 smart_view_row,
             )
             .optional()?
@@ -159,5 +165,10 @@ fn smart_view_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     let filters: Value = serde_json::from_str(&filters).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(error))
     })?;
-    Ok(json!({"id":row.get::<_, String>(0)?, "name":row.get::<_, String>(1)?, "filters":filters}))
+    let mut view =
+        json!({"id":row.get::<_, String>(0)?, "name":row.get::<_, String>(1)?, "filters":filters});
+    if let Some(color) = row.get::<_, Option<String>>(3)? {
+        view["sidebar_color"] = json!(color);
+    }
+    Ok(view)
 }

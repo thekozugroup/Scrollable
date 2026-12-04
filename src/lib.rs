@@ -263,7 +263,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 26 {
+        if version(&db)? < 27 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -349,10 +349,13 @@ impl Store {
             if version(&tx)? == 25 {
                 tx.execute_batch(include_str!("store_v26.sql"))?;
             }
+            if version(&tx)? == 26 {
+                tx.execute_batch(include_str!("store_v27.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 26, "unsupported vault schema version {version}");
+        ensure!(version == 27, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }

@@ -29,7 +29,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
-        26
+        27
     );
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]}))?["title"],
@@ -156,5 +156,55 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         .call("delete_smart_view", &json!({"id":"missing"}))
         .is_err());
     assert_eq!(store.call("smart_views", &json!({}))?, json!([view]));
+    Ok(())
+}
+
+#[test]
+fn sidebar_color_keeps_capture_filters_and_survives_backup() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    drop(Store::open(&vault)?);
+    let database = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    database.execute_batch(
+        r##"ALTER TABLE smart_views DROP COLUMN sidebar_color;
+         INSERT INTO smart_views(id, name, filters) VALUES ('legacy', 'Legacy', '{"color":"#AA5533"}');
+         PRAGMA user_version = 26;"##,
+    )?;
+    drop(database);
+
+    let store = Store::open(&vault)?;
+    let filters = json!({"color":"#AA5533"});
+    let expected = json!({"id":"legacy","name":"Legacy","filters":filters});
+    assert_eq!(store.call("smart_views", &json!({}))?, json!([expected]));
+    let tinted = store.call(
+        "update_smart_view",
+        &json!({"id":"legacy","sidebar_color":"#abcdef"}),
+    )?;
+    assert_eq!(tinted["sidebar_color"], "#ABCDEF");
+    assert_eq!(tinted["filters"], filters);
+    assert!(store
+        .call(
+            "update_smart_view",
+            &json!({"id":"legacy","sidebar_color":"bad"})
+        )
+        .is_err());
+    let renamed = store.call(
+        "update_smart_view",
+        &json!({"id":"legacy","name":"Renamed","filters":filters}),
+    )?;
+    assert_eq!(renamed["sidebar_color"], "#ABCDEF");
+
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    assert_eq!(
+        Store::open(&backup)?.call("smart_views", &json!({}))?,
+        json!([renamed])
+    );
+    let cleared = store.call(
+        "update_smart_view",
+        &json!({"id":"legacy","sidebar_color":null}),
+    )?;
+    assert!(cleared.get("sidebar_color").is_none());
+    assert_eq!(cleared["filters"], filters);
     Ok(())
 }

@@ -26,6 +26,7 @@ struct SmartSpace: Decodable, Identifiable {
     let id: String
     let name: String
     let filters: Filters
+    let sidebar_color: String?
 
     struct Filters: Codable, Equatable {
         var scope: String?
@@ -80,6 +81,7 @@ struct SmartSpaceEditor: View {
         let viewID: String?
         var name: String
         var filters: SmartSpace.Filters
+        var sidebarColor: String? = nil
     }
 
     @State var draft: Draft
@@ -98,7 +100,10 @@ struct SmartSpaceEditor: View {
                 TextField("Name", text: $draft.name)
                     .focused($nameFocused)
                     .onSubmit { if canSave { save() } }
-                if !nameOnly { criteria }
+                if !nameOnly {
+                    sidebarAppearance
+                    criteria
+                }
             }
             if let failure { Text(failure).foregroundStyle(.red) }
             HStack {
@@ -120,6 +125,46 @@ struct SmartSpaceEditor: View {
         !busy && !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (draft.filters.color == nil || draft.filters.normalized.color != nil)
     }
+
+    private var sidebarAppearance: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Sidebar color", systemImage: "line.3.horizontal.decrease.circle")
+                .foregroundStyle(draft.sidebarColor.flatMap { CaptureSwatch(hex: $0)?.color } ?? .secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(25), spacing: 6), count: 10), spacing: 7) {
+                ForEach(Self.sidebarPalette, id: \.0) { label, hex in
+                    Button {
+                        draft.sidebarColor = hex
+                    } label: {
+                        Circle()
+                            .fill(CaptureSwatch(hex: hex)?.color ?? .secondary)
+                            .overlay {
+                                if draft.sidebarColor == hex {
+                                    Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white)
+                                }
+                            }
+                            .frame(width: 18, height: 18)
+                            .frame(width: 25, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(label)
+                    .accessibilityAddTraits(draft.sidebarColor == hex ? .isSelected : [])
+                }
+            }
+            Button("Use Default Color") { draft.sidebarColor = nil }
+                .disabled(draft.sidebarColor == nil)
+        }
+    }
+
+    private static let sidebarPalette: [(String, String)] = [
+        ("Scarlet", "#BE3C4E"), ("Coral", "#D46557"), ("Tangerine", "#C76B23"),
+        ("Marigold", "#AA790D"), ("Olive", "#858718"), ("Fern", "#54843E"),
+        ("Jade", "#15835F"), ("Teal", "#128786"), ("Sky", "#2081AE"),
+        ("Cobalt", "#3E6BC5"), ("Indigo", "#585EB8"), ("Slate", "#536778"),
+        ("Iris", "#7862BA"), ("Plum", "#964EA7"), ("Magenta", "#AD4184"),
+        ("Rose", "#BD5075"), ("Sand", "#AB8057"), ("Copper", "#9D6049"),
+        ("Wine", "#914360"), ("Graphite", "#5A5D65"),
+    ]
 
     private var criteria: some View {
         Group {
@@ -215,7 +260,8 @@ struct SmartSpaceEditor: View {
         Task {
             defer { busy = false }
             do {
-                if let view = try await model.saveSmartSpace(draft.viewID, name: draft.name, filters: draft.filters.normalized) {
+                if let view = try await model.saveSmartSpace(draft.viewID, name: draft.name,
+                    filters: draft.filters.normalized, sidebarColor: draft.sidebarColor, saveColor: !nameOnly) {
                     onSave(view)
                 }
                 dismiss()

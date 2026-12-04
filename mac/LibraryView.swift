@@ -1034,7 +1034,8 @@ struct LibraryView: View {
     }
 
     private func editSmartSpace(_ view: SmartSpace? = nil) {
-        smartSpaceEditor = SmartSpaceEditor.Draft(viewID: view?.id, name: view?.name ?? "", filters: view?.filters ?? smartFilters)
+        smartSpaceEditor = SmartSpaceEditor.Draft(viewID: view?.id, name: view?.name ?? "",
+            filters: view?.filters ?? smartFilters, sidebarColor: view?.sidebar_color)
     }
 
     private func showSavedSmartSpace(_ view: SmartSpace) {
@@ -1043,7 +1044,8 @@ struct LibraryView: View {
     }
 
     private func smartSpaceRow(_ view: SmartSpace) -> some View {
-        destination(view.name, icon: "line.3.horizontal.decrease.circle", active: smartSpaceID == view.id) {
+        destination(view.name, icon: "line.3.horizontal.decrease.circle", active: smartSpaceID == view.id,
+                    iconColor: view.sidebar_color.flatMap { CaptureSwatch(hex: $0)?.color }) {
             navigate("all", smartSpaceID: view.id, saved: view)
         }
         .contextMenu {
