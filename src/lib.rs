@@ -345,6 +345,13 @@ impl Store {
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
             "submit_once" => self.submit_once(args),
+            "save_voice" => {
+                let capture = self.write("save", args)?;
+                let version = capture.version;
+                let mut value = serde_json::to_value(capture)?;
+                value["version"] = version.into();
+                Ok(value)
+            }
             "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
             "bulk_organize" => self.organize(args),
             "list_stacks"

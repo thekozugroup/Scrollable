@@ -11,6 +11,7 @@ struct ScrollableSettings: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage("capture.groupFiles") private var groupFiles = false
     @AppStorage("voice.locale") private var voiceLocale = ""
+    @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
     @State private var query = ""
 
@@ -73,6 +74,9 @@ struct ScrollableSettings: View {
                     }.formStyle(.grouped)
                 case "voice":
                     Form {
+                        Toggle("Automatically transcribe new voice recordings", isOn: $autoVoiceTranscription)
+                        Text("After saving a voice recording, macOS asks for Speech Recognition permission on first use. Audio stays on this Mac. The recording is saved even if transcription fails.")
+                            .font(.caption).foregroundStyle(.secondary)
                         LabeledContent("Transcribe with", value: "On-device")
                         Picker("Language", selection: $voiceLocale) {
                             Text("System language").tag("")

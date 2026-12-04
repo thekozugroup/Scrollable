@@ -63,7 +63,37 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
         let vault = model.vault
         let space = model.space
         self.init(url: url) { url in
-            try await model.importTemporary(url, at: vault, space: space)
+            var fields = try await ContentExtraction.fields(for: url)
+            fields["space"] = space
+            let data = try await VaultRPC.call("save_voice", fields, vault: vault)
+            guard let saved = try? JSONDecoder().decode(Capture.self, from: data) else {
+                model.error = "Voice recording saved, but automatic transcription could not start."
+                return
+            }
+            let auto = UserDefaults.standard.bool(forKey: VoiceTranscription.preference)
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let version = object?["version"] as? Int
+            if vault == model.vault { model.refresh() }
+            guard auto else { return }
+            guard let version, let file = saved.file else {
+                model.error = "Voice recording saved, but automatic transcription could not start."
+                return
+            }
+            Task { @MainActor in
+                do {
+                    let localeName = UserDefaults.standard.string(forKey: "voice.locale") ?? ""
+                    let locale = localeName.isEmpty ? Locale.current : Locale(identifier: localeName)
+                    let transcriber = OnDeviceVoiceTranscriber()
+                    try await VoiceTranscription().run(id: saved.id, vault: vault, audio: URL(fileURLWithPath: file), version: version,
+                        transcribe: { try await transcriber.transcribe($0, locale: locale) },
+                        save: { id, vault, version, text in
+                            _ = try await VaultRPC.call("agent_update", ["id": id, "if_version": version, "body": text], vault: vault)
+                        })
+                    if vault == model.vault { model.refresh() }
+                } catch {
+                    model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) You can transcribe it from the recording."
+                }
+            }
         }
     }
 

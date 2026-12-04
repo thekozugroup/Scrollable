@@ -86,8 +86,57 @@ struct VoiceCaptureFixture {
         try await verifyPermissionLifecycle(root: root)
         if ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"] != nil {
             try await verifyImportRetry(root: root)
+            try await verifyAutomaticTranscription(root: root)
         }
         print("Voice fixture passed: Cmd-Return, pause/resume duration, single save, discard and recording error")
+    }
+
+    @MainActor private static func verifyAutomaticTranscription(root: URL) async throws {
+        let audio = root.appendingPathComponent("speech.aiff")
+        try makeAudio(audio)
+        let vault = root.appendingPathComponent("transcription-vault", isDirectory: true)
+        let saved = try await VaultRPC.call("save_voice", ["title":"Synthetic voice", "kind":"audio", "file":audio.path], vault: vault)
+        let value = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+        let id = value["id"] as! String
+        let version = value["version"] as! Int
+        let managed = URL(fileURLWithPath: value["file"] as! String)
+        let runner = VoiceTranscription()
+        var calls = 0
+        let transcribe: (URL) async throws -> String = { url in
+            calls += 1
+            precondition(url == managed && (try? Data(contentsOf: url).isEmpty) == false)
+            return "Synthetic transcript"
+        }
+        let save: (String, URL, Int, String) async throws -> Void = { id, vault, version, text in
+            _ = try await VaultRPC.call("agent_update", ["id":id,"if_version":version,"body":text], vault:vault)
+        }
+        try await runner.run(id:id, vault:vault, audio:managed, version:version, transcribe:transcribe, save:save)
+        try await runner.run(id:id, vault:vault, audio:managed, version:version, transcribe:transcribe, save:save)
+        precondition(calls == 1)
+        let after = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id":id], vault:vault))
+        precondition(after.body == "Synthetic transcript" && after.file == managed.path)
+
+        let second = try await VaultRPC.call("save_voice", ["title":"Edited voice", "kind":"audio", "file":audio.path], vault:vault)
+        let original = try JSONSerialization.jsonObject(with: second) as! [String:Any]
+        let otherID = original["id"] as! String
+        _ = try await VaultRPC.call("update", ["id":otherID,"body":"User edit"], vault:vault)
+        do {
+            try await runner.run(id:otherID, vault:vault, audio:managed, version:original["version"] as! Int, transcribe:transcribe, save:save)
+            preconditionFailure("A stale transcript must not replace the edit")
+        } catch {}
+        let edited = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id":otherID], vault:vault))
+        precondition(edited.body == "User edit" && edited.file != nil)
+        let third = try await VaultRPC.call("save_voice", ["title":"Denied voice", "kind":"audio", "file":audio.path], vault:vault)
+        let denied = try JSONSerialization.jsonObject(with: third) as! [String:Any]
+        let deniedID = denied["id"] as! String
+        do {
+            try await runner.run(id:deniedID, vault:vault, audio:managed, version:denied["version"] as! Int,
+                transcribe:{ _ in throw LibraryFailure("Speech Recognition permission is off.") }, save:save)
+            preconditionFailure("Denied transcription should fail")
+        } catch {}
+        let retained = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id":deniedID], vault:vault))
+        precondition(retained.body.isEmpty && retained.file != nil)
+        print("Automatic transcription: one submission, preserved audio and stale-edit protection passed")
     }
 
     @MainActor private static func verifyPermissionLifecycle(root: URL) async throws {
