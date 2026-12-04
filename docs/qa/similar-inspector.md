@@ -162,3 +162,23 @@ The 12 images moved to recoverable Trash. Library returned to the one pre-existi
 Build 144 displayed five related images for Spare our trees. Preview 96 raises the native Similar inspector and its linked Library results from three to up to five still images. Reopening a Like This Smart Space uses the same ranking and mode. The CLI and MCP default to three and accept a limit up to 20. The image reader keeps its compact three-image list.
 
 With the same 12 JPEGs in a disposable local vault, the foreground Swift fixture showed five Visual and five Composition results for that anchor. **Show all in library** produced the five Composition rows in their inspector order. Saving the filter as a Smart Space, navigating away and reopening kept that order. The native regression also checked source and Trash exclusion, saved Visual defaults, and agreement of the top three with CLI and MCP. The two native apps shared a five-result case. Enrollment thresholds and the complete ordering can still differ.
+
+## Save date and Similar labels in Build 144
+
+Four synthetic PNGs used one anchor, two slight shifts of the same geometric composition, and a purple and yellow checkerboard. All were captured in one batch on December 4. With the Text + images model, the anchor's Similar inspector showed Near A, Near B, and Contrast in that order. All three displayed **Saved the same day**. The model reported five captures read, four with images. The fifth active capture was the synthetic quote used in the earlier QA.
+
+| Created date changed in Info | Ordered results from Anchor | Same-day labels shown |
+| --- | --- | --- |
+| None | Near A, Near B, Contrast | All three |
+| Near A moved to November 4 | Near A, Near B, Contrast | Near B and Contrast |
+| Contrast also moved to November 4 | Near A, Near B, Contrast | Near B |
+
+Changing dates removed the same-day label while preserving membership and order in this fixture. This test holds image bytes constant and does not measure tie-breaking, which may need a larger candidate set. Build 144's Created calendar closes and saves when a day is chosen. The two edits appeared in Info immediately and changed the captures' updated timestamps. This is a calendar-day check. Timestamp precision and time-zone behavior were outside the comparison.
+
+The four images went to recoverable Trash. Library returned to the pre-existing synthetic quote. Trash increased from 105 to 109. The downloaded model and index were removed and Use in library search returned to Off.
+
+## Creation date editing in Preview 97
+
+Preview 97 opens a native calendar from **Created** in Info. Selecting another day preserves the existing local clock time when possible. The Rust write updates the creation and modification timestamps together and rejects a conflicting edit from a stale picker. The local replica format already carries creation timestamps and requires no schema migration. Imported source metadata stays in the receipt. CLI and MCP summaries use the edited date when its seconds differ from the original receipt.
+
+In the foreground Swift fixture, the keyboard selected December 3 for Near A. After refreshing the fixture by navigating away and back, the grid placed it last and Info showed December 3. The independently downloaded CLI and MCP helper read that date and ordered it first on ascending creation sort. The Rust regression also checks imported subsecond order before editing, stale writes, an idempotent retry, date filtering, propagation to an existing local peer, and a reopened backup. Exact reference time-of-day behavior and live cross-device sync remain open.
