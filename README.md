@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.48). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.49). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -21,7 +21,7 @@ For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vaul
 
 Preview 48 upgrades Scrollable vaults to schema 21 for automatic AI suggestions. Back up before upgrading. Earlier builds cannot open an upgraded vault. Saved suggestions stay in that vault and its backups. Applied title, tag and Space changes use the existing replica format. Schema 19 added link cover selection.
 
-In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Open **AI Actions** on the capture to review the result. Applying suggestions remains a separate step.
+In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Review the result in the capture inspector or open **AI Actions** to apply several suggestions together.
 
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 10 upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 

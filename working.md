@@ -810,3 +810,9 @@ All three extensions registered from `/Users/michaelwong/Developer/Scrollable/di
 ## Inline suggestion acceptance
 
 Build 144 displayed the proposed keyword below Tags. Creating the matching tag through its picker changed the keyword to a tag while the title stayed provisional. The Space picker contained no ordinary destination, so choosing an AI-suggested Space remains open in Build 144. Scrollable's new inspector applied one keyword, a Space, and a title through three independent actions. It retained the original body, a second pending keyword and the separate summary. The same Rust operation still supports applying all suggested tags from the review sheet. Rust passed 189 tests with three ignored and strict Clippy passed. **38/52 fixed checks pass (73%)**. [Reference keyword QA](docs/qa/local-provider.md#build-144-keyword-acceptance) · [Scrollable inspector QA](docs/qa/local-provider.md#preview-49-inline-review)
+
+## Preview 49 release
+
+[Download Preview 49](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.49). Tag `66feba0` adds direct inspector suggestions. The 12,505,076-byte ZIP matched the upload, GitHub download, and updater download from Preview 48. SHA-256 is `6f2a9f292931513e6c18d145ada3f1cdb4e1700f00a9dbaccf63af11e2d458ba`. The downloaded app passed strict ad-hoc verification for seven universal executables and the helper passed packaged MCP and local replica checks.
+
+All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (42,160 KiB allocated). CleanOS verified removal of the build, isolated app, test vaults, and release scratch. The loopback fixture stopped. The fixed paired sample remains **38/52 (73%)**. [Acceptance sample](docs/qa/acceptance.md)
