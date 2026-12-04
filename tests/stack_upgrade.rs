@@ -44,7 +44,18 @@ fn v13(vault: &Path, old: Option<&Path>) -> Result<()> {
         scrollable::Store::open(vault)?;
         // Recreate the schema 13 Stack state. Its stack table was lazily created.
         Connection::open(vault.join("scrollable.sqlite3"))?.execute_batch(
-            "DROP TABLE library_stack_members; DROP TABLE library_stacks; PRAGMA user_version = 13;",
+            "DROP TABLE library_stack_members; DROP TABLE library_stacks;
+             DROP TRIGGER area_replica_insert; DROP TRIGGER area_replica_delete;
+             DROP TRIGGER space_replica_insert; DROP TRIGGER space_replica_update;
+             DROP TABLE area_replica_inventory; DROP TABLE area_replica_lifetimes;
+             DELETE FROM space_replica_properties WHERE field='area_id';
+             CREATE TRIGGER space_replica_insert AFTER INSERT ON spaces BEGIN
+                 UPDATE spaces SET sync_id=lower(hex(randomblob(16))) WHERE name=NEW.name AND sync_id IS NULL;
+                 INSERT INTO space_replica_properties(id,field,clock,value)
+                 SELECT sync_id,'name',1,NEW.name FROM spaces WHERE name=NEW.name;
+             END;
+             CREATE TRIGGER space_replica_update AFTER UPDATE OF name,color,icon,area ON spaces BEGIN SELECT 1; END;
+             PRAGMA user_version = 13;",
         )?;
     }
     assert_eq!(schema(vault)?, 13);
@@ -120,7 +131,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
     let call = |op, args| rpc(new, &vault, op, args);
     let details = || call("list_stack_details", json!({}));
     let membership = call("list_stacks", json!({}))?;
-    assert_eq!(schema(&vault)?, 14);
+    assert_eq!(schema(&vault)?, 15);
     if let Some(baseline) = baseline {
         assert_eq!(membership, baseline);
     }
@@ -188,7 +199,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
         rpc(new, &empty, "list_stack_details", json!({}))?,
         json!([])
     );
-    assert_eq!(schema(&empty)?, 14);
+    assert_eq!(schema(&empty)?, 15);
     let rows = rpc(new, &empty, "list", json!({}))?;
     assert_eq!(rows.as_array().unwrap().len(), 1);
     assert_eq!(rows[0]["title"], "Unstacked");

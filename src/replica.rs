@@ -1,3 +1,4 @@
+mod areas;
 mod spaces;
 use super::{validate_preference, validate_triage, Capture, Store};
 use anyhow::{ensure, Context, Result};
@@ -100,6 +101,10 @@ struct Counts {
     spaces_published: usize,
     #[serde(skip_serializing_if = "is_zero")]
     spaces_applied: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    areas_published: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    areas_applied: usize,
     applied: usize,
     conflicts: usize,
     invalid: usize,
@@ -129,6 +134,7 @@ impl Store {
         let channel = folder.to_str().context("sync path must be UTF-8")?;
         let mut counts = Counts::default();
         let root = directory(&folder, "scrollable-replica-v1")?;
+        areas::sync(&self.db, &root, &mut counts)?;
         spaces::sync(&self.db, &root, channel, &mut counts)?;
         let records = directory(&root, "records")?;
         let blobs = directory(&root, "blobs")?;

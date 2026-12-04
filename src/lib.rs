@@ -160,7 +160,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 14 {
+        if version(&db)? < 15 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -204,10 +204,13 @@ impl Store {
             if version(&tx)? == 13 {
                 tx.execute_batch(include_str!("store_v14.sql"))?;
             }
+            if version(&tx)? == 14 {
+                tx.execute_batch(include_str!("store_v15.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 14, "unsupported vault schema version {version}");
+        ensure!(version == 15, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -319,7 +322,7 @@ impl Store {
             | "delete_stack" => self.stacks(op, args),
             "spaces" | "space_details" | "add_space" | "update_space" | "rename_space"
             | "delete_space" => self.spaces(op, args),
-            "areas" | "list_areas" | "add_area" => self.areas(op, args),
+            "areas" | "list_areas" | "add_area" | "delete_area" => self.areas(op, args),
             "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
             "resurf_preview" | "resurf_import" => {
                 self.resurf_transfer(op, Path::new(required(args, "path")?))
@@ -1057,7 +1060,7 @@ impl Store {
             spaces: Vec<String>,
         }
 
-        let behavior = if op == "add_area" {
+        let behavior = if matches!(op, "add_area" | "delete_area") {
             TransactionBehavior::Immediate
         } else {
             TransactionBehavior::Deferred
@@ -1067,6 +1070,18 @@ impl Store {
             tx.execute(
                 "INSERT OR IGNORE INTO areas(name) VALUES (?)",
                 [required(args, "name")?.trim()],
+            )?;
+        }
+        if op == "delete_area" {
+            let name = required(args, "name")?.trim();
+            ensure!(
+                tx.execute("DELETE FROM areas WHERE name=?", [name])? == 1,
+                "area not found"
+            );
+            tx.execute(
+                "INSERT INTO area_replica_lifetimes(id,name,deleted) VALUES(legacy_space_id(?),?,1)
+                ON CONFLICT(id) DO UPDATE SET deleted=1",
+                [name, name],
             )?;
         }
         let areas = {

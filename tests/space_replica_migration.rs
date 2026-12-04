@@ -84,6 +84,11 @@ fn migrates_v12_spaces_and_tracks_local_property_changes() -> Result<()> {
         properties(&db, &id)?,
         [
             property("area", 1, Some("Archive")),
+            property(
+                "area_id",
+                1,
+                Some(&format!("{:x}", Sha256::digest("Archive".as_bytes())))
+            ),
             property("color", 1, Some("#123456")),
             property("icon", 1, None),
             property("name", 1, Some("Études")),
@@ -93,11 +98,12 @@ fn migrates_v12_spaces_and_tracks_local_property_changes() -> Result<()> {
     db.execute_batch("UPDATE spaces SET color = color, icon = icon;")?;
     assert_eq!(revision(&db)?, before);
     db.execute_batch("UPDATE spaces SET color = NULL, icon = 'star'; DELETE FROM areas;")?;
-    assert_eq!(revision(&db)?, before + 3);
+    assert_eq!(revision(&db)?, before + 5);
     assert_eq!(
         properties(&db, &id)?,
         [
             property("area", 2, None),
+            property("area_id", 2, None),
             property("color", 2, None),
             property("icon", 2, Some("star")),
             property("name", 1, Some("Études")),
@@ -109,11 +115,12 @@ fn migrates_v12_spaces_and_tracks_local_property_changes() -> Result<()> {
         &json!({"name":"Études","new_name":"Renamed"}),
     )?;
     store.call("delete_space", &json!({"name":"Renamed"}))?;
-    assert_eq!(revision(&db)?, before + 5);
+    assert_eq!(revision(&db)?, before + 7);
     assert_eq!(
         properties(&db, &id)?,
         [
             property("area", 2, None),
+            property("area_id", 2, None),
             property("color", 2, None),
             property("deleted", 1, Some("1")),
             property("icon", 2, Some("star")),
@@ -131,12 +138,13 @@ fn migrates_v12_spaces_and_tracks_local_property_changes() -> Result<()> {
         properties(&db, &new_id)?,
         [
             property("area", 1, None),
+            property("area_id", 1, None),
             property("color", 1, None),
             property("icon", 1, None),
             property("name", 1, Some("Renamed")),
         ]
     );
-    assert_eq!(revision(&db)?, before + 9);
+    assert_eq!(revision(&db)?, before + 12);
     Ok(())
 }
 
