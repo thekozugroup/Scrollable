@@ -167,3 +167,7 @@ Rust Anything 5.1.1 ran the checked-in read runner against build 144 and the sig
 ## Preview 17 signed-candidate replay
 
 Rust Anything 5.1.1 replayed public Find, empty Find, List and Get requests from build 144 against the helper in the downloaded Preview 17 app. Reference self-replay passed 4/4 on raw and projected output. Scrollable passed 4/4 on projected output, and all four raw envelopes differed. Candidate helper SHA-256 is `ca543c0493ee1936bd1e1b9e96d51984d9cc6fde51c3c4c099f80f21181110fb`; reference helper SHA-256 is `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. [Pin replay](organization-replay.md#preview-17-signed-candidate)
+
+## Preview 51 historical replay
+
+The mounted Build 144 helper timed out on its first direct Find call and returned no bytes. A separate six-second Get with the installed Build 144 helper also returned no bytes. Both commands used the explicit synthetic vault. The run then used the published expanded SHA-256 baselines from Preview 9's live Build 144 comparison. Rust Anything 5.1.1 replayed the four digest checks against the downloaded Preview 51 helper. Find for `Synthetic`, the negative Find control, List, and Get all matched (4/4). This checked historical projections and produced no new live raw comparison. The temporary tool, vaults and recordings were removed.

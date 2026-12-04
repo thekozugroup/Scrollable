@@ -20,7 +20,14 @@ enum GlobalCaptureFixture {
         draft.body = " \n  "
         precondition(!draft.canSave)
         draft.body = "Synthetic text"
-        precondition(draft.canSave)
+        precondition(draft.canSave && draft.fields["title"] as? String == "Untitled")
+        draft.body = "### Synthetic subheading"
+        precondition(draft.fields["title"] as? String == "Untitled")
+        draft.body = "# Synthetic **title** 🌊\n\nThe original paragraph."
+        precondition(draft.fields["title"] as? String == "Synthetic title 🌊")
+        precondition(draft.fields["body"] as? String == draft.body)
+        draft.title = "My own title"
+        precondition(draft.fields["title"] as? String == draft.title)
 
         var chosen: [GlobalCaptureAction] = []
         let panel = GlobalCapturePanel(content: GlobalCaptureController.picker { chosen.append($0) })

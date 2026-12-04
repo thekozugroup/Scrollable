@@ -13,3 +13,9 @@ In Build 144, typing a slash at the start of an empty note opened Text, three he
 Scrollable's native editor filters the same ten block actions. The AppKit fixture checks a command after a UTF-16 emoji offset, filtering, the replacement and caret position, and ordinary slash text outside the command position. The same fixture rechecks inline image paste, undo, and saved highlight recovery. Scrollable edits Markdown source and renders it in Preview and the reader.
 
 In packaged Preview 51, slash exposed all ten actions. Typing `heading` narrowed the list to three. Down and Return inserted `## `, and a pointer selection inserted `- [ ] ` for a second line. An unmatched `/literal` remained in the draft. Saving and reading from a fresh Rust helper returned the exact stored Markdown. With the title left blank, the capture card displayed the leading Markdown heading markers. Reference-style title derivation and rich editing remain open.
+
+## Native note title
+
+With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.
+
+Scrollable uses the first level-one heading for an otherwise untitled native note and preserves explicitly entered titles. The draft fixture covers the plain paragraph, level-three heading, inline Markdown in the title, Unicode, and unchanged body.

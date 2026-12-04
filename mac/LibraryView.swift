@@ -3011,7 +3011,20 @@ struct CaptureDraft: Identifiable {
         let firstLine = body.split(whereSeparator: \.isNewline).first { line in
             !line.trimmingCharacters(in: .whitespaces).isEmpty && (!supportsInlineImage || InlineNoteImage.width(for: String(line)) == nil)
         }
-        let derivedTitle = firstLine.map { String($0.prefix(100)) } ?? "Untitled"
+        let derivedTitle: String
+        if kind == "note", cleanedURL.isEmpty {
+            let noteTitle = firstLine.flatMap { line -> String? in
+                guard line.hasPrefix("# ") else { return nil }
+                let source = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+                guard !source.isEmpty else { return nil }
+                let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnly)
+                return (try? AttributedString(markdown: source, options: options))
+                    .map { String($0.characters) } ?? source
+            }
+            derivedTitle = noteTitle.map { String($0.prefix(100)) } ?? "Untitled"
+        } else {
+            derivedTitle = firstLine.map { String($0.prefix(100)) } ?? "Untitled"
+        }
         var fields: [String: Any] = [
             "title": cleanedTitle.isEmpty ? (cleanedURL.isEmpty ? derivedTitle : cleanedURL) : cleanedTitle,
             "kind": kind,

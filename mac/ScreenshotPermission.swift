@@ -85,10 +85,12 @@ final class ScreenshotPermission: NSObject, NSWindowDelegate {
 
     private func openSettings() {
         guard isActive() else { cancel(); return }
-        if !CGRequestScreenCaptureAccess() {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-        }
+        if !CGRequestScreenCaptureAccess() { Self.openSystemSettings() }
         check()
+    }
+
+    static func openSystemSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
 
     func windowWillClose(_ notification: Notification) { cancel() }

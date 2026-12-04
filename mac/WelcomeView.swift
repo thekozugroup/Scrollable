@@ -193,10 +193,12 @@ struct WelcomeView: View {
                         Text("Access is still off. You may need to quit and reopen Scrollable after enabling it.")
                             .font(.system(size: 12))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    action("Request screen access", primary: false) {
-                        requestedScreenCapture = true
-                        screenCaptureAllowed = CGRequestScreenCaptureAccess()
+                        action("Open System Settings", primary: false, perform: ScreenshotPermission.openSystemSettings)
+                    } else {
+                        action("Request screen access", primary: false) {
+                            requestedScreenCapture = true
+                            screenCaptureAllowed = CGRequestScreenCaptureAccess()
+                        }
                     }
                 }
                 action(screenCaptureAllowed ? "Continue" : "Continue without access", primary: true) { step = .ai }
