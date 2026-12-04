@@ -16,6 +16,7 @@ All stages advertised Find, Get, and Read. Write names below omit the `resurf_` 
 | Add + Trash | create, submit, comment, update, trash | All passed | Both denied | Passed | Denied for Organize | Both passed |
 | Add + Organize | create, submit, comment, update, organize | All passed | Both passed | Passed | Passed | Both denied |
 | Organize + Trash | update, organize, trash | All denied | Both passed | Denied for Add | Denied for Add | Both passed |
+| Final Trash only | trash | All denied | Both denied | Denied for Add | Denied for Organize | Both passed |
 
 A fresh read after each mixed payload probe verified the denied requests left both fields unchanged and allowed requests changed both fields. The existing note body survived. Revocation took effect on the same PID, including direct calls to tools previously advertised. `markdown` was rejected on `resurf_update` as `invalid_input`.
 
@@ -31,6 +32,8 @@ An independent pass6 debug-helper run used an owned fresh vault and the app's ow
 
 A separate Scrollable control verified that a scoped `--allow-add`, `--allow-organize`, or `--allow-trash` flag alone leaves the process read-only. Combining `--allow-write --allow-add` limited effective writes to Add even with all three vault permissions enabled.
 
-## Open
+## Final restoration
 
-The Mac locked after the Organize + Trash stage. The initial Trash-only recording confirms that combination's discovery and sampled writes. No final live switch from Organize + Trash back to Trash-only has been made or sampled. The original GUI remains in Organize + Trash pending the operator's unlock and restoration of Add off, Organize off, Trash on. PID 84427 and its isolated vault remain available for that check.
+After unlock, the operator confirmed Add off, Organize off, and Move to Trash on. On the original PID, discovery returned Find, Get, Read, and Trash. Create, Submit, and Comment were denied for Add. Metadata Update and Organize were denied for Organize. Comment-only Update was denied for Add, and the mixed Update was denied for Organize. Trash and Restore both succeeded. A fresh Get after restore matched the prior active record's ID, note body, title, pin, tags, Spaces, and comments. The lifecycle timestamp advanced as expected.
+
+The helper exited after the probe closed stdin. The disposable probe vault and logs were removed. The reference app and mount were left open with the operator-confirmed baseline settings.
