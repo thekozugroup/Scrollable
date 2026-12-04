@@ -607,10 +607,12 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 27);
+    assert_eq!(commands.len(), 29);
     for (path, access) in [
         ("capabilities", "none"),
         ("capture create", "vault.write"),
+        ("capture open", "ui.open"),
+        ("capture reveal", "ui.open"),
         ("capture pin", "vault.write"),
         ("capture submit", "vault.write"),
         ("capture unpin", "vault.write"),
@@ -638,9 +640,6 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         assert!(syntax.contains(flag));
     }
     assert_eq!(update["aliases"][0], "edit");
-    for path in ["capture open", "capture reveal"] {
-        assert!(!commands.iter().any(|item| item["path"] == path));
-    }
     assert!(!call(&["capabilities", "--vault", "unwanted"])
         .status
         .success());
@@ -1310,6 +1309,89 @@ fn vault_current_keeps_identity_across_rename_backup_and_explicit_selection() ->
         assert_eq!(
             success(&alias, &["vault", "current", "--json"])["data"],
             moved["data"]
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn capture_ui_checks_permission_id_and_primary_before_dispatch() -> anyhow::Result<()> {
+    use scrollable::Store;
+    use serde_json::json;
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let note = store.call(
+        "save",
+        &json!({"title":"Open fixture","body":"Fixture body"}),
+    )?;
+    let note = note["id"].as_str().unwrap();
+    for action in ["open", "reveal"] {
+        let denied = run(
+            &vault,
+            &["capture", action, note, "--non-interactive", "--json"],
+        );
+        assert_eq!(denied.status.code(), Some(4));
+        assert_eq!(
+            json_output(&denied)["error"]["code"],
+            "interaction_required"
+        );
+        let absent = run(
+            &vault,
+            &[
+                "capture",
+                action,
+                "absent",
+                "--non-interactive",
+                "--allow-ui",
+                "--json",
+            ],
+        );
+        assert_eq!(absent.status.code(), Some(3));
+        assert_eq!(json_output(&absent)["error"]["code"], "not_found");
+    }
+    let primary = |id| {
+        run(
+            &vault,
+            &[
+                "capture",
+                "reveal",
+                id,
+                "--file",
+                "primary",
+                "--allow-ui",
+                "--json",
+            ],
+        )
+    };
+    let file_missing = primary(note);
+    assert_eq!(file_missing.status.code(), Some(1));
+    assert_eq!(
+        json_output(&file_missing)["error"]["code"],
+        "content_unavailable"
+    );
+    let invalid = run(
+        &vault,
+        &["capture", "reveal", note, "--file", "../outside", "--json"],
+    );
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(json_output(&invalid)["error"]["code"], "invalid_usage");
+    #[cfg(unix)]
+    {
+        let outside = root.path().join("outside.txt");
+        std::fs::write(&outside, "Fixture file")?;
+        let capture = store.call(
+            "save",
+            &json!({"title":"Bad attachment","kind":"file","file":outside}),
+        )?;
+        let file = Path::new(capture["file"].as_str().unwrap());
+        std::fs::remove_file(file)?;
+        std::os::unix::fs::symlink(&outside, file)?;
+        let rejected = primary(capture["id"].as_str().unwrap());
+        assert_eq!(rejected.status.code(), Some(1));
+        assert_eq!(
+            json_output(&rejected)["error"]["code"],
+            "content_unavailable"
         );
     }
     Ok(())

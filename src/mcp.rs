@@ -224,7 +224,7 @@ fn read_note(store: &Store, id: &str) -> Result<String> {
 
 // Open relative to the managed directory, rejecting symlinks even if they are swapped during a read.
 #[cfg(unix)]
-fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
+pub(super) fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
     use anyhow::{ensure, Context};
     use std::os::unix::fs::OpenOptionsExt;
     #[cfg(target_os = "macos")]

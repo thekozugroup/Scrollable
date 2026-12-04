@@ -2,6 +2,22 @@
 
 Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (144) in independent Swift and Rust code. Keep the library local, searchable, and accessible to agents through MCP. Record likes and dislikes as explicit user preferences.
 
+## Current parity checkpoints
+
+The fixed acceptance sample counts paired Build 144 behavior checks. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
+
+| Area | Preview 58 | Next verification |
+| --- | --- | --- |
+| Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
+| App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
+| MCP | 4/4 · 100% | Close remaining response and handoff differences |
+| CLI command availability | 26/31 · 84% | Open, capture open, reveal, installer and completions |
+| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
+| AI | 3/4 · 75% | Live configuration of all five providers |
+| Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
+| Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
+| Physical iCloud sync | 0/4 · 0% | Initial delivery, offline merges, recovery and account isolation on two Macs |
+
 ## December 3, 2026
 
 - Created the public Scrollable repository and assigned separate reference-analysis, storage, UI, and MCP work. Reference analysis supplies behavior specifications only. The app repository contains original source and synthetic test data.

@@ -315,13 +315,15 @@ final class LibraryModel: ObservableObject {
     private var meaningIDs: [String] = []
     private var reminderTimer: Timer?
 
-    init() {
+    init(vault selectedVault: URL? = nil) {
         let fallback = URL.applicationSupportDirectory.appendingPathComponent("Scrollable/Library")
         let path = ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"]
             ?? UserDefaults.standard.string(forKey: "libraryPath")
-        vault = path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fallback
-        reminderTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+        vault = selectedVault ?? path.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fallback
+        if selectedVault == nil {
+            reminderTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
         }
     }
 
@@ -370,6 +372,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func refresh() {
+        guard reminderTimer != nil else { return }
         scheduleRefresh(delay: false)
         LaterNotifications.shared.reconcile()
         WidgetBridge.shared.refresh(model: self)

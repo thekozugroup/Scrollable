@@ -102,6 +102,18 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             "vault.write",
         ),
         (
+            "capture open",
+            compatibility_usage("capture.open"),
+            &["pretty", "md", "json"][..],
+            "ui.open",
+        ),
+        (
+            "capture reveal",
+            compatibility_usage("capture.reveal"),
+            &["pretty", "md", "json"][..],
+            "ui.open",
+        ),
+        (
             "capture pin",
             compatibility_usage("capture.pin"),
             &["json"][..],

@@ -15,6 +15,15 @@ struct ScrollableApp: App {
     @State private var globalCapture: GlobalCaptureController?
     @State private var receipt = CaptureReceiptController()
     @State private var socialCapture: SocialCapture?
+    @State private var cliReader: CLIReader?
+    @State private var cliReaderLoad: Task<Void, Never>?
+
+    private struct CLIReader: Identifiable {
+        let id = UUID()
+        let capture: Capture
+        let model: LibraryModel
+    }
+
 
     var body: some Scene {
         Window("Scrollable", id: "library") {
@@ -74,7 +83,9 @@ struct ScrollableApp: App {
             }
             .onOpenURL { url in
                 guard url.scheme?.lowercased() == "scrollable" else { return }
-                if url.host == "open" {
+                if url.host == "capture-reader" {
+                    openCLIReader(url)
+                } else if url.host == "open" {
                     let id = url.lastPathComponent
                     guard !id.isEmpty, id.count <= 128 else { return }
                     model.incomingID = id
@@ -116,6 +127,22 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                 }
+            }
+            .sheet(item: $cliReader) { reader in
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(reader.model.vault.lastPathComponent)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Done") { cliReader = nil }.keyboardShortcut(.cancelAction)
+                    }
+                    .padding(12)
+                    Divider()
+                    CaptureReader(item: reader.capture)
+                        .environmentObject(reader.model)
+                        .frame(minWidth: 640, minHeight: 420)
+                }
+                .frame(idealWidth: 850, idealHeight: 650)
             }
             .sheet(item: $socialCapture) { capture in
                 SocialCaptureReview(capture: capture, model: model)
@@ -194,6 +221,28 @@ struct ScrollableApp: App {
 
         MenuBarExtra("Scrollable", systemImage: "square.stack.3d.up") {
             QuickCaptureMenu(model: model)
+        }
+    }
+
+    private func openCLIReader(_ url: URL) {
+        guard finishedWelcome, let request = CLIReaderRequest(url) else { return }
+        showLibrary(nil)
+        cliReaderLoad?.cancel()
+        cliReaderLoad = Task { @MainActor in
+            do {
+                guard request.matchesVault() else {
+                    throw LibraryFailure("The capture link’s library is unavailable or has changed.")
+                }
+                let data = try await VaultRPC.call("read", ["id": request.captureID], vault: request.vault)
+                guard !Task.isCancelled else { return }
+                guard request.matchesVault() else {
+                    throw LibraryFailure("The capture link’s library changed while opening it.")
+                }
+                let capture = try JSONDecoder().decode(Capture.self, from: data)
+                cliReader = CLIReader(capture: capture, model: LibraryModel(vault: request.vault))
+            } catch {
+                if !Task.isCancelled { model.error = error.localizedDescription }
+            }
         }
     }
 
