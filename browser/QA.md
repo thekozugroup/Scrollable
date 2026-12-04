@@ -37,3 +37,7 @@ The browser and loopback server exited. The owned ZIP, profile and all unheld bu
 A separate test explicitly directed the same kind of synthetic loopback link to the verified GitHub download of Preview 18, using separate preferences and an empty vault. **New Link** contained the expected title and URL. **Cancel** left zero captures. Reopening and choosing **Save** created one Inbox capture. A read of the disposable vault confirmed the title and exact URL. The app and loopback server exited and the test vault was removed.
 
 The browser and app legs ran separately. Browser activation of the macOS default handler and X photo downloads remain open.
+
+### Anonymous X photo discovery
+
+The normal anonymous HTML response for the [NASA Hubble test post](https://x.com/NASAHubble/status/2125612514285146264) exposed numbered same-status photo links in an article without a tweet test identifier. The Chromium source recognizes a unique matching article, validates the photo links and enclosing image blocks, and returns the photos in numeric order with the original CDN rendition selected. The live response was parsed as inert HTML. The production discovery function returned all three expected URLs, and a synthetic fixture preserved that order when the markup listed photos in reverse. An active browser tab on the same post remains a separate check. [Paired native capture](../docs/qa/reference-social.md)
