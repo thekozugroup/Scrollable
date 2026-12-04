@@ -1,8 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+meaning_only=false
+if [ "${1:-}" = "--library-meaning-only" ]; then
+    meaning_only=true
+    shift
+fi
 if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
-    echo "Usage: $0 /path/to/built/scrollable" >&2
+    echo "Usage: $0 [--library-meaning-only] /path/to/built/scrollable" >&2
     exit 2
 fi
 helper="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
@@ -40,6 +45,29 @@ cp "$root"/mac/*.swift "$work/source/"
 src="$work/source"
 tests="$root/tests"
 
+# These integration fixtures use the same source set and real helper as the app.
+sources=()
+for source in "$src"/*.swift; do
+    if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
+done
+
+run_library_meaning_fixture() {
+    # A separate bundle gives the cancellation fixture its synthetic ranker only.
+    meaning_app="$work/LibraryMeaningFixtures.app"
+    mkdir -p "$meaning_app/Contents/MacOS" "$meaning_app/Contents/Helpers"
+    cp "$helper" "$meaning_app/Contents/Helpers/scrollable"
+    cp "$tests/library_meaning_ranker.py" "$meaning_app/Contents/Helpers/scrollable-meaning"
+    chmod +x "$meaning_app/Contents/Helpers/scrollable-meaning"
+    "${swift[@]}" "${sources[@]}" "$tests/library_meaning_native_fixture.swift" \
+        -o "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
+    SCROLLABLE_VAULT="$work/library-meaning-vault" "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
+}
+
+if $meaning_only; then
+    run_library_meaning_fixture
+    exit
+fi
+
 echo "Checking macOS app sources"
 "${swift[@]}" -typecheck "$src"/*.swift
 echo "Running media and agent fixtures"
@@ -60,14 +88,8 @@ run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGe
 "$work/library_wall_fixtures" "$work"
 SHARE_FIXTURE_ROOT="$work" SHARE_SWIFT_CACHE="$SCROLLABLE_SWIFT_CACHE" "$tests/run_share_fixtures.sh"
 
-# These integration fixtures use the same source set and real helper as the app.
-sources=()
-for source in "$src"/*.swift; do
-    if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
-done
-
 # Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.
-fixture_app="$work/PreviewFixtures.app"
+fixture_app="$work/PreviewRPCFixtures.app"
 mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
 ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
 mkdir "$work/share-pdf"
@@ -80,6 +102,7 @@ SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" 
 
 "${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
+run_library_meaning_fixture
 "${swift[@]}" "${sources[@]}" "$tests/text_highlight.swift" -o "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
 

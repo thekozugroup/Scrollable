@@ -53,7 +53,8 @@ enum VaultRPC {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable")
     }
 
-    private final class Cancellation: @unchecked Sendable {
+    // Only read-only ranking is interruptible. A cancelled UI task must not kill an active write.
+    private final class RankCancellation: @unchecked Sendable {
         private let lock = NSLock()
         private var process: Process?
         private var cancelled = false
@@ -76,7 +77,7 @@ enum VaultRPC {
 
     static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
         let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
-        let cancellation = operation == "library_meaning_ids" ? Cancellation() : nil
+        let cancellation = operation == "library_meaning_ids" ? RankCancellation() : nil
         let task = Task.detached(priority: .userInitiated) {
             let process = Process()
             let stdin = Pipe(), stdout = Pipe()

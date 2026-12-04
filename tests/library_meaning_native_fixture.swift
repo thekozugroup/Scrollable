@@ -1,5 +1,6 @@
 // Build in an isolated app bundle with the normal helper and a synthetic ranker.
-// The ranker blocks briefly for "ocean" and succeeds immediately for "orchard".
+// The ranker waits for cancellation for "ocean" and succeeds immediately for "orchard".
+import Darwin
 import Foundation
 
 @main
@@ -12,12 +13,16 @@ struct LibraryMeaningNativeFixture {
         model.query = "ocean"
         // The fixture ranker writes this marker before waiting.
         let started = model.vault.appendingPathComponent("ocean-started")
-        try await waitUntil { FileManager.default.fileExists(atPath: started.path) }
+        try await waitUntil { (try? String(contentsOf: started, encoding: .utf8)).flatMap(Int32.init) != nil }
+        let worker = try String(contentsOf: started, encoding: .utf8)
+        guard let pid = Int32(worker), pid > 0 else { throw LibraryFailure("Invalid ranker PID") }
         model.query = "orchard"
         try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
         precondition(model.totalCount == 1)
         precondition(model.captureArguments["meaning_ids"] as? [String] == [id])
-        try await Task.sleep(for: .milliseconds(750))
+        try await waitUntil(attempts: 80) {
+            kill(pid, 0) == -1 && errno == ESRCH
+        }
         precondition(model.query == "orchard" && model.items.map(\.id) == [id])
         model.useMeaningInLibrary = false
         try await waitUntil { !model.loading && model.items.isEmpty }
@@ -25,8 +30,8 @@ struct LibraryMeaningNativeFixture {
         print("Library meaning fixture passed: semantic-only hit, stale request cancellation, word fallback.")
     }
 
-    @MainActor private static func waitUntil(_ predicate: () -> Bool) async throws {
-        for _ in 0..<240 {
+    @MainActor private static func waitUntil(attempts: Int = 240, _ predicate: () -> Bool) async throws {
+        for _ in 0..<attempts {
             if predicate() { return }
             try await Task.sleep(for: .milliseconds(25))
         }

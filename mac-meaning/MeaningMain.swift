@@ -19,16 +19,21 @@ enum MeaningMain {
 
     static func main() throws {
         let parent = ProcessInfo.processInfo.environment["SCROLLABLE_MEANING_PARENT"].flatMap(Int32.init)
-        func checkParent() throws {
-            if let parent, getppid() != parent { throw CancellationError() }
-        }
-        try checkParent()
+        func wasCancelled() -> Bool { parent.map { getppid() != $0 } ?? false }
+        guard !wasCancelled() else { return }
         guard let line = readLine() else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
         let request = try decoder.decode(Request.self, from: Data(line.utf8))
         guard (1...200).contains(request.capacity) else { throw CocoaError(.fileReadCorruptFile) }
         let vault = URL(fileURLWithPath: request.vault, isDirectory: true)
+        #if SCROLLABLE_FIXTURE
+        let scratch = ProcessInfo.processInfo.environment["TMPDIR"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory
+        let ranker = SemanticRanker(query: request.query, vault: vault,
+                                    cacheRoot: scratch.appendingPathComponent("MeaningCache"))
+        #else
         let ranker = SemanticRanker(query: request.query, vault: vault)
+        #endif
         var ranked = RankedSearchResults<String>(limit: request.capacity)
         var total = 0
         var hasFeatures = false
@@ -43,7 +48,7 @@ enum MeaningMain {
             }
         }
         while let line = readLine() {
-            try checkParent()
+            guard !wasCancelled() else { return }
             guard let ranker else { continue }
             let document = try decoder.decode(SemanticDocument.self, from: Data(line.utf8))
             if shortlist {
@@ -54,7 +59,7 @@ enum MeaningMain {
         }
         if let ranker, shortlist {
             for (document, _) in candidates.values {
-                try checkParent()
+                guard !wasCancelled() else { return }
                 if let score = try ranker.score(document) { add(document, score: score) }
             }
         }
