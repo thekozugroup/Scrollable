@@ -29,7 +29,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     );
     assert_eq!(store.call("smart_views", &empty)?, json!([]));
 
-    let filters = json!({"scope":"all","query":"probe","kind":"note","space":"missing-space",
+    let filters = json!({"scope":"all","query":"probe","like_this":capture["id"],"kind":"note","space":"missing-space",
         "tag":"test","area":"Research","preference":"like","source":"youtube","pinned":false,
         "created_today":true,"created_days":7,"created_since":100,"created_before":200,
         "untagged":false,"unopened":true,"has_note":true,"has_comments":true,"has_reminder":false});
@@ -45,8 +45,10 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     assert_eq!(id.len(), 36);
     assert_eq!(&id[14..15], "4");
     assert!(matches!(&id[19..20], "8" | "9" | "a" | "b"));
+    store.call("update", &json!({"id":capture["id"],"trashed":true}))?;
     let renamed = store.call("update_smart_view", &json!({"id":id,"name":"Renamed"}))?;
     assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
+    store.call("update", &json!({"id":capture["id"],"trashed":false}))?;
     drop(store);
 
     let store = Store::open(&vault)?;
@@ -91,6 +93,10 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"preference":"unknown"}),
         json!({"source":"unknown"}),
         json!({"kind":1}),
+        json!({"like_this":null}),
+        json!({"like_this":" \n "}),
+        json!({"like_this":"x".repeat(257)}),
+        json!({"related_ids":[]}),
         json!({"pinned":"yes"}),
         json!({"tag":null}),
         json!({"query":"\0"}),

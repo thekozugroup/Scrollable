@@ -100,7 +100,6 @@ struct LibraryView: View {
     @State private var inspectorVisible: Bool
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
-    @State private var relatedSourceTitle: String?
     @State private var selectRelatedResults = false
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
@@ -984,6 +983,7 @@ struct LibraryView: View {
 
     private var smartFilters: SmartSpace.Filters {
         SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
+                           like_this: model.relatedAnchorID,
                            color: model.color, kind: model.kind, space: model.space, tag: model.tag, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
@@ -1000,6 +1000,7 @@ struct LibraryView: View {
         model.space = filters.space
         model.tag = filters.tag
         model.query = filters.query ?? ""
+        model.relatedAnchorID = filters.like_this
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
         model.kind = filters.kind
         model.area = filters.area
@@ -1153,9 +1154,9 @@ struct LibraryView: View {
                     colorFilterChip(swatch)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let relatedSourceTitle {
+                if model.relatedAnchorID != nil {
                     HStack {
-                        Text("Like this: \(relatedSourceTitle)").lineLimit(1)
+                        Text("Like this: \(model.relatedAnchorTitle ?? "a capture")").lineLimit(1)
                         Button("Clear Like This Filter", systemImage: "xmark.circle.fill") { clearRelatedResults() }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -1212,8 +1213,7 @@ struct LibraryView: View {
                 }
                 .padding(.bottom, 6)
             }
-        } else if model.relatedIDs == nil,
-                  hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
             HStack {
                 Spacer()
                 Button("Save as Smart Space…") {
@@ -1492,8 +1492,7 @@ struct LibraryView: View {
             }
             if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
                 Button("Edit Smart Space…") { editSmartSpace(view) }
-            } else if model.relatedIDs == nil,
-                      hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+            } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
                 Button("Save as Smart Space…") { editSmartSpace() }
             }
         } label: {
@@ -1509,7 +1508,7 @@ struct LibraryView: View {
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
-            || model.relatedIDs != nil
+            || model.relatedAnchorID != nil
     }
 
     private func clearCaptureFilters() {
@@ -1526,17 +1525,15 @@ struct LibraryView: View {
     }
 
     private func clearRelatedResults() {
-        model.relatedIDs = nil
-        relatedSourceTitle = nil
+        model.relatedAnchorID = nil
         selectRelatedResults = false
     }
 
-    private func showRelatedResults(_ ids: [String], from item: Capture, select: Bool) {
+    private func showRelatedResults(from item: Capture, select: Bool) {
         navigate("all")
         closeSearch()
         clearCaptureFilters()
-        relatedSourceTitle = item.title.isEmpty ? "Untitled" : item.title
-        model.relatedIDs = ids
+        model.relatedAnchorID = item.id
         model.sort = .relevance
         selectRelatedResults = select
     }
@@ -2693,7 +2690,7 @@ struct LibraryView: View {
                         if model.items.contains(where: { $0.id == id }) { selectOnly(id) }
                         model.incomingID = id
                     },
-                    showInLibrary: { showRelatedResults($0, from: item, select: $1) }
+                    showInLibrary: { showRelatedResults(from: item, select: $0) }
                 )
                 .id(model.vault.appendingPathComponent(item.id))
             } else {

@@ -191,7 +191,7 @@ final class LibraryModel: ObservableObject {
         guard threshold != meaningThreshold else { return }
         meaningThreshold = threshold
         UserDefaults.standard.set(threshold, forKey: MeaningThreshold.preference)
-        if useMeaningInLibrary && Self.hasTextQuery(query) { scheduleRefresh() }
+        if relatedAnchorID != nil || (useMeaningInLibrary && Self.hasTextQuery(query)) { scheduleRefresh() }
     }
 
     @Published var query = "" {
@@ -203,15 +203,19 @@ final class LibraryModel: ObservableObject {
             else { resultSource = .all }
         }
     }
-    @Published var relatedIDs: [String]? {
+    @Published var relatedAnchorID: String? {
         didSet {
-            guard oldValue != relatedIDs else { return }
-            if (oldValue == nil) != (relatedIDs == nil), !Self.hasTextQuery(query), color == nil {
+            guard oldValue != relatedAnchorID else { return }
+            rankedRelatedIDs = []
+            relatedAnchorTitle = nil
+            if (oldValue == nil) != (relatedAnchorID == nil), !Self.hasTextQuery(query), color == nil {
                 resetSearchSort()
             }
             scheduleRefresh()
         }
     }
+    @Published private(set) var relatedAnchorTitle: String?
+    private var rankedRelatedIDs: [String] = []
     @Published var color: String? {
         didSet {
             guard oldValue != color else { return }
@@ -242,7 +246,7 @@ final class LibraryModel: ObservableObject {
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private var isSearching: Bool { relatedIDs != nil || color != nil || Self.hasTextQuery(query) }
+    private var isSearching: Bool { relatedAnchorID != nil || color != nil || Self.hasTextQuery(query) }
 
     private func resetSearchSort() {
         searchSort = nil
@@ -375,6 +379,7 @@ final class LibraryModel: ObservableObject {
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
+        relatedAnchorID = nil
         scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
@@ -423,7 +428,7 @@ final class LibraryModel: ObservableObject {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
-        filter["like_this"] = relatedIDs.map { $0.joined(separator: ",") }
+        filter["like_this"] = relatedAnchorID
         filter["color"] = color
         filter["space"] = space
         filter["area"] = area
@@ -443,7 +448,7 @@ final class LibraryModel: ObservableObject {
         var args: [String: Any] = captureFilter
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "like_this")
-        if let relatedIDs { args["related_ids"] = relatedIDs }
+        if relatedAnchorID != nil { args["related_ids"] = rankedRelatedIDs }
         args.removeValue(forKey: "created_days")
         args.removeValue(forKey: "created_today")
         if useMeaningInLibrary && Self.hasTextQuery(query) {
@@ -479,6 +484,28 @@ final class LibraryModel: ObservableObject {
         args["offset"] = append ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
+            if !append, let anchor = relatedAnchorID {
+                let item = try await relatedCapture(anchor, vault: target)
+                let matches: [String]
+                if let item {
+                    do {
+                        matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
+                                                                        threshold: meaningThreshold).items.map(\.id)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        guard generation == number, !Task.isCancelled, vault == target else { return }
+                        self.error = "Could not compare related captures. \(error.localizedDescription)"
+                        matches = []
+                    }
+                } else {
+                    matches = []
+                }
+                guard generation == number, !Task.isCancelled, vault == target else { return }
+                relatedAnchorTitle = item.map { $0.title.isEmpty ? "Untitled" : $0.title }
+                rankedRelatedIDs = matches
+                args["related_ids"] = matches
+            }
             if !append, useMeaningInLibrary, Self.hasTextQuery(query) {
                 var search = args
                 search["meaning_threshold"] = meaningThreshold
@@ -520,6 +547,11 @@ final class LibraryModel: ObservableObject {
             self.error = error.localizedDescription
         }
         if generation == number { loading = false }
+    }
+
+    private func relatedCapture(_ id: String, vault: URL) async throws -> Capture? {
+        let data = try await VaultRPC.call("list", ["scope": "all", "related_ids": [id], "limit": 1], vault: vault)
+        return try JSONDecoder().decode([Capture].self, from: data).first
     }
 
     func save(_ fields: [String: Any], detectSocial: Bool = true) {

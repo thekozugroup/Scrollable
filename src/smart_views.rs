@@ -5,6 +5,7 @@ const MAX_QUERY_BYTES: usize = 4096;
 const FILTERS: &[&str] = &[
     "scope",
     "query",
+    "like_this",
     "kind",
     "color",
     "space",
@@ -102,6 +103,12 @@ impl Store {
                         .as_i64()
                         .is_some_and(|days| (1..=i64::MAX / 86_400).contains(&days)),
                     "created_days must be a positive integer that fits in seconds"
+                ),
+                "like_this" => ensure!(
+                    value.as_str().is_some_and(|id| !id.trim().is_empty()
+                        && id.len() <= 256
+                        && !id.chars().any(char::is_control)),
+                    "like_this must be a valid capture ID"
                 ),
                 _ => ensure!(value.is_string(), "{key} must be a string"),
             }

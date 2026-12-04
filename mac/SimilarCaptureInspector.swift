@@ -7,18 +7,12 @@ struct SimilarCaptureInspector: View {
     let vault: URL
     let threshold: Double
     let openCapture: (String) -> Void
-    let showInLibrary: ([String], Bool) -> Void
-    @State private var matches: [Match]?
+    let showInLibrary: (Bool) -> Void
+    @State private var matches: [SimilarCaptureSearch.Match]?
     @State private var notice: String?
     @State private var error: String?
     @State private var cancelled = false
     @State private var retry = 0
-
-    private struct Match: Identifiable {
-        let id: String
-        let title: String
-        let image: URL?
-    }
 
     private struct Request: Equatable {
         let item: Capture
@@ -59,9 +53,9 @@ struct SimilarCaptureInspector: View {
                     }
                     if !matches.isEmpty {
                         HStack {
-                            Button("Show all in library") { showInLibrary(matches.map(\.id), false) }
+                            Button("Show all in library") { showInLibrary(false) }
                             Spacer()
-                            Button("Select") { showInLibrary(matches.map(\.id), true) }
+                            Button("Select") { showInLibrary(true) }
                         }
                     }
                 } else {
@@ -84,32 +78,40 @@ struct SimilarCaptureInspector: View {
         notice = nil
         error = nil
         do {
-            if item.kind == "image", let path = item.file {
-                let images = try await VaultImageSearch.shared.search(itemID: item.id,
-                    file: URL(fileURLWithPath: path), vault: vault)
-                try Task.checkCancellation()
-                matches = images.map { Match(id: $0.id, title: $0.title, image: $0.file) }
-            } else {
-                let query = [String(item.title.prefix(100)), item.user_note, item.body,
-                             item.reader_article?.text].compactMap { $0 }.map { $0.prefix(512) }.joined(separator: " ")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !query.isEmpty else {
-                    matches = []
-                    return
-                }
-                let result = try await SemanticTextSearch.shared.search(
-                    query: String(query.prefix(512)), vault: vault, threshold: threshold, excluding: item.id)
-                try Task.checkCancellation()
-                notice = result.notice.map { _ in "A local text comparison is unavailable for this capture." }
-                matches = result.notice == nil
-                    ? result.results.map { Match(id: $0.id, title: $0.title, image: nil) }
-                    : []
-            }
+            let result = try await SimilarCaptureSearch.matches(for: item, vault: vault, threshold: threshold)
+            try Task.checkCancellation()
+            matches = result.items
+            notice = result.notice
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
             self.error = "Could not compare related captures. \(error.localizedDescription)"
         }
+    }
+}
+
+enum SimilarCaptureSearch {
+    struct Match: Identifiable {
+        let id: String
+        let title: String
+        let image: URL?
+    }
+
+    static func matches(for item: Capture, vault: URL, threshold: Double) async throws -> (items: [Match], notice: String?) {
+        guard !item.trashed else { return ([], nil) }
+        if item.kind == "image", let path = item.file {
+            let images = try await VaultImageSearch.shared.search(itemID: item.id,
+                file: URL(fileURLWithPath: path), vault: vault)
+            return (images.map { Match(id: $0.id, title: $0.title, image: $0.file) }, nil)
+        }
+        let query = [String(item.title.prefix(100)), item.user_note, item.body, item.reader_article?.text]
+            .compactMap { $0 }.map { $0.prefix(512) }.joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return ([], nil) }
+        let result = try await SemanticTextSearch.shared.search(
+            query: String(query.prefix(512)), vault: vault, threshold: threshold, excluding: item.id)
+        guard result.notice == nil else { return ([], "A local text comparison is unavailable for this capture.") }
+        return (result.results.map { Match(id: $0.id, title: $0.title, image: nil) }, nil)
     }
 }
 

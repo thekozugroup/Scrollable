@@ -30,6 +30,7 @@ struct SmartSpace: Decodable, Identifiable {
     struct Filters: Codable, Equatable {
         var scope: String?
         var query: String?
+        var like_this: String?
         var color: String?
         var kind: String?
         var space: String?
@@ -114,6 +115,9 @@ struct SmartSpaceEditor: View {
 
     private var criteria: some View {
         Group {
+            if draft.filters.like_this != nil {
+                Button("Remove Like This Filter") { draft.filters.like_this = nil }
+            }
             TextField("Search", text: Binding(get: { draft.filters.query ?? "" }, set: { draft.filters.query = $0.isEmpty ? nil : $0 }))
             TextField("Color", text: Binding(
                 get: { draft.filters.color ?? "" },
