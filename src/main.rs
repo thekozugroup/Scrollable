@@ -166,6 +166,12 @@ fn run() -> Result<()> {
             },
         );
     }
+    if let Some(selector) = fields.get("space").and_then(Value::as_str) {
+        fields.insert(
+            "space".into(),
+            json!(store.resolve_space_selector(selector, command != "find")?),
+        );
+    }
     let op = match command.as_str() {
         "find" => {
             if positional.len() > 1 {
@@ -672,9 +678,7 @@ fn execute_compat(
             options.insert("file".into(), json!(path));
             options.insert("kind".into(), json!(attachment_kind(path)));
             let create_spaces = options.remove("create_spaces").is_some();
-            if !create_spaces {
-                check_spaces(&store, options.get("spaces"))?;
-            }
+            resolve_spaces(&store, options.get_mut("spaces"), create_spaces)?;
             let capture = store.call("save", &Value::Object(options))?;
             json!({"capture": capture_output(capture, false), "outcome": "created"})
         }
@@ -698,6 +702,8 @@ fn execute_compat(
                 {
                     return Ok((Value::Null, Value::Null, Some(error)));
                 }
+            } else {
+                resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
             let (captures, pagination) = list_compat(&store, options)?;
             if paths {
@@ -804,8 +810,8 @@ fn execute_compat(
                 options.insert("favorite".into(), json!(command == "capture.pin"));
             }
             ensure!(!options.is_empty(), "capture update requires a change");
-            check_spaces(&store, options.get("add_spaces"))?;
-            check_spaces(&store, options.get("remove_spaces"))?;
+            resolve_spaces(&store, options.get_mut("add_spaces"), false)?;
+            resolve_spaces(&store, options.get_mut("remove_spaces"), false)?;
             if let Some(triage) = options.get("triage").and_then(Value::as_str) {
                 let (state, due) = match triage {
                     "inbox" => ("inbox", Value::Null),
@@ -925,14 +931,13 @@ fn capture_comments(store: &Store, id: &Value) -> Result<Vec<Value>> {
     Ok(annotations)
 }
 
-fn check_spaces(store: &Store, names: Option<&Value>) -> Result<()> {
-    if let Some(names) = names.and_then(Value::as_array) {
-        let spaces: Vec<String> = serde_json::from_value(store.call("spaces", &json!({}))?)?;
-        for name in names.iter().filter_map(Value::as_str) {
-            ensure!(
-                spaces.iter().any(|space| space == name.trim()),
-                "space does not exist: {name}"
-            );
+fn resolve_spaces(store: &Store, names: Option<&mut Value>, allow_new: bool) -> Result<()> {
+    if let Some(names) = names.and_then(Value::as_array_mut) {
+        for name in names {
+            *name = json!(store.resolve_space_selector(
+                name.as_str().context("invalid Space selector")?,
+                allow_new
+            )?);
         }
     }
     Ok(())

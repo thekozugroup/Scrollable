@@ -97,10 +97,35 @@ fn public_space_ids_match_capture_summaries_after_rename_and_reopen() {
         ],
     );
     assert_eq!(by_id["data"]["items"].as_array().unwrap().len(), 1);
+    let legacy_find = success(
+        &vault,
+        &["find", "Identifiers", "--space", first.as_str().unwrap()],
+    );
+    assert_eq!(legacy_find.as_array().unwrap().len(), 1);
+    success(
+        &vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--remove-space",
+            first.as_str().unwrap(),
+        ],
+    );
+    success(
+        &vault,
+        &[
+            "capture",
+            "update",
+            id,
+            "--add-space",
+            first.as_str().unwrap(),
+        ],
+    );
     let legacy = success(&vault, &["capture", "get", id]);
     assert_eq!(
         legacy["data"]["items"][0]["capture"]["spaces"],
-        json!(["Renamed", "Second"])
+        json!(["Second", "Renamed"])
     );
 }
 

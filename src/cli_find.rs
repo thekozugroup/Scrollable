@@ -394,7 +394,7 @@ impl SourceDates {
 
 pub(super) fn resolve_filters(
     store: &Store,
-    space_ids: &HashMap<String, String>,
+    _space_ids: &HashMap<String, String>,
     options: &mut Map<String, Value>,
 ) -> Result<Option<Value>> {
     for (key, registry, label) in [("tags", "tags", "tag"), ("spaces", "spaces", "Space")] {
@@ -405,9 +405,22 @@ pub(super) fn resolve_filters(
         for selector in selectors {
             let name = selector.as_str().context("invalid filter name")?;
             if key == "spaces" {
-                if let Some((canonical, _)) = space_ids.iter().find(|(_, id)| id.as_str() == name) {
-                    *selector = json!(canonical);
-                    continue;
+                match store.resolve_space_selector(name, false) {
+                    Ok(canonical) => {
+                        *selector = json!(canonical);
+                        continue;
+                    }
+                    Err(error) => {
+                        let message = error.to_string();
+                        let code = if message.contains("ambiguous") {
+                            "ambiguous_selector"
+                        } else {
+                            "not_found"
+                        };
+                        return Ok(Some(
+                            json!({"code":code,"message":message,"details":{"selector":name},"retryable":false}),
+                        ));
+                    }
                 }
             }
             let exact = available

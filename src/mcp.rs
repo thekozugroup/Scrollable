@@ -318,6 +318,18 @@ fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Valu
 }
 
 fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> Result<Value> {
+    if let Some(spaces) = options.get_mut("spaces").and_then(Value::as_array_mut) {
+        for space in spaces {
+            let selector = space
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("invalid Space selector"))?;
+            match store.resolve_space_selector(selector, false) {
+                Ok(name) => *space = json!(name),
+                Err(error) if error.to_string().contains("does not exist") => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
     let limit = options.get("limit").and_then(Value::as_u64).unwrap_or(20);
     ensure!(
         (1..=200).contains(&limit),
@@ -821,6 +833,19 @@ fn handle(
                 }
             }
             let mut mapped = arguments.clone();
+            if name == "search" {
+                if let Some(selector) = mapped.get("space").and_then(Value::as_str) {
+                    match store.resolve_space_selector(selector, false) {
+                        Ok(space) => mapped["space"] = json!(space),
+                        Err(e) if e.to_string().contains("does not exist") => {}
+                        Err(e) => {
+                            return Some(
+                                json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":e.to_string()}],"isError":true}}),
+                            )
+                        }
+                    }
+                }
+            }
             let op = match name {
                 "search" => "list",
                 "scrollable_find" => {
@@ -1055,17 +1080,45 @@ fn handle(
                                     } else {
                                         value
                                     });
-                            let args = if kind == "text" {
+                            let mut args = if kind == "text" {
                                 json!({"title":title,"kind":"note","body":value})
                             } else {
                                 json!({"title":title,"kind":"link","url":value})
                             };
-                            match item.get("retry_key") {
-                                None => store.call("save", &args),
-                                Some(key) => store
-                                    .call("submit_once", &json!({"retry_key":key,"capture":args})),
+                            let selectors = item
+                                .pointer("/organization/spaceIDs")
+                                .or_else(|| item.pointer("/organization/spaceIds"));
+                            let resolved = selectors
+                                .map(|value| -> Result<Vec<String>> {
+                                    value
+                                        .as_array()
+                                        .ok_or_else(|| {
+                                            anyhow::anyhow!("spaceIDs must be an array")
+                                        })?
+                                        .iter()
+                                        .map(|space| {
+                                            store.resolve_space_selector(
+                                                space.as_str().ok_or_else(|| {
+                                                    anyhow::anyhow!("invalid Space selector")
+                                                })?,
+                                                false,
+                                            )
+                                        })
+                                        .collect()
+                                })
+                                .transpose();
+                            if let Ok(Some(spaces)) = &resolved {
+                                args["spaces"] = json!(spaces);
                             }
-                            .map_err(|e| format!("{e:#}"))
+                            resolved
+                                .and_then(|_| match item.get("retry_key") {
+                                    None => store.call("save", &args),
+                                    Some(key) => store.call(
+                                        "submit_once",
+                                        &json!({"retry_key":key,"capture":args}),
+                                    ),
+                                })
+                                .map_err(|e| format!("{e:#}"))
                         } else {
                             Err("unsupported or empty content".to_string())
                         };

@@ -56,6 +56,110 @@ fn mcp_capture_space_ids_survive_rename_and_reopen() {
 }
 
 #[test]
+fn mcp_space_selectors_roundtrip_without_creating_id_names() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    std::fs::write(
+        vault.path().join("agent-permissions.json"),
+        r#"{"add":true,"organize":true}"#,
+    )
+    .unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    store
+        .call("add_space", &json!({"name":"Original"}))
+        .unwrap();
+    let id = store.space_identities().unwrap()["Original"].clone();
+    let capture = store.call("save", &json!({"title":"Selector"})).unwrap();
+    store
+        .call(
+            "rename_space",
+            &json!({"name":"Original","new_name":"Renamed"}),
+        )
+        .unwrap();
+    let call = |name: &str, arguments: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
+        serde_json::from_slice(
+            &run(
+                &["mcp", "serve", "--allow-write", "--vault", path],
+                &request,
+            )
+            .stdout,
+        )
+        .unwrap()
+    };
+    for create in [false, true] {
+        let update = call(
+            "scrollable_update",
+            json!({"id":capture["id"],"add_spaces":[id],"create_spaces":create}),
+        );
+        assert!(update["result"]["isError"].is_null(), "{update}");
+        assert_eq!(
+            store.call("read", &json!({"id":capture["id"]})).unwrap()["spaces"],
+            json!(["Renamed"])
+        );
+        let find = call("scrollable_find", json!({"spaces":[id]}));
+        assert_eq!(
+            find["result"]["structuredContent"]["data"]["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let remove = call(
+            "scrollable_update",
+            json!({"id":capture["id"],"remove_spaces":[id]}),
+        );
+        assert!(remove["result"]["isError"].is_null(), "{remove}");
+    }
+    let submit = call(
+        "scrollable_submit",
+        json!({"request":{"items":[{"id":"submitted","content":{"kind":"text","text":"Submitted"},"organization":{"spaceIDs":[id]}}]}}),
+    );
+    let submitted = &submit["result"]["structuredContent"]["items"][0];
+    assert_eq!(submitted["ok"], true);
+    assert_eq!(submitted["capture"]["spaces"], json!(["Renamed"]));
+    let unknown = "0123456789abcdef0123456789abcdef";
+    for missing in [unknown, "Missing Smoke Space"] {
+        let find = call("scrollable_find", json!({"spaces":[missing]}));
+        assert_eq!(find["result"]["structuredContent"]["ok"], true, "{find}");
+        assert_eq!(
+            find["result"]["structuredContent"]["data"]["items"],
+            json!([])
+        );
+    }
+    let rejected = call(
+        "scrollable_update",
+        json!({"id":capture["id"],"add_spaces":[unknown],"create_spaces":true}),
+    );
+    assert_eq!(rejected["result"]["isError"], true);
+    assert_eq!(
+        store.call("spaces", &json!({})).unwrap(),
+        json!(["Renamed"])
+    );
+    store.call("add_space", &json!({"name":id})).unwrap();
+    let ambiguous = call(
+        "scrollable_update",
+        json!({"id":capture["id"],"add_spaces":[id],"create_spaces":true}),
+    );
+    assert_eq!(ambiguous["result"]["isError"], true);
+    assert_eq!(
+        store.call("read", &json!({"id":capture["id"]})).unwrap()["spaces"],
+        json!([])
+    );
+    let literal = "ffffffffffffffffffffffffffffffff";
+    store.call("add_space", &json!({"name":literal})).unwrap();
+    let added = call(
+        "scrollable_update",
+        json!({"id":capture["id"],"add_spaces":[literal]}),
+    );
+    assert!(added["result"]["isError"].is_null(), "{added}");
+    assert_eq!(
+        store.call("read", &json!({"id":capture["id"]})).unwrap()["spaces"],
+        json!([literal])
+    );
+}
+
+#[test]
 fn prefixed_mcp_triage_is_public_spelling() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();

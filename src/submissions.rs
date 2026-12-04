@@ -1,4 +1,4 @@
-use super::{attachments::StagedAttachment, Store};
+use super::{attachments::StagedAttachment, resolve_space_selector, Store};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
@@ -273,19 +273,30 @@ impl Store {
                     }
                 },
             };
-            let state = match fields {
-                Ok(mut fields) => {
-                    if let Some(organization) = item.organization {
-                        if let Some(tags) = organization.tags {
-                            fields["tags"] = json!(tags);
-                        }
-                        if let Some(spaces) = organization.space_ids {
-                            fields["spaces"] = json!(spaces
-                                .into_iter()
-                                .filter(|space| !space.trim().is_empty())
-                                .collect::<Vec<_>>());
-                        }
+            let fields = fields.and_then(|mut fields| {
+                if let Some(organization) = item.organization {
+                    if let Some(tags) = organization.tags {
+                        fields["tags"] = json!(tags);
                     }
+                    if let Some(spaces) = organization.space_ids {
+                        let resolved = spaces
+                            .iter()
+                            .map(|space| resolve_space_selector(&tx, space, true))
+                            .collect::<Result<Vec<_>>>()
+                            .map_err(|_| {
+                                (
+                                    "invalidInput",
+                                    "A Space selector is missing or ambiguous.",
+                                    false,
+                                )
+                            })?;
+                        fields["spaces"] = json!(resolved);
+                    }
+                }
+                Ok(fields)
+            });
+            let state = match fields {
+                Ok(fields) => {
                     let existing: Option<String> = if let Some(hash) = &digest {
                         tx.query_row(
                             "SELECT c.id FROM cli_submission_assets a JOIN captures c ON c.id = a.capture_id

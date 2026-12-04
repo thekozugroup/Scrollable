@@ -3,6 +3,41 @@ use serde_json::{json, Value};
 use std::{fs, process::Command};
 
 #[test]
+fn submit_resolves_stable_space_ids_and_rejects_unknown_ids_per_item() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault)?;
+    store.call("add_space", &json!({"name":"Old"}))?;
+    let id = store.space_identities()?["Old"].clone();
+    store.call("rename_space", &json!({"name":"Old","new_name":"New"}))?;
+    let request = json!({"requestID":"space-ids","items":[
+        {"id":"good","content":{"kind":"text","text":"Good"},"organization":{"spaceIDs":[id]}},
+        {"id":"bad","content":{"kind":"text","text":"Bad"},"organization":{"spaceIDs":["0123456789abcdef0123456789abcdef"]}}
+    ]});
+    let path = root.path().join("request.json");
+    fs::write(&path, serde_json::to_vec(&request)?)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["capture", "submit", "--vault"])
+        .arg(&vault)
+        .arg("--request")
+        .arg(&path)
+        .arg("--json")
+        .output()?;
+    assert_eq!(output.status.code(), Some(6));
+    let result: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(result["data"]["counts"], json!({"saved":1,"rejected":1}));
+    assert_eq!(
+        store.call(
+            "read",
+            &json!({"id":result["data"]["items"][0]["captureID"]})
+        )?["spaces"],
+        json!(["New"])
+    );
+    assert_eq!(store.call("spaces", &json!({}))?, json!(["New"]));
+    Ok(())
+}
+
+#[test]
 fn capture_request_receipts_and_retries() -> Result<()> {
     let root = tempfile::tempdir()?;
     let vault = root.path().join("vault");

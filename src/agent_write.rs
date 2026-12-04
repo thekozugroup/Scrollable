@@ -35,20 +35,11 @@ impl Store {
             if let Some(names) = fields.get_mut(key).and_then(Value::as_array_mut) {
                 for name in names {
                     let supplied = name.as_str().context("space name must be text")?;
-                    let mut query = tx.prepare(
-                        "SELECT name FROM spaces WHERE name = ? COLLATE NOCASE
-                        ORDER BY (name = ?) DESC, name LIMIT 2",
-                    )?;
-                    let candidates = query
-                        .query_map([supplied, supplied], |row| row.get::<_, String>(0))?
-                        .collect::<rusqlite::Result<Vec<_>>>()?;
-                    match candidates.as_slice() {
-                        [only] => *name = Value::String(only.clone()),
-                        [first, ..] if first == supplied => {}
-                        [] if allow_new && key != "remove_spaces" => {}
-                        [] => bail!("space {supplied} does not exist"),
-                        _ => bail!("space name {supplied} is ambiguous"),
-                    }
+                    *name = Value::String(resolve_space_selector(
+                        &tx,
+                        supplied,
+                        allow_new && key != "remove_spaces",
+                    )?);
                 }
             }
         }

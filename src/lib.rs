@@ -137,6 +137,10 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub fn resolve_space_selector(&self, selector: &str, allow_new: bool) -> Result<String> {
+        resolve_space_selector(&self.db, selector, allow_new)
+    }
+
     pub fn open(vault: &Path) -> Result<Self> {
         fs::create_dir_all(vault)?;
         let vault = vault.canonicalize()?;
@@ -1111,6 +1115,30 @@ impl Store {
         tx.commit()?;
         Ok(serde_json::to_value(areas)?)
     }
+}
+
+fn resolve_space_selector(db: &Connection, selector: &str, allow_new: bool) -> Result<String> {
+    let selector = selector.trim();
+    ensure!(!selector.is_empty(), "space selector must not be empty");
+    let mut query = db.prepare(
+        "SELECT name, sync_id FROM spaces WHERE sync_id=?1 OR name=?1 COLLATE NOCASE ORDER BY name",
+    )?;
+    let matches = query
+        .query_map([selector], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ensure!(matches.len() <= 1, "space selector {selector} is ambiguous");
+    if let Some((name, _)) = matches.into_iter().next() {
+        return Ok(name);
+    }
+    let looks_like_id =
+        matches!(selector.len(), 32 | 64) && selector.bytes().all(|c| c.is_ascii_hexdigit());
+    ensure!(
+        allow_new && !looks_like_id,
+        "space {selector} does not exist"
+    );
+    Ok(selector.to_owned())
 }
 
 // SplitMix64's mixing function produces a repeatable rank for an insertion ID and seed.
