@@ -30,7 +30,7 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 
 ### Versioned capture updates
 
-`capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. An outdated revision returns `conflict` and exit 5 with the expected and current versions. Failed patches preserve the capture and its revision. Build 144 also exposed version 1 on the synthetic note and rejected a request for version 0 with the same error shape and exit code. Its version stayed at 1 after the measured metadata and pin writes. Scrollable advances its own revision on those writes. Build 144 accepted a cleared title. Scrollable requires a nonblank title.
+`capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. In the paired test, both helpers saved the same description, source app, pin and tag on an imported synthetic note and returned the same preserved body. Stale revisions failed with `conflict`, exit 5, and the expected and current version values. The rejected change left the saved description intact. Build 144 stayed at version 1 after the write. Scrollable advanced from 2 to 3. Build 144 accepted a cleared title. Scrollable requires a nonblank title.
 
 ## Verification
 

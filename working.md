@@ -453,3 +453,9 @@ The app now shows a standalone utility panel for single-post media selection. Bo
 ## CLI versioned updates
 
 CLI Get now exposes the local capture revision. Update accepts description, source application, quote attribution and `--if-version`. Both helpers returned `conflict` and exit 5 for a stale revision. In the synthetic reference vault, version remained 1 after metadata and pin writes. Scrollable advances its local revision on writes and preserves the full capture when a patch is rejected. The complete Rust suite passed 158 tests, and strict Clippy passed. [Versioned update QA](docs/qa/cli.md#versioned-capture-updates)
+
+## Preview 23 release
+
+[Download Preview 23](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.23). Tag `f836e6b` includes the native social panel (`0cf5172`) and CLI update (`6c1d740`). The 11,044,539-byte archive matched the upload and GitHub SHA-256 `79457a1609bb6cb5dbbc97398cd9d0445c08536c235334bffaaea61f8de7a3ab`. The production updater discovered it from Preview 22 and verified the archive. The downloaded bundle passed strict signature checks for seven universal executables, packaged MCP, local replicas, and a CLI metadata update followed by a rejected stale write. Signing remains ad hoc. The fixed sample remains **38/52 (73%)**. [Fixed sample](docs/qa/acceptance.md)
+
+The verified Preview 23 bundle replaced Preview 22 and occupies 35,896 KiB. The temporary GUI app exited and its extension registrations were removed. The build and QA scratch measured 1,882,904 KiB before removal, including disposable vaults, compiler outputs and the superseded bundle. The project retained the active orchestration journal and existing private QA evidence.
