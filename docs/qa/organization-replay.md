@@ -36,3 +36,9 @@ Rust Anything 5.1.1 ran the checked-in lifecycle runner against live build 144 a
 ## Preview 10 signed candidate
 
 The checked-in organization runner exited 0 against live build 144 and the signed Preview 10 bundled helper. Rust Anything 5.1.1 scored build 144 self-replay and Preview 10 replay 1/1. Fresh Get and pinned-list reads agreed on `false, true, true, false, false`. All other fields kept by the lifecycle projection remained equal, including Space membership by display name. This is a behavior comparison of the projected state, independent of the raw JSON schema differences. [Preview 10 read replay](cli.md#preview-10-signed-candidate-replay)
+
+## Preview 11 signed candidate
+
+The checked-in pin lifecycle runner exited 0. Rust Anything 5.1.1 scored both live build 144 self-replay and the signed Preview 11 candidate 1/1. Fresh Get and pinned-list checks agreed on `false, true, true, false, false`. The projection resolved Space IDs to matching names and confirmed that unrelated capture fields stayed stable.
+
+In a separate disposable vault, MCP Get emitted the Space ID before rename. After the rename, MCP Find accepted that same ID, and MCP Update assigned two archived captures to the renamed Space using `create_spaces: false` for one and `true` for the other. Each readback showed the original Space ID, the renamed membership, and archived triage. Neither update created a Space named after the ID. The original capture retained its ordered memberships and primary Space ID. [Preview 11 read replay](cli.md#preview-11-signed-candidate-replay)

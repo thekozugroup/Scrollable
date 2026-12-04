@@ -117,3 +117,14 @@ A separate raw Get confirmed a material Space identity difference. Build 144 put
 ## Triage readback in Preview 10
 
 Three state changes were sent to the public CLIs against disposable vaults. Both accepted `later`, `archived`, and `inbox`. Get returned `later` and `inbox` in both products. For the archived capture, build 144 returned `archived` and Preview 10 returned `archive`. This measures the public response spelling. Reminder scheduling was outside this test.
+
+## Preview 11 signed-candidate replay
+
+The candidate from source `7ca6a37` reported bundle build 11 and passed strict deep signature verification. The bundled helper SHA-256 was `21a690d62737c3a65fe8bd47018ccf791f91ea9b28738b58485270593c148e3f`. Rust Anything 5.1.1 replayed the four public read cases against live build 144 and the matching Preview 11 import. The runner exited 0. All four expanded digests matched the Preview 9 table.
+
+| Replay | Build 144 self-replay | Preview 11 |
+| --- | ---: | ---: |
+| Raw | 3/4 | 0/4 |
+| Expanded | 4/4 | 4/4 |
+
+The raw reference self-replay also differed in one case. The expanded results establish agreement on the projected behavior. A separate MCP check on the same bundled helper confirmed that an emitted Space ID still selects the intended Space after rename. Archived captures returned `triage: "archived"`, and both `archive` and `archived` accepted as find filters produced the same three matches. [Preview 11 membership and pin checks](organization-replay.md#preview-11-signed-candidate)
