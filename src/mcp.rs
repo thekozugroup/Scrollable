@@ -12,7 +12,7 @@ use super::cli_find::{
 };
 use super::image_similarity;
 use anyhow::{ensure, Result};
-use scrollable::Store;
+use scrollable::{LocalSubmission, Store};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -106,7 +106,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         }
     }
     if p.add {
-        list.push(tool("scrollable_submit", "Submit up to 100 text or link items; returns a result for each item. Optional item retry_key prevents duplicate captures. Files and remote assets are unsupported.", json!({"request":{"type":"object"}}), &["request"]));
+        list.push(tool("scrollable_submit", "Submit up to 100 text or link items. Supply requestID for an atomic CaptureRequest v1 receipt and safe batch replay. Without requestID, optional item retry_key prevents duplicate captures. Files and remote assets are unsupported.", json!({"request":{"type":"object"}}), &["request"]));
         list.push(tool(
             "scrollable_comment",
             "Add a comment to a capture.",
@@ -698,6 +698,46 @@ fn scope_denied(id: Value, command: &str, permission: &str) -> Value {
 fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Value {
     let value = json!({"schemaVersion":"scrollable.cli/v1","command":command,"ok":false,"error":{"code":code,"message":message,"retryable":false},"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION")}});
     structured(id, value)
+}
+
+fn submit_batch(id: Value, store: &Store, request: &Value, organize: bool) -> Value {
+    if request["items"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|item| item.get("retry_key").is_some()))
+    {
+        return structured_error(
+            id,
+            "capture.submit",
+            "invalid_input",
+            "Use requestID or item retry_key.",
+        );
+    }
+    let request = match LocalSubmission::parse(request.clone()) {
+        Ok(request) => request,
+        Err(error) => {
+            return structured_error(id, "capture.submit", "invalid_input", &format!("{error:#}"))
+        }
+    };
+    match store.submit_mcp(request, organize) {
+        Ok(data) => {
+            let error = super::cli_submit::partial_error(&data);
+            structured(
+                id,
+                super::cli_capabilities::envelope("capture.submit", data, error),
+            )
+        }
+        Err(error) => {
+            let message = format!("{error:#}");
+            let code = if message.starts_with("idempotency_conflict:") {
+                "idempotency_conflict"
+            } else if message == "MCP batch submission accepts text and links" {
+                "invalid_input"
+            } else {
+                "persistence_error"
+            };
+            structured_error(id, "capture.submit", code, &message)
+        }
+    }
 }
 
 fn find_captures(
@@ -1535,6 +1575,8 @@ fn handle(
                     images::read_error(id.clone(), message)
                 } else if name == "scrollable_find" {
                     structured_error(id.clone(), "capture.find", "invalid_input", message)
+                } else if name == "scrollable_submit" {
+                    structured_error(id.clone(), "capture.submit", "invalid_input", message)
                 } else if let Some(command) = write_contract::command(name) {
                     structured_error(id.clone(), command, "invalid_input", message)
                 } else {
@@ -1898,6 +1940,10 @@ fn handle(
                 }
                 "scrollable_submit" => {
                     let request = &arguments["request"];
+                    if request.get("requestID").is_some() || request.get("schemaVersion").is_some()
+                    {
+                        return Some(submit_batch(id, store, request, p.organize));
+                    }
                     let Some(items) = request["items"]
                         .as_array()
                         .filter(|v| !v.is_empty() && v.len() <= 100)

@@ -44,16 +44,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     })();
     let (data, error, status) = match result {
         Ok(data) => {
-            let rejected = data["counts"]["rejected"].as_u64().unwrap_or(0);
-            if rejected == 0 {
-                (data, None, 0)
-            } else {
-                let count = data["items"].as_array().map_or(0, Vec::len);
-                let error = json!({"code":"partial_failure",
-                    "message":format!("{rejected} of {count} captures failed. See per-item results."),
-                    "retryable":false});
-                (data, Some(error), 6)
-            }
+            let error = partial_error(&data);
+            let status = if error.is_some() { 6 } else { 0 };
+            (data, error, status)
         }
         Err(error) => {
             let message = format!("{error:#}");
@@ -78,6 +71,16 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         std::process::exit(status)
     }
     Ok(())
+}
+
+pub(super) fn partial_error(data: &Value) -> Option<Value> {
+    let rejected = data["counts"]["rejected"].as_u64().unwrap_or(0);
+    (rejected > 0).then(|| {
+        let count = data["items"].as_array().map_or(0, Vec::len);
+        json!({"code":"partial_failure",
+            "message":format!("{rejected} of {count} captures failed. See per-item results."),
+            "retryable":false})
+    })
 }
 
 fn read_json(path: &str) -> Result<Value> {

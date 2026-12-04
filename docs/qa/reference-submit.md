@@ -87,3 +87,11 @@ Create small local PNGs in an owned scratch directory, write the JSON request an
 ```
 
 For the partial case, add a second asset item with an attachment ID absent from the map. For replay, submit the same document without changing the request ID, then retry with a repaired map and compare outcomes.
+
+## Versioned submissions over MCP in Preview 93
+
+`scrollable_submit` accepts a CaptureRequest v1 envelope when the request has `requestID` or `schemaVersion`. A versioned request needs a nonblank request ID and unique item IDs. Its receipt includes a batch ID, revision, counts and ordered item outcomes. CLI and MCP share the receipt in the selected vault. An identical request replays the stored outcomes, including any rejected items. A changed request with the same ID returns `idempotency_conflict`. The earlier MCP request without either marker keeps its per-item retry keys and output.
+
+Text batches preserve supplied descriptions, citation URLs, tags and existing Space membership. Link batches use the capture URL as their source. Reusing a link with requested organization changes requires Organize access. An Add-only caller receives a rejected item and the existing capture stays unchanged. Agent batches accept text and links. The local CLI handles paths for imported files.
+
+The seven paired cases compare Build 144's CLI with Scrollable's MCP on disposable vaults. They measure complete and partial receipts, identical replay, changed input, duplicate item IDs, an unsupported version and a missing request ID. The projection compares receipt revision, counts, item status and failure detail. It checks that each product reuses its own original capture ID. Public Get also matched title, description, type, tags and citation URL. The installed Build 144 MCP server had its Add scope off for the fixture and rejected the native protocol call with `scope_denied`. Direct Build 144 MCP receipt comparison remains open. [Build 144 permissions](https://resurf.so/guides/agent-access)

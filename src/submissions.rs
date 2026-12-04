@@ -3,6 +3,7 @@ use anyhow::{ensure, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+use unicode_segmentation::UnicodeSegmentation;
 
 impl Store {
     pub(super) fn submit_once(&self, args: &Map<String, Value>) -> Result<Value> {
@@ -108,6 +109,10 @@ struct LocalItem {
 #[derive(Deserialize, Serialize)]
 struct LocalMetadata {
     title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(rename = "sourceURL", skip_serializing_if = "Option::is_none")]
+    source_url: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -160,11 +165,32 @@ impl LocalSubmission {
 }
 
 impl Store {
-    /// Local CLI only. The request receipt and successful items commit together.
+    /// The local CLI may stage file attachments supplied by its caller.
     pub fn submit_local(
         &self,
         request: LocalSubmission,
         paths: &BTreeMap<String, String>,
+    ) -> Result<Value> {
+        self.submit(request, Some(paths), true)
+    }
+
+    /// Agent batches never receive a file path or create a new Space.
+    pub fn submit_mcp(&self, request: LocalSubmission, organize: bool) -> Result<Value> {
+        ensure!(
+            request
+                .items
+                .iter()
+                .all(|item| !matches!(item.content, LocalContent::Asset { .. })),
+            "MCP batch submission accepts text and links"
+        );
+        self.submit(request, None, organize)
+    }
+
+    fn submit(
+        &self,
+        request: LocalSubmission,
+        paths: Option<&BTreeMap<String, String>>,
+        organize: bool,
     ) -> Result<Value> {
         let hash = Sha256::digest(serde_json::to_vec(&request)?);
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
@@ -176,7 +202,9 @@ impl Store {
                 digest BLOB PRIMARY KEY, capture_id TEXT NOT NULL
              ) WITHOUT ROWID;",
         )?;
-        self.recover_submit_files(&tx)?;
+        if paths.is_some() {
+            self.recover_submit_files(&tx)?;
+        }
         let previous: Option<(Vec<u8>, String)> = tx
             .query_row(
                 "SELECT fingerprint, result_json FROM cli_submission_receipts WHERE request_id = ?",
@@ -226,20 +254,25 @@ impl Store {
                 .metadata
                 .as_ref()
                 .and_then(|metadata| metadata.title.as_deref())
-                .filter(|title| !title.trim().is_empty());
+                .map(str::trim)
+                .filter(|title| !title.is_empty());
             let mut files = Vec::new();
             let mut digest = None;
             let fields = match item.content {
                 LocalContent::Text { text } if !text.trim().is_empty() => {
-                    let fallback: String = text
-                        .trim()
-                        .lines()
-                        .next()
-                        .unwrap_or_default()
-                        .chars()
-                        .take(100)
-                        .collect();
-                    Ok(json!({"kind":"note","title":title.unwrap_or(&fallback),"body":text}))
+                    let fallback = text.trim().lines().next().unwrap_or_default();
+                    let fallback = fallback.trim().trim_start_matches('#').trim();
+                    let mut characters = fallback.graphemes(true);
+                    let mut headline: String = characters.by_ref().take(80).collect();
+                    if characters.next().is_some() {
+                        headline.push('…');
+                    }
+                    let headline = if headline.is_empty() {
+                        "Untitled note"
+                    } else {
+                        &headline
+                    };
+                    Ok(json!({"kind":"note","title":title.unwrap_or(headline),"body":text}))
                 }
                 LocalContent::Text { .. } => {
                     Err(("invalidInput", "There's no text to capture.", false))
@@ -250,7 +283,9 @@ impl Store {
                 LocalContent::Link { .. } => {
                     Err(("invalidInput", "This isn't a valid web link.", false))
                 }
-                LocalContent::Asset { asset } => match paths.get(&asset.attachment_id) {
+                LocalContent::Asset { asset } => match paths
+                    .and_then(|paths| paths.get(&asset.attachment_id))
+                {
                     None => Err((
                         "sourceUnavailable",
                         "This attachment wasn't supplied. Upload it again.",
@@ -274,6 +309,26 @@ impl Store {
                 },
             };
             let fields = fields.and_then(|mut fields| {
+                if let Some(metadata) = item.metadata {
+                    if let Some(description) = metadata
+                        .description
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                    {
+                        fields["description"] = json!(description);
+                    }
+                    if fields["kind"] == "note" {
+                        if let Some(url) = metadata
+                            .source_url
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|value| valid_local_link(value))
+                        {
+                            fields["url"] = json!(url);
+                        }
+                    }
+                }
                 if let Some(organization) = item.organization {
                     if let Some(tags) = organization.tags {
                         fields["tags"] = json!(tags);
@@ -281,7 +336,7 @@ impl Store {
                     if let Some(spaces) = organization.space_ids {
                         let resolved = spaces
                             .iter()
-                            .map(|space| resolve_space_selector(&tx, space, true))
+                            .map(|space| resolve_space_selector(&tx, space, paths.is_some()))
                             .collect::<Result<Vec<_>>>()
                             .map_err(|_| {
                                 (
@@ -303,15 +358,15 @@ impl Store {
                              WHERE a.digest = ? AND NOT c.trashed AND c.file IS NOT NULL",
                             [hash.as_slice()], |row| row.get(0),
                         ).optional()?
-                    } else if let Some(url) = fields["url"].as_str() {
+                    } else if fields["kind"] == "link" {
+                        let url = fields["url"].as_str().context("link is missing its URL")?;
                         tx.query_row(
-                            "SELECT id FROM captures WHERE url = ? AND NOT trashed ORDER BY seq LIMIT 1",
+                            "SELECT id FROM captures WHERE url = ? AND kind = 'link' AND NOT trashed ORDER BY seq LIMIT 1",
                             [url], |row| row.get(0),
                         ).optional()?
                     } else {
                         None
                     };
-                    revision += 2;
                     let existing = if digest.is_some() {
                         existing.filter(|id| {
                             self.read(&tx, id).is_ok_and(|capture| {
@@ -324,27 +379,42 @@ impl Store {
                         existing
                     };
                     if let Some(id) = existing {
-                        if let Some(spaces) = fields.get("spaces").filter(|value| {
-                            value.as_array().is_some_and(|spaces| !spaces.is_empty())
-                        }) {
-                            let update = json!({"id":id,"add_spaces":spaces});
-                            self.write_capture(
-                                &tx,
-                                "edit",
-                                update.as_object().unwrap(),
-                                None,
-                                None,
-                            )?;
+                        let mut update = Map::new();
+                        for (field, action) in [("spaces", "add_spaces"), ("tags", "add_tags")] {
+                            if let Some(values) = fields.get(field).filter(|value| {
+                                value.as_array().is_some_and(|values| !values.is_empty())
+                            }) {
+                                update.insert(action.into(), values.clone());
+                            }
                         }
-                        result["captureID"] = json!(id);
-                        "reused"
+                        if !update.is_empty() && !organize {
+                            revision += 1;
+                            result["failure"] = json!({"code":"scope_denied",
+                                "message":"Organize access is required to change an existing capture.",
+                                "retryable":false});
+                            "rejected"
+                        } else {
+                            revision += 2;
+                            if !update.is_empty() {
+                                update.insert("id".into(), json!(id));
+                                self.write_capture(&tx, "edit", &update, None, None)?;
+                            }
+                            result["captureID"] = json!(id);
+                            "reused"
+                        }
                     } else {
+                        revision += 2;
                         let saved = self.write_capture(
                             &tx,
                             "save",
                             fields.as_object().unwrap(),
                             None,
                             None,
+                        )?;
+                        super::agent_write::patch_source_metadata(
+                            &tx,
+                            &saved.id,
+                            fields.as_object().unwrap(),
                         )?;
                         if let Some(hash) = digest {
                             self.write_attachment_set(&tx, &saved.id, &files, false)?;

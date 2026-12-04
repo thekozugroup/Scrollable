@@ -1086,6 +1086,119 @@ fn bulk_retry_keys_are_atomic_across_processes_and_restarts() {
 }
 
 #[test]
+fn versioned_mcp_submit_shares_receipts_and_preserves_scope() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let permissions = vault.path().join("agent-permissions.json");
+    std::fs::write(&permissions, r#"{"add":true}"#).unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    store
+        .call("add_space", &json!({"name":"Research"}))
+        .unwrap();
+    let space = &store.space_identities().unwrap()["Research"];
+    let url = "https://example.invalid/existing";
+    let existing = store
+        .call("save", &json!({"title":"Existing","kind":"link","url":url}))
+        .unwrap();
+    let call = |arguments: Value| {
+        let input = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"scrollable_submit","arguments":arguments}});
+        let output = run(
+            &["mcp", "serve", "--vault", path, "--allow-write"],
+            &input.to_string(),
+        );
+        assert!(output.status.success());
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        response["result"].clone()
+    };
+    let note = json!({"id":"note","content":{"kind":"text","text":"# First line\nSecond line."},
+        "metadata":{"description":"  Saved description  ","sourceURL":url},
+        "organization":{"tags":["Reference"],"spaceIDs":[space]}});
+    let link = json!({"id":"link","content":{"kind":"link","url":url},
+        "organization":{"tags":["New tag"],"spaceIDs":[space]}});
+    let request = json!({"schemaVersion":1,"requestID":"agent-batch","items":[note,link]});
+    let first = call(json!({"request":request}));
+    let envelope = &first["structuredContent"];
+    assert_eq!(first["isError"], true);
+    assert_eq!(envelope["error"]["code"], "partial_failure");
+    let receipt = &envelope["data"];
+    assert_eq!(receipt["batchID"], "agent-batch");
+    assert_eq!(receipt["counts"], json!({"saved":1,"rejected":1}));
+    assert_eq!(receipt["items"][1]["failure"]["code"], "scope_denied");
+    let saved = store
+        .call("read", &json!({"id":receipt["items"][0]["captureID"]}))
+        .unwrap();
+    assert_eq!(saved["title"], "First line");
+    assert_eq!(saved["description"], "Saved description");
+    assert_eq!(saved["url"], url);
+    assert_eq!(saved["tags"], json!(["Reference"]));
+    assert_eq!(saved["spaces"], json!(["Research"]));
+    assert_eq!(
+        store.call("read", &json!({"id":existing["id"]})).unwrap(),
+        existing
+    );
+
+    std::fs::write(&permissions, r#"{"add":true,"organize":true}"#).unwrap();
+    let replay = call(json!({"request":request}));
+    assert_eq!(
+        replay["structuredContent"]["data"]["items"],
+        receipt["items"]
+    );
+    assert_eq!(
+        replay["structuredContent"]["data"]["revision"],
+        receipt["revision"].as_u64().unwrap() + 1
+    );
+    assert_eq!(
+        store.call("read", &json!({"id":existing["id"]})).unwrap(),
+        existing
+    );
+    let conflict = call(json!({"request":{"requestID":"agent-batch","items":[link]}}));
+    assert_eq!(
+        conflict["structuredContent"]["error"]["code"],
+        "idempotency_conflict"
+    );
+    let reused = call(json!({"request":{"requestID":"organize-link","items":[link]}}));
+    assert_eq!(
+        reused["structuredContent"]["data"]["items"][0]["captureID"],
+        existing["id"]
+    );
+    let organized = store.call("read", &json!({"id":existing["id"]})).unwrap();
+    assert_eq!(organized["tags"], json!(["New tag"]));
+    assert_eq!(organized["spaces"], json!(["Research"]));
+
+    let request_path = vault.path().join("request.json");
+    std::fs::write(&request_path, request.to_string()).unwrap();
+    let cli = run(
+        &[
+            "capture",
+            "submit",
+            "--vault",
+            path,
+            "--request",
+            request_path.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert_eq!(cli.status.code(), Some(6));
+    let replay_cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
+    assert_eq!(replay_cli["data"]["items"], receipt["items"]);
+
+    for invalid in [
+        json!({"schemaVersion":1,"items":[note]}),
+        json!({"schemaVersion":999,"requestID":"bad-version","items":[note]}),
+        json!({"requestID":"duplicate","items":[note,note]}),
+        json!({"requestID":"files","items":[{"id":"file","content":{"kind":"asset","asset":{"attachmentID":"file"}}}]}),
+    ] {
+        let rejected = call(json!({"request":invalid}));
+        assert_eq!(
+            rejected["structuredContent"]["error"]["code"], "invalid_input",
+            "{rejected}"
+        );
+    }
+    assert_eq!(store.call("count", &json!({})).unwrap(), 2);
+}
+
+#[test]
 fn prefixed_pagination_envelopes_and_open_uris() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();
