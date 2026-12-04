@@ -109,7 +109,7 @@ A reviewer visually labeled 12 archival WPA posters before any ranking. Three la
 | Vision | 5/12 | 5/12 | 10/36 | 0.304 | 34/72 |
 | Composition | 3/12 | 2/12 | 12/36 | 0.319 | 32/72 |
 
-The downloaded Preview 94 helper returned the direct rank order on all 24 CLI/MCP mode and query combinations. In four additional comparisons, CLI and MCP returned the same one explicitly liked or disliked poster for both modes. Composition retrieved two more same-style matches in the top three. Vision put a same-style match first more often. These results keep Vision as the default and Composition optional. The sample has one annotator, one collection, and no Build 144 ranking. Evaluate independent judgments and a second design collection before changing the default. Preference clustering remains after the core parity milestone.
+The downloaded Preview 94 helper returned the direct rank order on all 24 CLI/MCP mode and query combinations. In four additional comparisons, CLI and MCP returned the same one explicitly liked or disliked poster for both modes. Composition retrieved two more same-style matches in the top three. Vision put a same-style match first more often. These results keep Vision as the default and Composition optional. The sample has one annotator and one collection. Evaluate independent judgments and a second design collection before changing the default. Preference clustering remains after the core parity milestone.
 
 Images are credited to the Library of Congress, Prints & Photographs Division, WPA Poster Collection. Item records provide reproduction IDs. JPEG links and hashes identify the exact scored inputs. The repository carries no image copies. [Library of Congress collection and reuse](https://www.loc.gov/free-to-use/wpa-posters/)
 
@@ -127,3 +127,32 @@ Images are credited to the Library of Congress, Prints & Photographs Division, W
 | Health and safety | Emblem | [Keep your teeth clean](https://www.loc.gov/item/92517367/) | [38343r](https://tile.loc.gov/storage-services/service/pnp/ppmsca/38300/38343r.jpg) | `9938532ab0c52ad68cb035d72818d6fd3fb9e438cce070e70ff37c0f41a546b0` |
 | Health and safety | Layered | [Work with care](https://www.loc.gov/item/98517388/) | [3b49002r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b49000/3b49000/3b49002r.jpg) | `b4d55242a2664c24e8c5ecbdceceb0303f222d42fd5aa0a1cb562bc214b7b382` |
 | Health and safety | Scene | [As old as creation — Syphilis is now curable](https://www.loc.gov/item/98516350/) | [3b48847r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48800/3b48847r.jpg) | `6d860cc4beab18a743d65c46e94895107bf13e0d8fef23bf0d94676ed0560e25` |
+
+### Build 144 native replay
+
+The 12 downloaded JPEGs matched the hashes above. The reference CSV preview reported 12 valid rows. The import reported 12 failures and added no captures. Native Media saved one file and then the other eleven as separate captures. With the reference threshold left at its existing value, the Text + images model read 13 captures, 12 with images. The extra capture was the pre-existing synthetic quote. It appeared in none of the recorded Similar result lists.
+
+| Mode | Same style first | Same theme first | Same style in top three | Style nDCG@3 |
+| --- | ---: | ---: | ---: | ---: |
+| Build 144 Similar | 1/12 | 6/12 | 2/36 | 0.064 |
+| Scrollable Vision | 5/12 | 5/12 | 10/36 | 0.304 |
+| Scrollable Composition | 3/12 | 2/12 | 12/36 | 0.319 |
+
+Build 144 showed an empty state for three anchors and labeled every displayed match **Saved the same day**. Scrollable filled three results for every anchor. The table measures what users see, with absent results counting as misses. It cannot isolate reference model distance from recency or inclusion rules. Raw pairwise distances were unavailable for Build 144.
+
+| Anchor ID | Build 144 results in display order |
+| --- | --- |
+| 92517367 | 98517388, 98517851 |
+| 98507251 | 98517129 |
+| 98507722 | 98510133 |
+| 98508191 | 98517129, 98510133 |
+| 98508363 | Empty |
+| 98510133 | 98517129, 98508191, 98507722 |
+| 98516350 | Empty |
+| 98516610 | Empty |
+| 98517129 | 98508191, 98510133, 98517388, 98518597, 98507251 |
+| 98517388 | 92517367, 98517851, 98517129 |
+| 98517851 | 92517367, 98517388 |
+| 98518597 | 98517129 |
+
+The 12 images moved to recoverable Trash. Library returned to the one pre-existing test quote, and Trash increased from 93 to 105. The task-downloaded model and its index were removed through Settings. Use in library search returned to Off. Sync was off for this device.

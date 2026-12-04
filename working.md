@@ -12,7 +12,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. [Paired per
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch. Replay the poster corpus in Build 144 and collect independent style judgments |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch. Collect independent style judgments and test how save dates affect native Similar |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1244,3 +1244,9 @@ A reviewer labeled 12 Library of Congress posters across three layout styles and
 [Download Preview 95](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.95). Commit `38e1ac4` recognizes Scarlet as Red and Violet as Purple in CLI and MCP Find. Quoted terms still match saved text. The downloaded helper matched 34/48 ordered projections on each surface against Build 144, up from 33/48. Rust Anything 5.1.1 replayed six projected CLI cases. The reference passed 6/6, Preview 94 passed 2/6, and Preview 95 source passed 4/6. The fixed sample remains **39/52 (75%)**. [Swatches and replay evidence](docs/qa/find-excerpts.md#scarlet-and-violet-in-preview-95)
 
 The targeted Rust test suites passed 42 checks and strict Clippy passed. The independently downloaded 13,872,087-byte ZIP matched SHA-256 `78957da2e88aaca6ea6fcf7d2e72f5a7f8cd584df409b2a5f9b39117b800786d`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica checks passed. The release build reported a debug-stripping warning. The canonical app occupies 47,280 KiB and all three extensions registered. CleanOS verified removal of the checkpoint builds, test vaults, scripts, temporary Rust Anything install, release copies, superseded bundle and the generated index from the disposable reference vault. Available space increased by 1,295,092 KiB across the cleanup checks.
+
+### Native reference follow-up
+
+Build 144 indexed all 12 posters and returned two same-style, different-theme matches in the top three across 12 anchors. Vision returned ten and Composition returned twelve. Three reference anchors showed the empty state. Every displayed reference match carried the same-day label. This comparison measures the native result lists on one collection. Reference inclusion rules and the effect of recency remain open. [Ordered reference results](docs/qa/similar-inspector.md#build-144-native-replay)
+
+The populated Build 144 Author picker found the test quote's author and applied the chip. Its Save as smart space action opened the naming dialog. The test canceled and cleared the filter. All twelve poster captures moved to recoverable Trash, leaving the original synthetic quote active. The model and index were removed, and the fixed acceptance sample stays **39/52 (75%)**. [Author verification](docs/qa/smart-spaces.md#author-filter-in-preview-94)

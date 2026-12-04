@@ -47,7 +47,7 @@ The native candidate changed a disposable Smart Space from Rose to Cobalt. Reope
 
 ## Author filter in Preview 94
 
-Build 144 exposes **Author** under Library → Filter → Add filter. It opens a searchable picker with the placeholder **Search authors…**. The picker showed **No authors** in the empty reference Library. A disposable quote save reported success in its receipt, but neither Library nor Inbox showed the quote afterward. The populated reference selection and persistence check remains open.
+Build 144 exposes **Author** under Library → Filter → Add filter. It opens a searchable picker with the placeholder **Search authors…**. The picker showed **No authors** in the empty reference Library. On a later launch the synthetic quote appeared. Searching for `Ceramicist` found QA Ceramicist 1204. Applying it displayed the Author chip and left the associated quote in the one-result Library. The Save as smart space action opened its naming dialog. The test canceled it and cleared the filter. Reference persistence of the populated author filter remains open.
 
 Scrollable exposes **Author…** in the Library filter menu and a removable Author chip. The chooser searches the existing Rust author registry by name or alias and saves the canonical author name. A Smart Space can store the filter with its existing criteria. No schema migration is needed. The persistence check verifies that Library paging, count and Select All return precisely the same author-filtered results and that backup preserves the filter.
 
