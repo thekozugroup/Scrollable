@@ -503,3 +503,7 @@ The complete macOS fixture suite and four browser fixtures passed. The downloade
 ## Saved status and date criteria
 
 The current source adds Untagged, Unopened, Has Note, Has Comments, Has Reminder, Today and an inclusive calendar range. In a foreground fixture, Has Comments plus the date range selected the one commented capture. Return saved the view, and a fresh helper read returned the same filters. The 15 focused Rust tests and strict Clippy passed. A reference-only receipt rename attempt saved a synthetic note without showing a receipt. The fixed sample remains **38/52 (73%)**. [Saved filters](docs/qa/smart-spaces.md#status-presence-and-date-filters-after-preview-26)
+
+## Preview 27 release
+
+[Download Preview 27](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.27). Tag `d310af2` includes `0f5f235` for saved status and date filters. The 11,360,191-byte ZIP matched the upload, GitHub and the production updater download from Preview 26. SHA-256 is `35703459c9dbb86ff402ebd0d23ddd148b1e28ae597ff7c33ca4c76d8f2ab40c`. All seven universal executables passed strict signature validation. The downloaded helper passed the packaged MCP and local replica checks. It reapplied the saved foreground fixture to list, count and selection. The Rust suite passed 166 tests and the native capture fixtures passed. The canonical bundle occupies 37,296 KiB and uses ad-hoc signing. The fixed sample remains **38/52 (73%)**.
