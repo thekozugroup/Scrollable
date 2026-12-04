@@ -54,6 +54,16 @@ struct ImageSimilarityStyleFixture {
         precondition(afterTrash.count == 3 && !afterTrash.contains { $0.id == duplicate.id })
 
         let composition = try await search.search(itemID: anchor.capture.id, file: file, vault: vault, mode: .composition)
+        let inspectorVisual = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75).items
+        let inspectorComposition = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75,
+                                                                        mode: .composition).items
+        precondition(inspectorVisual.count == 5 && Set(inspectorVisual.map(\.id)).count == 5)
+        precondition(inspectorComposition.count == 5 && Set(inspectorComposition.map(\.id)).count == 5)
+        precondition(Array(inspectorVisual.prefix(3).map(\.id)) == afterTrash.map(\.id))
+        precondition(Array(inspectorComposition.prefix(3).map(\.id)) == composition.map(\.id))
+        precondition(![inspectorVisual, inspectorComposition].flatMap { $0 }.contains {
+            $0.id == anchor.capture.id || $0.id == duplicate.id
+        })
         let legacy = try JSONDecoder().decode(SmartSpace.Filters.self,
             from: JSONSerialization.data(withJSONObject: ["like_this": anchor.capture.id]))
         precondition(legacy.relatedCaptureFilter?.mode == .visual)
@@ -69,12 +79,12 @@ struct ImageSimilarityStyleFixture {
         precondition(filter.id == anchor.capture.id && filter.mode == .composition)
         let library = LibraryModel(vault: vault)
         library.relatedCaptureFilter = filter
-        try await waitForRanks(library, expected: composition.map(\.id))
+        try await waitForRanks(library, expected: inspectorComposition.map(\.id))
         precondition(library.captureFilter["like_this_mode"] == "composition")
         library.relatedCaptureFilter = legacy.relatedCaptureFilter
-        try await waitForRanks(library, expected: afterTrash.map(\.id))
+        try await waitForRanks(library, expected: inspectorVisual.map(\.id))
         precondition(library.captureFilter["like_this_mode"] == nil)
-        print("Saved Composition uses the same Library ranks as direct comparison. Legacy filters use Visual.")
+        print("Similar and saved Library filters share the five nearest images. Legacy filters use Visual.")
 
         if CommandLine.arguments.count == 3 {
             let helper = URL(fileURLWithPath: CommandLine.arguments[2])

@@ -16,11 +16,12 @@ actor VaultImageSearch {
         self.cacheRoot = cacheRoot
     }
 
-    func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual) async throws -> [ReaderImageInsights.ImageReference] {
+    func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual,
+                limit: Int = 3) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
         let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-\(mode.cacheSuffix)", root: cacheRoot)
         let source = try featurePrint(for: file, id: itemID, cache: cache, mode: mode)
-        var ranked = RankedSearchResults<ReaderImageInsights.ImageReference>(limit: 3)
+        var ranked = RankedSearchResults<ReaderImageInsights.ImageReference>(limit: limit)
         var offset = 0
         while true {
             let page = try await LocalSearchPages.page(vault: vault, offset: offset, filters: ["kind": "image"])

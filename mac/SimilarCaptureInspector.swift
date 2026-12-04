@@ -125,7 +125,7 @@ enum SimilarCaptureSearch {
         guard !item.trashed else { return ([], nil) }
         if item.kind == "image", let path = item.file {
             let images = try await VaultImageSearch.shared.search(itemID: item.id,
-                file: URL(fileURLWithPath: path), vault: vault, mode: mode)
+                file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5)
             return (images.map { Match(id: $0.id, title: $0.title, image: $0.file) }, nil)
         }
         let query = [String(item.title.prefix(100)), item.user_note, item.body, item.reader_article?.text]
