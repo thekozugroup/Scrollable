@@ -6,11 +6,11 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 62 | Next verification |
+| Area | Preview 63 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Compare provenance, nonempty Find alternatives, and remaining handoff details |
+| MCP | 4/4 · 100% | Compare source origin fields, nonempty Find alternatives, and remaining handoff details |
 | CLI command availability | 31/31 · 100% | Verify remaining output, ranking, and pagination differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -949,3 +949,13 @@ The tutorial's **Try it** button opens Quick Capture. Only the registered global
 The 12,838,285-byte public archive matched the built ZIP and its seven universal executables passed verification. SHA-256 is `c86b4f86c2b6e9d9faf12890682b4a36ba863b512bc6fd9a4abbe7baf737d8fc`. Packaged MCP and replica checks passed. Rust passed 204 tests with three ignored, and strict Clippy passed. CleanOS removed and verified the scratch tree. The canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,320 KiB and registers all three extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI command availability 31/31 (100%), MCP sample 4/4 (100%).** A ten-result brief search with refinements over 1,000 matching notes had a median of 2.37 ms in Scrollable and 86.22 ms in Build 144. Next comparisons include native first-run, the remaining semantic corpus mismatch and the pending MCP provenance fields. [Performance](docs/qa/performance.md#first-page-refinements-with-1000-notes) · [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 63 Find revision and Markdown provenance
+
+[Download Preview 63](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.63). Commit `7c89879` carries the local revision with structured Find results and links saved note context to its Markdown URI. The paired fixture checked source URL, source app, context byte count, and Find/Get revision agreement before and after an edit. In Scrollable, reading the context URI returned the exact body and a stale `if_version` returned `conflict`. Build 144 reported version 1 before and after its edit. Device names, source-domain and origin metadata, and vendor URI IDs remain different. [Find comparison](docs/reference-mcp-inventory.md#resurf_find)
+
+The native semantic fixture now checks both hash-verified Build 144 corpora. The packaged Preview 63 helper still matches 11/11 complete-note expectations and 5/6 truncated-note expectations. A neighborhood substitution probe did not consistently separate the bicycle cases, so the ranking stays unchanged. [Semantic evidence](docs/qa/semantic-corpus.md#preview-63-regression-coverage)
+
+The 12,852,952-byte archive matched the public download and verified all seven universal executables. SHA-256 is `3ac9dba8103e0bec829b96032ce3b0b4c9b918c883e741611807ce509fb51031`. Packaged agent and replica tests, 204 Rust tests, strict Clippy, and the native semantic fixture passed. Three Rust cases were ignored. CleanOS verified removal of this checkpoint’s scratch. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,376 KiB and has three registered extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Native first-run isolation, legacy import, signed distribution, physical voice, semantic ranking, and two-Mac iCloud checks remain open. [Acceptance sample](docs/qa/acceptance.md)
