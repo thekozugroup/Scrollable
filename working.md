@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 87 | Next verification |
+| Area | Preview 88 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and measure image style ranking on held-out references |
+| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and compare Composition on varied real designs |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1174,3 +1174,7 @@ Rust passed 218 tests with three ignored. Strict Clippy and native media and age
 [Download Preview 87](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.87). Commit `3a1310e` applies the measured 76-point Comfortable and 44-point Compact spacing. Both apps showed a note preview, title, relative saved age and actions. The candidate menu opened and row activation showed the expected note. The downloaded app exposed both density options and persisted the chosen density. The fixed sample stays **39/52 (75%)**. The populated List check documents new evidence outside that sample. [List evidence](docs/qa/library-organization.md#populated-list-in-preview-87)
 
 Rust passed 218 tests with three ignored. Strict Clippy and List geometry fixtures passed. The independent 13,692,276-byte GitHub download matched SHA-256 `4f7ef98aca56b56b8d1b89c3cc02485ffda5731b917ce24b4eae779402f7c39e`. All seven universal executables passed strict signature and architecture verification, and packaged agent and local-replica smoke checks passed. The canonical app occupies 46,208 KiB and all three extensions registered. CleanOS verified removal of task builds, vaults, logs, archives and the superseded app. Available space increased by 2,129,096 KiB across the cleanup checks.
+
+## Preview 88 composition similarity
+
+Composition is an opt-in image comparison in the native reader, CLI and MCP. The held-out alternating-palette design cards yielded 18 of 18 possible top-three same-layout matches with Composition, eight with Vision, and six with a palette histogram. The one-palette layout stress variant yielded 18 with Composition and the palette histogram and seven with Vision. The comparison covers generated layout families. Broader visual-style testing and E-Means remain open. This extension leaves the fixed Build 144 sample at **39/52 (75%)**. [Scoring evidence](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)

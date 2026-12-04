@@ -12,7 +12,7 @@ use std::{
 pub const COMMAND: &str = "capture.similar";
 pub const TOOL: &str = "scrollable_find_similar_images";
 pub const USAGE: &str =
-    "capture similar ID [--preference like|dislike|neutral] [--limit N] [--json]";
+    "capture similar ID [--mode visual|composition] [--preference like|dislike|neutral] [--limit N] [--json]";
 
 pub fn run_cli(args: &[String]) -> Result<()> {
     if args
@@ -75,7 +75,7 @@ fn cli_arguments(args: &[String]) -> Result<(PathBuf, Value)> {
                 vault = Some(args.next().context("--vault requires a path")?.into());
                 continue;
             }
-            "--preference" | "--limit" => &arg[2..],
+            "--mode" | "--preference" | "--limit" => &arg[2..],
             _ if arg.starts_with('-') => bail!("Unsupported argument: {arg}"),
             _ => "id",
         };
@@ -104,12 +104,22 @@ fn problem(code: &str, message: &str) -> Value {
     json!({"code":code,"message":message,"retryable":false})
 }
 
+#[derive(Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    #[default]
+    Visual,
+    Composition,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
     id: String,
     preference: Option<String>,
     limit: Option<usize>,
+    #[serde(default)]
+    mode: Mode,
 }
 
 #[derive(Deserialize)]
@@ -123,7 +133,7 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
     let Ok(request) = serde_json::from_value::<Request>(arguments.clone()) else {
         return failure(
             "invalid_input",
-            "Expected an image capture ID, optional preference, and optional integer limit.",
+            "Expected an image capture ID, optional mode (visual or composition), optional preference, and optional integer limit.",
         );
     };
     let limit = request.limit.unwrap_or(3);
@@ -178,7 +188,9 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
             writer.write_all(b"\n")?;
             Ok(())
         };
-        send(&json!({"vault":vault,"anchor":{"id":request.id,"name":anchor_name},"limit":limit}))?;
+        send(
+            &json!({"vault":vault,"anchor":{"id":request.id,"name":anchor_name},"limit":limit,"mode":request.mode}),
+        )?;
         let mut args = json!({"kind":"image","limit":64,"sort":"oldest"});
         if let Some(preference) = &request.preference {
             args["preference"] = json!(preference);
@@ -258,7 +270,11 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
             );
         }
     }
-    Ok(Ok(json!({"model":"apple-vision-r2","items":items})))
+    let model = match request.mode {
+        Mode::Visual => "apple-vision-r2",
+        Mode::Composition => "scrollable-composition-v1",
+    };
+    Ok(Ok(json!({"model":model,"items":items})))
 }
 
 fn image_name<'a>(capture: &'a Value, files: &Path) -> Option<&'a str> {

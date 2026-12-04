@@ -12,4 +12,6 @@ Use `scrollable_get` for known IDs. For visual references, set `include_images` 
 
 Use `scrollable_find_similar_images` with the ID of a saved image to rank active images by local Apple Vision distance. Pass `preference: "like"` or `preference: "dislike"` in separate calls to find comparable examples for each preference. The capture's explicit preference comes from the library. Use `scrollable_get` to inspect the returned images before interpreting their style. The CLI equivalent is `scrollable capture similar ID --vault PATH --preference like`.
 
+For design references with similar layout, add `mode: "composition"` or `--mode composition`. This uses contrast and edge distribution across the image. Lower distance means closer composition. Compare distances within the same reported model.
+
 When the vault enables meaning search, `scrollable_find_meaning` can find related terms. Pass a Space name or ID in `space` to keep results inside that Space. Check its mode for keyword fallback and follow its pagination for more results. Tool discovery shows which writes the user has enabled. Modify captures only when the user requests a change.

@@ -77,8 +77,9 @@ fn tools(p: Permissions) -> Vec<Value> {
     list.push(find);
     let mut similar = tool(
         image_similarity::TOOL,
-        "Rank active images in the selected library by visual similarity to a saved image. Lower distances are closer. Optionally filter by explicit user preference.",
+        "Rank active images by visual similarity or by composition. Lower distances are closer within the same mode. Optionally filter by explicit user preference.",
         json!({"id":{"type":"string"},"preference":{"type":"string","enum":["like","dislike","neutral"]},
+            "mode":{"type":"string","enum":["visual","composition"],"default":"visual"},
             "limit":{"type":"integer","minimum":1,"maximum":20,"default":3}}),
         &["id"],
     );

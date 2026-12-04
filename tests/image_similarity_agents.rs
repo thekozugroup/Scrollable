@@ -81,7 +81,7 @@ fn similar_images_discovery_and_failure_paths() {
         .as_array()
         .unwrap()
         .contains(&json!("id")));
-    for name in ["id", "preference", "limit"] {
+    for name in ["id", "preference", "limit", "mode"] {
         assert!(
             tool["inputSchema"]["properties"].get(name).is_some(),
             "missing {name}"
@@ -110,6 +110,8 @@ fn similar_images_discovery_and_failure_paths() {
         (json!({"id":id,"preference":"unknown"}), "invalid_input"),
         (json!({"id":id,"limit":0}), "invalid_input"),
         (json!({"id":id,"limit":21}), "invalid_input"),
+        (json!({"id":id,"mode":"unrecognized"}), "invalid_input"),
+        (json!({"id":id,"mode":"composition"}), "unavailable"),
         (json!({"id":id,"unexpected":true}), "invalid_input"),
         (json!({"id":id}), "unavailable"),
     ] {

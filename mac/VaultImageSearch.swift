@@ -1,5 +1,4 @@
 import Foundation
-import Vision
 
 actor VaultImageSearch {
     static let shared = VaultImageSearch()
@@ -9,10 +8,10 @@ actor VaultImageSearch {
         self.cacheRoot = cacheRoot
     }
 
-    func search(itemID: String, file: URL, vault: URL) async throws -> [ReaderImageInsights.ImageReference] {
+    func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
-        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-vision-r2", root: cacheRoot)
-        let source = try featurePrint(for: file, id: itemID, cache: cache)
+        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-\(mode.cacheSuffix)", root: cacheRoot)
+        let source = try featurePrint(for: file, id: itemID, cache: cache, mode: mode)
         var ranked = RankedSearchResults<ReaderImageInsights.ImageReference>(limit: 3)
         var offset = 0
         while true {
@@ -21,8 +20,8 @@ actor VaultImageSearch {
                 try Task.checkCancellation()
                 guard capture.id != itemID, let path = capture.file, path.hasPrefix("/") else { continue }
                 let file = URL(fileURLWithPath: path)
-                guard let feature = try? featurePrint(for: file, id: capture.id, cache: cache) else { continue }
-                guard let distance = try? VisualFeaturePrint.distance(source, feature) else { continue }
+                guard let feature = try? featurePrint(for: file, id: capture.id, cache: cache, mode: mode),
+                      let distance = try? source.distance(to: feature) else { continue }
                 let hit = ReaderImageInsights.ImageReference(id: capture.id, title: capture.title, file: file)
                 ranked.insert(hit, id: capture.id, distance: distance)
             }
@@ -33,22 +32,22 @@ actor VaultImageSearch {
         return ranked.values
     }
 
-    private func featurePrint(for file: URL, id: String, cache: SearchFeatureCache) throws -> VNFeaturePrintObservation {
+    private func featurePrint(for file: URL, id: String, cache: SearchFeatureCache, mode: ImageSimilarityMode) throws -> ImageComparisonFeature {
         let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
         guard values.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
         let fingerprint = SearchFeatureCache.digest(
             "\(file.path)\u{0}\(values.fileSize ?? -1)\u{0}\(values.contentModificationDate?.timeIntervalSince1970 ?? -1)"
         )
         if let data = cache.read(id: id, fingerprint: fingerprint),
-           let observation = try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: data) {
+           let observation = ImageComparisonFeature(data: data, mode: mode) {
             return observation
         }
         guard let image = ReaderImageInsights.thumbnail(for: file, maxPixels: 512) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let observation = try VisualFeaturePrint.observation(image)
+        let observation = try ImageComparisonFeature(image: image, mode: mode)
         try Task.checkCancellation()
-        if let data = try? NSKeyedArchiver.archivedData(withRootObject: observation, requiringSecureCoding: true) {
+        if let data = try? observation.encoded() {
             cache.write(data, id: id, fingerprint: fingerprint)
         }
         return observation

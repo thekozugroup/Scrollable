@@ -50,3 +50,20 @@ The next relevance check needs design references with shared palette, type, text
 The native style fixture uses the app's in-process ranker and the separate bundled Swift ranker over the same Rust-managed image bytes. It compares the ordered result IDs after moving an exact copy to Trash, then compares the complete CLI and MCP data for liked and disliked candidates. The Rust test also checks tool discovery, invalid limits and arguments, a trashed or absent anchor, non-image input, and a bundle missing its ranker. The held-out design corpus and ranking changes remain open.
 
 Build 144's native Similar inspector remains the reference for the app workflow. The public Build 144 helper rejected `capture similar` and its isolated read-only MCP listing advertised Find, Get and Read. The Scrollable CLI and MCP image query is an extension for agent access. [Native style fixture](../../tests/image_similarity_style_fixture.swift) · [Transport fixture](../../tests/image_similarity_agents.rs)
+
+## Composition relevance in Preview 88
+
+The original design-card fixture crosses three layouts with four subjects. It uses an editorial serif layout, a bold block poster, and a technical grid. Held-out query subjects are citrus and field notes. Each query compares with the other 11 cards, including three compatible layouts and two same-subject images in other layouts. Alternating light and dark palettes provide same-color examples from different layouts and inverted-palette examples from the same layout. The stress variant gives every card the same color pair, then shifts and scales the held-out layouts.
+
+| Fixture and method | Same layout first | Same layout across top three | nDCG@3 |
+| --- | ---: | ---: | ---: |
+| Alternating palettes, Apple Vision | 2/6 | 8/18 | 0.412 |
+| Alternating palettes, color histogram | 6/6 | 6/18 | 0.469 |
+| Alternating palettes, Composition | 6/6 | 18/18 | 1.000 |
+| Shared palette, shifted layouts, Apple Vision | 1/6 | 7/18 | 0.323 |
+| Shared palette, shifted layouts, color histogram | 6/6 | 18/18 | 1.000 |
+| Shared palette, shifted layouts, Composition | 6/6 | 18/18 | 1.000 |
+
+Composition ranked an inverted-palette same-layout card first on all six alternating-palette queries. The histogram ranked none of those first. The tests use programmatically drawn cards with a shared layout family per class. The stress fixture also shows that palette proportions can identify these particular layout families. Natural references and differences within each layout family need further evaluation. No claim about matching aesthetics, photography or arbitrary design styles follows from these fixtures. [Scoring fixture](../../tests/image_style_relevance.swift)
+
+Composition uses an 8 × 8 spatial description of normalized luminance contrast and horizontal and vertical edges. Native and agent searches keep separate composition cache namespaces. The default Vision score and its public model identifier remain available. The extra Composition option appears in the image reader menu. MCP accepts `mode: "composition"`. The CLI accepts `--mode composition`. Both report `scrollable-composition-v1`. Compare distances only within a model. [Agent fixture](../../tests/image_similarity_style_fixture.swift)

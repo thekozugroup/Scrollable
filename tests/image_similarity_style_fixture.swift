@@ -55,12 +55,13 @@ struct ImageSimilarityStyleFixture {
 
         if CommandLine.arguments.count == 3 {
             let helper = URL(fileURLWithPath: CommandLine.arguments[2])
+            let composition = try await search.search(itemID: anchor.capture.id, file: file, vault: vault, mode: .composition)
             try await checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
-                                  expected: afterTrash.map(\.id))
+                                  expected: afterTrash.map(\.id), composition: composition.map(\.id))
         }
     }
 
-    private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String]) async throws {
+    private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String], composition: [String]) async throws {
         func call(_ args: [String], request: [String: Any]? = nil) throws -> (Int32, [String: Any]) {
             let process = Process(), input = Pipe(), output = Pipe()
             process.executableURL = helper
@@ -79,9 +80,10 @@ struct ImageSimilarityStyleFixture {
             return (process.terminationStatus, response)
         }
 
-        func cli(_ preference: String? = nil) throws -> [String: Any] {
+        func cli(_ preference: String? = nil, mode: String? = nil) throws -> [String: Any] {
             var args = ["capture", "similar", anchorID, "--json"]
             if let preference { args += ["--preference", preference] }
+            if let mode { args += ["--mode", mode] }
             let (status, response) = try call(args)
             precondition(status == 0 && response["ok"] as? Bool == true, "\(response)")
             return response["data"] as! [String: Any]
@@ -99,6 +101,13 @@ struct ImageSimilarityStyleFixture {
         let unfiltered = try cli()
         precondition(unfiltered["model"] as? String == "apple-vision-r2")
         precondition((unfiltered["items"] as! [[String: Any]]).compactMap { $0["id"] as? String } == expected)
+        let sameVisual = try cli(mode: "visual")
+        precondition(NSDictionary(dictionary: unfiltered).isEqual(to: sameVisual))
+        let byComposition = try cli(mode: "composition")
+        precondition(byComposition["model"] as? String == "scrollable-composition-v1")
+        precondition((byComposition["items"] as! [[String: Any]]).compactMap { $0["id"] as? String } == composition)
+        let mcpComposition = try mcp(["id": anchorID, "mode": "composition"])
+        precondition(NSDictionary(dictionary: byComposition).isEqual(to: mcpComposition["data"] as! [String: Any]))
         _ = try await VaultRPC.call("update", ["id": expected[0], "preference": "like"], vault: vault)
         _ = try await VaultRPC.call("update", ["id": expected[1], "preference": "dislike"], vault: vault)
         for (preference, id) in [("like", expected[0]), ("dislike", expected[1])] {
@@ -112,8 +121,13 @@ struct ImageSimilarityStyleFixture {
                         && items[0]["uri"] as? String == "scrollable://open/\(id)")
             let encoded = try JSONSerialization.data(withJSONObject: items)
             precondition(encoded.range(of: Data(vault.path.utf8)) == nil)
+            let cliStyle = try cli(preference, mode: "composition")
+            let mcpStyle = try mcp(["id": anchorID, "preference": preference, "mode": "composition"])
+            precondition(NSDictionary(dictionary: cliStyle).isEqual(to: mcpStyle["data"] as! [String: Any]))
+            let selected = cliStyle["items"] as! [[String: Any]]
+            precondition(selected.count == 1 && selected[0]["id"] as? String == id)
         }
-        print("Bundled CLI and MCP matched native image ranking and like/dislike filters.")
+        print("Bundled CLI and MCP matched native visual and composition ranking and like/dislike filters.")
     }
 
     private static func save(_ title: String, subject: Subject, style: Style, root: URL, vault: URL) async throws -> Capture {

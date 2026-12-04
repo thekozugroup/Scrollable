@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.87). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.88). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -63,6 +63,8 @@ In **Settings → MCP**, enable local meaning search to find related concepts wi
 For visual inspiration, call `scrollable_get` with capture IDs and `include_images: true`. It returns a preview alongside each available image or PDF and its saved context. Read a returned file URI with `size: 0` for the managed original. The bundled helper also supports `mcp skill --body` and `read LINK --md` for agents running shell commands. [Agent guide](docs/agent-guide.md) · [Image and PDF behavior](docs/qa/image-context.md)
 
 To compare a saved image with the active library, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Results include a capture URI and Apple Vision distance. Lower distances indicate closer matches. [Image similarity QA](docs/qa/similar-inspector.md)
+
+For layout references, choose **Composition** from the image reader's similar-image menu or pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
 
 Select captures and choose **Send to Agent…**. Choose capture text or a vault-scoped MCP link, then choose **Open In…**. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT in Browser copy the selection for pasting. Browser mode opens the ChatGPT home page with an empty URL query. The optional question follows the selected captures in Markdown. [Native comparison](docs/qa/reference-handoff.md)
 

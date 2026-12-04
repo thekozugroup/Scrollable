@@ -9,6 +9,7 @@ struct ReaderImageInsights: View {
     @State private var matches: [ImageReference]?
     @State private var presented: ImageReference?
     @State private var searching = false
+    @State private var mode: ImageSimilarityMode = .visual
     @State private var searchID: UUID?
     @State private var error: String?
 
@@ -26,8 +27,13 @@ struct ReaderImageInsights: View {
                     }
                 }
                 Spacer()
-                Button("Find Similar Images", systemImage: "photo.on.rectangle.angled") {
-                    searchID = UUID()
+                Menu {
+                    Button("Visual similarity") { start(.visual) }
+                    Button("Composition") { start(.composition) }
+                } label: {
+                    Label("Find Similar Images", systemImage: "photo.on.rectangle.angled")
+                } primaryAction: {
+                    start(.visual)
                 }
                 .disabled(searching)
                 if searching { Button("Cancel") { searchID = nil } }
@@ -35,6 +41,7 @@ struct ReaderImageInsights: View {
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
             if let matches {
+                if mode == .composition { Text("Composition matches").font(.caption).foregroundStyle(.secondary) }
                 if matches.isEmpty {
                     Text("No other comparable images found.").font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -73,12 +80,18 @@ struct ReaderImageInsights: View {
         }
     }
 
+    private func start(_ selectedMode: ImageSimilarityMode) {
+        matches = nil
+        mode = selectedMode
+        searchID = UUID()
+    }
+
     private func findSimilar() async {
         searching = true
         error = nil
         matches = nil
         do {
-            let result = try await VaultImageSearch.shared.search(itemID: itemID, file: file, vault: vault)
+            let result = try await VaultImageSearch.shared.search(itemID: itemID, file: file, vault: vault, mode: mode)
             try Task.checkCancellation()
             matches = result
             searching = false
