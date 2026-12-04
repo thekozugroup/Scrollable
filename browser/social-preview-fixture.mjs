@@ -22,7 +22,7 @@ function article({ href = "/example/status/123", text = "Synthetic post", images
 const doc = (...articles) => ({ querySelectorAll: () => articles });
 assert.deepEqual(discover(doc(article({ images: ["https://pbs.twimg.com/media/example.jpg"] }))), {
   status: "ready", preview: { version: 1, source: "x", id: "123", url: "https://x.com/example/status/123",
-    author: "example", text: "Synthetic post", media: [{ kind: "image", url: "https://pbs.twimg.com/media/example.jpg" }] }
+    author: "example", text: "Synthetic post", media: [{ kind: "image", url: "https://pbs.twimg.com/media/example.jpg?name=orig" }] }
 });
 assert.equal(discover(doc()).status, "incomplete");
 assert.equal(discover(doc(article(), article())).status, "ambiguous");
@@ -38,7 +38,11 @@ assert.equal(discover(doc(article({ images: ["https://pbs.twimg.com/not-media/a.
 assert.equal(discover(doc(article({ images: Array.from({length: 17}, (_, i) => `https://pbs.twimg.com/media/a${i}.jpg`) }))).status, "incomplete");
 assert.equal(discover(doc(article({ text: "x".repeat(8001) }))).status, "incomplete");
 assert.equal(discover(doc(article()), "https://x.com:444/example/status/123").status, "unsupported");
-assert.equal(discover(doc(article({ images: ["https://pbs.twimg.com/media/a?format=jpg&name=large"] }))).status, "ready");
+const photoVariants = discover(doc(article({
+  images: ["https://pbs.twimg.com/media/a?format=jpg&name=large", "https://pbs.twimg.com/media/a?format=jpg&name=small"]
+})));
+assert.equal(photoVariants.status, "ready");
+assert.deepEqual(photoVariants.preview.media, [{ kind: "image", url: "https://pbs.twimg.com/media/a?format=jpg&name=orig" }]);
 for (const name of ["manifest.json", "manifest.safari.json"]) {
   const manifest = JSON.parse(fs.readFileSync(new URL(name, import.meta.url)));
   assert.equal(manifest.host_permissions, undefined);

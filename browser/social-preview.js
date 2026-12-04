@@ -53,6 +53,7 @@ function discoverSocialPreview(doc, pageURL) {
     if (url.protocol !== "https:" || url.port || url.hostname !== "pbs.twimg.com" || url.username || url.password || url.hash || url.href.length > 4096
         || !/^\/media\/[A-Za-z0-9_-]+(?:\.(?:jpe?g|png|gif|webp))?$/i.test(url.pathname)
         || !format || !allowed || new Set(params.map(([key]) => key)).size !== params.length) return incomplete();
+    url.searchParams.set("name", "orig");
     if (!media.some(item => item.url === url.href)) media.push({ kind: "image", url: url.href });
   }
   if (Array.from(article.querySelectorAll('[data-testid="videoPlayer"]')).some(own)) return incomplete();

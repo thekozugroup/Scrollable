@@ -1,0 +1,23 @@
+# Resurf build 144 grouped X capture
+
+Installed Resurf 2.16.0 (144) began with 0 active captures, no Spaces, 31 synthetic Trash entries, and Sync set to This Mac and off. Library **Create capture → Link** took one public [NASA Hubble post](https://x.com/NASAHubble/status/2125612514285146264). Submitting offered **Capture media or link?**, with **Capture link** (Command-L), **Capture media** (Command-Return), and **Remember my choice** unchecked. Selecting **Capture media** showed a receipt for **3 saved to Inbox**. The remembered choice was left unchecked.
+
+Library displayed one stack titled **@NASAHubble** containing three images. The reader exposed the following order. Each image’s source was the same canonical X permalink above.
+
+| Position | Managed filename suffix | Dimensions | Inspector size | Anonymous CDN URL corresponding to the post's photo position |
+| --- | --- | --- | --- | --- |
+| 1 | `_1.jpg` | 4646 × 3401 | 3.5 MB | [Photo 1](https://pbs.twimg.com/media/HX-xRqfW4AIqOnw?format=jpg&name=large) |
+| 2 | `_2.jpg` | 4779 × 3429 | 3.1 MB | [Photo 2](https://pbs.twimg.com/media/HX-xSw-WoAA6ueL?format=jpg&name=large) |
+| 3 | `_3.jpg` | 4863 × 3391 | 3.3 MB | [Photo 3](https://pbs.twimg.com/media/HX-xT37WwAEjoqa?format=jpg&name=large) |
+
+The filenames were `file_x_2125612514285146264_N.jpg`. The CDN URLs were identified from the public post's same-status photo links and returned anonymous HTTP 200 to HEAD. They specify the large rendition. The reference app's locally managed image bytes were not compared with those CDN renditions.
+
+Only the three task-created captures were moved to recoverable Trash through Inbox. Final Library had 0 active items, no Spaces, and Trash had 34. The test app quit. No settings, login, default handlers or repository media were changed.
+
+## Scrollable Preview 19
+
+The verified downloaded app opened a synthetic deep link containing the same post URL and ordered CDN links. **Save Photos** reported three photos. Library showed one **@NASAHubble** stack. The bundled helper returned **Photo 1**, **Photo 2**, and **Photo 3** in order, all with the exact post URL. This passes the grouped capture result. Browser discovery and the direct single-Link detection flow are separate checks.
+
+A follow-up exercised the production Swift downloader and packaged Rust helper with the same URLs and verified a second save reused the same three IDs. The large rendition was about 2048 pixels wide. Changing only the public CDN size parameter to `name=orig` returned 4646 × 3401, 4779 × 3429, and 4863 × 3391, in the same order as build 144. The Chromium source now requests that rendition after URL validation. The original app's file bytes, native filename conventions, and photo downloads from other platforms remain separate comparisons.
+
+The temporary apps and vaults were removed. The project retains dimensions, ordered URLs, and test results.
