@@ -43,3 +43,26 @@ Signed Scrollable Preview 13 ran with only the six fixture notes in a disposable
 | volcano | None | None |
 
 The related query `bike` therefore had one additional candidate hit. Enabled reference ranks remain open. A valid paired rerun needs a verified temporary GUI library before downloading and indexing with the reference experiment. The alternate AI suggestion acceptance check was unavailable because the loopback Ollama endpoint at port 11434 refused connection and no runnable Ollama binary was found in the standard locations checked. No acceptance credit was added.
+
+### Authorized build 144 native follow-up
+
+The parent identified the existing GUI vault as the synthetic test destination based on the empty Library, known synthetic Trash, and local-only status. Before seeding, its Library showed 0 active captures and 21 known synthetic Trash items, including the preceding fixture-provider note. Sync showed **off for this device**. Experiments showed no downloaded model and 0 captures read. Free disk space was approximately 1.2 TiB. The official in-app download reported a 453 MB transfer, distinct from the 388 MB model label. **Read library** completed and reported 6 captures read, 0 with images. Search by meaning was enabled at the unchanged 0.75 threshold.
+
+The six native Note saves encoded the fixture title as the first body line. The native editor did not reproduce the fixture byte-for-byte. In particular, reopening the bicycle result exposed an edited final line that included “Railway commute.” The public helper rejected the UI-derived vault path with `vault_invalid` (manifest missing or unreadable). Consequently the native observations below are a partial comparison, with no fixed-corpus acceptance credit.
+
+| Query | Build 144 native observed result |
+| --- | --- |
+| sea | No results |
+| bike | No results |
+| woodland | One meaning-only hit. Opening it showed Forest paths and the hiker note. |
+| volcano | No results |
+| ocean | No results |
+| bicycle | One hit. Opening it showed Careful repair and the mechanic note, with the body difference above. |
+
+Afterward, **Use in library search** was switched off and **Advanced → Remove active model** restored the **Download**, **Captures read 0**, and disabled/off search state. The six active test captures were moved to recoverable Trash. Library returned to 0, Trash reached 27, and the task-started reference process quit. The pre-existing disk stayed mounted.
+
+### Exact-input recovery
+
+A no-GUI recovery checked the mounted build 144 helper's public vault discovery and explicit-vault reads. `vault list --non-interactive` returned no vaults. `vault stats --vault` returned `vault_invalid` for the GUI-observed sandbox path. The manifest exists there, but the shell could not read it. The alternate display path outside the container returned `vault_unavailable`. No broad Trash listing or unrelated note content was read.
+
+The earlier build 144 ranks remain the observed oracle for that native run. The six exact stored titles, bodies, and their hashes could not be recovered, so no reconstructed fixture or exact-input Scrollable replay is reported. The public six-note fixture remains the intended input. In the native reference run, some cards showed **Untitled** while the fixture title was visible in the note body. That can change title indexing versus the existing Scrollable fixture, which supplies each title in its own field. The Scrollable ranker separately embeds the title and bounded opening passages with Apple's Natural Language sentence embeddings. Build 144 displayed EmbeddingGemma 2 and used a 0.75 similarity threshold. The observed rank differences cannot be assigned to input fields, embedding models, or ranking thresholds independently.
