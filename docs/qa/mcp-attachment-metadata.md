@@ -5,3 +5,14 @@
 Checksum reads share an 8 MiB budget per Get. Attachments too large for the remaining budget omit `checksum`; size and MIME remain available. Unavailable, replaced or unsafe files omit metadata rather than exposing another path. Size and checksum describe the file read, not a historical import checksum; concurrent same-size writes can change bytes during the read. Existing per-Get capture and preview limits remain in effect. This does not add reference-derived sidecars, image dimensions, or the reference's full `files` schema.
 
 The `mcp_attachment_metadata_is_bounded_and_matches_original_bytes` fixture checks PNG and PDF MIME, byte counts and SHA-256, ordered attachments, managed URIs and omission for an over-budget file. The MCP integration suite covers managed-file boundaries and existing Get behavior. [Reference comparison](reference-image-context.md)
+
+## Preview 13 packaged check
+
+On December 3, 2026, MCP Get and Read used a disposable copy of the synthetic mixed reference vault and its candidate import. The signed build 13 candidate helper SHA-256 was `abad088d81aca7de250397a2ba8bdd75222f30e5b0df7df1241b92aa3d719fc8`; the build 144 reference helper SHA-256 was `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Both returned original resource links with `image/png` and `application/pdf` respectively. Read with size 0 returned identical originals; their Get metadata agreed with the bytes:
+
+| Synthetic original | Bytes | SHA-256 |
+| --- | ---: | --- |
+| PNG | 3,558 | `2251fbf65349aee23651b7d3d927867553d890c5650406cff70af1840113203e` |
+| PDF | 49,426 | `591c0c6d615a20b5ac9a348cfd5b8aa9e7e3d1bdcae8cb6bd41299020f8058b9` |
+
+The reference PNG metadata also included 720 × 360 dimensions and used `originalFilename`; the candidate omitted dimensions and used `original_filename`. The reference exposes additional derived file metadata; this check did not establish parity for sidecars, multi-file captures, large-file checksum budgets, preview image quality, or raw response schemas. [Read replay](cli.md#preview-13-signed-candidate-replay)

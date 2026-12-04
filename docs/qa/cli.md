@@ -139,3 +139,7 @@ On December 3, 2026, the checked-in read runner used Rust Anything 5.1.1 against
 | Expanded | 4/4 | 4/4 |
 
 All four projected digests matched the Preview 9 table: matching find, empty find, one-item list, and get. The runner exited 0. This comparison covers the projected fields only; raw envelopes differ. [Preview 12 pin lifecycle](organization-replay.md#preview-12-signed-candidate)
+
+## Preview 13 signed-candidate replay
+
+The checked-in runner and Rust Anything 5.1.1 tested the signed Preview 13 bundle (build 13; strict deep signature verification passed) against live build 144 using disposable matching synthetic vaults. Candidate helper SHA-256: `abad088d81aca7de250397a2ba8bdd75222f30e5b0df7df1241b92aa3d719fc8`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. The runner exited 0. Reference self-replay was 4/4 raw and 4/4 expanded; candidate was 0/4 raw and 4/4 expanded. The four projected digests match the Preview 9 table. Raw envelope compatibility remains unestablished. [Pin replay](organization-replay.md#preview-13-signed-candidate) · [Attachment check](mcp-attachment-metadata.md#preview-13-packaged-check)
