@@ -135,15 +135,18 @@ struct SendToAgentSheet: View {
     }
 
     private func export() {
-        let picker = NSSavePanel()
+        let picker = NSOpenPanel()
         picker.title = "Export Capture Files"
         picker.prompt = "Export"
-        picker.nameFieldStringValue = "Scrollable Captures"
-        guard picker.runModal() == .OK, let destination = picker.url else { return }
+        picker.message = "Choose a folder for the Markdown and original files."
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.canCreateDirectories = true
+        guard picker.runModal() == .OK, let parent = picker.url else { return }
         let question = question
         perform { ids in
-            try await selection.export(ids, question: question, to: destination)
-            NSWorkspace.shared.activateFileViewerSelecting([destination])
+            let folder = try await selection.exportFolder(ids, question: question, in: parent)
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
             return "Files exported."
         }
     }

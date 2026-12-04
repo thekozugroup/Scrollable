@@ -41,6 +41,9 @@ enum AgentSelectionFixtures {
         precondition(active == [post.id])
         _ = try await VaultRPC.call("update", ["id": note.id, "trashed": false], vault: vault)
         let question = "What do these captures show?"
+        let dates = [post, note].map {
+            Date(timeIntervalSince1970: Double($0.created_at)).formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        }
         let markdown = try await selection.markdown(ids, question: question)
         precondition(markdown.hasSuffix("## Question\n\n" + question))
         for value in [question, post.id, note.id, "Note body 🧪", "Post body é", "Preference: dislike",
@@ -48,11 +51,14 @@ enum AgentSelectionFixtures {
             precondition(markdown.contains(value), "\(value) is missing from Markdown")
         }
         precondition(markdown.range(of: post.id)!.lowerBound < markdown.range(of: note.id)!.lowerBound)
+        precondition(markdown.components(separatedBy: "\n").filter { $0.hasPrefix("Saved: ") } == dates.map { "Saved: " + $0 })
 
-        let destination = directory.appendingPathComponent("Agent Export", isDirectory: true)
-        try await selection.export(ids, question: question, to: destination)
+        let destination = try await selection.exportFolder(ids, question: "  \(question)  ", in: directory)
+        precondition(destination.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL)
+        precondition(destination.lastPathComponent.hasPrefix("Scrollable context "))
         let exportedMarkdown = try String(contentsOf: destination.appendingPathComponent("Captures.md"), encoding: .utf8)
         precondition(exportedMarkdown.contains(question) && exportedMarkdown.contains("Note body 🧪"))
+        precondition(exportedMarkdown.components(separatedBy: "\n").filter { $0.hasPrefix("Saved: ") } == dates.map { "Saved: " + $0 })
         for text in ["#### Highlight", "Page: 1", "UTF-16 offset: 3", "UTF-16 length: 4", "> One\n> Two", "#### Comment", "Remember this", "> 🧪", "Unanchored comment"] {
             precondition(markdown.contains(text) && exportedMarkdown.contains(text), "Missing annotation field: \(text)")
         }
@@ -67,6 +73,14 @@ enum AgentSelectionFixtures {
         let originals = try [first, second].map { try Data(contentsOf: $0) }
         precondition(copies == bytes && originals == bytes)
         precondition(!exportedMarkdown.contains(vault.path))
+        let receiptBytes = try Data(contentsOf: destination.appendingPathComponent("Handoff.json"))
+        let receipt = try JSONDecoder().decode(Receipt.self, from: receiptBytes)
+        let selectedVault = try await VaultRPC.call("vault_identity", [:], vault: vault)
+        let actualVault = try JSONDecoder().decode(VaultIdentity.self, from: selectedVault)
+        precondition(receipt.version == 1 && receipt.captureIDs == ids && receipt.task == question && receipt.vaultID == actualVault.id)
+        precondition(receipt.contextPath == "Captures.md" && receipt.sourcesPath == "Manifest.json")
+        precondition(ISO8601DateFormatter().date(from: receipt.preparedAt) != nil)
+        precondition(receiptBytes.range(of: Data(vault.path.utf8)) == nil)
 
         let link = try await selection.handoff(ids)
         let draft = try await selection.handoffPrompt(ids, question: "  Why these?  ")
@@ -193,5 +207,17 @@ enum AgentSelectionFixtures {
     private struct Handoff: Decodable {
         struct Item: Decodable { let id: String }
         let items: [Item]
+    }
+
+    private struct VaultIdentity: Decodable { let id: String }
+
+    private struct Receipt: Decodable {
+        let version: Int
+        let captureIDs: [String]
+        let contextPath: String
+        let sourcesPath: String
+        let preparedAt: String
+        let task: String?
+        let vaultID: String
     }
 }

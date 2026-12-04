@@ -172,10 +172,10 @@ fn run() -> Result<()> {
             .get("args")
             .filter(|v| v.is_object())
             .context("args must be an object")?;
-        let result = if op == "library_meaning_ids" {
-            mcp::meaning::library_ids(&store, &vault, args)?
-        } else {
-            store.call(op, args)?
+        let result = match op {
+            "library_meaning_ids" => mcp::meaning::library_ids(&store, &vault, args)?,
+            "vault_identity" => json!({"id":vault_current(&vault)?["id"]}),
+            _ => store.call(op, args)?,
         };
         println!("{result}");
         return Ok(());

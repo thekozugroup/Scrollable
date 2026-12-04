@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 85 | Next verification |
+| Area | Preview 86 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1160,3 +1160,9 @@ The independent 13,606,271-byte GitHub download matched SHA-256 `610363f897e0e72
 The candidate's rebuilt meaning helper replayed both saved corpora after checking all 12 input hashes. It matched 11/11 recorded complete-note counts and 5/6 truncated-note counts. `bike` still returns one extra truncated note. The existing ranker remains in place. [Semantic replay](docs/qa/semantic-corpus.md#preview-85-replay)
 
 Rust passed 218 tests with three ignored. Strict Clippy passed, followed by targeted CLI, MCP and sort checks after the ordering change. The independent 13,609,191-byte GitHub download matched SHA-256 `e4f12fd2a2d8835acebfa35f798a26a6e326cee779444b24256ab69db058b28d`. All seven universal executables passed architecture and strict signature checks. Packaged agent and local replica smoke tests passed. The canonical app occupies 45,724 KiB and its three extensions registered. CleanOS verified removal of task builds, fixtures, logs, archives, and the superseded app. Available space increased by 2,186,968 KiB across the cleanup checks.
+
+## Preview 86 native file handoff
+
+Build 144 exported two selected synthetic notes to a folder under the chosen directory. The three files preserved capture order, saved dates, and the question in a separate receipt. Scrollable now uses the directory picker, adds saved dates to copied and exported Markdown, and records the selection, time, vault ID and question in an export receipt. The existing context and manifest filenames remain readable. [Paired export evidence](docs/qa/reference-handoff.md#native-file-handoff-comparison)
+
+Build 144's in-app MCP Server Test passed read-only access. The standalone helper could not read the same active vault from the shell. No client was configured and the composer still showed disconnected. The live reference MCP link stays open. The local file handoff falls outside the fixed sample, which remains **39/52 (75%)**.

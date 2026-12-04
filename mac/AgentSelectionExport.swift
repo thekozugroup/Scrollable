@@ -63,6 +63,9 @@ struct AgentSelection: Identifiable {
         guard parent.path != vaultRoot.path, !parent.path.hasPrefix(vaultRoot.path + "/") else {
             throw LibraryFailure("Choose an export location outside this library.")
         }
+        struct VaultIdentity: Decodable { let id: String }
+        let identityData = try await VaultRPC.call("vault_identity", [:], vault: vault)
+        let identity = try JSONDecoder().decode(VaultIdentity.self, from: identityData)
         let stage = parent.appendingPathComponent(".scrollable-export-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: stage) }
@@ -104,8 +107,18 @@ struct AgentSelection: Identifiable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(manifest).write(to: stage.appendingPathComponent("Manifest.json"))
+        let task = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let receipt = ExportReceipt(captureIDs: manifest.map(\.id), preparedAt: Date().ISO8601Format(),
+                                    task: task.isEmpty ? nil : task, vaultID: identity.id)
+        try encoder.encode(receipt).write(to: stage.appendingPathComponent("Handoff.json"))
         try Task.checkCancellation()
         try files.moveItem(at: stage, to: destination)
+    }
+
+    func exportFolder(_ ids: [String], question: String, in parent: URL) async throws -> URL {
+        let folder = parent.appendingPathComponent("Scrollable context \(UUID().uuidString)", isDirectory: true)
+        try await export(ids, question: question, to: folder)
+        return folder
     }
 
     private static func batches(_ ids: [String]) -> [[String]] {
@@ -133,6 +146,8 @@ struct AgentSelection: Identifiable {
         let id = capture.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? capture.id
         var lines = ["## \(title)", "", "Capture: scrollable://open/\(id)", "ID: \(capture.id)",
                      "Kind: \(capture.kind)", "Preference: \(capture.preference)"]
+        let saved = Date(timeIntervalSince1970: Double(capture.created_at))
+        lines.append("Saved: " + saved.formatted(.iso8601.year().month().day().dateSeparator(.dash)))
         if let description = capture.description, !description.isEmpty { lines.append("Description: " + description) }
         if let app = capture.source_app, !app.isEmpty { lines.append("Source app: " + app) }
         if let attribution = capture.attribution, !attribution.isEmpty { lines.append("Attribution: \(attribution)") }
@@ -191,6 +206,16 @@ struct AgentSelection: Identifiable {
         let path: String
         let kind: String
         let original_filename: String?
+    }
+
+    private struct ExportReceipt: Encodable {
+        let version = 1
+        let captureIDs: [String]
+        let contextPath = "Captures.md"
+        let sourcesPath = "Manifest.json"
+        let preparedAt: String
+        let task: String?
+        let vaultID: String
     }
 }
 

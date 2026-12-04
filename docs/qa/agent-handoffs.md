@@ -34,6 +34,12 @@ The [publisher guide](https://resurf.so/guides/send-to-agent) describes a compos
 
 Run `scripts/test-media-capture.sh /absolute/path/to/built/scrollable` to exercise the agent handoff and export fixture in the existing disposable native harness.
 
+## File handoff in Preview 86
+
+**Export Files…** selects a parent directory and creates a uniquely named context folder inside it. The export keeps the existing `Captures.md` and `Manifest.json` names. The new `Handoff.json` references both by relative path and includes version 1, a timestamp, the vault ID, ordered capture IDs and the optional question. Scrollable continues to include the question in the exported Markdown. Copied and exported Markdown include each saved date as `YYYY-MM-DD` in UTC.
+
+The native fixture checks the selected parent and output folder, matched receipt and manifest order, receipt timestamp and question, stored vault identity, preserved managed bytes, annotation text, and rollback if any capture is unavailable. The live Build 144 comparison used notes, whose attachments were empty. [Reference file export](reference-handoff.md#native-file-handoff-comparison)
+
 ## Shared capture context
 
 A capture URI and a selection handoff render the same capture details. They include the current preference, source URL, source app, description, attribution, Spaces, tags, user note, and a separately labeled cached reader article when present. Selection Markdown and folder exports also preserve the note and saved article. Routine library listings omit article text. Rust protocol tests compare the rendered capture with its handoff. The native export fixture checks that a disliked saved link keeps both texts.

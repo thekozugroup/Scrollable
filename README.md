@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.85). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.86). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -65,6 +65,8 @@ For visual inspiration, call `scrollable_get` with capture IDs and `include_imag
 To compare a saved image with the active library, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Results include a capture URI and Apple Vision distance. Lower distances indicate closer matches. [Image similarity QA](docs/qa/similar-inspector.md)
 
 Select captures and choose **Send to Agent…**. Choose capture text or a vault-scoped MCP link, then choose **Open In…**. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT in Browser copy the selection for pasting. Browser mode opens the ChatGPT home page with an empty URL query. The optional question follows the selected captures in Markdown. [Native comparison](docs/qa/reference-handoff.md)
+
+**Export Files…** creates a new context folder inside the folder you choose. It includes capture Markdown, managed originals, a manifest, and a handoff receipt with the ordered capture IDs and optional question. [Export QA](docs/qa/agent-handoffs.md#file-handoff-in-preview-86)
 
 ## Test
 
