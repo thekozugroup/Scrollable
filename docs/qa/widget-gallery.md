@@ -5,3 +5,7 @@ On macOS 27.2, PluginKit listed the Resurf 2.16.0 widget from the mounted app an
 The normal gallery could not be opened through the available native controls. The Finder desktop was visible, but its desktop container rejected an accessibility right-click, and the coordinate action returned `noWindowsAvailable`. Finder’s desktop Edit and View menus had no widget command. The Notification Center and Control Center targets timed out. This check therefore established registration only. Gallery search, preview rendering, live timeline population and deep-link opening remain unverified for both apps.
 
 No widget was added, no snapshot sharing was enabled, and no personal vault or Share setting was used. Finder’s menu was dismissed. The closed synthetic PDF from the previous Share check remained mapped by the pre-existing Preview process, so the task retained that scratch directory.
+
+## Preview 18
+
+PluginKit listed the widget from the verified local Preview 18 bundle and the installed build 144 widget. The accessible Notification Center view did not expose **Edit Widgets**. Follow-up requests to Notification Center and Control Center timed out. Finder exposed the Desktop, but the accessibility right-click returned `AXError.illegalArgument` and the View menu offered no widget action. The gallery, active timeline, and deep link remain unverified. The test changed no widget or macOS setting and opened no vault. [Apple widget gallery instructions](https://support.apple.com/en-ie/guide/mac-help/mchl52be5da5/27/mac/27)
