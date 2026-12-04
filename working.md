@@ -616,3 +616,7 @@ Physical sync and account isolation still need a second Mac. The four cloud prov
 The download passed strict verification for seven universal executables, packaged MCP, local replica exchange, and the paired extracted-text read. The source passed 174 Rust tests and strict Clippy. The separately downloaded Preview 9 helper passed the older-history migration check. The ad-hoc signed canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 38,496 KiB. All three extensions registered there.
 
 The downloaded app also opened its native Library. At the same 1280 × 800 point size, both apps showed the five main destinations, central empty-state action and footer controls. The toolbar groups, empty artwork and sidebar geometry still differed. **38/52 fixed checks pass (73%)**. [Screen comparison](docs/qa/visual-comparison.md#preview-33-empty-library)
+
+## Library AI Actions entry point
+
+Build 144's empty Library offers AI Actions. Its setup panel opens AI settings. Scrollable now offers the toolbar control without a capture and opens AI settings directly. The selected-capture action still opens the existing review sheet. The intermediary reference panel remains a visual difference. [AI Actions QA](docs/qa/local-provider.md#empty-library-control)

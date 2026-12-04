@@ -1195,12 +1195,17 @@ struct LibraryView: View {
                 Label("Assistant", systemImage: "sparkles")
             }
             .help("Assistant")
-            if let selected, !selected.trashed {
-                Button { aiCapture = selected } label: {
-                    Label("AI Actions", systemImage: "bolt")
+            Button {
+                if let selected, !selected.trashed {
+                    aiCapture = selected
+                } else {
+                    UserDefaults.standard.set("ai", forKey: "settingsPane")
+                    openSettings()
                 }
-                .help("AI Actions")
+            } label: {
+                Label("AI Actions", systemImage: "bolt")
             }
+            .help("AI Actions")
             if directory == nil {
                 Button {
                     inspectorVisible.toggle()
