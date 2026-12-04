@@ -18,6 +18,11 @@ The fixed acceptance sample counts paired Build 144 behavior checks. [Paired per
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
 | Physical iCloud sync | 0/4 · 0% | Initial delivery, offline merges, recovery and account isolation on two Macs |
 
+### After the Build 144 parity milestone
+
+- [ ] Evaluate spherical e-means for visual style retrieval and taste profiles. Keep the visual embeddings fixed for the first comparison. Fit separate style prototypes to explicit likes and dislikes, and use them to rerank captures and select representative examples for MCP. Keep direct similarity as the fallback for sparse feedback. [FAISS spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
+- Use a held-out set of ranked visual examples. Compare direct visual similarity, a single average per preference, and multiple prototypes. Measure ranking quality, coverage of distinct liked styles, disliked-example leakage, warm p95 latency, and rebuild cost on Apple silicon. Try a style-focused encoder as a separate experiment if the existing features group by subject more strongly than style. Add clustering only if it improves relevance while keeping retrieval responsive.
+
 ## December 3, 2026
 
 - Created the public Scrollable repository and assigned separate reference-analysis, storage, UI, and MCP work. Reference analysis supplies behavior specifications only. The app repository contains original source and synthetic test data.
