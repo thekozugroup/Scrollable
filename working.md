@@ -620,3 +620,7 @@ The downloaded app also opened its native Library. At the same 1280 × 800 point
 ## Library AI Actions entry point
 
 Build 144's empty Library offers AI Actions. Its setup panel opens AI settings. Scrollable now offers the toolbar control without a capture and opens AI settings directly. The selected-capture action still opens the existing review sheet. The intermediary reference panel remains a visual difference. [AI Actions QA](docs/qa/local-provider.md#empty-library-control)
+
+The isolated native run opened Settings → AI from an empty Library and showed both enable switches off. No provider request ran. Swift typechecking passed. The two opt-in 12,001-capture replica tests passed with a 64 MiB attachment. Initial publication took 108.88 seconds without a folder guard and 118.08 seconds with it. Five unchanged checks took 0.59 and 0.73 seconds, respectively.
+
+CleanOS verified removal of the Preview 32/33 release and test tree after the final native check. It also verified removal of the Preview 31 tree. The task removed an older empty capture-test vault. The canonical Preview 33 app and private synthetic QA evidence are retained. The active Babysitter journal remains available for the parity milestone. Two earlier scratch paths remain referenced by pre-existing macOS processes: the Share test PDF by Preview and a 96-byte browser localization file by Notification Center.

@@ -23,3 +23,5 @@ In signed Scrollable, the request review showed the loopback destination, note e
 ## Empty Library control
 
 Build 144 exposes **AI actions** with no capture selected. It opened a short setup panel, and **Set up AI** took the user to Settings → AI. Scrollable now keeps **AI Actions** available with an empty Library and opens AI settings directly. With an active capture selected it still opens the existing request-review sheet. The reference intermediary panel is an open screen difference. No provider was selected and no data was submitted during the reference check.
+
+A foreground run of the development app used an empty disposable vault. Clicking the toolbar button opened Settings → AI. Both the Assistant and Capture AI Actions switches appeared off. The test left both switches off and submitted no request.
