@@ -9,6 +9,7 @@ struct ScrollableSettings: View {
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
+    @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = false
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
@@ -149,6 +150,9 @@ struct ScrollableSettings: View {
                                 Text("Page image").tag(LinkCoverSource.page)
                                 Text("Screenshot").tag(LinkCoverSource.screenshot)
                             }.pickerStyle(.segmented)
+                            Toggle("Download covers from other websites", isOn: $downloadExternalLinkCovers)
+                            Text("Saving a link can send an image request to a different website.")
+                                .font(.caption).foregroundStyle(.secondary)
                             Picker("Show title", selection: $linkTitleVisibility) {
                                 Text("Automatic").tag(LinkTitleVisibility.automatic)
                                 Text("Always").tag(LinkTitleVisibility.always)

@@ -7,6 +7,30 @@ struct LinkDraftFixtures {
         let mode = CommandLine.arguments[1]
         let url = CommandLine.arguments[2]
         let vault = URL(fileURLWithPath: CommandLine.arguments[3], isDirectory: true)
+        if mode == "external" {
+            let expectsCover = CommandLine.arguments[4] == "yes"
+            let model = LibraryModel()
+            precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)
+            var receipt: CaptureReceipt?
+            model.presentCaptureReceipt = { receipt = $0 }
+            try await model.persistDraft(["url": url, "kind": "link"], id: nil)
+            guard let id = receipt?.captureID else { fatalError("link missing") }
+            for _ in 0..<(expectsCover ? 60 : 4) {
+                let data = try await VaultRPC.call("read", ["id": id], vault: vault)
+                let capture = try JSONDecoder().decode(Capture.self, from: data)
+                if let path = LinkCoverSource.page.image(in: capture) {
+                    precondition(expectsCover && capture.file == nil)
+                    let raster = InlineNoteImage.raster(try Data(contentsOf: URL(fileURLWithPath: path)))
+                    precondition(raster?.width == 24 && raster?.height == 16)
+                    print("Opt-in external cover stored as a page image")
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            precondition(!expectsCover, "external cover missing")
+            print("A new link kept its cover unset with external downloads off")
+            return
+        }
         if mode == "online" {
             let model = LibraryModel()
             precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)

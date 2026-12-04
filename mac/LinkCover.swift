@@ -2,6 +2,7 @@ import AppKit
 
 enum LinkCoverSource: String {
     static let preference = "library.linkCoverSource"
+    static let externalImagesPreference = "library.downloadExternalLinkCovers"
     case page, screenshot, custom
 
     var attachmentKind: String { "link_cover_" + rawValue }

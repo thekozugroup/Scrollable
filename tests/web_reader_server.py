@@ -46,21 +46,22 @@ class Fixture(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"download body")
             return
-        if self.path in {"/cover.png", "/external-cover.png"}:
+        if self.path in {"/cover.png", "/external-cover.png", "/enabled-cover.png", "/disabled-cover.png"}:
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.end_headers()
             self.wfile.write(COVER)
             return
-        if self.path not in {"/article", "/external-image", "/unsafe-image"}:
+        if self.path not in {"/article", "/external-image", "/enabled-image", "/disabled-image", "/unsafe-image"}:
             self.send_error(404)
             return
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         page = ARTICLE.replace(b"PORT", str(port).encode())
-        if self.path == "/external-image":
-            page = page.replace(b"/cover.png", f"http://localhost:{port}/external-cover.png".encode())
+        if self.path in {"/external-image", "/enabled-image", "/disabled-image"}:
+            cover_path = self.path.replace("-image", "-cover.png")
+            page = page.replace(b"/cover.png", f"http://localhost:{port}{cover_path}".encode())
         elif self.path == "/unsafe-image":
             page = page.replace(b"/cover.png", b"file:///etc/hosts")
         self.wfile.write(page)
