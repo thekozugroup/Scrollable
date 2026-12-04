@@ -6,12 +6,12 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 59 | Next verification |
+| Area | Preview 60 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Close remaining response and handoff differences |
-| CLI command availability | 29/31 · 94% | CLI installer and shell completions |
+| CLI command availability | 31/31 · 100% | Verify remaining output, ranking, and pagination differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -921,3 +921,11 @@ The 12,674,454-byte archive matched an independent download and GitHub's SHA-256
 The 12,735,735-byte archive matched an independent download and GitHub SHA-256 `cfa23c4c0bfe53652d813d5586f896027e116584a86f504576b8cc6129a750ee`. All seven universal executables, packaged MCP and local replicas passed. Rust passed 198 tests with three ignored, and final strict Clippy passed. All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (43,104 KiB allocated). CleanOS verified removal of the temporary apps, test libraries, replay tool, release archives and build scratch.
 
 **39/52 fixed checks pass (75%). CLI availability is 29/31 (94%).** On the two-item performance baseline, Scrollable Preview 58 median CLI word search took 6.27 ms against 17.79 ms in Build 144. Persistent MCP Find took 0.30 ms against 3.38 ms. Larger libraries and screen responsiveness remain unmeasured. [Performance](docs/qa/performance.md) · [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 60 CLI installation and larger-library measurements
+
+[Download Preview 60](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.60). Build commit `b42cfb8` adds the CLI link installer with dry-run and PATH conflict reporting, plus zsh, Bash and fish completions. Rust Anything 5.1.1 recorded 12 projected installer behaviors. Build 144 and the packaged Scrollable helper each replayed 12/12. All three shells passed runtime completion checks. [Installer comparison](docs/qa/cli.md#install-commands)
+
+The public 12,802,910-byte archive matched the local build byte for byte. SHA-256 is `52f2a216d1d41cc984969459a7695983e6e4b8ff25c461e32ea7c9523c32dad2`. Seven universal executables, strict signatures, packaged MCP and local replica checks passed. Rust passed 200 tests with three ignored, and strict Clippy passed. All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (43,240 KiB allocated). CleanOS verified removal of this checkpoint’s disposable tools, homes, vaults, replay cases, builds and download copies. Private QA fixtures and screen evidence remain local while pairing continues.
+
+**CLI command availability is 31/31 (100%). The fixed sample stays at 39/52 (75%).** With 1,500 synthetic notes, Scrollable's median CLI word search took 7.44 ms versus 67.93 ms in Build 144. Median persistent MCP word search took 1.01 ms versus 59.44 ms. Native input and rendering still need paired timings. The official legacy installer endpoints returned HTTP 429, leaving the genuine legacy fixture open. [Performance](docs/qa/performance.md#1500-note-baseline-on-december-4-2026) · [Acceptance sample](docs/qa/acceptance.md)
