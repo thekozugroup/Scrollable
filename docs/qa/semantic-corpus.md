@@ -133,3 +133,18 @@ Scrollable now exposes both controls in the Library when meaning search is enabl
 ### Single-word score follow-up
 
 Apple's English word model gave `bike` and `bicycle` a cosine similarity of 0.3432 in both stored Careful repair notes. The English sentence model gave `bike` a similarity of −0.1472 for the earlier body with the railway fragment and −0.2076 for the complete body. Removing the `<br />` marker from the earlier sample yielded −0.1556. A minimum score on these measured features would eliminate the complete-note match before the earlier hit. Scrollable retains the existing ranker. The earlier reference run and the complete-note run demonstrate different results. Rechecking the exact recovered input in a fresh build-144 index remains open.
+
+## Fresh Build 144 index with the exact recovered bodies
+
+The native CSV preview accepted all six relative `note_path` rows, then import failed all six and left the Library empty. Replacing those paths with loopback `note_url` values imported all six after six HTTP 200 responses. Before indexing, a native backup confirmed all six active captures had null titles and their Markdown matched the fixture SHA-256 digests. The fresh model index reported six captures read at the 0.75 threshold.
+
+| Query | Build 144 | Scrollable native ranker |
+| --- | --- | --- |
+| ocean | None | None |
+| bicycle | Careful repair | Careful repair |
+| sea | None | None |
+| bike | None | Careful repair |
+| woodland | Forest paths | Forest paths |
+| volcano | None | None |
+
+The paired result remained five of six. The exact source bytes and missing title were controlled. The six notes went to recoverable Trash, the task-downloaded model was removed, and meaning search returned to Off. The separately observed complete note still admits `bike` in both apps.

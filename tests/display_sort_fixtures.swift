@@ -24,8 +24,10 @@ struct DisplaySortFixtures {
 
         let model = LibraryModel()
         precondition(model.captureFilter["sort"] == "newest")
-        precondition(!model.availableSorts.contains(.relevance))
-        for order in model.availableSorts {
+        precondition(model.availableSorts.map(\.label) == [
+            "Newest first", "Oldest first", "Recently updated", "Title A–Z", "Title Z–A", "Random",
+        ])
+        for order in model.availableSorts + LibrarySort.history {
             model.sort = order
             precondition(model.captureFilter["sort"] == order.rawValue)
         }
@@ -38,7 +40,7 @@ struct DisplaySortFixtures {
         model.kind = "note"
         precondition(model.sort == .titleDescending)
         model.query = "fixture"
-        precondition(model.availableSorts.contains(.relevance))
+        precondition(model.availableSorts == [.relevance] + LibrarySort.primary)
         precondition(model.captureFilter["sort"] == "relevance")
         model.sort = .oldestOpened
         model.query = "fixture revised"

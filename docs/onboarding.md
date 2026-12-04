@@ -78,3 +78,7 @@ The preserved **Capture from anywhere** screenshot shows the Shift–Command–C
 A follow-up inspected the installed build's Help, application and workspace menus and its General, Capture and Shortcuts settings. None exposed a tutorial replay. The publisher documents first launch and resuming unfinished setup. The test left preferences, permissions, license and captures unchanged. [Resurf first-run guide](https://resurf.so/guides/start-guide)
 
 Preview 35 restores visible **Shortcut received** feedback. An offscreen fixture rendered the native lesson before and after the same notification posted by the registered capture shortcut. The acknowledgment appeared only after the event. The Build 144 tutorial interaction remains open.
+
+### First-run isolation preflight
+
+The unmodified Build 144 bundle declares App Sandbox, an application group and iCloud entitlements. A new local macOS user with no Apple Account would give the app separate preferences, containers and a GUI session. The guest account is disabled on the QA Mac. This audit created no profile and did not verify a launch. The reference shortcut remains unverified.

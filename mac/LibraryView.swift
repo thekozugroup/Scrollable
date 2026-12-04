@@ -41,6 +41,7 @@ struct LibraryView: View {
     @AppStorage("libraryCompactList") private var compactList = false
     @AppStorage("libraryShowFileType") private var showFileType = true
     @State private var displaySettings = false
+    @State private var sortSettings = false
     @State private var showingSearch = false
     @State private var showingCommandBar = false
     @State private var pendingCommand: LibraryCommand?
@@ -1529,24 +1530,45 @@ struct LibraryView: View {
     private var displayBar: some View {
         ZStack {
             HStack(spacing: 0) {
-                Menu {
-                    Picker("Sort", selection: Binding(get: { model.sort }, set: { choice in
-                        if choice == .shuffle && model.sort != .shuffle {
-                            model.shuffleCaptures()
-                        } else {
-                            model.sort = choice
-                        }
-                    })) {
-                        ForEach(model.availableSorts, id: \.self) { Text($0.label).tag($0) }
-                    }
+                Button {
+                    sortSettings.toggle()
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
+                .buttonStyle(.borderless)
                 .accessibilityLabel("Sort")
-                .help("Sort")
+                .accessibilityValue(model.sort.label)
+                .help("Sort. \(model.sort.label)")
                 .frame(width: 34, height: 34)
+                .popover(isPresented: $sortSettings, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(model.availableSorts, id: \.self) { choice in
+                            Button {
+                                selectSort(choice)
+                            } label: {
+                                HStack {
+                                    Text(choice.label)
+                                    Spacer()
+                                    if model.sort == choice {
+                                        Image(systemName: "checkmark").accessibilityHidden(true)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(model.sort == choice ? .isSelected : [])
+                        }
+                        Divider()
+                        Menu("More sort options") {
+                            ForEach(LibrarySort.history, id: \.self) { choice in
+                                Button(choice.label) { selectSort(choice) }
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .frame(width: 200)
+                }
 
                 Divider().frame(height: 16)
 
@@ -1594,6 +1616,15 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+
+    private func selectSort(_ choice: LibrarySort) {
+        if choice == .shuffle && model.sort != .shuffle {
+            model.shuffleCaptures()
+        } else {
+            model.sort = choice
+        }
+        sortSettings = false
     }
 
     private var tileScale: Binding<Double> {

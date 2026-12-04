@@ -13,3 +13,11 @@ The [public Preview 8 archive](https://github.com/thekozugroup/Scrollable/releas
 The nonactivating harness compiled the release tag's production `LibraryView` and used the downloaded helper. It injected a synthetic Cmd-L event into the hidden hosting view through `performKeyEquivalent`. The event was handled. No Display popover or Sort hierarchy was observable through the hidden panel's accessibility tree, so this run establishes shortcut dispatch only. The release source's two-step Sort menu was inspected as the outer footer Menu containing a Sort picker; its menu and items were not activated. There were no physical clicks or keystrokes, and the packaged main app and vendor app were not launched.
 
 The optional `--offscreen-controls` fixture argument uses a never-ordered panel and isolated SwiftUI preferences. For this run the release source was compiled with `SCROLLABLE_FIXTURE` and a scratch `TMPDIR`; the runner used an explicit disposable `SCROLLABLE_VAULT`. No real defaults or widget snapshot was used. A foreground check is still needed to confirm the Display popover appears and the two-step Sort selection works in the downloaded app.
+
+## Build 144 direct sort controls
+
+Opening **Sort** from the Library footer showed **Newest first**, **Oldest first**, **Recently updated**, **Title A–Z**, **Title Z–A**, and **Random** in that order. Choosing **Recently updated** updated the footer label. Navigating to Starred and back to Library reset the sort to **Newest first**.
+
+Scrollable now opens its six common choices directly from **Sort** with the current choice marked. **Best Match** also appears while searching. Open **More sort options** for the existing update and open history orders. The Rust query and pagination logic is shared with the previous controls.
+
+Packaged Preview 50 opened all six choices in one click. **Title A–Z** changed the three-note order from Amber, Indigo, Cedar to Amber, Cedar, Indigo. Opening Starred reset the sort. **More sort options → Recently Opened** updated the footer label. The native fixture verified all query routes, active search, shuffle and undo, and the Command-L Display binding.

@@ -135,21 +135,24 @@ enum VaultRPC {
     }
 }
 
-enum LibrarySort: String, CaseIterable {
+enum LibrarySort: String {
     case relevance, newest, oldest, updated, oldestUpdated = "updated_asc"
     case opened, oldestOpened = "opened_asc", title, titleDescending = "title_desc", shuffle
+
+    static let primary: [Self] = [.newest, .oldest, .updated, .title, .titleDescending, .shuffle]
+    static let history: [Self] = [.oldestUpdated, .opened, .oldestOpened]
 
     var label: String {
         switch self {
         case .relevance: "Best Match"
-        case .newest: "Newest First"
-        case .oldest: "Oldest First"
-        case .updated: "Recently Updated"
+        case .newest: "Newest first"
+        case .oldest: "Oldest first"
+        case .updated: "Recently updated"
         case .oldestUpdated: "Least Recently Updated"
         case .opened: "Recently Opened"
         case .oldestOpened: "Least Recently Opened"
-        case .title: "Title (A–Z)"
-        case .titleDescending: "Title (Z–A)"
+        case .title: "Title A–Z"
+        case .titleDescending: "Title Z–A"
         case .shuffle: "Random"
         }
     }
@@ -244,7 +247,7 @@ final class LibraryModel: ObservableObject {
     }
 
     var availableSorts: [LibrarySort] {
-        LibrarySort.allCases.filter { $0 != .relevance || isSearching }
+        (isSearching ? [.relevance] : []) + LibrarySort.primary
     }
 
     func shuffleCaptures() {

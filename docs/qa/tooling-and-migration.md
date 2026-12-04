@@ -63,3 +63,7 @@ The publisher's release history identifies genuine Electron-era releases, includ
 Direct parsing remains unimplemented. The existing marker check still directs the user to migrate a copy with Resurf 2. A vendor-published schema with representative note and attachment examples, or a minimal app-generated legacy vault with provenance, would provide the missing evidence. No app was launched, no private endpoints were probed, and the downloaded error pages were discarded.
 
 A later anonymous HEAD request on each of the same official legacy links returned HTTP 429 with an HTML content type and no redirect in the response. The direct legacy import check still needs a documented schema or a real app-generated 1.x vault.
+
+## Legacy fixture availability
+
+A recheck of both legacy Mac URLs returned HTTP 429 with a Vercel challenge and no redirect. The mounted and installed copies both identify as 2.16.0 (144). No publisher-provided 1.x fixture was found. A synthetic 1.x vault with a note, original attachment, tag and Space would allow the documented Build 144 migration to be checked on a disposable copy. The resulting 2.x backup can then be imported into Scrollable and compared field by field. The separate 1.x import remains unverified. [Legacy migration guide](https://resurf.so/blog/migrate-from-resurf-1) · [Import guide](https://resurf.so/guides/import)
