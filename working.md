@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 70 | Next verification |
+| Area | Preview 71 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1027,3 +1027,11 @@ The default retained 11/11 complete-note and 5/6 truncated-note result counts. B
 The 12,951,570-byte archive matched a separate GitHub download and the published SHA-256 `9ae8974e8207345f237adcfc8271299d0c19619e4f857b7a7e6efd14b698d668`. All seven universal executables passed strict verification. Rust passed 206 tests with three ignored. Strict Clippy, native semantic MCP, packaged MCP, and local replica tests passed. The canonical app occupies 43,660 KiB and registers all three extensions. CleanOS verified removal of the owned build files, cache entries, vaults, superseded bundle, and duplicate release files. Free space increased by 2,131,876 KiB between the immediately preceding and following checks.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The new control is outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 71 Similar captures inspector
+
+[Download Preview 71](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.71). Commit `446096a` adds the Similar tab, its keyboard shortcut and visibility control, related capture opening, and the temporary **Like this** Library filter. Both apps found one related hiker note, opened it in the reader, and surfaced one Library result. Scrollable ranked an identical image first and selected both image matches for Library actions. Persistent related smart views, reference image ranks, broader multimodal comparison, and paired native performance remain open. [Paired inspector QA](docs/qa/similar-inspector.md)
+
+The 13,070,677-byte release ZIP matched a separate GitHub download and published SHA-256 `c01f4d7cf665db212de4795f26d4cb98decdc805ec1a5c70b8a73e2bbdfe56ab`. All seven universal executables passed strict verification. Rust passed 207 tests with three ignored. Strict Clippy, Swift corpus, packaged MCP, and local replica checks passed. The canonical app occupies 44,136 KiB and registers all three extensions. CleanOS verified removal of the test bundle, vaults, caches, build outputs, duplicate downloads, and superseded bundle. Free space increased by 2,536,572 KiB between the immediately preceding and following measurements.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** These Similar inspector comparisons fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)

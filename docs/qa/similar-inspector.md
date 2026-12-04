@@ -13,3 +13,9 @@ The four synthetic test notes went to recoverable Trash. Library returned to zer
 The native inspector exposes Info and Similar for one selected capture. Settings controls visibility. The comparison uses Apple Vision for still images and Apple text embeddings for the saved text of other captures. **Turn on** enables on-demand local comparison. Results can open in the reader or populate a temporary, removable **Like this** filter. The Library can select the displayed matches for its existing batch actions. The Rust store intersects the ranked IDs with Library filters, rechecks that captures are active, and keeps the order across pages.
 
 Reference and candidate models, ranking for broader media and larger libraries, link cover comparison, result score calibration, persistent smart views from **Like this**, and native screen measurements remain open. [Resurf release notes](https://resurf.so/changelogs)
+
+## Packaged Preview 71 results
+
+Scrollable returned only the other hiker note in the text fixture. The related row opened its saved text in the reader. **Show all in library** displayed one capture, with **Best Match** and a removable **Like this** filter. Clearing it restored six captures. In the three-image fixture, the identical image ranked first and the differently colored image ranked second. The source image stayed out of the results. **Select** selected both image matches in Library and exposed the existing **Send to Agent** action. Turning the setting off kept Info visible and disabled the Similar shortcut. Turning it back on restored Similar.
+
+The Rust fixture verifies that the related-ID filter preserves rank and pagination, skips trashed results, and rejects an invalid ID list. The Swift fixture checks source exclusion and reruns both meaning-search corpora. The paired text check compares one related result. Image comparison was exercised in Scrollable only.
