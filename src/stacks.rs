@@ -198,7 +198,7 @@ fn selection(args: &Map<String, Value>) -> Result<Vec<String>> {
     Ok(ids)
 }
 
-fn append(tx: &Transaction, stack: &str, ids: &[String]) -> Result<()> {
+pub(super) fn append(tx: &Transaction, stack: &str, ids: &[String]) -> Result<()> {
     let mut position: i64 = tx.query_row(
         "SELECT COALESCE(MAX(position), 0) FROM library_stack_members WHERE stack = ?",
         [stack],
