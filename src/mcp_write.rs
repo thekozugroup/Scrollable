@@ -25,6 +25,9 @@ pub(super) fn properties(name: &str) -> Value {
             fields[field] = text.clone();
         }
     }
+    if matches!(name, "scrollable_create" | "scrollable_update") {
+        fields["preference"] = json!({"type":"string","enum":["neutral","like","dislike"]});
+    }
     if name == "scrollable_update" {
         fields["quote_attribution"] = text;
         fields["add_comments"] = names(100);

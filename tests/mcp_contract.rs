@@ -416,3 +416,87 @@ fn add_only_edits_and_deletes_annotation_and_trash_is_reversible() -> Result<()>
     assert_eq!(restored, expected);
     session.finish()
 }
+
+#[test]
+fn prefixed_preference_writes_follow_existing_scopes_and_revision_checks() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    let store = Store::open(vault)?;
+    permissions(vault, 3)?;
+    let mut session = Session::open(vault, 3)?;
+    let discovery = session.request("tools/list", json!({}))?;
+    let tools = discovery["result"]["tools"].as_array().unwrap();
+    for name in ["scrollable_create", "scrollable_update", "save", "update"] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        assert_eq!(
+            tool["inputSchema"]["properties"]["preference"],
+            json!({"type":"string","enum":["neutral","like","dislike"]})
+        );
+    }
+    let organize = tools
+        .iter()
+        .find(|tool| tool["name"] == "scrollable_organize")
+        .unwrap();
+    assert!(organize["inputSchema"]["properties"]
+        .get("preference")
+        .is_none());
+
+    permissions(vault, 1)?;
+    let created = session.tool(
+        "scrollable_create",
+        json!({"title":"Taste fixture","markdown":"Fixture body","preference":"like"}),
+    )?;
+    assert_scope(&created, true, "Add can create a liked capture");
+    let liked = result(session.tool("scrollable_find", json!({"preference":"like"}))?);
+    let id = liked["data"]["items"][0]["id"].clone();
+    assert!(id.is_string(), "{liked}");
+    let key = json!({"id":id});
+    let version = store.call("capture_version", &key)?;
+    let denied = session.tool(
+        "scrollable_update",
+        json!({"id":id,"if_version":version,"preference":"dislike"}),
+    )?;
+    assert_scope(&denied, false, "Add alone cannot change preference");
+    assert_eq!(store.call("capture_version", &key)?, version);
+    assert_eq!(store.call("read", &key)?["preference"], "like");
+
+    permissions(vault, 2)?;
+    let changed = session.tool(
+        "scrollable_update",
+        json!({"id":id,"if_version":version,"preference":"dislike"}),
+    )?;
+    assert_scope(&changed, true, "Organize alone can change preference");
+    let current = store.call("capture_version", &key)?;
+    assert_ne!(current, version);
+    let stale = session.tool(
+        "scrollable_update",
+        json!({"id":id,"if_version":version,"preference":"neutral","title":"Must not commit"}),
+    )?;
+    assert_eq!(
+        stale["result"]["structuredContent"]["error"]["code"],
+        "conflict"
+    );
+    let invalid = session.tool(
+        "scrollable_update",
+        json!({"id":id,"if_version":current,"preference":"liked"}),
+    )?;
+    assert_eq!(
+        invalid["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    assert_eq!(store.call("capture_version", &key)?, current);
+    let row = store.call("read", &key)?;
+    assert_eq!(row["title"], "Taste fixture");
+    assert_eq!(row["preference"], "dislike");
+    let disliked = result(session.tool("scrollable_find", json!({"preference":"dislike"}))?);
+    assert_eq!(disliked["data"]["items"][0]["id"], id);
+    let liked = result(session.tool("scrollable_find", json!({"preference":"like"}))?);
+    assert_eq!(liked["data"]["items"], json!([]));
+    let neutral = session.tool(
+        "scrollable_update",
+        json!({"id":id,"if_version":current,"preference":"neutral"}),
+    )?;
+    assert_scope(&neutral, true, "Organize can reset taste");
+    assert_eq!(store.call("read", &key)?["preference"], "neutral");
+    session.finish()
+}
