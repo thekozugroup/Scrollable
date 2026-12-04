@@ -15,3 +15,7 @@ No widget was added, no snapshot sharing was enabled, and no personal vault or S
 ## Preview 18
 
 PluginKit listed the widget from the verified local Preview 18 bundle and the installed build 144 widget. The accessible Notification Center view did not expose **Edit Widgets**. Follow-up requests to Notification Center and Control Center timed out. Finder exposed the Desktop, but the accessibility right-click returned `AXError.illegalArgument` and the View menu offered no widget action. The gallery, active timeline, and deep link remain unverified. The test changed no widget or macOS setting and opened no vault. [Apple widget gallery instructions](https://support.apple.com/en-ie/guide/mac-help/mchl52be5da5/27/mac/27)
+
+## Preview 24 follow-up
+
+Finder exposed the desktop after F11. The wallpaper was visible, but a coordinate right-click still returned `noWindowsAvailable`. Direct access to the Notification Center process timed out. No widget was added, and the gallery, timeline and deep link remain open.
