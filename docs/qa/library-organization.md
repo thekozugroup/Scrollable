@@ -32,6 +32,12 @@ Build 144 Appearance showed Masonry as the selected default, a **Use everywhere*
 
 Preview 41 shares card size, gap, list density, and name visibility between Appearance and Library Display. In a disposable three-note vault, selecting List as the default preserved a Grid override. Display showed the 130% size and 20-point gap selected in Appearance. **Use everywhere** cleared the Grid override and Display showed the default List layout with Compact selected. Justified initially hid names independently of the general toggle. Changing its toggle in Display updated Appearance. The native fixture covers conversion and bounds for the card-size setting. Compact row measurements and the geometry of reference settings still need paired checks.
 
+### Populated List in Preview 87
+
+Build 144 showed two note thumbnails, titles, relative saved ages and an action control in both List densities. At 2× display scale the row centers were about 152 pixels apart in Comfortable and 88 pixels in Compact, or 76 and 44 points. Note previews measured about 40 × 30 and 16 × 12 points. The List Display popover showed density controls. Tile size, names, file type, and gap were available in Grid. The test restored the original Grid and Comfortable settings. Both test notes returned to recoverable Trash and the original Library and Trash counts returned to 0 and 93.
+
+Scrollable List uses the measured row heights and preview sizes, visible saved ages, row actions, and the existing library selection and reader actions. The List-specific controls hide grid-only settings. Scrollable retains its own row typography, selection style and preview rendering. The Grid, Masonry and Justified visual comparison remains a separate check.
+
 ## Inbox layout
 
 Build 144 displayed **Layout · List** in Inbox, Later, and Archive. The Inbox popover offered only List and Masonry. The reference test did not change the layout.

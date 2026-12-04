@@ -6,6 +6,12 @@ enum LibraryWallGeometry {
     static let gridCaptionHeight: CGFloat = 28
     static let tilePercentRange = 60.0...220.0
 
+    static func listRowHeight(compact: Bool) -> CGFloat { compact ? 44 : 76 }
+
+    static func listPreviewSize(compact: Bool) -> CGSize {
+        compact ? CGSize(width: 16, height: 12) : CGSize(width: 40, height: 30)
+    }
+
     private static func clampedTilePercent(_ percent: Double) -> Double {
         guard percent.isFinite else { return 100 }
         return min(tilePercentRange.upperBound, max(tilePercentRange.lowerBound, percent))

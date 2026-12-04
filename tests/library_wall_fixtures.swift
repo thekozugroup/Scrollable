@@ -16,6 +16,11 @@ struct LibraryWallFixtures {
         precondition(LibraryWallGeometry.tilePercent(for: LibraryWallGeometry.tileSize(for: 30)) == 60)
         precondition(LibraryWallGeometry.tilePercent(for: LibraryWallGeometry.tileSize(for: 250)) == 220)
 
+        precondition(LibraryWallGeometry.listRowHeight(compact: false) == 76)
+        precondition(LibraryWallGeometry.listRowHeight(compact: true) == 44)
+        precondition(LibraryWallGeometry.listPreviewSize(compact: false) == CGSize(width: 40, height: 30))
+        precondition(LibraryWallGeometry.listPreviewSize(compact: true) == CGSize(width: 16, height: 12))
+
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let images = LibraryImages()
         let samples = [(1800, 600, 1), (600, 1800, 1), (800, 800, 1), (1800, 600, 6), (1800, 600, 5)]

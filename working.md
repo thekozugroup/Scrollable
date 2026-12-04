@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 86 | Next verification |
+| Area | Preview 87 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1168,3 +1168,7 @@ Rust passed 218 tests with three ignored. Strict Clippy passed, followed by targ
 Build 144's in-app MCP Server Test passed read-only access. The standalone helper could not read the same active vault from the shell. No client was configured and the composer still showed disconnected. The live reference MCP link stays open. The local file handoff falls outside the fixed sample, which remains **39/52 (75%)**.
 
 Rust passed 218 tests with three ignored. Strict Clippy and native media and agent fixtures passed. The independent 13,630,003-byte GitHub download matched SHA-256 `b77efc81910171b8c1e24be9b3aaacd177c71ff610d54b12f730ef93242b064e`. All seven universal executables passed strict signature and architecture verification. The packaged agent and local-replica smoke checks passed. The canonical app occupies 45,792 KiB and all three extensions registered. CleanOS verified removal of task builds, exports, logs, vaults, archives and the superseded bundle. Available space increased by 2,231,368 KiB across the cleanup checks.
+
+## Preview 87 populated Library List
+
+Build 144 showed two previously saved synthetic notes at 76-point Comfortable and 44-point Compact List spacing. Both densities showed a note preview, title, relative saved age and actions. Scrollable adds those row fields and uses separate List density controls. The fixed sample stays **39/52 (75%)** because it already includes the four Display choices and a separate populated Grid comparison. [List evidence](docs/qa/library-organization.md#populated-list-in-preview-87)

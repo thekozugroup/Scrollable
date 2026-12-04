@@ -1833,13 +1833,13 @@ struct LibraryView: View {
                 .buttonStyle(.borderless)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
                 if currentLayout == .list {
                     Picker("List density", selection: $compactList) {
                         Text("Compact").tag(true)
                         Text("Comfortable").tag(false)
                     }.pickerStyle(.segmented)
                 } else {
+                    Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
                     HStack {
                         Slider(value: tileScale, in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Tile size") }
                             .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
@@ -1847,15 +1847,16 @@ struct LibraryView: View {
                             .monospacedDigit()
                             .accessibilityHidden(true)
                     }
+                    Toggle("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
+                    Toggle("Show file type", isOn: $showFileType)
                 }
-                Toggle("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
-                Toggle("Show file type", isOn: $showFileType)
             }
             .toggleStyle(.checkbox)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
-                Slider(value: $tileGap, in: 4...44, step: 2) { Text("Tile spacing") }
-                    .disabled(!currentLayout.usesAdjustableGap)
+            if currentLayout.usesAdjustableGap {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
+                    Slider(value: $tileGap, in: 4...44, step: 2) { Text("Tile spacing") }
+                }
             }
         }
         .padding(16)
@@ -1881,7 +1882,7 @@ struct LibraryView: View {
                         VStack(spacing: 12) {
                             switch mode {
                             case .list:
-                                LazyVStack(spacing: compactList ? 2 : 4) {
+                                LazyVStack(spacing: 0) {
                                     ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                                 }
                             case .grid:
@@ -1906,7 +1907,8 @@ struct LibraryView: View {
                                 Button("Load More", action: model.loadMore)
                             }
                         }
-                        .padding(mode == .grid ? LibraryWallGeometry.gridInset : 14)
+                        .padding(.horizontal, mode == .grid ? LibraryWallGeometry.gridInset : 14)
+                        .padding(.vertical, mode == .grid ? LibraryWallGeometry.gridInset : mode == .list ? 0 : 14)
                     }
                 }
             }
@@ -2595,29 +2597,13 @@ struct LibraryView: View {
                         if showsTitle || showFileType { caption(item, showsTitle: showsTitle).padding(10) }
                     }
                 } else {
-                    HStack(spacing: 10) {
-                        if let swatch = item.swatch {
-                            RoundedRectangle(cornerRadius: 4).fill(swatch.color)
-                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
-                                .frame(width: 26, height: 20)
-                                .accessibilityHidden(true)
-                        } else {
-                            Image(systemName: icon(item.kind))
-                                .frame(width: 26)
-                                .foregroundStyle(.secondary)
-                        }
-                        caption(item, showsTitle: showsTitle)
-                        if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, compactList ? 4 : 8)
+                    listRow(item, selected: active)
                 }
             }
-            .background(mode == .grid ? Color.clear : Color(nsColor: .controlBackgroundColor),
+            .background(mode == .grid || mode == .list ? Color.clear : Color(nsColor: .controlBackgroundColor),
                         in: RoundedRectangle(cornerRadius: 10))
             .overlay {
-                if mode != .grid {
+                if mode != .grid && mode != .list {
                     RoundedRectangle(cornerRadius: 10)
                         .strokeBorder(active ? Color.accentColor : Color.secondary.opacity(0.16),
                                       lineWidth: active ? 2 : 1)
@@ -2627,7 +2613,7 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
-        .accessibilityValue(item.swatch?.hex ?? "")
+        .accessibilityValue(item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
             selectOnly(item.id)
@@ -2642,7 +2628,7 @@ struct LibraryView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if stackCount > 1 {
+            if mode != .list && stackCount > 1 {
                 Button { showStack(item) } label: {
                     Label("\(stackCount)", systemImage: "square.stack")
                         .font(.caption)
@@ -2667,6 +2653,25 @@ struct LibraryView: View {
             .padding(10)
         }
         .accessibilityAddTraits(active ? .isSelected : [])
+        .overlay(alignment: .trailing) {
+            if mode == .list {
+                HStack(spacing: 4) {
+                    if stackCount > 1 {
+                        Button { showStack(item) } label: {
+                            Label("Open stack of \(stackCount) captures", systemImage: "square.stack").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    Menu { itemActions(item) } label: {
+                        Label("Actions for \(item.title)", systemImage: "ellipsis").labelStyle(.iconOnly)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                }
+                .padding(.trailing, 8)
+            }
+        }
         if item.trashed {
             cell
         } else {
@@ -2694,6 +2699,53 @@ struct LibraryView: View {
                     }
                 }
         }
+    }
+
+    private func listSavedDate(_ item: Capture) -> Date {
+        Date(timeIntervalSince1970: Double(item.created_at))
+    }
+
+    private func listRow(_ item: Capture, selected: Bool) -> some View {
+        let size = LibraryWallGeometry.listPreviewSize(compact: compactList)
+        return HStack(spacing: compactList ? 12 : 18) {
+            Group {
+                if let swatch = item.swatch {
+                    swatch.color
+                } else if item.kind == "image", let file = item.file {
+                    CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
+                } else if let thumbnail = item.attachments?.first(where: { ["pdf_thumbnail", "video_thumbnail"].contains($0.kind) })?.fileURL {
+                    CaptureThumbnail(path: thumbnail.path, version: nil)
+                } else if LinkCoverSource.supported(item), let path = LinkCoverSource.image(in: item, preferred: preferredLinkCover) {
+                    CaptureThumbnail(path: path, version: nil)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Image(systemName: icon(item.kind)).font(.system(size: compactList ? 7 : 9))
+                        if !compactList && !item.body.isEmpty {
+                            Text(item.body.prefix(96)).font(.system(size: 5)).lineLimit(2)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(compactList ? 2 : 4)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .accessibilityHidden(true)
+            Text(item.title).font(.callout).lineLimit(1)
+            if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
+            Spacer(minLength: 4)
+            Text(listSavedDate(item), format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+        }
+        .padding(.leading, compactList ? 6 : 10)
+        .padding(.trailing, 68)
+        .frame(height: LibraryWallGeometry.listRowHeight(compact: compactList))
+        .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .bottom) { Divider().opacity(0.65) }
     }
 
     private func gridTile(_ item: Capture, active: Bool, showsTitle: Bool) -> some View {
