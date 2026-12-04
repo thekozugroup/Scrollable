@@ -367,6 +367,10 @@ struct WelcomeView: View {
                 Text(option.rawValue).font(.headline)
                 Text(option.instructions).font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if option == .shortcut && interactive && shortcutReceived {
+                    Label("Shortcut received", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 13)).foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 4)
                 if option == .shortcut {
                     action("Try it", primary: true) {
