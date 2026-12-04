@@ -38,7 +38,7 @@ struct ScrollableApp: App {
             .onAppear {
                 let controller = receipt
                 let open = openWindow
-                model.presentCaptureReceipt = { [weak model] result in
+                model.presentCaptureReceipt = { [weak model = model] result in
                     guard let result, let model else { controller.dismiss(); return }
                     controller.show(result, model: model) {
                         open(id: "library")
