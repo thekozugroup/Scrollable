@@ -124,7 +124,7 @@ struct WelcomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if step == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableGlobalCapture"))) { _ in
             if step == .capture, lesson == .shortcut { shortcutReceived = true }
         }
     }

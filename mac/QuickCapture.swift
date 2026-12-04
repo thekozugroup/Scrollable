@@ -130,7 +130,10 @@ final class CaptureShortcuts {
             guard let notification = CaptureShortcuts.action(for: id.id) else { return OSStatus(eventNotHandledErr) }
             DispatchQueue.main.async {
                 if notification == "ScrollableScreenshot" { QuickCaptureMenu.screenshot(model: owner.model) }
-                else if notification == "ScrollableGlobalCapture" { owner.openCapture() }
+                else if notification == "ScrollableGlobalCapture" {
+                    NotificationCenter.default.post(name: .init(notification), object: nil)
+                    owner.openCapture()
+                }
                 else { owner.activate(notification) }
             }
             return noErr
