@@ -160,8 +160,9 @@ if [ -n "${SCROLLABLE_REFERENCE_ONBOARDING_PNG:-}" ]; then
 fi
 SCROLLABLE_VAULT="$work/Synthetic Library" "$fixture_app/Contents/MacOS/onboarding_final" "${onboarding_args[@]}"
 
-run_fixture copy_hint_fixtures "${sources[@]}"
-"$work/copy_hint_fixtures"
+"${swift[@]}" "${sources[@]}" "$tests/copy_hint_fixtures.swift" -o "$fixture_app/Contents/MacOS/copy_hint_fixtures"
+mkdir "$work/copy-hint"
+"$fixture_app/Contents/MacOS/copy_hint_fixtures" "$work/copy-hint"
 "${swift[@]}" "$root/mac-preview/PreviewMain.swift" -o "$work/scrollable-preview"
 run_fixture image_preview_fixtures
 "$work/image_preview_fixtures" "$work/scrollable-preview"

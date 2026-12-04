@@ -938,14 +938,15 @@ final class LibraryModel: ObservableObject {
         if panel.runModal() == .OK { importFiles(panel.urls) }
     }
 
-    func importFiles(_ urls: [URL]) {
-        let target = vault, destination = space, library = spaceDragLibrary
+    func importFiles(_ urls: [URL], inInbox: Bool = false) {
+        let target = vault, destination = inInbox ? nil : space, library = spaceDragLibrary
         Task {
             var failures: [String] = []
             for url in urls {
                 do {
                     var fields = try await ContentExtraction.fields(for: url)
                     fields["space"] = destination
+                    if inInbox { fields["triage"] = "inbox" }
                     let data = try await VaultRPC.call("save", fields, vault: target)
                     if urls.count == 1 { didCapture(data, in: target, library: library) }
                     else if let capture = try? JSONDecoder().decode(Capture.self, from: data) {
@@ -968,11 +969,12 @@ extension LibraryModel {
     }
 
     // The caller owns the file and may retry this fixed destination after a failure.
-    func importTemporary(_ url: URL, at target: URL, space destination: String?) async throws {
-        let library = spaceDragLibrary
+    func importTemporary(_ url: URL, at target: URL, space destination: String?, persistent: Bool = true,
+                         library identity: UUID? = nil) async throws {
+        let library = identity ?? spaceDragLibrary
         var fields = try await ContentExtraction.fields(for: url)
         fields["space"] = destination
         let data = try await VaultRPC.call("save", fields, vault: target)
-        didCapture(data, in: target, library: library, persistent: true)
+        didCapture(data, in: target, library: library, persistent: persistent)
     }
 }

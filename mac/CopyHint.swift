@@ -66,12 +66,25 @@ struct CopyHintGesture {
     }
 }
 
+enum CopyHintPlacement: String, CaseIterable {
+    case notch, floating
+
+    var label: String { self == .notch ? "Notch" : "Floating popup" }
+
+    func frame(size: NSSize, screen: NSRect, visible: NSRect) -> NSRect {
+        let top = self == .notch ? screen.maxY : visible.maxY - 24
+        return NSRect(x: visible.midX - size.width / 2, y: top - size.height,
+                      width: size.width, height: size.height)
+    }
+}
+
 @MainActor
 final class CopyHintController: NSObject, ObservableObject {
     static let shared = CopyHintController()
     static let enabledKey = "copyHintEnabled"
     static let keyKey = "copyHintModifier"
     static let triggerKey = "copyHintTrigger"
+    static let placementKey = "copyHintPlacement"
     static let shortcutCodeKey = "copyHintShortcutCode"
     static let shortcutModifiersKey = "copyHintShortcutModifiers"
     @Published var shortcutStatus = ""
@@ -87,15 +100,16 @@ final class CopyHintController: NSObject, ObservableObject {
     private var workspaceObserver: NSObjectProtocol?
     private var expiry: Date?
     private let board: NSPasteboard
+    private let preferences: UserDefaults
     private let now: () -> Date
     private let external: () -> Bool
 
-    init(board: NSPasteboard = .general, now: @escaping () -> Date = Date.init,
+    init(board: NSPasteboard = .general, preferences: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          external: @escaping () -> Bool = {
              guard let app = NSWorkspace.shared.frontmostApplication else { return false }
              return app.processIdentifier != ProcessInfo.processInfo.processIdentifier
          }) {
-        self.board = board; self.now = now; self.external = external
+        self.board = board; self.preferences = preferences; self.now = now; self.external = external
         super.init()
     }
     func attach(model: LibraryModel) {
@@ -104,13 +118,13 @@ final class CopyHintController: NSObject, ObservableObject {
     }
     func configure() {
         stop()
-        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
+        guard preferences.bool(forKey: Self.enabledKey) else { return }
         changeCount = board.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in Task { @MainActor in self?.poll() } }
         workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.focusChanged() }
         }
-        if UserDefaults.standard.string(forKey: Self.triggerKey) == "shortcut" {
+        if preferences.string(forKey: Self.triggerKey) == "shortcut" {
             registerShortcut()
         }
         if CGPreflightListenEventAccess() {
@@ -129,7 +143,7 @@ final class CopyHintController: NSObject, ObservableObject {
         gesture = CopyHintGesture()
     }
     private func registerShortcut() {
-        let defaults = UserDefaults.standard
+        let defaults = preferences
         guard defaults.object(forKey: Self.shortcutCodeKey) != nil else {
             shortcutStatus = "Record a shortcut to use this trigger."
             return
@@ -171,8 +185,8 @@ final class CopyHintController: NSObject, ObservableObject {
             if event.keyCode == 53 { dismiss() }
             return
         }
-        guard event.type == .flagsChanged, UserDefaults.standard.string(forKey: Self.triggerKey) != "shortcut" else { return }
-        let name = UserDefaults.standard.string(forKey: Self.keyKey) ?? "option"
+        guard event.type == .flagsChanged, preferences.string(forKey: Self.triggerKey) != "shortcut" else { return }
+        let name = preferences.string(forKey: Self.keyKey) ?? "option"
         let flag: NSEvent.ModifierFlags
         switch name {
         case "command": flag = .command
@@ -186,11 +200,28 @@ final class CopyHintController: NSObject, ObservableObject {
     }
 
     private func show(_ item: CopyHintItem) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 110), styleMask: [.nonactivatingPanel, .titled], backing: .buffered, defer: false)
-        panel.isFloatingPanel = true; panel.level = .floating; panel.hidesOnDeactivate = false
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let placement = preferences.string(forKey: Self.placementKey)
+            .flatMap(CopyHintPlacement.init(rawValue:)) ?? .floating
+        let atNotch = placement == .notch
+        let style: NSWindow.StyleMask = atNotch ? [.nonactivatingPanel, .borderless] : [.nonactivatingPanel, .titled]
+        let height = atNotch ? max(32, screen.safeAreaInsets.top) : 82
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: atNotch ? 420 : 340, height: height), styleMask: style, backing: .buffered, defer: false)
+        panel.isFloatingPanel = true
+        panel.level = atNotch ? .mainMenu : .floating
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
         panel.title = "Copied"
-        panel.contentView = NSHostingView(rootView: CopyHintView(preview: item.preview, accept: { [weak self] in self?.accept() }, dismiss: { [weak self] in self?.dismiss() }))
-        if let screen = NSScreen.main { panel.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.midX - 170, y: screen.visibleFrame.maxY - 24)) }
+        if atNotch {
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+        }
+        panel.contentView = NSHostingView(rootView: CopyHintView(
+            preview: item.preview, atNotch: atNotch,
+            accept: { [weak self] in self?.accept() }, dismiss: { [weak self] in self?.dismiss() }
+        ))
+        let frame = placement.frame(size: panel.frame.size, screen: screen.frame, visible: screen.visibleFrame)
+        panel.setFrame(frame, display: false)
         self.panel = panel
         panel.orderFrontRegardless()
     }
@@ -198,18 +229,22 @@ final class CopyHintController: NSObject, ObservableObject {
         guard let item = pending, let model, let expiry, now() < expiry, board.changeCount == changeCount, external() else { dismiss(); return }
         dismiss()
         switch item {
-        case .file(let url): model.importFiles([url])
+        case .file(let url): model.importFiles([url], inInbox: true)
         case .link(let url): model.save(["title": url.absoluteString, "url": url.absoluteString, "kind": "link", "triage": "inbox"])
         case .text(let text): model.save(["title": String(text.prefix(80)), "body": text, "kind": "note", "triage": "inbox"])
         case .image(let data):
+            let vault = model.vault, library = model.spaceDragLibrary
             Task {
                 guard let png = CopyHintItem.png(data) else {
                     model.error = "Could not read copied image."
                     return
                 }
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrollable-copy-\(UUID().uuidString).png")
-                do { try png.write(to: url, options: .atomic); await model.importTemporary(url) }
-                catch { try? FileManager.default.removeItem(at: url); model.error = error.localizedDescription }
+                defer { try? FileManager.default.removeItem(at: url) }
+                do {
+                    try png.write(to: url, options: .atomic)
+                    try await model.importTemporary(url, at: vault, space: nil, persistent: false, library: library)
+                } catch { model.error = error.localizedDescription }
             }
         }
     }
@@ -218,25 +253,40 @@ final class CopyHintController: NSObject, ObservableObject {
 
 private struct CopyHintView: View {
     let preview: String
+    let atNotch: Bool
     let accept: () -> Void
     let dismiss: () -> Void
     var body: some View {
         HStack {
-            Text(preview).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            if atNotch { Text("Copied").font(.subheadline.weight(.semibold)) }
+            Text(preview).lineLimit(atNotch ? 1 : 2).frame(maxWidth: .infinity, alignment: .leading)
             Button("Capture", action: accept)
             Button("Dismiss", action: dismiss)
-        }.padding()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, atNotch ? 3 : 12)
+        .controlSize(atNotch ? .small : .regular)
+        .background {
+            if atNotch { RoundedRectangle(cornerRadius: 18).fill(.black) }
+        }
+        .environment(\.colorScheme, atNotch ? .dark : colorScheme)
     }
+
+    @Environment(\.colorScheme) private var colorScheme
 }
 
 struct CopyHintSettings: View {
     @AppStorage(CopyHintController.enabledKey) private var enabled = false
     @AppStorage(CopyHintController.keyKey) private var key = "option"
     @AppStorage(CopyHintController.triggerKey) private var trigger = "doubleTap"
+    @AppStorage(CopyHintController.placementKey) private var placement = CopyHintPlacement.floating.rawValue
     @ObservedObject private var controller = CopyHintController.shared
     var body: some View {
         Section("Copy hint") {
             Toggle("Show copy hint", isOn: $enabled).onChange(of: enabled) { _, _ in CopyHintController.shared.configure() }
+            Picker("Show as", selection: $placement) {
+                ForEach(CopyHintPlacement.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+            }.pickerStyle(.segmented).disabled(!enabled)
             Picker("Trigger", selection: $trigger) {
                 Text("Double-tap").tag("doubleTap"); Text("Shortcut").tag("shortcut")
             }.disabled(!enabled).onChange(of: trigger) { _, _ in controller.configure() }

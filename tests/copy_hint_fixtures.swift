@@ -3,7 +3,13 @@ import Foundation
 
 @main
 struct CopyHintFixtures {
-    @MainActor static func main() {
+    @MainActor static func main() async throws {
+        let screen = NSRect(x: -1440, y: 180, width: 1440, height: 900)
+        let visible = NSRect(x: -1440, y: 220, width: 1440, height: 826)
+        let size = NSSize(width: 340, height: 82)
+        let notch = CopyHintPlacement.notch.frame(size: size, screen: screen, visible: visible)
+        precondition(notch.midX == -720 && notch.maxY == 1080)
+        precondition(CopyHintPlacement.floating.frame(size: size, screen: screen, visible: visible).maxY == 1022)
         let board = NSPasteboard(name: NSPasteboard.Name("org.scrollable.fixture.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         func put(_ value: String, marker: String? = nil) {
@@ -51,6 +57,42 @@ struct CopyHintFixtures {
             board.writeObjects([item])
             guard case .image(let data) = CopyHintItem.read(board, externalApp: true), let png = CopyHintItem.png(data), png.starts(with: [0x89, 0x50, 0x4e, 0x47]) else { fatalError("image normalization") }
         }
-        print("copy hint pasteboard and gesture checks passed")
+
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let vault = root.appendingPathComponent("vault", isDirectory: true)
+        let model = LibraryModel(vault: vault)
+        _ = try await VaultRPC.call("add_space", ["name": "Selected Space"], vault: vault)
+        model.space = "Selected Space"
+        let file = root.appendingPathComponent("Copy Hint Fixture.txt")
+        try Data("Synthetic file copied while a Space is selected.".utf8).write(to: file)
+        let suite = "org.scrollable.copy-hint.fixture.\(UUID().uuidString)"
+        let preferences = UserDefaults(suiteName: suite)!
+        defer { preferences.removePersistentDomain(forName: suite) }
+        preferences.set(true, forKey: CopyHintController.enabledKey)
+        preferences.set(CopyHintPlacement.notch.rawValue, forKey: CopyHintController.placementKey)
+        let controller = CopyHintController(board: board, preferences: preferences, external: { true })
+        controller.attach(model: model)
+        defer { controller.stop() }
+        let receipt = await withCheckedContinuation { continuation in
+            model.presentCaptureReceipt = { receipt in
+                guard let receipt else { return }
+                model.presentCaptureReceipt = nil
+                continuation.resume(returning: receipt)
+            }
+            board.clearContents()
+            board.writeObjects([file as NSURL])
+            controller.poll()
+            let hint = NSApp.windows.first { $0.title == "Copied" }
+            precondition(hint?.styleMask.contains(.titled) == false)
+            if let screen = hint?.screen { precondition(hint?.frame.maxY == screen.frame.maxY) }
+            controller.accept()
+        }
+        let result = try await VaultRPC.call("read", ["id": receipt.captureID], vault: vault)
+        let capture = try JSONDecoder().decode(Capture.self, from: result)
+        precondition(capture.triage == "inbox" && capture.spaces.isEmpty)
+        let original = try Data(contentsOf: URL(fileURLWithPath: capture.file!))
+        let source = try Data(contentsOf: file)
+        precondition(original == source && model.space == "Selected Space")
+        print("Copy Hint placement, pasteboard, gesture, and Inbox routing passed.")
     }
 }

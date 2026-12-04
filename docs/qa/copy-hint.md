@@ -9,3 +9,11 @@ Scrollable includes a configurable Shortcut trigger and a recorder in the Captur
 ## Build 144 native trigger check
 
 Build 144's Capture settings showed Copy hint On, Notch placement, Double-tap, and Option. Copying a synthetic sentence from an unsaved TextEdit document did not expose a hint window to Accessibility. The UI controller rejected modifier-only key events, so it did not deliver the double-Option gesture. The test verified the settings and left them unchanged. It added no capture.
+
+## Preview 83 placement and Inbox routing
+
+The installed Build 144 Capture pane exposed **Show as**, **Notch**, and **Floating popup**. Copying eligible synthetic text from a temporary foreground app produced a 419 by 32 point window at the top center of the built-in display with Notch selected. A simulated double-Option gesture did not save the text. The Floating popup was selectable in settings, but the window probe did not isolate its bounds. The test restored Notch and the prior clipboard data. The reference Library remained at zero active captures and 90 in Trash.
+
+Scrollable adds both placement choices. Notch uses a compact top-edge panel on the display under the pointer. Floating popup keeps the inset window and remains the default for existing preferences. Copy Hint stays opt-in. Accepting a file or image sends it to Inbox even when a Space is selected. The native fixture exercised synthetic pasteboard data, the gesture recognizer, both coordinate calculations, the real borderless Notch panel, and an accepted file through the Rust vault. It verified the exact managed bytes, Inbox state, and empty Space membership while the selected Space stayed open. The fixture called the controller's accept action directly. Live reference save and exact popup placement still need paired checks. [Publisher Copy Hint guide](https://resurf.so/guides/copy-hint)
+
+A separate Build 144 Drop to Capture probe dragged a disposable text file from an AppKit source to the top center at two vertical positions. Neither attempt created a capture. Capture, General, Appearance, and Experiments did not expose a Drop to Capture toggle during this check. The older release notes describe the feature. The Build 144 drop workflow remains unverified. [Publisher release notes](https://resurf.so/changelogs)
