@@ -608,3 +608,11 @@ Current source keeps native backup OCR and extracted PDF text as managed attachm
 The fixed sample remains **38/52 (73%)**. The two remaining onboarding checks need a disposable first-run build 144 profile and a final-screen decision about the reference trial and license actions. Data settings showed no library switch. A fresh semantic run needs the build 144 index to read the exact recovered corpus. The reference controls reported the meaning model absent and threshold 0.75, while the CLI reported `not_ready` for the isolated backup.
 
 Physical sync and account isolation still need a second Mac. The four cloud provider setup checks within the single provider acceptance row need test credentials, and the paired AI suggestion check needs a reference flow that exposes independent acceptance per capture. Both official legacy installer links returned HTTP 429. Widget invocation and the paired microphone cases remain open. The native updater reached Finder extraction but a usable restart remains unverified.
+
+## Preview 33 release
+
+[Download Preview 33](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.33). Tag `88b3473` includes MCP and search for imported OCR and extracted PDF text (`23267e8`). The 11,727,374-byte ZIP matched the upload, GitHub's digest and the production updater download from Preview 32. SHA-256 is `552acb04ebeab7344039442fcf8ba233e00ecb109f1bce7b76cb0610b1b64aeb`.
+
+The download passed strict verification for seven universal executables, packaged MCP, local replica exchange, and the paired extracted-text read. The source passed 174 Rust tests and strict Clippy. The separately downloaded Preview 9 helper passed the older-history migration check. The ad-hoc signed canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 38,496 KiB. All three extensions registered there.
+
+The downloaded app also opened its native Library. At the same 1280 × 800 point size, both apps showed the five main destinations, central empty-state action and footer controls. The toolbar groups, empty artwork and sidebar geometry still differed. **38/52 fixed checks pass (73%)**. [Screen comparison](docs/qa/visual-comparison.md#preview-33-empty-library)

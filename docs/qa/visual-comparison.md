@@ -41,3 +41,9 @@ The empty-state width reflects different copy and icon artwork. The heading is a
 The retained populated Grid evidence at 1280 × 800 and 1728 × 1009 already places the first cover at x = 256, y = 84.5 in both apps. The new empty-state comparison supports retaining the shared sidebar, header, and content insets. No geometry correction was indicated.
 
 The reference-independent `tests/starred_render_fixture.swift` compiles with the same production source list as the Settings fixture, excluding the app entry point. Run its executable with an output PNG argument and `SCROLLABLE_VAULT` set to a disposable path. It checks the unordered panel dimensions and visible empty-state heading and guidance. The optional image arguments print comparison measurements. The side-by-side image is retained privately.
+
+## Preview 33 empty Library
+
+Foreground screenshots of the downloaded Preview 33 and installed build 144 showed zero active captures and used 2,560 × 1,600 pixels each at 2×. Both showed a single top toolbar, the five sidebar destinations in order, a central Add capture action, the global shortcut hint, and footer Sort and Display controls. The reference also showed its synthetic Trash count and Smart Space. Scrollable showed its empty Spaces actions and vault name.
+
+The apps differed in their sidebar row positions, Library artwork, shortcut spacing, inspector icon, and appearance of the toolbar groups. Build 144 also showed an AI Actions button in the toolbar. The comparison records the current empty layout. It adds no full-screen or acceptance claim.
