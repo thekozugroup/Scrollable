@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.16). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.17). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -21,7 +21,7 @@ For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vaul
 
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 10 upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 
-Preview 13 uses schema 16 and allows multiple Spaces to share a display name. Use the Space ID returned by MCP or the CLI to address a particular Space. Opening a schema 16 database requires an updated helper. A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
+Preview 17 upgrades the vault to schema 17 using a full-text index rebuild. It preserves existing capture data and adds a dedicated capture note. Upgrade helpers and replica peers before editing or syncing the upgraded vault. Schema 16 introduced multiple Spaces with the same display name. Use the Space ID returned by MCP or the CLI to address a particular Space. Opening a schema 16 database requires an updated helper. A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
 
 Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Library opens the five-action picker. The global panel also offers Screenshot, Search and Open App.
 
@@ -29,7 +29,7 @@ Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Libr
 
 Library search matches words by default. To also find related concepts, turn on **Settings → Experiments → Use in library search**. Best Match keeps word matches first and adds up to 200 locally ranked meaning matches. The Library still applies your current filters and sort. If local embeddings are unavailable, search falls back to words. Turn the setting off to use words only. [Library search QA](docs/qa/library-meaning.md)
 
-After saving one capture, use its receipt to file it into a Space, add a comment or tags, pin it, or set a reminder. A repeated link save adds tags and Spaces to the existing capture. The existing title and saved article stay with that capture. [Duplicate link QA](docs/qa/link-duplicate.md)
+After saving one capture, use its receipt to file it into a Space, add a dedicated capture note or tags, pin it, or set a reminder. A repeated link save adds tags and Spaces to the existing capture. The existing title and saved article stay with that capture. [Duplicate link QA](docs/qa/link-duplicate.md)
 
 ## Give an agent context
 
@@ -62,6 +62,6 @@ Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. T
 
 **Safari on macOS:** Open Scrollable and choose **Scrollable → Safari Extension Settings…**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
 
-**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu, then review and save in Scrollable.
+**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to review an ordinary link. On a supported X permalink, **Inspect post** can open a native link-or-photos review. [Browser QA](browser/QA.md)
 
 See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.
