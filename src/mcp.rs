@@ -280,6 +280,8 @@ fn attachment_metadata(
     let bytes = &head[..n];
     let mime = if kind == scrollable::IMAGE_COLORS_KIND {
         "application/json"
+    } else if matches!(kind, scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND) {
+        "text/plain"
     } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.starts_with(b"\xff\xd8\xff") {
@@ -1171,6 +1173,8 @@ fn handle(
                                         let kind = match item["kind"].as_str() {
                                             Some(scrollable::PDF_THUMBNAIL_KIND) => "thumbnail",
                                             Some(scrollable::IMAGE_COLORS_KIND) => "colors",
+                                            Some(scrollable::IMAGE_OCR_KIND) => "ocr",
+                                            Some(scrollable::PDF_TEXT_KIND) => "extractedText",
                                             _ => "original",
                                         };
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});

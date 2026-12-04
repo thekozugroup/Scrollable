@@ -293,7 +293,7 @@ fn packaged_preview_protocol_handles_mixed_results_limits_and_confinement() -> R
 }
 
 #[test]
-fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> {
+fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Result<()> {
     use sha2::{Digest, Sha256};
 
     let root = tempfile::tempdir()?;
@@ -311,6 +311,8 @@ fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> 
         br#"[{"red":142,"green":101,"blue":168,"coverage":0.5,"population":300,"kind":"muted"}]"#;
     fs::write(directory.join("files/original.png"), PNG)?;
     fs::write(&palette_path, palette)?;
+    let ocr = "A periwinkle lantern";
+    fs::write(directory.join("files/ocr.txt"), ocr)?;
     fs::write(
         directory.join("capture.json"),
         serde_json::to_vec(&json!({
@@ -319,7 +321,8 @@ fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> 
             "files":[
                 {"kind":"original","path":"files/original.png","sizeBytes":PNG.len(),
                  "checksum":format!("sha256:{:x}", Sha256::digest(PNG))},
-                {"kind":"colors","path":"files/colors.json","sizeBytes":palette.len()}
+                {"kind":"colors","path":"files/colors.json","sizeBytes":palette.len()},
+                {"kind":"ocr","path":"files/ocr.txt","sizeBytes":ocr.len()}
             ]
         }))?,
     )?;
@@ -345,8 +348,20 @@ fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> 
             json!({"ids":["cap_Colors"]}),
         )?;
         let capture = &response["result"]["structuredContent"]["data"]["items"][0]["capture"];
-        assert_eq!(capture["fileCount"], 2);
+        assert_eq!(capture["fileCount"], 3);
+        assert_eq!(capture["body"], ocr);
         assert_eq!(capture["files"][0]["kind"], "original");
+        let recognized = &capture["files"][2];
+        assert_eq!(recognized["kind"], "ocr");
+        assert_eq!(recognized["mimeType"], "text/plain");
+        assert_eq!(recognized["sizeBytes"], ocr.len());
+        let read = call(
+            helper,
+            copy,
+            "scrollable_read",
+            json!({"uri":recognized["uri"],"size":0}),
+        )?;
+        assert_eq!(read["result"]["content"][0]["text"], ocr);
         let colors = &capture["files"][1];
         assert_eq!(colors["kind"], "colors");
         assert_eq!(colors["mimeType"], "application/json");
@@ -376,7 +391,7 @@ fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> 
     );
     assert_eq!(fs::read(csv.join("assets/1.png"))?, PNG);
     let update = store.call("update", &json!({"id":"cap_Colors","title":"Edited"}))?;
-    assert_eq!(update["attachments"].as_array().unwrap().len(), 2);
+    assert_eq!(update["attachments"].as_array().unwrap().len(), 3);
     let mut changed = palette.to_vec();
     let red = changed.iter_mut().find(|byte| **byte == b'4').unwrap();
     *red = b'5';

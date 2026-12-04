@@ -87,3 +87,9 @@ Five of six queries matched on hit identity and order. `bike` remained the diffe
 ### Preview 21 score inspection
 
 The production candidate ranker was fed the same six records with an isolated cache. For `bike`, Careful repair scored 0.343158 and Railway commute 0.000335. For `woodland`, Forest paths scored 0.128517. Raising a single cutoff enough to exclude both `bike` hits would also exclude the desired `woodland` hit. The candidate still needs a ranking change supported by broader paired samples. The source, packaged build and acceptance count stayed the same after this probe.
+
+### Preview 31 phrase follow-up
+
+The packaged Preview 31 meaning helper replayed the six recovered Markdown bodies after their hashes were verified. The six single-word results reproduced the earlier measurements, including the two results for `bike`. Five additional phrase probes each returned all six notes. Forest paths, Railway commute and Kitchen notebook ranked first for `forest walk`, `train journey` and `tomato cooking`, respectively. Night astronomy ranked first for both `bike repair` and the negative control `volcanic eruption`. This is candidate-only evidence of low selectivity in the positive-score cutoff for this corpus.
+
+A new paired run needs the same verified title fields and body hashes in the reference index. Run these 11 queries in both apps with Words Only and meaning search enabled. Record ordered hits and meaning attribution. Keep the reference threshold at its observed 0.75. Compare the candidate's word and sentence scores after collecting the paired results. No ranking change or acceptance credit follows from the candidate-only run.

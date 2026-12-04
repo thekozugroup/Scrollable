@@ -592,3 +592,13 @@ The canonical app and all three registered extensions are under `/Users/michaelw
 ## Imported image color palettes
 
 Rust now keeps the bounded color JSON from new native imports in the vault and exposes it to agents through MCP Get and Read. In the paired synthetic backup, all six palettes matched build 144 on JSON MIME type, reported size and original bytes. The test covers backup, local replicas, unchanged retry, changed-source rejection and CSV's original image. Existing imports keep their prior captured data. The full Rust suite passed 174 tests with three opt-in tests ignored. Strict Clippy passed. **38/52 fixed checks pass (73%)**. [Palette QA](docs/qa/mcp-attachment-metadata.md#imported-image-palettes)
+
+## Preview 32 release
+
+[Download Preview 32](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.32). Tag `e5969ee` includes imported palettes (`913ce8d`). The 11,719,141-byte ZIP matched the upload, GitHub's digest and the production updater download from Preview 31. SHA-256 is `da9a80896d777682a145d1ae9ed138cd25cf3f005f675bb39061515fc6ef1a83`. The downloaded universal app passed strict verification for seven executables. The downloaded helper passed packaged MCP and local replica checks and matched all six reference palette readings. The app uses ad-hoc signing. The canonical app occupied 38,476 KiB and registered all three extensions.
+
+The packaged Preview 31 search helper reproduced the existing single-word results. In five extra phrase probes it returned all six bodies, even for the negative control. Reference CLI search still reports meaning not ready for the isolated material. A fresh paired phrase comparison remains open. **38/52 fixed checks pass (73%)**. [Semantic corpus QA](docs/qa/semantic-corpus.md#preview-31-phrase-follow-up)
+
+## Imported OCR and PDF text
+
+Current source keeps native backup OCR and extracted PDF text as managed attachments. If a file capture carried no separate note, its extracted text also feeds the existing search index. MCP Get advertises the original text resource and Read supplies its bytes as text. Build 144 and Scrollable returned the same 2,789-byte synthetic PDF text and the same empty image OCR text. A separate nonempty OCR fixture passed search, MCP Read, backup and local replication. [Derived text QA](docs/qa/mcp-attachment-metadata.md#imported-ocr-and-pdf-text)

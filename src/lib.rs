@@ -40,9 +40,14 @@ mod annotations;
 mod attachments;
 pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
 pub const IMAGE_COLORS_KIND: &str = "image_colors";
+pub const IMAGE_OCR_KIND: &str = "image_ocr";
+pub const PDF_TEXT_KIND: &str = "pdf_extracted_text";
 
 pub fn is_derived_attachment(kind: &str) -> bool {
-    matches!(kind, PDF_THUMBNAIL_KIND | IMAGE_COLORS_KIND)
+    matches!(
+        kind,
+        PDF_THUMBNAIL_KIND | IMAGE_COLORS_KIND | IMAGE_OCR_KIND | PDF_TEXT_KIND
+    )
 }
 mod authors;
 mod backup;

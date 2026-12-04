@@ -179,6 +179,21 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
                     assert_eq!(thumbnail["kind"], "pdf_thumbnail");
                     assert_eq!(fs::read(thumbnail["path"].as_str().unwrap())?, original);
                 }
+                "extractedText" | "ocr" => {
+                    let kind = if file["kind"] == "ocr" {
+                        "image_ocr"
+                    } else {
+                        "pdf_extracted_text"
+                    };
+                    let derived = capture["attachments"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|item| item["kind"] == kind)
+                        .unwrap();
+                    assert_eq!(fs::read(derived["path"].as_str().unwrap())?, original);
+                    assert_eq!(capture["body"], String::from_utf8(original)?);
+                }
                 "note" => assert_eq!(capture["body"], String::from_utf8(original)?),
                 _ => {}
             }
@@ -228,7 +243,7 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     );
     for copy in [Store::open(&backup)?, replica] {
         let capture = copy.call("read", &pdf)?;
-        for index in [0, 1] {
+        for index in [0, 1, 2] {
             assert_eq!(
                 capture["attachments"][index]["kind"],
                 original["attachments"][index]["kind"]

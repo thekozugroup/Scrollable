@@ -25,7 +25,9 @@ struct Record {
     asset_hash: Option<String>,
     thumbnail: Option<(Vec<u8>, String)>,
     colors: Option<(Vec<u8>, String)>,
+    text: Option<(Vec<u8>, String)>,
     legacy_fingerprint: String,
+    fingerprint_without_text: String,
     fingerprint: String,
     source_dates: String,
     comments: Vec<(String, i64)>,
@@ -126,26 +128,33 @@ impl Store {
             );
         }
         let mut files = Vec::new();
+        let kind = required(record.fields.as_object().context("capture fields")?, "kind")?;
+        let (text_role, text_name) = if kind == "image" {
+            (IMAGE_OCR_KIND, "ocr.txt")
+        } else {
+            (PDF_TEXT_KIND, "extracted-text.txt")
+        };
         for (sidecar, role, suffix, name) in [
             (&record.thumbnail, PDF_THUMBNAIL_KIND, ".png", "thumb.png"),
             (&record.colors, IMAGE_COLORS_KIND, ".json", "colors.json"),
+            (&record.text, text_role, ".txt", text_name),
         ] {
             let Some((bytes, _)) = sidecar else { continue };
+            if let Some(original) = attachment.take() {
+                files.push((
+                    kind.to_owned(),
+                    original,
+                    record.fields["original_filename"]
+                        .as_str()
+                        .map(str::to_owned),
+                ));
+            }
             let mut file = tempfile::Builder::new()
                 .suffix(suffix)
                 .tempfile_in(&self.files)?;
             std::io::Write::write_all(file.as_file_mut(), bytes)?;
             file.as_file().sync_all()?;
             File::open(&self.files)?.sync_all()?;
-            files.push((
-                required(record.fields.as_object().context("capture fields")?, "kind")?.to_owned(),
-                attachment
-                    .take()
-                    .context("derived file requires an original")?,
-                record.fields["original_filename"]
-                    .as_str()
-                    .map(str::to_owned),
-            ));
             files.push((role.to_owned(), file, Some(name.to_owned())));
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
@@ -221,7 +230,9 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool>
         .optional()?;
     if let Some(previous) = previous {
         ensure!(
-            previous == record.fingerprint || previous == record.legacy_fingerprint,
+            previous == record.fingerprint
+                || previous == record.fingerprint_without_text
+                || previous == record.legacy_fingerprint,
             "source record changed after import; existing capture preserved"
         );
         return Ok(true);
@@ -343,6 +354,7 @@ fn parse_record(
     let mut original_filename = None;
     let mut thumbnail = None;
     let mut colors = None;
+    let mut text = None;
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -371,39 +383,20 @@ fn parse_record(
             }
             thumbnail = Some((bytes, hash));
         } else if (kind, role, path) == ("image", "colors", "files/colors.json") {
-            let mut bytes = Vec::new();
-            super::replica::regular_file(&resolved)?
-                .take(MAX_COLORS + 1)
-                .read_to_end(&mut bytes)?;
-            ensure!(
-                bytes.len() as u64 <= MAX_COLORS,
-                "image colors file is too large"
-            );
+            let (bytes, hash) = derived_file(record, &resolved, MAX_COLORS)?;
             let value: Value =
                 serde_json::from_slice(&bytes).context("invalid image colors JSON")?;
             ensure!(value.is_array(), "image colors must be an array");
-            let hash = format!("{:x}", Sha256::digest(&bytes));
-            ensure!(
-                record["sizeBytes"].as_u64() == Some(bytes.len() as u64),
-                "image colors size mismatch"
-            );
-            if !record["checksum"].is_null() {
-                verify_file(record, &resolved, &hash)?;
-            }
             colors = Some((bytes, hash));
         } else if matches!(
             (kind, role, path),
             ("image", "ocr", "files/ocr.txt")
                 | ("pdf", "extractedText", "files/extracted-text.txt")
         ) {
-            // Build 144 lists these regenerable sidecars without requiring a checksum.
-            ensure!(
-                record["sizeBytes"].as_u64() == Some(resolved.metadata()?.len()),
-                "derived file size mismatch"
-            );
-            if !record["checksum"].is_null() {
-                verify_file(record, &resolved, &file_hash(&resolved)?)?;
-            }
+            let (bytes, hash) = derived_file(record, &resolved, MAX_NOTE)?;
+            let value = std::str::from_utf8(&bytes).context("extracted text must be UTF-8")?;
+            ensure!(!value.contains('\0'), "extracted text contains NUL");
+            text = Some((bytes, hash));
         } else {
             ensure!(
                 role == "original" && is_file && primary.is_none(),
@@ -515,6 +508,14 @@ fn parse_record(
     let title = title
         .or(fallback_title.as_deref())
         .context("missing title")?;
+    if note_hash.is_none() {
+        if let Some((bytes, _)) = &text {
+            let text = std::str::from_utf8(bytes)?;
+            // shortcut: Index the first 2 MiB, revisit for page-level indexing.
+            let end = text.floor_char_boundary(text.len().min(2 * 1024 * 1024));
+            body = text[..end].to_owned();
+        }
+    }
     let mut fields = serde_json::json!({"title":title,"kind":kind,"body":body,"spaces":spaces,"tags":tags,
         "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
         "due_at":due,"original_filename":original_filename,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
@@ -528,13 +529,21 @@ fn parse_record(
     }
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
     let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
-    let fingerprint = if let Some((_, hash)) = thumbnail.as_ref().or(colors.as_ref()) {
+    let fingerprint_without_text = if let Some((_, hash)) = thumbnail.as_ref().or(colors.as_ref()) {
         format!(
             "{:x}",
             Sha256::digest(serde_json::to_vec(&(&legacy_fingerprint, hash))?)
         )
     } else {
         legacy_fingerprint.clone()
+    };
+    let fingerprint = if let Some((_, hash)) = &text {
+        format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&fingerprint_without_text, hash))?)
+        )
+    } else {
+        fingerprint_without_text.clone()
     };
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
@@ -553,7 +562,9 @@ fn parse_record(
         source_dates,
         thumbnail,
         colors,
+        text,
         legacy_fingerprint,
+        fingerprint_without_text,
         fingerprint,
     })
 }
@@ -637,6 +648,23 @@ fn limited_read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
         .read_to_end(&mut bytes)?;
     ensure!(bytes.len() as u64 <= maximum, "source file is too large");
     Ok(bytes)
+}
+
+fn derived_file(record: &Value, path: &Path, maximum: u64) -> Result<(Vec<u8>, String)> {
+    let mut bytes = Vec::new();
+    super::replica::regular_file(path)?
+        .take(maximum + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= maximum, "derived file is too large");
+    ensure!(
+        record["sizeBytes"].as_u64() == Some(bytes.len() as u64),
+        "derived file size mismatch"
+    );
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    if !record["checksum"].is_null() {
+        verify_file(record, path, &hash)?;
+    }
+    Ok((bytes, hash))
 }
 
 fn thumbnail_bytes(path: &Path) -> Result<Vec<u8>> {
