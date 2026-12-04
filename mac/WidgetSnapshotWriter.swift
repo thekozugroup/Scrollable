@@ -19,7 +19,11 @@ enum WidgetSnapshotWriter {
             try? handle.close()
             _ = unlinkat(directoryFD, staging, 0)
         }
-        try handle.write(contentsOf: JSONEncoder().encode(snapshot))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let bytes = try encoder.encode(snapshot)
+        guard bytes.count <= 512 * 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+        try handle.write(contentsOf: bytes)
         try handle.synchronize()
         guard renameat(directoryFD, staging, directoryFD, file.lastPathComponent) == 0 else { throw posixError() }
     }

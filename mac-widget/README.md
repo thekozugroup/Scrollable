@@ -1,6 +1,6 @@
 # Resurface widget
 
-The WidgetKit extension is `org.thekozugroup.Scrollable.ResurfaceWidget` inside `org.thekozugroup.Scrollable`. Its timeline kind is `ScrollableResurface`. Enable **Share captures with Resurface widget** in General settings to publish capture titles, IDs, dates, and Inbox count. Sharing defaults off. Widget gallery previews use a placeholder.
+The WidgetKit extension is `org.thekozugroup.Scrollable.ResurfaceWidget` inside `org.thekozugroup.Scrollable`. Its timeline kind is `ScrollableResurface`. Enable **Share captures with Resurface widget** in General settings to publish capture titles, IDs, dates, and Inbox count. Sharing defaults off. Enable **Show cover images in widget** to include a small preview of an image, post image or stored PDF thumbnail. Gallery previews use a placeholder.
 
 A signed deployment can set the same `ScrollableWidgetGroup` Info.plist value and corresponding App Group entitlement on both targets. Sign both targets with authorization for that group. The publisher and reader prefer the configured container when macOS returns it. The ad-hoc preview leaves the group unset. It uses `~/Library/Application Support/Scrollable Widget/resurface.json`, with a single-file read-only exception on the widget. Scrollable writes the snapshot atomically with a 0700 directory and 0600 file.
 
@@ -8,6 +8,8 @@ Switching vaults or turning sharing off removes snapshots synchronously and inva
 
 `tests/run_widget_sandbox_probe.sh` signs a helper with the same filename-only exception pattern at an isolated home-relative path. On macOS 27.2 it read the fixture and received access-denied errors writing it or reading a sibling file and sibling vault. macOS may retain protected metadata for the helper’s unique sandbox container. Verification covered the sandboxed helper and the signed extension binary. It did not exercise the system gallery or a live timeline.
 
-The selection uses up to 100 oldest active captures and rotates on three-hour slots. There is no cover or open-history weighting.
+The Rust store selects up to 16 active captures from the whole vault. It first considers captures at least three days old that have no recent open in the past two weeks, then fills available slots from recent material. Daily sampling favors pinned, illustrated and never-opened items. The widget prepares one day of entries in three-hour slots and changes order each UTC day. Its links open the selected capture.
+
+The opt-in cover is embedded in the existing snapshot. The widget reads no additional vault files. The app encodes oriented JPEG thumbnails capped at 18 KiB each. Older snapshots with title and date alone still render. Tests exercise old and new snapshots, separate cover consent, source-file validation, repeatable ordering within the day and changes across days. The public guide describes selection priorities but gives no numeric weights or random seed. An exact match to the reference selection order is unverified. [Publisher widget guide](https://resurf.so/guides/resurface-widget)
 
 [Apple’s temporary file exception documentation](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html) · [App Group authorization on macOS](https://developer.apple.com/documentation/xcode/accessing-app-group-containers)

@@ -100,6 +100,8 @@ run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/Scree
 
 run_fixture capture_tutorial_fixture "${sources[@]}"
 SCROLLABLE_VAULT="$work/tutorial-vault" "$work/capture_tutorial_fixture"
+run_fixture widget_resurface_fixture "${sources[@]}"
+"$work/widget_resurface_fixture" "$work/widget-fixture"
 run_fixture duplicate_space_native_fixture "${sources[@]}"
 "$work/duplicate_space_native_fixture"
 run_fixture global_capture_fixture "${sources[@]}"

@@ -7,6 +7,7 @@ struct ScrollableSettings: View {
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
+    @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("capture.groupFiles") private var groupFiles = false
     @AppStorage("voice.locale") private var voiceLocale = ""
@@ -119,6 +120,16 @@ struct ScrollableSettings: View {
                                 if enabled { WidgetBridge.shared.refresh(model: model) }
                             }
                         ))
+                        if widgetEnabled {
+                            Toggle("Show cover images in widget", isOn: Binding(get: { widgetCovers }, set: { enabled in
+                                if !enabled {
+                                    do { try WidgetBridge.shared.clear() }
+                                    catch { model.error = "Could not clear widget covers: \(error.localizedDescription)"; return }
+                                }
+                                widgetCovers = enabled
+                                WidgetBridge.shared.refresh(model: model)
+                            }))
+                        }
                         LabeledContent("Library folder") {
                             Text(model.vault.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                         }

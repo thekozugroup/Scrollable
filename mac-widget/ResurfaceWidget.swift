@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WidgetKit
 
@@ -11,20 +12,29 @@ struct ResurfaceEntry: TimelineEntry {
 struct ResurfaceProvider: TimelineProvider {
     func placeholder(in context: Context) -> ResurfaceEntry { ResurfaceEntry(date: Date(), capture: nil, link: nil, inboxCount: 0) }
     func getSnapshot(in context: Context, completion: @escaping (ResurfaceEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : entry(at: Date()))
+        completion(context.isPreview ? placeholder(in: context) : entry(at: Date(), snapshot: readSnapshot()))
     }
+
     func getTimeline(in context: Context, completion: @escaping (Timeline<ResurfaceEntry>) -> Void) {
+        let snapshot = readSnapshot()
         let now = Date()
-        completion(Timeline(entries: [entry(at: now)], policy: .after(now.addingTimeInterval(3 * 3600))))
-    }
-    private func entry(at date: Date) -> ResurfaceEntry {
-        let file = WidgetSnapshot.groupFile ?? WidgetSnapshot.fallback
-        guard let shared = try? WidgetSnapshot.read(from: file), !shared.captures.isEmpty else {
-            return ResurfaceEntry(date: date, capture: nil, link: nil, inboxCount: 0)
+        var next = WidgetSnapshot.nextSlot(after: now)
+        var entries = [entry(at: now, snapshot: snapshot)]
+        for _ in 0..<7 {
+            entries.append(entry(at: next, snapshot: snapshot))
+            next = next.addingTimeInterval(WidgetSnapshot.slotDuration)
         }
-        let slot = Int(date.timeIntervalSince1970 / (3 * 3600))
-        let capture = shared.captures[slot % shared.captures.count]
-        return ResurfaceEntry(date: date, capture: capture, link: shared.link(for: capture), inboxCount: shared.inboxCount)
+        completion(Timeline(entries: entries, policy: .after(next)))
+    }
+
+    private func readSnapshot() -> WidgetSnapshot? {
+        try? WidgetSnapshot.read(from: WidgetSnapshot.groupFile ?? WidgetSnapshot.fallback)
+    }
+
+    private func entry(at date: Date, snapshot: WidgetSnapshot?) -> ResurfaceEntry {
+        let capture = snapshot?.capture(at: date)
+        return ResurfaceEntry(date: date, capture: capture, link: capture.flatMap { snapshot?.link(for: $0) },
+                              inboxCount: snapshot?.inboxCount ?? 0)
     }
 }
 
@@ -32,14 +42,25 @@ struct ResurfaceWidgetView: View {
     let entry: ResurfaceEntry
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Resurface", systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
-            Spacer()
             if let capture = entry.capture {
-                Text(capture.title).font(.headline).lineLimit(3)
-                Text(capture.createdAt, style: .relative).font(.caption).foregroundStyle(.secondary)
-            } else { Text("Nothing to resurface yet").font(.headline) }
-            Spacer()
-            Text(entry.inboxCount == 0 ? "Inbox clear" : "Inbox: \(entry.inboxCount)").font(.caption)
+                if let data = capture.coverJPEG, let cover = NSImage(data: data) {
+                    GeometryReader { bounds in
+                        Image(nsImage: cover).resizable().scaledToFill()
+                            .frame(width: bounds.size.width, height: bounds.size.height).clipped()
+                    }
+                    .accessibilityHidden(true)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                Text(capture.title).font(.headline).lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(capture.createdAt, style: .relative)
+                    Text("·")
+                    Text(entry.inboxCount == 0 ? "Inbox clear" : "\(entry.inboxCount) in Inbox")
+                }.font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Nothing to resurface yet").font(.headline)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(.background, for: .widget)

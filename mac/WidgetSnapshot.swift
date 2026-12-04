@@ -6,11 +6,13 @@ struct SharedCapture: Codable {
     let id: String
     let title: String
     let createdAt: Date
+    var coverJPEG: Data? = nil
 }
 
 struct WidgetSnapshot: Codable {
     static let kind = "ScrollableResurface"
     static let enabledKey = "resurfaceWidgetEnabled"
+    static let coversKey = "resurfaceWidgetCovers"
     static let filename = "resurface.json"
 
     let vaultToken: String
@@ -59,6 +61,22 @@ struct WidgetSnapshot: Codable {
             throw CocoaError(.fileReadCorruptFile)
         }
         return try JSONDecoder().decode(Self.self, from: bytes)
+    }
+
+    static let slotDuration: TimeInterval = 3 * 3600
+
+    static func nextSlot(after date: Date) -> Date {
+        Date(timeIntervalSince1970: (floor(date.timeIntervalSince1970 / slotDuration) + 1) * slotDuration)
+    }
+
+    func capture(at date: Date) -> SharedCapture? {
+        guard !captures.isEmpty else { return nil }
+        let day = Int64(floor(date.timeIntervalSince1970 / 86400))
+        let slot = Int((date.timeIntervalSince1970 - Double(day) * 86400) / Self.slotDuration)
+        let ordered = captures.map { capture in
+            (capture, SHA256.hash(data: Data("\(day):\(capture.id)".utf8)))
+        }.sorted { $0.1.lexicographicallyPrecedes($1.1) }
+        return ordered[slot % ordered.count].0
     }
 
     func link(for capture: SharedCapture) -> URL? {
