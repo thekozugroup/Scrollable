@@ -41,22 +41,15 @@ pub(super) fn filter(args: &Map<String, Value>) -> Result<Option<String>> {
 pub fn apply_query_colors(args: &mut Map<String, Value>, query: &str) {
     let mut colors = Vec::new();
     let mut text = Vec::new();
-    for (index, part) in query.split(['"', '“', '”']).enumerate() {
-        if index % 2 == 1 {
-            text.push(format!("\"{part}\""));
-            continue;
-        }
-        for token in part.split(|ch: char| ch.is_whitespace() || ch == ',') {
-            if token.is_empty() {
-                continue;
+    for term in crate::query_terms(query) {
+        if term.quoted {
+            text.push(format!("\"{}\"", term.text));
+        } else if let Some(hex) = query_color(term.text) {
+            if !colors.contains(&hex) {
+                colors.push(hex);
             }
-            if let Some(hex) = query_color(token) {
-                if !colors.contains(&hex) {
-                    colors.push(hex);
-                }
-            } else {
-                text.push(token.to_owned());
-            }
+        } else {
+            text.push(term.text.to_owned());
         }
     }
     if colors.is_empty() {
@@ -72,7 +65,6 @@ pub fn apply_query_colors(args: &mut Map<String, Value>, query: &str) {
 }
 
 fn query_color(term: &str) -> Option<String> {
-    let term = term.trim_matches(['(', ')', '[', ']', '{', '}', '\'', '!', '?', ':', ';', '.']);
     if let Some(hex) = term.strip_prefix('#') {
         return match hex.len() {
             3 if hex.bytes().all(|byte| byte.is_ascii_hexdigit()) => {

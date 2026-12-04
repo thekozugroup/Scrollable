@@ -208,12 +208,33 @@ pub(super) fn find_match(
     if let Some(query) = query {
         let body = capture["body"].as_str().unwrap_or_default();
         let title = capture["title"].as_str().unwrap_or_default();
-        let terms: Vec<_> = words(query).collect();
+        let terms: Vec<_> = scrollable::query_terms(query)
+            .map(|term| term.text.to_lowercase())
+            .collect();
+        if terms.is_empty() {
+            return item;
+        }
         let note = capture["user_note"].as_str().unwrap_or_default();
         let description = capture["description"].as_str().unwrap_or_default();
-        let matches = |value: &str| terms.iter().any(|term| starts_with_word(value, term));
+        let matches = |value: &str| {
+            let value = scrollable::collapse_spaces(value).to_lowercase();
+            terms.iter().any(|term| {
+                value.match_indices(term).any(|(start, found)| {
+                    if value.is_ascii() {
+                        return true;
+                    }
+                    let end = start + found.len();
+                    [start, end].into_iter().all(|offset| {
+                        unicode_segmentation::GraphemeCursor::new(offset, value.len(), true)
+                            .is_boundary(&value, 0)
+                            .unwrap_or(false)
+                    })
+                })
+            })
+        };
         item["matchedBy"] = json!("words");
-        let field = if !terms.is_empty() && terms.iter().all(|term| starts_with_word(title, term)) {
+        let lower_title = title.to_lowercase();
+        let field = if terms.iter().all(|term| lower_title.contains(term)) {
             Some("Title")
         } else if string_array(capture, "tags").any(matches) {
             Some("Tag")
@@ -247,20 +268,14 @@ pub(super) fn find_match(
             text.push_str(comments);
         }
         if !text.is_empty() {
-            item["snippet"] = json!(query_excerpt(&text, &terms));
+            item["snippet"] = json!(query_excerpt(&scrollable::collapse_spaces(&text), &terms));
         }
     }
     item
 }
 
 pub(super) fn reported_terms(query: Option<&str>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    query
-        .into_iter()
-        .flat_map(str::split_whitespace)
-        .map(|word| word.trim_matches('"').to_lowercase())
-        .filter(|term| !term.is_empty() && seen.insert(term.clone()))
-        .collect()
+    query.map_or_else(Vec::new, scrollable::reported_query_terms)
 }
 
 pub(super) fn searched_fields(query: Option<&str>) -> Value {
@@ -299,10 +314,6 @@ pub(super) fn browse_excerpt(capture: &Value) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-fn starts_with_word(value: &str, term: &str) -> bool {
-    words(value).any(|word| word.starts_with(term))
-}
-
 fn markdown_excerpt(markdown: &str) -> String {
     let mut text = String::new();
     for event in Parser::new(markdown) {
@@ -334,19 +345,28 @@ fn markdown_excerpt(markdown: &str) -> String {
 // Show enough preceding context for a late match. Indices refer to the original text,
 // including when case folding changes the byte length of a word.
 fn query_excerpt(text: &str, terms: &[String]) -> String {
-    let match_range = text.unicode_word_indices().find_map(|(index, word)| {
-        let lower = word.to_lowercase();
-        terms
-            .iter()
-            .find(|term| lower.starts_with(term.as_str()))
-            .map(|term| {
-                let end = word
-                    .char_indices()
-                    .nth(term.chars().count())
-                    .map_or(word.len(), |(n, _)| n);
-                (index, index + end)
-            })
-    });
+    let lower = text.to_lowercase();
+    let match_range = terms
+        .iter()
+        .filter_map(|term| lower.find(term).map(|start| (start, start + term.len())))
+        .min_by_key(|&(start, _)| start)
+        .map(|(start, end)| {
+            if text.is_ascii() {
+                return (start, end);
+            }
+            let mut first = None;
+            let mut folded = 0;
+            for (index, grapheme) in text.grapheme_indices(true) {
+                folded += grapheme.to_lowercase().len();
+                if start < folded {
+                    first.get_or_insert(index);
+                }
+                if end <= folded {
+                    return (first.unwrap_or(index), index + grapheme.len());
+                }
+            }
+            (first.unwrap_or(0), text.len())
+        });
     let (start, end) = if let Some((first, last)) = match_range {
         let before = text[..first]
             .grapheme_indices(true)
@@ -370,15 +390,12 @@ fn query_excerpt(text: &str, terms: &[String]) -> String {
         "{}{}{}",
         if start == 0 { "" } else { "..." },
         &text[start..end],
-        if end == text.len() { "" } else { "..." }
+        if end == text.len() || match_range.is_none() {
+            ""
+        } else {
+            "..."
+        }
     )
-}
-
-fn words(value: &str) -> impl Iterator<Item = String> + '_ {
-    value
-        .split(|ch: char| !ch.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
 }
 
 fn string_array<'a>(capture: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {

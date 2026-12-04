@@ -26,11 +26,11 @@ fn search_filters_pagination_and_restore_survive_reopen() -> Result<()> {
     assert!(first["created_at"].is_i64());
     assert_eq!(store.call("tags", &json!({}))?, json!(["Coffee", "Drinks"]));
     assert_eq!(
-        store.call("list", &json!({"query":"cafe", "limit":1}))?,
+        store.call("list", &json!({"query":"caf", "limit":1}))?,
         json!([second])
     );
     assert_eq!(
-        store.call("list", &json!({"query":"cafe", "limit":1, "offset":1}))?,
+        store.call("list", &json!({"query":"caf", "limit":1, "offset":1}))?,
         json!([first])
     );
     assert_eq!(
@@ -43,7 +43,8 @@ fn search_filters_pagination_and_restore_survive_reopen() -> Result<()> {
         )?,
         json!([first])
     );
-    assert_eq!(store.call("list", &json!({"query":"\""}))?, json!([]));
+    assert_eq!(store.call("count", &json!({"query":"cafe"}))?, 1);
+    assert_eq!(store.call("count", &json!({"query":"\""}))?, 2);
 
     let trashed = store.call(
         "update",
@@ -518,5 +519,46 @@ fn search_relevance_is_stable_for_pages_and_select_all() -> Result<()> {
             json!([title["id"], older["id"], newer["id"]])
         );
     }
+    Ok(())
+}
+
+#[test]
+fn literal_search_matches_punctuation_phrases_and_terms_across_sources() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let first = store.call(
+        "save",
+        &json!({"title":"Sepiolite plate","body":"Swatch.Core and cafe\u{301}.","kind":"link",
+            "url":"https://example.com/item",
+            "reader_article":{"source_url":"https://example.com/item","final_url":"https://example.com/item",
+            "text":"The rear label reads platinum foil."}}),
+    )?;
+    let id = &first["id"];
+    store.call(
+        "save",
+        &json!({"title":"Other plate","body":"Swatch core and café."}),
+    )?;
+    for query in [
+        "atch.c",
+        "sepi platinu",
+        "sepi; fo",
+        "sepi, \"platinum foil\"",
+        "cafe\u{301}",
+    ] {
+        assert_eq!(
+            store.call("list_ids", &json!({"query":query}))?,
+            json!([id]),
+            "{query}"
+        );
+    }
+    assert_eq!(store.call("count", &json!({"query":"\"swatch core\""}))?, 1);
+    assert_eq!(store.call("count", &json!({"query":"sepi café"}))?, 0);
+    store.call("update", &json!({"id":id,"body":"Different specimen."}))?;
+    assert_eq!(store.call("count", &json!({"query":"atch.c"}))?, 0);
+    store.rebuild_search_index()?;
+    assert_eq!(
+        store.call("list_ids", &json!({"query":"sepi latinum"}))?,
+        json!([id])
+    );
     Ok(())
 }

@@ -78,6 +78,8 @@ mod authors;
 mod backup;
 mod color_search;
 pub use color_search::apply_query_colors;
+mod literal_search;
+pub use literal_search::{collapse_spaces, query_terms, reported_query_terms};
 mod handoffs;
 mod index_maintenance;
 mod link_capture;
@@ -249,9 +251,10 @@ impl Store {
             },
         )?;
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
+        literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 25 {
+        if version(&db)? < 26 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -334,10 +337,13 @@ impl Store {
             if version(&tx)? == 24 {
                 tx.execute_batch(include_str!("store_v25.sql"))?;
             }
+            if version(&tx)? == 25 {
+                tx.execute_batch(include_str!("store_v26.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 25, "unsupported vault schema version {version}");
+        ensure!(version == 26, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
@@ -637,30 +643,14 @@ impl Store {
         }
         if let Some(query) = optional(args, "query")? {
             ensure!(!query.contains('\0'), "query contains a null character");
-            let terms: Vec<_> = query
-                .split_whitespace()
-                .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
-                .collect();
-            if !terms.is_empty() {
+            if query_terms(query).next().is_some() {
                 let meaning_only = args.get("meaning_only") == Some(&Value::Bool(true));
                 if meaning_only {
                     sql.push_str(" AND NOT (");
                 } else {
                     sql.push_str(" AND (");
                 }
-                sql.push_str(
-                    "c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
-                        OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
-                        OR c.seq IN (SELECT ca.capture FROM capture_authors ca
-                            JOIN author_names n ON n.author = ca.author
-                            WHERE n.normalized >= ? AND n.normalized < ?)",
-                );
-                let terms = terms.join(" AND ");
-                values.push(SqlValue::from(terms.clone()));
-                values.push(SqlValue::from(terms));
-                let author = authors::name_key(query);
-                values.push(author.clone().into());
-                values.push(format!("{author}\u{10ffff}").into());
+                sql.push_str(&literal_search::condition(query, &mut values, false));
                 let ids = library_meaning_ids(args)?;
                 if meaning_only {
                     sql.push_str(") AND c.id IN (SELECT value FROM json_each(?)");
@@ -787,9 +777,9 @@ impl Store {
         &self,
         args: &Map<String, Value>,
         values: &mut Vec<SqlValue>,
-    ) -> Result<&'static str> {
+    ) -> Result<std::borrow::Cow<'static, str>> {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
-        let query = optional(args, "query")?.filter(|q| q.split_whitespace().next().is_some());
+        let query = optional(args, "query")?.filter(|q| query_terms(q).next().is_some());
         let color = color_search::filter(args)?;
         let query_colors = args.get("query_colors");
         let related = library_related_ids(args)?;
@@ -798,7 +788,21 @@ impl Store {
         } else {
             "newest"
         };
-        Ok(match optional(args, "sort")?.unwrap_or(default_sort) {
+        let sort = optional(args, "sort")?.unwrap_or(default_sort);
+        if sort == "relevance" && color.is_none() && query_colors.is_none() && related.is_none() {
+            if let Some(query) = query {
+                let title = literal_search::condition(query, values, true);
+                let mut order = format!("({title}) DESC, ");
+                if let Some(ids) = library_meaning_ids(args)? {
+                    let words = literal_search::condition(query, values, false);
+                    values.push(ids.into());
+                    order.push_str(&format!("CASE WHEN ({words}) THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END, "));
+                }
+                order.push_str("c.created_at DESC, c.seq DESC");
+                return Ok(order.into());
+            }
+        }
+        Ok(match sort {
             "relevance" if query_colors.is_some() => {
                 values.push(query_colors.unwrap().to_string().into());
                 concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
@@ -810,26 +814,6 @@ impl Store {
             "relevance" if related.is_some() => {
                 values.push(related.unwrap().into());
                 "(SELECT key FROM json_each(?) WHERE value=c.id), c.seq ASC"
-            }
-            "relevance" if query.is_some() => {
-                let terms = query.unwrap().split_whitespace().map(|term| format!("\"{}\"*", term.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND ");
-                values.push(format!("title : ({terms})").into());
-                if let Some(ids) = library_meaning_ids(args)? {
-                    let author = authors::name_key(query.unwrap());
-                    values.extend([
-                        terms.clone().into(), terms.into(),
-                        author.clone().into(), format!("{author}\u{10ffff}").into(), ids.into(),
-                    ]);
-                    "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC,
-                     CASE WHEN c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
-                            OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
-                            OR c.seq IN (SELECT ca.capture FROM capture_authors ca JOIN author_names n ON n.author=ca.author
-                                         WHERE n.normalized >= ? AND n.normalized < ?)
-                          THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END,
-                     c.created_at DESC, c.seq DESC"
-                } else {
-                    "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC, c.created_at DESC, c.seq DESC"
-                }
             }
             "relevance" => "c.created_at DESC, c.seq DESC",
             "newest" if optional(args, "scope")? == Some("inbox") => "(c.triage = 'inbox' AND c.due_at IS NOT NULL AND c.due_at <= unixepoch()) DESC, CASE WHEN c.due_at <= unixepoch() THEN c.due_at END DESC, c.created_at DESC, c.seq DESC",
@@ -850,7 +834,7 @@ impl Store {
                 "capture_shuffle(c.seq, ?) ASC, c.seq ASC"
             }
             sort => bail!("unknown sort {sort}"),
-        })
+        }.into())
     }
 
     fn widget_candidates(&self) -> Result<Value> {

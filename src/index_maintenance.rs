@@ -73,7 +73,7 @@ impl Store {
         tx.execute_batch(
             "INSERT INTO capture_search(capture_search) VALUES ('delete-all');
              INSERT INTO capture_search(rowid,title,body,url,tags,user_note,description,source_app,comments)
-                SELECT * FROM capture_search_fields;
+                SELECT * FROM capture_literal_search_fields;
              DELETE FROM reader_article_search;
              INSERT INTO reader_article_search(rowid,text)
                 SELECT c.seq,r.text FROM reader_articles r JOIN captures c ON c.id=r.capture_id;

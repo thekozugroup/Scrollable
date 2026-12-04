@@ -57,3 +57,14 @@ An independent second fixture used 19 other swatches. Preview 76 matched the ord
 ### Literal text and separators
 
 A separate 15-note fixture varied the same terms across spaces, periods, hyphens, plus signs, underscores and slashes. Build 144 treated unquoted commas and semicolons as term separators. It treated the other punctuation as literal within the term. Quoted `"swatch core"` matched only the note containing that exact contiguous text. Unquoted `swatch core` matched all seven notes, including the one containing `swatchcore`. Composed and decomposed accents differed in the lexical results. These observations define a follow-up corpus for replacing the current token-prefix behavior.
+
+## Literal matching in Preview 77
+
+Twenty synthetic notes covered substrings inside words, punctuation between words, straight and curly quotation marks, accents in composed and decomposed forms, mixed case, terms split across title and body, a long excerpt, and one- or two-character queries. The same 51 queries ran through CLI Find and all three MCP detail levels. The comparison checked ordered titles, rank, match mode, reported field, excerpt, and interpreted terms.
+
+| Surface | Ordered results, Preview 76 / 77 | Rank, mode, field, excerpt, Preview 76 / 77 | Interpreted terms, Preview 76 / 77 |
+| --- | ---: | ---: | ---: |
+| CLI Find | 20/51 · 51/51 | 14/51 · 51/51 | 40/51 · 51/51 |
+| MCP Find | 60/153 · 153/153 | 42/153 · 153/153 | 120/153 · 153/153 |
+
+Schema 26 rebuilds the SQLite indexes for captures and saved reader text. Ordinary terms use a trigram index. One- and two-character terms scan saved fields. Filter and relevance ordering share the same rules. The migration retained a real Preview 76 synthetic vault's note, cached reader text, and highlight, all of which became searchable by internal substrings. Rebuilding the index preserved those matches. The corpus does not cover all Unicode scripts, every indexed field, or semantic alternatives. [SQLite trigram tokenizer](https://sqlite.org/fts5.html#the_trigram_tokenizer)
