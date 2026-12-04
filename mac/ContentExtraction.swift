@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import Vision
 
 enum ContentExtraction {
-    private static let byteLimit = 2 * 1024 * 1024
+    static let byteLimit = 2 * 1024 * 1024
     private static let codeExtensions: Set<String> = [
         "c", "cc", "cpp", "cs", "css", "go", "h", "hpp", "html", "java", "js", "json",
         "jsx", "kt", "php", "py", "rb", "rs", "sh", "sql", "swift", "toml", "ts", "tsx",
@@ -87,6 +87,17 @@ enum ContentExtraction {
     }
 
     static func webArticle(from url: URL) async throws -> WebArticle {
+        let (data, response) = try await webPage(from: url)
+        let finalURL = response.url ?? url
+        let isHTML = response.mimeType?.lowercased() != "text/plain"
+        let fallbackTitle = finalURL.host ?? finalURL.absoluteString
+        let result = try isHTML ? article(from: data, encoding: response.textEncodingName, fallbackTitle: fallbackTitle) :
+            (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)))
+        guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
+        return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1)
+    }
+
+    static func webPage(from url: URL, allowRedirects: Bool = true) async throws -> (Data, HTTPURLResponse) {
         guard isWebURL(url) else { throw URLError(.unsupportedURL) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -97,10 +108,12 @@ enum ContentExtraction {
         defer { session.invalidateAndCancel() }
 
         var request = URLRequest(url: url)
+        request.httpShouldHandleCookies = false
         request.setValue("text/html, application/xhtml+xml, text/plain", forHTTPHeaderField: "Accept")
-        let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects(source: url))
+        let (bytes, response) = try await session.bytes(for: request, delegate: WebRedirects(source: url, allow: allowRedirects))
         guard let response = response as? HTTPURLResponse,
               let finalURL = response.url, allowsWebNavigation(from: url, to: finalURL),
+              allowRedirects || finalURL == url,
               (200..<300).contains(response.statusCode), !isAttachment(response) else { throw URLError(.badServerResponse) }
 
         let mime = response.mimeType?.lowercased()
@@ -113,12 +126,7 @@ enum ContentExtraction {
             guard data.count < byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
-
-        let fallbackTitle = finalURL.host ?? finalURL.absoluteString
-        let result = try isHTML ? article(from: data, encoding: response.textEncodingName, fallbackTitle: fallbackTitle) :
-            (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)))
-        guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
-        return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1)
+        return (data, response)
     }
 
     static func allowsWebNavigation(from source: URL, to target: URL) -> Bool {
@@ -262,11 +270,16 @@ enum ContentExtraction {
 
     private final class WebRedirects: NSObject, URLSessionTaskDelegate {
         let source: URL
-        init(source: URL) { self.source = source }
+        let allow: Bool
+
+        init(source: URL, allow: Bool) {
+            self.source = source
+            self.allow = allow
+        }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
-            guard let previous = response.url, let url = request.url,
+            guard allow, let previous = response.url, let url = request.url,
                   ContentExtraction.allowsWebNavigation(from: source, to: url),
                   ContentExtraction.allowsWebNavigation(from: previous, to: url) else { return nil }
             return request
