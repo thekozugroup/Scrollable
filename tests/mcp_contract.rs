@@ -500,3 +500,32 @@ fn prefixed_preference_writes_follow_existing_scopes_and_revision_checks() -> Re
     assert_eq!(store.call("read", &key)?["preference"], "neutral");
     session.finish()
 }
+
+#[test]
+fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path();
+    let store = Store::open(path)?;
+    let save = |hex| store.call("save_sampled_color", &json!({"color":hex}));
+    let exact = save("#E63D2F")?;
+    let nearby = save("#E13A30")?;
+    save("#2244A3")?;
+    let response = result(call(
+        path,
+        "scrollable_find",
+        json!({"color":"#e63d2f","limit":1}),
+    )?);
+    assert_eq!(response["data"]["items"][0]["id"], exact["capture"]["id"]);
+    let response = result(call(
+        path,
+        "scrollable_find",
+        json!({"color":"#E63D2F","offset":1,"limit":1}),
+    )?);
+    assert_eq!(response["data"]["items"][0]["id"], nearby["capture"]["id"]);
+    let invalid = call(path, "scrollable_find", json!({"color":"#E63"}))?;
+    assert_eq!(
+        invalid["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    Ok(())
+}

@@ -6,6 +6,7 @@ const FILTERS: &[&str] = &[
     "scope",
     "query",
     "kind",
+    "color",
     "space",
     "tag",
     "area",

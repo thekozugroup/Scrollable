@@ -1219,7 +1219,10 @@ fn list_rows(
     let sort_field = options_sort.as_ref().and_then(Value::as_str);
     let history_sort = history_sort(sort_field, ascending, grouped);
     let sort = history_sort.unwrap_or(if ascending { "oldest" } else { "newest" });
-    if options.get("query").is_some() && sort == "newest" && explicit_sort && explicit_is_relevance
+    if (options.contains_key("query") || options.contains_key("color"))
+        && sort == "newest"
+        && explicit_sort
+        && explicit_is_relevance
     {
         options.insert("sort".into(), json!("relevance"));
     } else if sort != "newest" || order.is_some() || options.get("query").is_none() || explicit_sort

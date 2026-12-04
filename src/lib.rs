@@ -51,6 +51,7 @@ pub fn is_derived_attachment(kind: &str) -> bool {
 }
 mod authors;
 mod backup;
+mod color_search;
 mod handoffs;
 mod link_capture;
 mod note_inline_image;
@@ -265,6 +266,7 @@ impl Store {
         }
         let version = version(&db)?;
         ensure!(version == 18, "unsupported vault schema version {version}");
+        color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
 
@@ -532,6 +534,12 @@ impl Store {
         };
         let mut sql = format!("WHERE {scope_sql}");
         let mut values = Vec::new();
+        if let Some(color) = color_search::filter(args)? {
+            sql.push_str(" AND ");
+            sql.push_str(color_search::distance_sql!());
+            sql.push_str(" IS NOT NULL");
+            values.push(color.into());
+        }
         if let Some(query) = optional(args, "query")? {
             ensure!(!query.contains('\0'), "query contains a null character");
             let terms: Vec<_> = query
@@ -637,12 +645,17 @@ impl Store {
     ) -> Result<&'static str> {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
         let query = optional(args, "query")?.filter(|q| q.split_whitespace().next().is_some());
-        let default_sort = if query.is_some() {
+        let color = color_search::filter(args)?;
+        let default_sort = if query.is_some() || color.is_some() {
             "relevance"
         } else {
             "newest"
         };
         Ok(match optional(args, "sort")?.unwrap_or(default_sort) {
+            "relevance" if color.is_some() => {
+                values.push(color.unwrap().into());
+                concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
+            }
             "relevance" if query.is_some() => {
                 let terms = query.unwrap().split_whitespace().map(|term| format!("\"{}\"*", term.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND ");
                 values.push(format!("title : ({terms})").into());
@@ -943,14 +956,7 @@ impl Store {
     }
 
     fn save_sampled_color(&self, args: &Map<String, Value>) -> Result<Value> {
-        let color = required(args, "color")?;
-        ensure!(
-            color.strip_prefix('#').is_some_and(|hex| {
-                hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
-            }),
-            "expected a color in #RRGGBB format"
-        );
-        let color = color.to_ascii_uppercase();
+        let color = color_search::normalized(required(args, "color")?)?;
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let existing: Option<String> = tx
             .query_row(

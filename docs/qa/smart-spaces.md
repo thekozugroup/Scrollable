@@ -11,3 +11,9 @@ The independent Rust implementation stores the name, stable ID and criteria in s
 Scrollable now offers Untagged, Unopened, Has Note, Has Comments and Has Reminder. Has Note uses the capture's separate user note. Has Comments requires a comment. Has Reminder requires a future Later date. Today follows the Mac's local calendar, and Custom Range includes the selected end day. Tests combine the filters before paging and verify that a capture saved exactly at the next day's boundary is excluded.
 
 A native test selected Has → Comments and a one-day custom range, and only the commented note remained. The capture with just a highlight was excluded. Return saved the view from the naming popover, and the Rust helper reopened the same comment filter and date bounds from the vault. Color, author, enrichment status, further date presets and exact screen placement remain open.
+
+## Hex color filters
+
+In build 144, the Library contained two synthetic PNGs with solid coral and navy fills. Entering `#E63D2F` in Search offered a color action. Applying it showed only Coral and selected Best match. Escape kept the active Color chip. Removing the chip restored both images and Newest first. Opening Color from the toolbar filter bar alone did not expose a picker in the observed window. The two test images were moved to recoverable Trash after the comparison.
+
+Scrollable accepts a hex color from Library Search or Filters → Color. The active chip can be removed after closing Search. Smart Spaces can store the hex filter. Rust combines color with Library scope and the other filters before paging. It ranks by the closest sampled swatch or dominant color. New and existing image captures use a bounded thumbnail decode on macOS, and previously imported Resurf palettes work from their managed metadata. Resurf's relevance threshold and color distance function remain unverified.

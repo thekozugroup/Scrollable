@@ -176,11 +176,14 @@ final class LibraryModel: ObservableObject {
     @Published var query = "" {
         didSet {
             guard oldValue != query else { return }
-            if Self.isSearching(oldValue) != Self.isSearching(query) {
-                searchSort = nil
-                searchSortBeforeShuffle = nil
-                searchShuffleSeed = nil
-            }
+            if color == nil, Self.hasTextQuery(oldValue) != Self.hasTextQuery(query) { resetSearchSort() }
+            scheduleRefresh()
+        }
+    }
+    @Published var color: String? {
+        didSet {
+            guard oldValue != color else { return }
+            resetSearchSort()
             scheduleRefresh()
         }
     }
@@ -203,19 +206,27 @@ final class LibraryModel: ObservableObject {
     @Published private var searchSort: LibrarySort?
     @Published private var browseShuffleSeed = 0
     @Published private var searchShuffleSeed: Int?
-    var shuffleSeed: Int { Self.isSearching(query) ? searchShuffleSeed ?? browseShuffleSeed : browseShuffleSeed }
+    var shuffleSeed: Int { isSearching ? searchShuffleSeed ?? browseShuffleSeed : browseShuffleSeed }
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private static func isSearching(_ query: String) -> Bool {
+    private var isSearching: Bool { color != nil || Self.hasTextQuery(query) }
+
+    private func resetSearchSort() {
+        searchSort = nil
+        searchSortBeforeShuffle = nil
+        searchShuffleSeed = nil
+    }
+
+    private static func hasTextQuery(_ query: String) -> Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var sort: LibrarySort {
-        get { Self.isSearching(query) ? searchSort ?? .relevance : browseSort }
+        get { isSearching ? searchSort ?? .relevance : browseSort }
         set {
             guard newValue != sort else { return }
-            if Self.isSearching(query) {
+            if isSearching {
                 searchSort = newValue
             } else {
                 browseSort = newValue
@@ -225,13 +236,13 @@ final class LibraryModel: ObservableObject {
     }
 
     var availableSorts: [LibrarySort] {
-        LibrarySort.allCases.filter { $0 != .relevance || Self.isSearching(query) }
+        LibrarySort.allCases.filter { $0 != .relevance || isSearching }
     }
 
     func shuffleCaptures() {
         let previousSort = sort
         if previousSort != .shuffle {
-            if Self.isSearching(query) {
+            if isSearching {
                 searchSortBeforeShuffle = previousSort
             } else {
                 browseSortBeforeShuffle = previousSort
@@ -239,7 +250,7 @@ final class LibraryModel: ObservableObject {
         }
         let seed = Int.random(in: 1...Int(Int32.max))
         let nextSeed = seed == shuffleSeed ? seed % Int(Int32.max) + 1 : seed
-        if Self.isSearching(query) {
+        if isSearching {
             searchShuffleSeed = nextSeed
         } else {
             browseShuffleSeed = nextSeed
@@ -249,7 +260,7 @@ final class LibraryModel: ObservableObject {
 
     func undoShuffle() {
         guard sort == .shuffle else { return }
-        if Self.isSearching(query) {
+        if isSearching {
             sort = searchSortBeforeShuffle ?? .relevance
             searchSortBeforeShuffle = nil
         } else {
@@ -259,7 +270,7 @@ final class LibraryModel: ObservableObject {
     }
     func resetSortForNavigation() {
         browseSort = .newest
-        searchSort = Self.isSearching(query) ? .newest : nil
+        searchSort = color == nil && isSearching ? .newest : nil
         browseSortBeforeShuffle = nil
         searchSortBeforeShuffle = nil
         scheduleRefresh()
@@ -320,7 +331,7 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
-        statusFilters = []; absoluteDateRange = nil; createdToday = false
+        statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
         scopeCounts = [:]; searchKinds = []; totalCount = 0
         refresh()
@@ -366,6 +377,7 @@ final class LibraryModel: ObservableObject {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
+        filter["color"] = color
         filter["space"] = space
         filter["area"] = area
         filter["tag"] = tag
@@ -408,7 +420,7 @@ final class LibraryModel: ObservableObject {
         args["offset"] = append ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
-            if !append, useMeaningInLibrary, Self.isSearching(query) {
+            if !append, useMeaningInLibrary, Self.hasTextQuery(query) {
                 let ranked = try? await VaultRPC.call("library_meaning_ids", args, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return }
                 let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
@@ -422,7 +434,7 @@ final class LibraryModel: ObservableObject {
                 nextOffset += page.count
                 hasMore = page.count == pageSize
             } else {
-                args["include_search_kinds"] = showsSearchKinds || Self.isSearching(query)
+                args["include_search_kinds"] = showsSearchKinds || isSearching
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
                 meaningIDs = args["meaning_ids"] as? [String] ?? []

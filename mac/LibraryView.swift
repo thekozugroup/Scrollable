@@ -47,6 +47,8 @@ struct LibraryView: View {
     @State private var smartSpaceID: String?
     @State private var previousSmartFilters: SmartSpace.Filters?
     @State private var editingDates = false
+    @State private var editingColor = false
+    @State private var colorDraft = ""
     @State private var fromDate = Date()
     @State private var throughDate = Date()
     @State private var areaToDelete: String?
@@ -436,6 +438,7 @@ struct LibraryView: View {
             SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
         }
         .sheet(isPresented: $editingDates) { dateRangeSheet }
+        .sheet(isPresented: $editingColor) { colorFilterSheet }
         .confirmationDialog("Delete Smart Space?", isPresented: Binding(
             get: { smartSpaceToDelete != nil }, set: { if !$0 { smartSpaceToDelete = nil } }
         ), titleVisibility: .visible, presenting: smartSpaceToDelete) { view in
@@ -494,6 +497,7 @@ struct LibraryView: View {
                 navigate(receipt.destination == "Later" ? "later" : "inbox")
             }
             model.query = ""
+            model.color = nil
             model.kind = nil
             model.area = nil
             model.preference = nil
@@ -547,6 +551,7 @@ struct LibraryView: View {
             smartSpaceSave = nil
             smartSpaceToDelete = nil
             editingDates = false
+            editingColor = false
             selectOnly(nil)
             directory = nil
             backStack.removeAll()
@@ -903,7 +908,7 @@ struct LibraryView: View {
 
     private var smartFilters: SmartSpace.Filters {
         SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
-                           kind: model.kind, space: model.space, tag: model.tag, area: model.area,
+                           color: model.color, kind: model.kind, space: model.space, tag: model.tag, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
@@ -919,6 +924,7 @@ struct LibraryView: View {
         model.space = filters.space
         model.tag = filters.tag
         model.query = filters.query ?? ""
+        model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
         model.kind = filters.kind
         model.area = filters.area
         model.preference = filters.preference
@@ -1052,7 +1058,13 @@ struct LibraryView: View {
                 searchKindChip(kind)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if directory == nil { smartSpaceActions }
+            if directory == nil {
+                if let swatch = model.color.flatMap({ CaptureSwatch(hex: $0) }) {
+                    colorFilterChip(swatch)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                smartSpaceActions
+            }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, showingSearch || !model.query.isEmpty ? 8 : 0)
@@ -1133,6 +1145,18 @@ struct LibraryView: View {
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
                 .onExitCommand(perform: closeSearch)
+                .onSubmit(applySearchColor)
+            if let swatch = searchColor {
+                Button(action: applySearchColor) {
+                    HStack(spacing: 4) {
+                        colorIndicator(swatch)
+                        Text(swatch.hex)
+                    }
+                }
+                .font(.caption)
+                .help("Filter by color")
+                .accessibilityLabel("Filter by color \(swatch.hex)")
+            }
             Button(action: closeSearch) {
                 Label("Close Search", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
             }
@@ -1140,6 +1164,61 @@ struct LibraryView: View {
         }
         .padding(7)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    private var searchColor: CaptureSwatch? {
+        guard directory == nil else { return nil }
+        return CaptureSwatch(hex: model.query.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private func applySearchColor() {
+        guard let swatch = searchColor else { return }
+        model.color = swatch.hex
+        model.query = ""
+    }
+
+    private func colorIndicator(_ swatch: CaptureSwatch) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(swatch.color)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.primary.opacity(0.2)))
+            .frame(width: 11, height: 11)
+            .accessibilityHidden(true)
+    }
+
+    private func colorFilterChip(_ swatch: CaptureSwatch) -> some View {
+        Button { model.color = nil } label: {
+            HStack(spacing: 5) {
+                colorIndicator(swatch)
+                Text("Color \(swatch.hex)")
+                Image(systemName: "xmark")
+            }
+        }
+        .font(.caption)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .help("Remove color filter")
+        .accessibilityLabel("Remove color filter \(swatch.hex)")
+    }
+
+    private var colorFilterSheet: some View {
+        let swatch = CaptureSwatch(hex: colorDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Color Filter").font(.headline)
+            TextField("Hex color", text: $colorDraft, prompt: Text("#RRGGBB"))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { editingColor = false }
+                Button("Apply") {
+                    guard let swatch else { return }
+                    model.color = swatch.hex
+                    editingColor = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(swatch == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 300)
     }
 
     private func closeSearch() {
@@ -1233,6 +1312,10 @@ struct LibraryView: View {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
+            Button("Color…") {
+                colorDraft = model.color ?? ""
+                editingColor = true
+            }
             Menu("Saved") {
                 Button("Any Date") { applyDateFilter(days: nil) }
                 Button("Today") { applyDateFilter(days: nil, today: true) }
@@ -1258,6 +1341,7 @@ struct LibraryView: View {
             if hasCaptureFilters {
                 Button("Clear Filters") {
                     model.kind = nil
+                    model.color = nil
                     model.area = nil
                     model.preference = nil
                     model.createdDays = nil
@@ -1284,7 +1368,7 @@ struct LibraryView: View {
 
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
-            || model.absoluteDateRange != nil || model.source != nil || !model.statusFilters.isEmpty
+            || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
     }
 
     private func statusToggle(_ filter: CaptureStatusFilter) -> some View {
@@ -1572,7 +1656,7 @@ struct LibraryView: View {
                 .padding(.bottom, 8)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
+            Text(unfilteredLibrary ? "Library is empty" : (!model.query.isEmpty || model.color != nil) ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
             if starred {
                 Text("Star a capture to keep it here.").foregroundStyle(.secondary)

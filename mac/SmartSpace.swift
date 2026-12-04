@@ -30,6 +30,7 @@ struct SmartSpace: Decodable, Identifiable {
     struct Filters: Codable, Equatable {
         var scope: String?
         var query: String?
+        var color: String?
         var kind: String?
         var space: String?
         var tag: String?
@@ -49,6 +50,7 @@ struct SmartSpace: Decodable, Identifiable {
 
         var normalized: Self {
             var result = self
+            result.color = result.color.flatMap { CaptureSwatch(hex: $0)?.hex }
             if result.scope == "all" { result.scope = nil }
             if let query = result.query, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.query = nil }
             if result.pinned == false { result.pinned = nil }
@@ -105,11 +107,18 @@ struct SmartSpaceEditor: View {
         .onAppear { nameFocused = true }
     }
 
-    private var canSave: Bool { !busy && !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSave: Bool {
+        !busy && !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (draft.filters.color == nil || draft.filters.normalized.color != nil)
+    }
 
     private var criteria: some View {
         Group {
             TextField("Search", text: Binding(get: { draft.filters.query ?? "" }, set: { draft.filters.query = $0.isEmpty ? nil : $0 }))
+            TextField("Color", text: Binding(
+                get: { draft.filters.color ?? "" },
+                set: { draft.filters.color = $0.isEmpty ? nil : $0 }
+            ), prompt: Text("#RRGGBB"))
             Picker("Library view", selection: Binding(get: { draft.filters.scope ?? "all" }, set: { draft.filters.scope = $0 })) {
                 ForEach([("all", "Library"), ("inbox", "Inbox"), ("later", "Later"), ("archive", "Archive"), ("favorites", "Starred"), ("trash", "Trash")], id: \.0) { value, label in
                     Text(label).tag(value)

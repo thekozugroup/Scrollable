@@ -45,9 +45,10 @@ fn tools(p: Permissions) -> Vec<Value> {
     ];
     let mut find = tool(
         "scrollable_find",
-        "Search local captures. Sort by creation, update, last native open, or word relevance. Search uses indexed words.",
+        "Search local captures by indexed words or dominant image color. Sort by creation, update, last native open, or relevance.",
         json!({
             "query":{"type":"string"}, "cursor":{"type":"string"},
+            "color":{"type":"string","description":"Find captures near a color in #RRGGBB format."},
             "limit":{"type":"integer","minimum":1,"maximum":200,"default":20},
             "include":{"type":"string","enum":["brief","summary","context"],"default":"brief"},
             "order":{"type":"string","enum":["asc","desc"],"default":"desc"},
@@ -572,11 +573,12 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         .get("query")
         .and_then(Value::as_str)
         .is_some_and(|query| !query.trim().is_empty());
-    let default_sort = if has_query && state != "all" && order == "desc" {
-        "relevance"
-    } else {
-        "created"
-    };
+    let default_sort =
+        if (has_query || options.contains_key("color")) && state != "all" && order == "desc" {
+            "relevance"
+        } else {
+            "created"
+        };
     let sort = options
         .get("sort")
         .and_then(Value::as_str)
