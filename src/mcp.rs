@@ -9,6 +9,7 @@ mod write_contract;
 use anyhow::{ensure, Result};
 use scrollable::Store;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     ffi::CString,
     fs::File,
@@ -205,6 +206,59 @@ fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
         "Attachment is not a regular file"
     );
     Ok(file)
+}
+
+// Hash at most 8 MiB across a Get; omit checksums when the budget is exhausted.
+fn attachment_metadata(vault: &Path, path: &Path, budget: &mut u64) -> Result<Value> {
+    let mut file = open_attachment(vault, path)?;
+    let size = file.metadata()?.len();
+    let mut head = [0u8; 16];
+    let n = file.read(&mut head)?;
+    let bytes = &head[..n];
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        "image/jpeg"
+    } else if bytes.starts_with(b"%PDF-") {
+        "application/pdf"
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        "image/gif"
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        "image/tiff"
+    } else if bytes.starts_with(b"BM") {
+        "image/bmp"
+    } else if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        match &bytes[8..12] {
+            b"avif" | b"avis" => "image/avif",
+            b"heic" | b"heix" | b"hevc" | b"hevx" => "image/heic",
+            b"mif1" | b"msf1" => "image/heif",
+            _ => "application/octet-stream",
+        }
+    } else {
+        "application/octet-stream"
+    };
+    let mut result = json!({"sizeBytes":size,"mimeType":mime});
+    if size <= *budget {
+        let mut hash = Sha256::new();
+        hash.update(bytes);
+        let mut remaining = size.saturating_sub(n as u64);
+        let mut buffer = [0u8; 16384];
+        while remaining > 0 {
+            let count = file.read(&mut buffer[..remaining.min(16384) as usize])?;
+            ensure!(count > 0, "Attachment changed during metadata read");
+            hash.update(&buffer[..count]);
+            remaining -= count as u64;
+        }
+        ensure!(
+            file.metadata()?.len() == size,
+            "Attachment changed during metadata read"
+        );
+        *budget -= size;
+        result["checksum"] = json!(format!("sha256:{:x}", hash.finalize()));
+    }
+    Ok(result)
 }
 
 fn read_attachment(
@@ -892,6 +946,7 @@ fn handle(
                         ));
                     }
                     let mut items = Vec::new();
+                    let mut metadata_budget = 8 * 1024 * 1024;
                     for item_id in ids {
                         let original = item_id.as_str().unwrap();
                         let Some(capture_id) = capture_id(original) else {
@@ -914,6 +969,13 @@ fn handle(
                                             item["preview_uri"] = json!(format!("{uri}/preview"));
                                         }
                                         item["uri"] = json!(uri);
+                                        if let Some(path) = item["path"].as_str() {
+                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget) {
+                                                for (key, value) in metadata.as_object().unwrap() {
+                                                    item[key] = value.clone();
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 if let Ok(annotations) =
@@ -945,7 +1007,36 @@ fn handle(
                         };
                     }
                     if include_images {
-                        return Some(images::get_previews(id, value, vault, size));
+                        let mut response = images::get_previews(id, value, vault, size);
+                        let attachments: Vec<Value> = response["result"]["structuredContent"]
+                            ["data"]["items"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .flat_map(|item| {
+                                item["capture"]["attachments"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                            })
+                            .cloned()
+                            .collect();
+                        for block in response["result"]["content"].as_array_mut().unwrap() {
+                            if block["type"] != "resource_link" {
+                                continue;
+                            }
+                            if let Some(attachment) = attachments.iter().find(|attachment| {
+                                block["uri"] == attachment["uri"]
+                                    || block["uri"] == attachment["preview_uri"]
+                            }) {
+                                block["uri"] = attachment["uri"].clone();
+                                if attachment["mimeType"].is_string() {
+                                    block["mimeType"] = attachment["mimeType"].clone();
+                                }
+                                block["name"] = json!("Original attachment");
+                            }
+                        }
+                        return Some(response);
                     }
                     return Some(structured(id, value));
                 }

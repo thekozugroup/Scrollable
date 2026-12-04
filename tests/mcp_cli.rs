@@ -20,6 +20,61 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn mcp_attachment_metadata_is_bounded_and_matches_original_bytes() {
+    use sha2::{Digest, Sha256};
+    let vault = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let png = source.path().join("synthetic.png");
+    let pdf = source.path().join("synthetic.pdf");
+    let large = source.path().join("large.pdf");
+    let image = b"\x89PNG\r\n\x1a\nsynthetic image";
+    let document = b"%PDF-1.4 synthetic document";
+    std::fs::write(&png, image).unwrap();
+    std::fs::write(&pdf, document).unwrap();
+    std::fs::write(&large, vec![b'x'; 8 * 1024 * 1024 + 1]).unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let capture = store
+        .call(
+            "save",
+            &json!({"title":"metadata","kind":"post","attachments":[
+                {"path":png,"kind":"image"},{"path":pdf,"kind":"pdf"},{"path":large,"kind":"pdf"}
+            ]}),
+        )
+        .unwrap();
+    drop(store);
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_get","arguments":{"ids":[capture["id"]]}}}).to_string();
+    let response: Value = serde_json::from_slice(
+        &run(
+            &["mcp", "serve", "--vault", vault.path().to_str().unwrap()],
+            &request,
+        )
+        .stdout,
+    )
+    .unwrap();
+    let attachments = response["result"]["structuredContent"]["data"]["items"][0]["capture"]
+        ["attachments"]
+        .as_array()
+        .unwrap();
+    for (entry, bytes, mime) in [
+        (&attachments[0], image.as_slice(), "image/png"),
+        (&attachments[1], document.as_slice(), "application/pdf"),
+    ] {
+        assert_eq!(entry["sizeBytes"], bytes.len());
+        assert_eq!(entry["mimeType"], mime);
+        assert_eq!(
+            entry["checksum"],
+            format!("sha256:{:x}", Sha256::digest(bytes))
+        );
+        assert!(entry["uri"]
+            .as_str()
+            .unwrap()
+            .starts_with("scrollable://file/"));
+    }
+    assert_eq!(attachments[2]["sizeBytes"], 8 * 1024 * 1024 + 1);
+    assert!(attachments[2].get("checksum").is_none());
+}
+
+#[test]
 fn mcp_capture_space_ids_survive_rename_and_reopen() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();
