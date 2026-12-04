@@ -396,10 +396,92 @@ fn managed_binary_and_multiple_filters() {
     assert_eq!(captures.as_array().unwrap().len(), 1);
 }
 
+// The worker owns the pipes, so even a blocked write cannot block the test thread.
+struct ReferenceProcess {
+    child: Option<std::process::Child>,
+    requests: std::sync::mpsc::Sender<(Value, std::sync::mpsc::Sender<Result<Value, String>>)>,
+}
+
+impl ReferenceProcess {
+    fn spawn(command: &mut Command) -> std::io::Result<Self> {
+        use std::io::{BufRead, BufReader};
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let (requests, incoming) =
+            std::sync::mpsc::channel::<(Value, std::sync::mpsc::Sender<Result<Value, String>>)>();
+        std::thread::spawn(move || {
+            for (request, response) in incoming {
+                let result = (|| -> Result<Value, String> {
+                    writeln!(input, "{request}").map_err(|e| format!("write failed: {e}"))?;
+                    input.flush().map_err(|e| format!("flush failed: {e}"))?;
+                    let mut line = String::new();
+                    if output
+                        .read_line(&mut line)
+                        .map_err(|e| format!("read failed: {e}"))?
+                        == 0
+                    {
+                        return Err("reference closed stdout".into());
+                    }
+                    serde_json::from_str(&line).map_err(|e| format!("invalid JSON response: {e}"))
+                })();
+                let failed = result.is_err();
+                let _ = response.send(result);
+                if failed {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child: Some(child),
+            requests,
+        })
+    }
+
+    fn exchange(
+        &self,
+        id: i32,
+        method: &str,
+        params: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value, String> {
+        let label = params.get("name").and_then(Value::as_str).unwrap_or(method);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.requests
+            .send((
+                json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}),
+                sender,
+            ))
+            .map_err(|_| format!("reference {label}: exchange worker stopped"))?;
+        let result = receiver
+            .recv_timeout(timeout)
+            .map_err(|e| format!("reference {label}: response wait failed after {timeout:?}: {e}"))?
+            .map_err(|e| format!("reference {label}: {e}"))?;
+        if result["id"] != id {
+            return Err(format!("reference {label}: unexpected response ID"));
+        }
+        Ok(result)
+    }
+}
+
+impl Drop for ReferenceProcess {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            // A process stuck in kernel I/O must not block the test thread during teardown.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+}
+
 // Opt-in: the reference vault must be a disposable, synthetic-only copy.
 #[test]
 fn differential_reference_find_get_read() {
-    use std::io::{BufRead, BufReader};
     let (Ok(binary), Ok(vault), Ok(reference_id), Ok(query), Ok(body)) = (
         std::env::var("SCROLLABLE_REFERENCE_BINARY"),
         std::env::var("SCROLLABLE_REFERENCE_VAULT"),
@@ -418,25 +500,13 @@ fn differential_reference_find_get_read() {
     );
     let capture: Value = serde_json::from_slice(&saved.stdout).unwrap();
     let local_id = capture["id"].as_str().unwrap();
-    let mut reference = Command::new(binary)
-        .args(["mcp", "serve", "--vault", &vault])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = reference.stdin.take().unwrap();
-    let mut output = BufReader::new(reference.stdout.take().unwrap());
-    let mut reference_call = |id: i32, method: &str, params: Value| -> Value {
-        writeln!(
-            input,
-            "{}",
-            json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})
-        )
-        .unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap()
+    let reference =
+        ReferenceProcess::spawn(Command::new(binary).args(["mcp", "serve", "--vault", &vault]))
+            .expect("could not start reference MCP process");
+    let reference_call = |id: i32, method: &str, params: Value| -> Value {
+        reference
+            .exchange(id, method, params, std::time::Duration::from_secs(20))
+            .unwrap_or_else(|error| panic!("{error}"))
     };
     assert_eq!(
         reference_call(
@@ -499,8 +569,6 @@ fn differential_reference_find_get_read() {
             "{local_result}"
         );
     }
-    drop(input);
-    assert!(reference.wait().unwrap().success());
 }
 
 #[test]
@@ -1152,4 +1220,213 @@ fn mcp_find_pages_after_pin_state_and_preference_filters() {
     assert_eq!(dislike["data"]["interpretation"]["wordsOnly"], true);
     assert_eq!(search(json!({"limit":0}))["error"]["code"], "invalid_input");
     assert_eq!(search(json!({"sort":"opened"}))["ok"], true);
+}
+
+#[test]
+fn large_space_preferences_and_ordered_mcp_context() {
+    use scrollable::Store;
+
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = Store::open(vault.path()).unwrap();
+    let mut selected = Vec::new();
+    // One thousand active members, plus controls and an unrelated library.
+    for index in 0..12_000 {
+        let in_space = index < 1_012;
+        let preference = if index % 2 == 0 { "like" } else { "dislike" };
+        let spaces = match (in_space, index % 3) {
+            (true, 0) => json!(["Cross-listed", "Inspiration"]),
+            (true, _) => json!(["Inspiration"]),
+            (false, _) => json!(["Other"]),
+        };
+        let saved = store
+            .call(
+                "save",
+                &json!({"title":format!("Sample {index:05}"),
+            "body":format!("Draft {index:05}"),"spaces":spaces,"preference":preference}),
+            )
+            .unwrap();
+        if (1_000..1_012).contains(&index) {
+            store
+                .call("update", &json!({"id":saved["id"],"trashed":true}))
+                .unwrap();
+        } else if in_space {
+            selected.push(saved["id"].as_str().unwrap().to_owned());
+        }
+    }
+    // Set equal timestamps deliberately so pagination has to use its stable tiebreaker.
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3")).unwrap();
+    db.execute("UPDATE captures SET created_at=1", []).unwrap();
+    drop(db);
+    selected.reverse();
+
+    let call = |method: &str, params: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+        let output = run(&["mcp", "--vault", path], &request.to_string());
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(reply.get("error").is_none(), "{reply}");
+        reply["result"].clone()
+    };
+    let tool = |name, args| call("tools/call", json!({"name":name,"arguments":args}));
+    let selection_rpc = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"list_ids",
+        "args":{"space":"Inspiration"}})
+        .to_string(),
+    );
+    assert!(selection_rpc.status.success());
+    let selection_ids: Vec<String> = serde_json::from_slice(&selection_rpc.stdout).unwrap();
+    assert_eq!(selection_ids, selected);
+
+    let mut preferences = std::collections::HashMap::new();
+    for preference in ["like", "dislike"] {
+        let mut options = json!({"spaces":["Inspiration"],"preference":preference,
+                                "include":"context","limit":47});
+        let mut hits = Vec::new();
+        for _ in 0..11 {
+            let result = tool("scrollable_find", options.clone());
+            let envelope = &result["structuredContent"];
+            assert_eq!(envelope["ok"], true, "{result}");
+            assert_eq!(envelope["page"]["total"], 500);
+            for item in envelope["data"]["items"].as_array().unwrap() {
+                assert_eq!(item["preference"], preference);
+                assert_eq!(item["trashed"], false);
+                assert_eq!(item["annotations"], json!([]));
+                assert!(item["spaces"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("Inspiration")));
+                let id = item["id"].as_str().unwrap().to_owned();
+                assert!(preferences.insert(id.clone(), preference).is_none());
+                hits.push(id);
+            }
+            if envelope["page"]["hasMore"] == false {
+                assert_eq!(envelope["page"]["nextCursor"], Value::Null);
+                break;
+            }
+            options["cursor"] = envelope["page"]["nextCursor"].clone();
+        }
+        assert_eq!(hits.len(), 500);
+        let expected: Vec<_> = selected
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| (index % 2 == 1) == (preference == "like"))
+            .map(|(_, id)| id.clone())
+            .collect();
+        assert_eq!(hits, expected);
+    }
+    assert!(selected.iter().all(|id| preferences.contains_key(id)));
+
+    // The user's explicit selection order is independent of search sort.
+    let mut selected = selection_ids;
+    selected.rotate_left(377);
+    selected.reverse();
+    let handoff = run(
+        &["rpc", "--vault", path],
+        &json!({"op":"create_handoff",
+        "args":{"ids":selected}})
+        .to_string(),
+    );
+    assert!(handoff.status.success());
+    let handoff: Value = serde_json::from_slice(&handoff.stdout).unwrap();
+    let updated = &selected[600];
+    let changed = if preferences[updated] == "like" {
+        "dislike"
+    } else {
+        "like"
+    };
+    store
+        .call(
+            "update",
+            &json!({"id":updated,"preference":changed,
+        "title":"Updated selected title","body":"Current selected note"}),
+        )
+        .unwrap();
+    preferences.insert(updated.clone(), changed);
+    let uri = &handoff["uri"];
+    let resource = call("resources/read", json!({"uri":uri}));
+    let read = tool("scrollable_read", json!({"uri":uri}));
+    let markdown = resource["contents"][0]["text"].as_str().unwrap();
+    assert_eq!(read["content"][0]["text"], markdown);
+    let sections: Vec<_> = markdown.split("\n\n---\n\n").skip(1).collect();
+    assert_eq!(sections.len(), selected.len());
+    for (section, id) in sections.iter().zip(&selected) {
+        assert!(section.contains(&format!("- ID: `{id}`")));
+        assert!(section.contains(&format!("- Preference: {}\n", preferences[id])));
+    }
+    assert!(sections[600].contains("Updated selected title"));
+    assert!(sections[600].contains("Current selected note"));
+    // Over-limit selections fail explicitly without publishing a partial handoff.
+    selected.push(updated.clone());
+    assert!(store
+        .call("create_handoff", &json!({"ids":selected}))
+        .is_err());
+}
+
+#[test]
+fn reference_process_bounds_silent_exchanges_and_reaps_on_unwind() {
+    use std::time::{Duration, Instant};
+    let (pid_tx, pid_rx) = std::sync::mpsc::channel();
+    let started = Instant::now();
+    let outcome = std::panic::catch_unwind(|| {
+        let child =
+            ReferenceProcess::spawn(Command::new("/bin/sh").args(["-c", "exec sleep 60"])).unwrap();
+        pid_tx.send(child.child.as_ref().unwrap().id()).unwrap();
+        let error = child
+            .exchange(
+                1,
+                "tools/call",
+                json!({"name":"resurf_find"}),
+                Duration::from_millis(200),
+            )
+            .unwrap_err();
+        assert!(
+            error.contains("resurf_find") && error.contains("response wait"),
+            "{error}"
+        );
+        panic!("exercise panic cleanup");
+    });
+    assert!(outcome.is_err());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let pid = pid_rx.recv().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let alive = Command::new("/bin/kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        if !alive {
+            break;
+        }
+        assert!(Instant::now() < deadline, "child {pid} was not reaped");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn reference_process_exchanges_with_responsive_local_mcp() {
+    let vault = tempfile::tempdir().unwrap();
+    let child = ReferenceProcess::spawn(Command::new(env!("CARGO_BIN_EXE_scrollable")).args([
+        "mcp",
+        "serve",
+        "--vault",
+        vault.path().to_str().unwrap(),
+    ]))
+    .unwrap();
+    let reply = child
+        .exchange(
+            7,
+            "initialize",
+            json!({"protocolVersion":"2025-06-18"}),
+            std::time::Duration::from_secs(3),
+        )
+        .unwrap();
+    assert_eq!(reply["result"]["protocolVersion"], "2025-06-18");
 }

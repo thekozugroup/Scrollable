@@ -65,3 +65,22 @@ The [CLI inventory](../reference-cli-inventory.md) specifies vault-free capabili
 Scrollable `capabilities --json` returns its own versioned envelope with command paths, syntax, output formats, aliases, and vault/write requirements. It opens no vault and rejects unrelated flags. The advertised tree covers working Scrollable commands. For find, the syntax distinguishes the structured JSON and legacy array paths.
 
 Both pin aliases require an explicit existing vault and use the same update operation as `capture update`. A successful response carries the updated capture in the Scrollable envelope. A missing or invalid argument exits 2 with `invalid_input` when JSON is requested. An unknown capture exits 3 with `not_found`. Tests cover discovery without vault creation, unsupported capability arguments, pin and unpin persistence, and invalid requests that preserve the capture.
+
+## Preview 8 bundled-helper check
+
+The actual Preview 8 helper from the candidate app had SHA-256 `556ac893b6b2411dd74b7aa1166e66d7eba9eb00c1f419df1e0a1357620e1fe4`. The local Preview 7 release bundle reported build 7 and its helper matched the previously recorded SHA-256 `8a6e90fca528c8b12844e0202efec49f245c108ede6c127793a5eb6730908b45`. Each Scrollable helper imported the same single synthetic note into its own disposable vault.
+
+### Build 144 availability and historical comparison
+
+The mounted helper exceeded the 8-second timeout during the **first direct find preflight**, using explicit synthetic vault, JSON and non-interactive arguments. It emitted zero stdout and stderr bytes. The process group was killed and reaped. The live build 144 run ended before Rust Anything could record or replay it. No retained build 144 recording workspace was available for this run. Preview 8 independently matched the recorded expanded SHA-256 values above for find match, list one, and get one. The tested empty query produced zero hits and matched Preview 7, but its projection digest differs from the historical digest. The projection includes the query text.
+
+### Preview 7 to Preview 8 replay
+
+Rust Anything 5.1.1 recorded the local Preview 7 release helper and replayed both bundled helpers using the single-note fixture. Cases were matching find, empty find, one-item list, single-ID get, and partial get with one missing ID. Both helpers used `--format json`. Each recorded command had an 8-second helper timeout and each Rust Anything phase had a 30-second process-group timeout.
+
+| Replay against Preview 7 | Preview 7 self-replay | Preview 8 |
+| --- | ---: | ---: |
+| Raw | 4/5 | 1/5 |
+| Expanded | 5/5 | 5/5 |
+
+The expanded replay used the standard four-case projection and, for partial get, compared command, success flag, error code and ordered item IDs/statuses. Both helpers exited 6 for partial get and 0 for the other four cases. Raw replay is byte-sensitive and the Preview 7 self-replay already differed in one case. The table establishes agreement on the selected fields and exit codes.
