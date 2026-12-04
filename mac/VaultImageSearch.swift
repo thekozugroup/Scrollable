@@ -22,10 +22,9 @@ actor VaultImageSearch {
                 guard capture.id != itemID, let path = capture.file, path.hasPrefix("/") else { continue }
                 let file = URL(fileURLWithPath: path)
                 guard let feature = try? featurePrint(for: file, id: capture.id, cache: cache) else { continue }
-                var distance: Float = 0
-                guard (try? source.computeDistance(&distance, to: feature)) != nil else { continue }
+                guard let distance = try? VisualFeaturePrint.distance(source, feature) else { continue }
                 let hit = ReaderImageInsights.ImageReference(id: capture.id, title: capture.title, file: file)
-                ranked.insert(hit, id: capture.id, distance: Double(distance))
+                ranked.insert(hit, id: capture.id, distance: distance)
             }
             guard page.count == LocalSearchPages.pageSize else { break }
             offset += page.count
@@ -47,10 +46,7 @@ actor VaultImageSearch {
         guard let image = ReaderImageInsights.thumbnail(for: file, maxPixels: 512) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let request = VNGenerateImageFeaturePrintRequest()
-        request.revision = VNGenerateImageFeaturePrintRequestRevision2
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        guard let observation = request.results?.first else { throw CocoaError(.fileReadCorruptFile) }
+        let observation = try VisualFeaturePrint.observation(image)
         try Task.checkCancellation()
         if let data = try? NSKeyedArchiver.archivedData(withRootObject: observation, requiringSecureCoding: true) {
             cache.write(data, id: id, fingerprint: fingerprint)

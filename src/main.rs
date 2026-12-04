@@ -5,6 +5,7 @@ mod cli_install;
 mod cli_markdown;
 mod cli_submit;
 mod cli_ui;
+mod image_similarity;
 mod mcp;
 use anyhow::{bail, ensure, Context, Result};
 use scrollable::Store;
@@ -15,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  capture open ID | reveal ID [--file primary]\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  install cli | completions\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  capture open ID | reveal ID [--file primary]\n  capture similar ID [--preference like|dislike|neutral] [--limit N]\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  install cli | completions\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -42,6 +43,11 @@ fn run() -> Result<()> {
     }
     if argv.first().is_some_and(|arg| arg == "capabilities") {
         return cli_capabilities::run(&argv[1..]);
+    }
+    if argv.first().is_some_and(|arg| arg == "capture")
+        && argv.get(1).is_some_and(|arg| arg == "similar")
+    {
+        return image_similarity::run_cli(&argv[2..]);
     }
     if argv.first().is_some_and(|arg| arg == "install") {
         return cli_install::run(&argv[1..]);

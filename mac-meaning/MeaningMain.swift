@@ -19,6 +19,10 @@ enum MeaningMain {
     }
 
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--similar-images" {
+            try ImageRank.run()
+            return
+        }
         let parent = ProcessInfo.processInfo.environment["SCROLLABLE_MEANING_PARENT"].flatMap(Int32.init)
         func wasCancelled() -> Bool { parent.map { getppid() != $0 } ?? false }
         guard !wasCancelled() else { return }

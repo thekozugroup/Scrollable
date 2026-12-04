@@ -1,0 +1,215 @@
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Output, Stdio},
+};
+
+fn run(binary: &Path, args: &[&str], input: Option<Value>) -> Output {
+    let mut child = Command::new(binary)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if let Some(input) = input {
+        writeln!(child.stdin.take().unwrap(), "{input}").unwrap();
+    } else {
+        drop(child.stdin.take());
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn mcp(binary: &Path, vault: &str, method: &str, params: Value) -> Value {
+    let output = run(
+        binary,
+        &["mcp", "serve", "--vault", vault],
+        Some(json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})),
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn similar_images_discovery_and_failure_paths() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let source = root.path().join("image.png");
+    fs::write(&source, b"synthetic image").unwrap();
+    let image = store
+        .call(
+            "save",
+            &json!({"title":"Anchor","kind":"image","file":source}),
+        )
+        .unwrap();
+    let note = store
+        .call("save", &json!({"title":"Note","body":"Not an image"}))
+        .unwrap();
+    let trashed = store
+        .call(
+            "save",
+            &json!({"title":"Trash","kind":"image","file":source}),
+        )
+        .unwrap();
+    store
+        .call("update", &json!({"id":trashed["id"],"trashed":true}))
+        .unwrap();
+    drop(store);
+
+    // A packaged layout without a ranker makes helper availability deterministic.
+    let helpers = root.path().join("Scrollable.app/Contents/Helpers");
+    fs::create_dir_all(&helpers).unwrap();
+    let binary = helpers.join("scrollable");
+    fs::copy(env!("CARGO_BIN_EXE_scrollable"), &binary).unwrap();
+    let vault = vault.to_str().unwrap();
+    let tools = mcp(&binary, vault, "tools/list", json!({}));
+    let tool = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "scrollable_find_similar_images")
+        .expect("similar images tool must be discoverable");
+    assert_eq!(tool["annotations"]["readOnlyHint"], true);
+    assert!(tool["inputSchema"]["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("id")));
+    for name in ["id", "preference", "limit"] {
+        assert!(
+            tool["inputSchema"]["properties"].get(name).is_some(),
+            "missing {name}"
+        );
+    }
+
+    let id = image["id"].as_str().unwrap();
+    let note_id = note["id"].as_str().unwrap();
+    let trash_id = trashed["id"].as_str().unwrap();
+    let find = |arguments| {
+        mcp(
+            &binary,
+            vault,
+            "tools/call",
+            json!({
+                "name":"scrollable_find_similar_images", "arguments":arguments
+            }),
+        )
+    };
+    for (arguments, code) in [
+        (json!({}), "invalid_input"),
+        (json!({"id":""}), "invalid_input"),
+        (json!({"id":"absent-capture-id"}), "not_found"),
+        (json!({"id":trash_id}), "not_found"),
+        (json!({"id":note_id}), "invalid_input"),
+        (json!({"id":id,"preference":"unknown"}), "invalid_input"),
+        (json!({"id":id,"limit":0}), "invalid_input"),
+        (json!({"id":id,"limit":21}), "invalid_input"),
+        (json!({"id":id,"unexpected":true}), "invalid_input"),
+        (json!({"id":id}), "unavailable"),
+    ] {
+        let reply = find(arguments.clone());
+        assert_eq!(reply["result"]["isError"], true, "{arguments}: {reply}");
+        let envelope = &reply["result"]["structuredContent"];
+        assert_eq!(
+            envelope["command"], "capture.similar",
+            "{arguments}: {reply}"
+        );
+        assert_eq!(envelope["error"]["code"], code, "{arguments}: {reply}");
+    }
+
+    for (args, exit, code) in [
+        (
+            vec!["capture", "similar", "--vault", vault, "--json"],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                "absent-capture-id",
+                "--vault",
+                vault,
+                "--json",
+            ],
+            3,
+            "not_found",
+        ),
+        (
+            vec!["capture", "similar", trash_id, "--vault", vault, "--json"],
+            3,
+            "not_found",
+        ),
+        (
+            vec!["capture", "similar", note_id, "--vault", vault, "--json"],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                id,
+                "--vault",
+                vault,
+                "--preference",
+                "unknown",
+                "--json",
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture", "similar", id, "--vault", vault, "--limit", "0", "--json",
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture", "similar", id, "--vault", vault, "--limit", "21", "--json",
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                id,
+                "--vault",
+                vault,
+                "--unexpected",
+                "--json",
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec!["capture", "similar", id, "--vault", vault, "--json"],
+            1,
+            "unavailable",
+        ),
+    ] {
+        let output = run(&binary, &args, None);
+        assert_eq!(
+            output.status.code(),
+            Some(exit),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            envelope["command"], "capture.similar",
+            "{args:?}: {envelope}"
+        );
+        assert_eq!(envelope["error"]["code"], code, "{args:?}: {envelope}");
+    }
+}

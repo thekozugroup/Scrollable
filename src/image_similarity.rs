@@ -1,0 +1,273 @@
+use anyhow::{bail, ensure, Context, Result};
+use scrollable::Store;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::HashSet,
+    io::{BufWriter, Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+pub const COMMAND: &str = "capture.similar";
+pub const TOOL: &str = "scrollable_find_similar_images";
+pub const USAGE: &str =
+    "capture similar ID [--preference like|dislike|neutral] [--limit N] [--json]";
+
+pub fn run_cli(args: &[String]) -> Result<()> {
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--help" | "-h"))
+    {
+        println!("Usage: scrollable {USAGE} --vault PATH");
+        return Ok(());
+    }
+    let (data, error) = match cli_arguments(args) {
+        Ok((vault, fields)) if vault.join("scrollable.sqlite3").is_file() => {
+            match search(&Store::open(&vault)?, &vault, &fields) {
+                Ok(Ok(data)) => (data, None),
+                Ok(Err(error)) => (Value::Null, Some(error)),
+                Err(_) => (
+                    Value::Null,
+                    Some(problem(
+                        "command_failed",
+                        "Could not compare images in the selected library.",
+                    )),
+                ),
+            }
+        }
+        Ok(_) => (
+            Value::Null,
+            Some(problem(
+                "vault_unavailable",
+                "Selected Scrollable vault does not exist.",
+            )),
+        ),
+        Err(error) => (
+            Value::Null,
+            Some(problem("invalid_input", &error.to_string())),
+        ),
+    };
+    let exit = match error.as_ref().and_then(|error| error["code"].as_str()) {
+        None => 0,
+        Some("invalid_input") => 2,
+        Some("not_found") => 3,
+        Some("vault_unavailable") => 7,
+        _ => 1,
+    };
+    let response = super::cli_capabilities::envelope(COMMAND, data, error);
+    println!("{}", serde_json::to_string_pretty(&response)?);
+    if exit != 0 {
+        std::process::exit(exit);
+    }
+    Ok(())
+}
+
+fn cli_arguments(args: &[String]) -> Result<(PathBuf, Value)> {
+    let mut vault: Option<PathBuf> = None;
+    let mut fields = serde_json::Map::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let key = match arg.as_str() {
+            "--json" => continue,
+            "--vault" => {
+                ensure!(vault.is_none(), "duplicate --vault");
+                vault = Some(args.next().context("--vault requires a path")?.into());
+                continue;
+            }
+            "--preference" | "--limit" => &arg[2..],
+            _ if arg.starts_with('-') => bail!("Unsupported argument: {arg}"),
+            _ => "id",
+        };
+        let value = if key == "id" {
+            arg
+        } else {
+            args.next()
+                .with_context(|| format!("{arg} requires a value"))?
+        };
+        let value = if key == "limit" {
+            json!(value
+                .parse::<u64>()
+                .context("Expected a nonnegative --limit")?)
+        } else {
+            json!(value)
+        };
+        ensure!(
+            fields.insert(key.into(), value).is_none(),
+            "Duplicate argument: {key}"
+        );
+    }
+    Ok((vault.context("--vault is required")?, Value::Object(fields)))
+}
+
+fn problem(code: &str, message: &str) -> Value {
+    json!({"code":code,"message":message,"retryable":false})
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    id: String,
+    preference: Option<String>,
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct Match {
+    id: String,
+    distance: f64,
+}
+
+pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<Value, Value>> {
+    let failure = |code, message| Ok(Err(problem(code, message)));
+    let Ok(request) = serde_json::from_value::<Request>(arguments.clone()) else {
+        return failure(
+            "invalid_input",
+            "Expected an image capture ID, optional preference, and optional integer limit.",
+        );
+    };
+    let limit = request.limit.unwrap_or(3);
+    if !(1..=20).contains(&limit)
+        || request.id.trim().is_empty()
+        || request.id.chars().any(char::is_control)
+        || !matches!(
+            request.preference.as_deref(),
+            None | Some("like" | "dislike" | "neutral")
+        )
+    {
+        return failure("invalid_input", "Use a nonblank capture ID, a like, dislike, or neutral preference, and a limit from 1 to 20.");
+    }
+    let vault = vault.canonicalize()?;
+    let files = vault.join("files");
+    let anchor = match store.call("read", &json!({"id":request.id})) {
+        Ok(anchor) if anchor["trashed"] == false => anchor,
+        Ok(_) => return failure("not_found", "No active capture with this ID."),
+        Err(error)
+            if matches!(
+                error.downcast_ref(),
+                Some(rusqlite::Error::QueryReturnedNoRows)
+            ) =>
+        {
+            return failure("not_found", "No active capture with this ID.");
+        }
+        Err(error) => return Err(error),
+    };
+    let Some(anchor_name) = image_name(&anchor, &files) else {
+        return failure(
+            "invalid_input",
+            "The selected capture must have a managed image.",
+        );
+    };
+    let Some(helper) = crate::mcp::meaning::bundled_helper() else {
+        return failure(
+            "unavailable",
+            "Image similarity requires the native Scrollable helper for macOS.",
+        );
+    };
+
+    let mut child = Command::new(helper)
+        .arg("--similar-images")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let result = (|| -> Result<Option<Vec<Match>>> {
+        let mut writer = BufWriter::new(child.stdin.take().context("Missing image rank input")?);
+        let mut send = |value: &Value| -> Result<()> {
+            serde_json::to_writer(&mut writer, value)?;
+            writer.write_all(b"\n")?;
+            Ok(())
+        };
+        send(&json!({"vault":vault,"anchor":{"id":request.id,"name":anchor_name},"limit":limit}))?;
+        let mut args = json!({"kind":"image","limit":64,"sort":"oldest"});
+        if let Some(preference) = &request.preference {
+            args["preference"] = json!(preference);
+        }
+        let mut offset = 0;
+        loop {
+            args["offset"] = json!(offset);
+            let page = store.call("list", &args)?;
+            let rows = page.as_array().context("Invalid image page")?;
+            for row in rows.iter().filter(|row| row["id"] != request.id) {
+                if let Some(name) = image_name(row, &files) {
+                    send(&json!({"id":row["id"],"name":name}))?;
+                }
+            }
+            if rows.len() < 64 {
+                break;
+            }
+            offset += rows.len();
+        }
+        writer.flush()?;
+        drop(writer);
+        let mut out = Vec::new();
+        child
+            .stdout
+            .take()
+            .context("Missing image rank output")?
+            .take(65_537)
+            .read_to_end(&mut out)?;
+        ensure!(out.len() <= 65_536, "Image rank output exceeds its limit");
+        Ok(serde_json::from_slice(&out)?)
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let matches = result?;
+    ensure!(status.success(), "Native image similarity helper failed");
+    let Some(matches) = matches else {
+        return failure(
+            "image_unreadable",
+            "The selected image is unreadable or exceeds the native comparison limits.",
+        );
+    };
+    ensure!(matches.len() <= limit, "Invalid image rank count");
+    let mut seen = HashSet::new();
+    let mut items = Vec::new();
+    for result in matches {
+        ensure!(
+            result.distance.is_finite()
+                && result.distance >= 0.0
+                && result.id != request.id
+                && seen.insert(result.id.clone()),
+            "Invalid image rank"
+        );
+        let row = match store.call("read", &json!({"id":result.id})) {
+            Ok(row) => row,
+            Err(error)
+                if matches!(
+                    error.downcast_ref(),
+                    Some(rusqlite::Error::QueryReturnedNoRows)
+                ) =>
+            {
+                continue
+            }
+            Err(error) => return Err(error),
+        };
+        if row["trashed"] == false
+            && image_name(&row, &files).is_some()
+            && request
+                .preference
+                .as_ref()
+                .is_none_or(|preference| row["preference"] == *preference)
+        {
+            items.push(
+                json!({"id":result.id,"title":row["title"],"preference":row["preference"],
+                "uri":format!("scrollable://open/{}",result.id),"distance":result.distance}),
+            );
+        }
+    }
+    Ok(Ok(json!({"model":"apple-vision-r2","items":items})))
+}
+
+fn image_name<'a>(capture: &'a Value, files: &Path) -> Option<&'a str> {
+    if capture["kind"] != "image" {
+        return None;
+    }
+    let path = Path::new(capture["file"].as_str()?);
+    if path.parent()? != files {
+        return None;
+    }
+    path.file_name()?.to_str()
+}

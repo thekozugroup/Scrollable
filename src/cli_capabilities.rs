@@ -70,7 +70,7 @@ type CommandInfo = (
     &'static str,
 );
 
-pub(super) fn commands_catalog() -> [CommandInfo; 31] {
+pub(super) fn commands_catalog() -> [CommandInfo; 32] {
     [
         (
             "capabilities",
@@ -136,6 +136,12 @@ pub(super) fn commands_catalog() -> [CommandInfo; 31] {
         (
             "capture search",
             compatibility_usage("capture.search"),
+            &["json"][..],
+            "vault.read",
+        ),
+        (
+            "capture similar",
+            super::image_similarity::USAGE,
             &["json"][..],
             "vault.read",
         ),

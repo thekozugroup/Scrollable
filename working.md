@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 83 | Next verification |
+| Area | Preview 84 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining lifecycle and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and measure image style matches across subjects |
+| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and measure image style ranking on held-out references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1144,3 +1144,9 @@ The 13,537,819-byte public archive matched the independent download and SHA-256 
 Leave notch extensions, Dynamic Island-style behavior, and related parity checks out of the release scope. A packaged Copy Hint follow-up surfaced no hint or new capture. The fixture restored the clipboard and stopped the temporary app. Keep work on the core library, CLI and MCP.
 
 The native image relevance fixture uses the Preview 83 Rust helper and nine synthetic images that vary subject and style independently. Apple Vision placed a different-subject, same-style image first for 5/9 anchors. The other 4/9 placed the same subject in a different style first. Source exclusion, exact-copy ordering and Trash filtering passed. Build a held-out design corpus, then compare style ranking and add direct image retrieval to CLI and MCP. The fixed acceptance count remains **39/52 (75%)**. Broad benchmarks remain deferred. [Image similarity evidence](docs/qa/similar-inspector.md#visual-style-baseline)
+
+## Preview 84 image similarity for agents
+
+The read-only CLI `capture similar` and MCP `scrollable_find_similar_images` bring the app's Apple Vision image comparison to agents. Both filter candidates by explicit preference and return capture URIs with distances. The native and packaged CLI ranks matched on the style fixture. The filtered CLI and MCP output matched for likes and dislikes. Tests also verified cross-vault isolation, Trash filtering, and rejection of a managed image path replaced by a symlink. The Build 144 CLI rejected the analogous command and its read-only MCP list contained Find, Get and Read. This extension leaves the fixed parity sample at **39/52 (75%)**.
+
+Rust passed 216 tests with three ignored. Strict Clippy, packaged agent and local replica checks passed. The broader style relevance comparison and successful reference-created MCP handoff remain open. [Image similarity QA](docs/qa/similar-inspector.md#cli-and-mcp-image-similarity-in-preview-84)

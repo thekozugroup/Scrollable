@@ -52,6 +52,68 @@ struct ImageSimilarityStyleFixture {
         _ = try await VaultRPC.call("update", ["id": duplicate.id, "trashed": true], vault: vault)
         let afterTrash = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
         precondition(afterTrash.count == 3 && !afterTrash.contains { $0.id == duplicate.id })
+
+        if CommandLine.arguments.count == 3 {
+            let helper = URL(fileURLWithPath: CommandLine.arguments[2])
+            try await checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
+                                  expected: afterTrash.map(\.id))
+        }
+    }
+
+    private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String]) async throws {
+        func call(_ args: [String], request: [String: Any]? = nil) throws -> (Int32, [String: Any]) {
+            let process = Process(), input = Pipe(), output = Pipe()
+            process.executableURL = helper
+            process.arguments = args + ["--vault", vault.path]
+            process.standardInput = input
+            process.standardOutput = output
+            try process.run()
+            if let request {
+                try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: request))
+                try input.fileHandleForWriting.write(contentsOf: Data("\n".utf8))
+            }
+            try input.fileHandleForWriting.close()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let response = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            return (process.terminationStatus, response)
+        }
+
+        func cli(_ preference: String? = nil) throws -> [String: Any] {
+            var args = ["capture", "similar", anchorID, "--json"]
+            if let preference { args += ["--preference", preference] }
+            let (status, response) = try call(args)
+            precondition(status == 0 && response["ok"] as? Bool == true, "\(response)")
+            return response["data"] as! [String: Any]
+        }
+
+        func mcp(_ arguments: [String: Any]) throws -> [String: Any] {
+            let (status, response) = try call(["mcp", "serve"], request: [
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": ["name": "scrollable_find_similar_images", "arguments": arguments],
+            ])
+            precondition(status == 0)
+            return (response["result"] as! [String: Any])["structuredContent"] as! [String: Any]
+        }
+
+        let unfiltered = try cli()
+        precondition(unfiltered["model"] as? String == "apple-vision-r2")
+        precondition((unfiltered["items"] as! [[String: Any]]).compactMap { $0["id"] as? String } == expected)
+        _ = try await VaultRPC.call("update", ["id": expected[0], "preference": "like"], vault: vault)
+        _ = try await VaultRPC.call("update", ["id": expected[1], "preference": "dislike"], vault: vault)
+        for (preference, id) in [("like", expected[0]), ("dislike", expected[1])] {
+            let cliResult = try cli(preference)
+            let mcpResult = try mcp(["id": anchorID, "preference": preference])
+            precondition(mcpResult["ok"] as? Bool == true)
+            precondition(NSDictionary(dictionary: cliResult).isEqual(to: mcpResult["data"] as! [String: Any]))
+            let items = cliResult["items"] as! [[String: Any]]
+            precondition(items.count == 1 && items[0]["id"] as? String == id
+                        && items[0]["preference"] as? String == preference
+                        && items[0]["uri"] as? String == "scrollable://open/\(id)")
+            let encoded = try JSONSerialization.data(withJSONObject: items)
+            precondition(encoded.range(of: Data(vault.path.utf8)) == nil)
+        }
+        print("Bundled CLI and MCP matched native image ranking and like/dislike filters.")
     }
 
     private static func save(_ title: String, subject: Subject, style: Style, root: URL, vault: URL) async throws -> Capture {

@@ -212,7 +212,7 @@ fn pagination(offset: usize, returned: usize, total: usize) -> Value {
     json!({"offset":offset,"returned":returned,"total":total,"hasMore":next.is_some(),"nextOffset":next,"truncated":total > MAX_RANKED})
 }
 
-fn bundled_helper() -> Option<PathBuf> {
+pub(crate) fn bundled_helper() -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }

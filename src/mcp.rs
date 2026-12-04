@@ -10,6 +10,7 @@ use super::cli_find::{
     context_detail, find_match, find_summary, linked_spaces, render_alternatives, resolve_filters,
     FindPageBudget, InputError, SourceDates,
 };
+use super::image_similarity;
 use anyhow::{ensure, Result};
 use scrollable::Store;
 use serde_json::{json, Value};
@@ -74,6 +75,15 @@ fn tools(p: Permissions) -> Vec<Value> {
     );
     find["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
     list.push(find);
+    let mut similar = tool(
+        image_similarity::TOOL,
+        "Rank active images in the selected library by visual similarity to a saved image. Lower distances are closer. Optionally filter by explicit user preference.",
+        json!({"id":{"type":"string"},"preference":{"type":"string","enum":["like","dislike","neutral"]},
+            "limit":{"type":"integer","minimum":1,"maximum":20,"default":3}}),
+        &["id"],
+    );
+    similar["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
+    list.push(similar);
     list.push(tool(
         "scrollable_get",
         "Read local captures by ID, optionally returning image previews for up to 20 captures.",
@@ -1328,6 +1338,28 @@ fn handle(
     let id = id?;
     let method = request["method"].as_str().unwrap();
     let params = &request["params"];
+    if method == "tools/call" && params["name"] == image_similarity::TOOL {
+        let command = image_similarity::COMMAND;
+        return Some(
+            match image_similarity::search(store, vault, &params["arguments"]) {
+                Ok(Ok(data)) => structured(id, envelope(command, data, Value::Null)),
+                Ok(Err(error)) => structured_error(
+                    id,
+                    command,
+                    error["code"].as_str().unwrap_or("command_failed"),
+                    error["message"]
+                        .as_str()
+                        .unwrap_or("Image similarity failed."),
+                ),
+                Err(_) => structured_error(
+                    id,
+                    command,
+                    "command_failed",
+                    "Could not compare images in the selected library.",
+                ),
+            },
+        );
+    }
     if method == "tools/call" && params["name"] == "scrollable_find_meaning" {
         return Some(if !meaning_enabled {
             structured_error(
