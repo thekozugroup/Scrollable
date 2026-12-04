@@ -92,3 +92,10 @@ The source images are the Met API's `primaryImageSmall` representations. The API
 | Van Gogh | landscape | [436535](https://www.metmuseum.org/art/collection/search/436535) | `af0e3486621c210b54932d055294051b5601aa3362af4b84ab97e2831f8163bc` |
 | Van Gogh | portrait | [436532](https://www.metmuseum.org/art/collection/search/436532) | `03e6bb58feb2e091dbd56adb601b3fccba17386402d5676c994b806058a797da` |
 | Van Gogh | still-life | [436528](https://www.metmuseum.org/art/collection/search/436528) | `2df23777df020586fddefd46891b24ae5eda2094b6b2e5d03a12c236eed4f248` |
+
+
+## Library Composition in Preview 90
+
+Select a saved image, open **Similar**, and choose **Composition**. **Show all in library** and **Select** carry the comparison and source capture to the Library. A Smart Space saves those inputs and recomputes the matching images when opened. Smart Spaces saved before this option use Visual. The backup stores the mode with the anchor and both remain local to the vault.
+
+The native fixture reopened the saved Composition filter and verified that Library returned the same ordered IDs as direct Composition. It also decoded an earlier filter and verified the earlier Visual order. The Rust fixture checked validation, vault reopen and backup. This option extends Scrollable's layout search. [Synthetic layout scores](#composition-relevance-in-preview-88) · [Painting comparison](#paintings-with-crossed-artist-and-subject-labels)
