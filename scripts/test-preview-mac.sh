@@ -85,6 +85,9 @@ SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_dra
 "${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
 SCROLLABLE_VAULT="$work/assign-vault" "$fixture_app/Contents/MacOS/capture_space_drop_fixture" "$work/assign-vault"
 
+run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/ScreenshotSource.swift"
+"$work/screenshot_source_fixture"
+
 run_fixture global_capture_fixture "${sources[@]}"
 "$work/global_capture_fixture"
 
