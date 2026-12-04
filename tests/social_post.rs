@@ -48,6 +48,41 @@ fn save(store: &Store, source: &str, assets: &[Value]) -> Result<Value> {
 const SOURCE: &str = "https://twitter.com/demo/status/123?s=20#ref";
 
 #[test]
+fn draft_metadata_applies_only_to_new_assets_and_rolls_back_on_failure() -> Result<()> {
+    let root = private_scratch()?;
+    let vault = root.path().join("vault");
+    let first = image(root.path(), "first.png", 0)?;
+    let second = image(root.path(), "second.png", 1)?;
+    let third = image(root.path(), "third.png", 2)?;
+    let store = Store::open(&vault)?;
+    let initial = store.call("save_social_post", &json!({"source_url":SOURCE,"assets":[first.clone()],"metadata":{"title":"Draft title","body":"Draft body","tags":["alpha"],"spaces":["Studio"],"triage":"archive"}}))?;
+    let id = &initial["capture_ids"][0];
+    let saved = store.call("read", &json!({"id":id}))?;
+    assert_eq!(saved["title"], "Draft title");
+    assert_eq!(saved["body"], "Draft body");
+    assert_eq!(saved["tags"], json!(["alpha"]));
+    assert_eq!(saved["spaces"], json!(["Studio"]));
+    assert_eq!(saved["triage"], "archive");
+    store.call("update", &json!({"id":id,"body":"User edit"}))?;
+    let grouped = store.call("save_social_post", &json!({"source_url":SOURCE,"assets":[first.clone(),second],"metadata":{"title":"New title","body":"New body","tags":["beta"],"spaces":["New Space"],"triage":"inbox"}}))?;
+    assert_eq!(grouped["reused"], 1);
+    assert_eq!(store.call("read", &json!({"id":id}))?["body"], "User edit");
+    let new = store.call("read", &json!({"id":grouped["capture_ids"][1]}))?;
+    assert_eq!(new["title"], "New title");
+    assert_eq!(new["tags"], json!(["beta"]));
+    assert_eq!(new["spaces"], json!(["New Space"]));
+    let before = store.call("list_stack_details", &json!({}))?;
+    let files = std::fs::read_dir(vault.join("files"))?.count();
+    assert!(store.call("save_social_post", &json!({"source_url":SOURCE,"assets":[first,third],"metadata":{"tags":["pending"],"spaces":["Rollback"],"triage":"invalid"}})).is_err());
+    assert_eq!(store.call("list_stack_details", &json!({}))?, before);
+    assert_eq!(std::fs::read_dir(vault.join("files"))?.count(), files);
+    assert_eq!(store.call("read", &json!({"id":id}))?["body"], "User edit");
+    assert_eq!(store.call("count", &json!({}))?, 2);
+    assert!(store.call("save_social_post", &json!({"source_url":SOURCE,"assets":[image(root.path(), "fourth.png", 3)?],"metadata":{"url":"https://example.invalid"}})).is_err());
+    Ok(())
+}
+
+#[test]
 fn post_reuses_original_bytes_and_appends_to_a_real_stack() -> Result<()> {
     let root = private_scratch()?;
     let vault = root.path().join("vault");

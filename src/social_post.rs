@@ -29,6 +29,17 @@ struct Request {
     source_url: String,
     handle: Option<String>,
     assets: Vec<Asset>,
+    metadata: Option<Metadata>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Metadata {
+    title: Option<String>,
+    body: Option<String>,
+    tags: Option<Vec<String>>,
+    spaces: Option<Vec<String>>,
+    triage: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -159,19 +170,30 @@ impl Store {
                 previous_stack.is_none() || stack_id.is_some(),
                 "the original post stack was removed; cannot append new media"
             );
-            let capture = self.write_capture(
-                &tx,
-                "save",
-                json!({
-                    "title": handle.or(name.as_deref()).unwrap_or("Social media"),
-                    "attribution": handle,
-                    "url": source, "kind": kind, "original_filename": name
-                })
-                .as_object()
-                .unwrap(),
-                Some(&file),
-                None,
-            )?;
+            let mut fields = json!({
+                "title": handle.or(name.as_deref()).unwrap_or("Social media"),
+                "attribution": handle,
+                "url": source, "kind": kind, "original_filename": name
+            });
+            if let Some(metadata) = &request.metadata {
+                if let Some(title) = &metadata.title {
+                    fields["title"] = json!(title);
+                }
+                if let Some(body) = &metadata.body {
+                    fields["body"] = json!(body);
+                }
+                if let Some(tags) = &metadata.tags {
+                    fields["tags"] = json!(tags);
+                }
+                if let Some(spaces) = &metadata.spaces {
+                    fields["spaces"] = json!(spaces);
+                }
+                if let Some(triage) = &metadata.triage {
+                    fields["triage"] = json!(triage);
+                }
+            }
+            let capture =
+                self.write_capture(&tx, "save", fields.as_object().unwrap(), Some(&file), None)?;
             tx.execute(
                 "INSERT INTO social_post_assets(post_id,digest,capture_id) VALUES(?,?,?)",
                 params![post_id, digest, capture.id],
