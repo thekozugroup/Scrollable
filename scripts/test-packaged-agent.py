@@ -173,6 +173,19 @@ def smoke(helper, scratch):
     require(len(sections) == 2, "Handoff did not contain exactly two captures")
     print("PASS CLI and MCP handoff parity, preferences, notes and selection order")
 
+    space_id = items[0]["capture"]["primarySpaceId"]
+    require(all(item["capture"]["spaceIds"] == [space_id] for item in items),
+            "MCP Get exposed inconsistent Space identities")
+    renamed = "Renamed Smoke Studio"
+    rpc("rename_space", name=space, new_name=renamed)
+    by_id, = mcp(tool("find", spaces=[space_id], preference="like"))
+    matches = data(by_id)["items"]
+    require([item["id"] for item in matches] == [liked["id"]]
+            and matches[0]["capture"]["spaces"] == [renamed]
+            and matches[0]["capture"]["spaceIds"] == [space_id],
+            "MCP Find did not resolve the original Space identity after rename")
+    print("PASS MCP Space identity survives rename across server processes")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
