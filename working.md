@@ -820,3 +820,13 @@ All three extensions registered from `/Users/michaelwong/Developer/Scrollable/di
 ## Paired AI suggestion acceptance
 
 **39/52 fixed checks pass (75%).** Build 144 independently accepted a suggested ordinary Space, converted one of two suggested keywords, and adopted the AI title. The same three independent changes passed in Preview 49. Build 144 inserted the adopted title as a note heading. Scrollable stores it in the title field. Both retained the original paragraph and second pending keyword. No cloud provider was contacted. Build 144's synthetic note is in recoverable Trash, and its Space and tag remain as QA evidence. The temporary provider was disconnected, the initial AI switch was restored, and CleanOS verified removal of the loopback fixture and scratch. [Paired evidence](docs/qa/local-provider.md#build-144-space-keyword-and-title-acceptance)
+
+## Preview 50 release and exact search replay
+
+[Download Preview 50](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.50). Tag `29ea63e` opens the six common Library sort choices directly. The foreground package reordered three synthetic notes, reset to Newest first on navigation, and applied Recently Opened from More sort options. The Swift sort fixture passed native routing, search, shuffle, undo and the Display shortcut.
+
+The 12,523,311-byte archive matched the uploaded bytes, the separate GitHub download, and the production updater download from Preview 49. SHA-256 is `c13a7fd81db4a10f08a60c815b04c9de80f38025359bc8c0d22a76e361b8debb`. The extracted app passed strict verification for seven universal executables, packaged MCP, and local replica exchange. All three extensions registered from the canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (42,316 KiB allocated).
+
+A fresh Build 144 index rechecked all six exact note inputs after a backup verified their Markdown hashes and absent title fields. Five results matched Scrollable. The remaining extra Scrollable match is Careful repair for `bike`. The reference model was removed, search returned to Off, the reference Library returned to zero active captures, and the notes remain in recoverable Trash. CleanOS verified removal of the build, isolated app, previous canonical copy, test vaults, loopback fixture, and scratch.
+
+**39/52 fixed checks pass (75%).** First-run isolation, legacy input, live microphone, cloud provider setup, WidgetKit, signed restart, and two-Mac iCloud remain open. [Sort QA](docs/qa/display-sort.md#build-144-direct-sort-controls) · [Meaning search QA](docs/qa/semantic-corpus.md#fresh-build-144-index-with-the-exact-recovered-bodies) · [Acceptance sample](docs/qa/acceptance.md)
