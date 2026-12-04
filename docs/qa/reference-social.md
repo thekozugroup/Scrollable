@@ -47,3 +47,9 @@ With the same public X post, Command–Left Bracket returned to the draft and pr
 ### Build 144 grouped receipt
 
 Starting with 0 active captures and 34 synthetic Trash entries, a second build 144 run saved all three photos from the same X post. The receipt read **3 saved to Inbox** and offered **Show 3 in Inbox**, Dismiss, **Space, note or tag**, Pin and Remind. The receipt tag `qa-group-receipt` appeared on all three captures. **Show 3 in Inbox** selected all three and previewed the third. The three test captures were moved to recoverable Trash, leaving 0 active and 37 in Trash. Sync was off and preferences stayed unchanged. Batch pinning and reminders were outside this reference check.
+
+### Preview 24 grouped receipt
+
+The signed Preview 24 app showed **3 saved to Inbox** and **Show 3 in Inbox** after saving the same post. A Library run selected all three Inbox rows and displayed the image preview after opening the receipt. A separate standalone run accepted the same receipt tag, and vault readback confirmed it on all three images. Opening from the onboarding tutorial returned to the tutorial. Skipping onboarding then showed Library without the batch selected.
+
+The native fixture verifies tagging and undo for two new photos when a third result is already stored. The Rust regression forces the second patch to fail its revision check and confirms rollback of the first patch. The candidate applies other receipt actions to the same newly saved IDs. Those actions still need a paired batch comparison.
