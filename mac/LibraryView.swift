@@ -1321,14 +1321,15 @@ struct LibraryView: View {
     }
 
     private func selectAllVisible() {
+        guard !model.loading else { return }
         selectAllTask?.cancel()
         let vault = model.vault
-        let filter = model.captureFilter
+        let generation = model.generation
         let args = model.captureArguments
         selectAllTask = Task {
             do {
                 let data = try await VaultRPC.call("list_ids", args, vault: vault)
-                guard !Task.isCancelled, model.vault == vault, model.captureFilter == filter else { return }
+                guard !Task.isCancelled, model.vault == vault, model.generation == generation else { return }
                 let ids = visibleIDs(try JSONDecoder().decode([String].self, from: data))
                 selectedIDs = Set(ids)
                 stackSelectionOrder = ids
@@ -1336,7 +1337,7 @@ struct LibraryView: View {
                 anchor = ids.first
                 peeking = false
             } catch {
-                if !Task.isCancelled, model.vault == vault { model.error = error.localizedDescription }
+                if !Task.isCancelled, model.vault == vault, model.generation == generation { model.error = error.localizedDescription }
             }
         }
     }

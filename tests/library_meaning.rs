@@ -1,0 +1,182 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::{json, Value};
+
+#[test]
+fn meaning_ids_expand_word_results_with_strict_shared_filters_and_paging() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let save = |title, body, spaces: Value, tags: Value, kind, preference, trashed| {
+        store.call(
+            "save",
+            &json!({"title":title,"body":body,"spaces":spaces,"tags":tags,
+            "kind":kind,"preference":preference,"trashed":trashed}),
+        )
+    };
+    let body = save(
+        "Body match",
+        "ocean",
+        json!(["Research"]),
+        json!(["blue"]),
+        "note",
+        "like",
+        false,
+    )?;
+    let title = save(
+        "Ocean",
+        "Water",
+        json!(["Research"]),
+        json!(["blue"]),
+        "note",
+        "like",
+        false,
+    )?;
+    let semantic = save(
+        "Coast",
+        "Sea and tide",
+        json!(["Research"]),
+        json!(["blue"]),
+        "note",
+        "like",
+        false,
+    )?;
+    let excluded = [
+        save(
+            "Wrong space",
+            "Sea",
+            json!(["Elsewhere"]),
+            json!(["blue"]),
+            "note",
+            "like",
+            false,
+        )?,
+        save(
+            "Wrong tag",
+            "Sea",
+            json!(["Research"]),
+            json!(["other"]),
+            "note",
+            "like",
+            false,
+        )?,
+        save(
+            "Wrong kind",
+            "Sea",
+            json!(["Research"]),
+            json!(["blue"]),
+            "quote",
+            "like",
+            false,
+        )?,
+        save(
+            "Wrong preference",
+            "Sea",
+            json!(["Research"]),
+            json!(["blue"]),
+            "note",
+            "dislike",
+            false,
+        )?,
+        save(
+            "Trash",
+            "Sea",
+            json!(["Research"]),
+            json!(["blue"]),
+            "note",
+            "like",
+            true,
+        )?,
+    ];
+    let space = &title["space_ids"][0];
+    let mut args = json!({"query":"ocean","scope":"all","space":space,"tag":"blue","kind":"note","preference":"like","sort":"relevance","limit":1});
+    let ids = |args: &Value| store.call("list_ids", args);
+    assert_eq!(ids(&args)?, json!([title["id"], body["id"]]));
+    args["meaning_ids"] = json!([]);
+    assert_eq!(ids(&args)?, json!([title["id"], body["id"]]));
+    let mut ranked = vec![
+        semantic["id"].clone(),
+        title["id"].clone(),
+        semantic["id"].clone(),
+    ];
+    ranked.extend(excluded.iter().map(|capture| capture["id"].clone()));
+    args["meaning_ids"] = json!(ranked);
+    let ordered = ids(&args)?;
+    assert_eq!(ordered, json!([title["id"], body["id"], semantic["id"]]));
+    let page = store.call("library_page", &args)?;
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["items"][0]["id"], title["id"]);
+    for offset in [1, 2] {
+        args["offset"] = json!(offset);
+        assert_eq!(store.call("list", &args)?[0]["id"], ordered[offset]);
+    }
+    let handoff = store.call("create_handoff", &json!({"ids":ordered}))?;
+    assert_eq!(
+        store.call("read_handoff", &json!({"id":handoff["id"]}))?["items"][2]["id"],
+        semantic["id"]
+    );
+    args["sort"] = json!("oldest");
+    assert_eq!(
+        ids(&args)?,
+        json!([body["id"], title["id"], semantic["id"]])
+    );
+    args["scope"] = json!("trash");
+    assert_eq!(ids(&args)?, json!([excluded[4]["id"]]));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn bundled_ranker_feeds_main_library_request_and_missing_helper_falls_back() -> Result<()> {
+    use std::{
+        fs,
+        io::Write,
+        os::unix::fs::PermissionsExt,
+        process::{Command, Stdio},
+    };
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let wanted = store.call(
+        "save",
+        &json!({"title":"Coast","body":"Sea and tide","preference":"like"}),
+    )?;
+    let ignored = store.call("save", &json!({"title":"Other","preference":"dislike"}))?;
+    let folder = root.path().join("Test.app/Contents/Helpers");
+    fs::create_dir_all(&folder)?;
+    let helper = folder.join("scrollable");
+    fs::copy(env!("CARGO_BIN_EXE_scrollable"), &helper)?;
+    let request = |op, args: Value| -> Result<Value> {
+        let mut child = Command::new(&helper)
+            .args(["rpc", "--vault"])
+            .arg(&vault)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        writeln!(
+            child.stdin.take().unwrap(),
+            "{}",
+            json!({"op":op,"args":args})
+        )?;
+        let output = child.wait_with_output()?;
+        assert!(output.status.success());
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let mut args = json!({"query":"ocean","preference":"like"});
+    assert_eq!(request("library_meaning_ids", args.clone())?, json!([]));
+    if cfg!(target_os = "macos") {
+        let ranker = folder.join("scrollable-meaning");
+        let expected = wanted["id"].as_str().unwrap();
+        let excluded = ignored["id"].as_str().unwrap();
+        fs::write(&ranker, format!(
+            "#!/bin/sh\ninput=$(cat)\ncase \"$input\" in *{excluded}*) exit 1;; esac\ncase \"$input\" in *{expected}*) printf '%s' '{{\"ids\":[\"{expected}\"],\"total\":1,\"available\":true}}';; esac\n"
+        ))?;
+        fs::set_permissions(&ranker, fs::Permissions::from_mode(0o700))?;
+        args["meaning_ids"] = request("library_meaning_ids", args.clone())?;
+        assert_eq!(args["meaning_ids"], json!([expected]));
+        assert_eq!(
+            request("library_page", args)?["items"][0]["id"],
+            wanted["id"]
+        );
+    }
+    Ok(())
+}

@@ -504,13 +504,18 @@ impl Store {
                         OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
                         OR c.seq IN (SELECT ca.capture FROM capture_authors ca
                             JOIN author_names n ON n.author = ca.author
-                            WHERE n.normalized >= ? AND n.normalized < ?))",
+                            WHERE n.normalized >= ? AND n.normalized < ?)",
                 );
                 values.push(SqlValue::from(terms.join(" AND ")));
                 values.push(SqlValue::from(terms.join(" AND ")));
                 let author = authors::name_key(query);
                 values.push(author.clone().into());
                 values.push(format!("{author}\u{10ffff}").into());
+                if let Some(ids) = library_meaning_ids(args)? {
+                    sql.push_str(" OR c.id IN (SELECT value FROM json_each(?))");
+                    values.push(ids.into());
+                }
+                sql.push(')');
             }
         }
         for (key, clause) in [
@@ -580,7 +585,22 @@ impl Store {
             "relevance" if query.is_some() => {
                 let terms = query.unwrap().split_whitespace().map(|term| format!("\"{}\"*", term.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND ");
                 values.push(format!("title : ({terms})").into());
-                "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC, c.created_at DESC, c.seq DESC"
+                if let Some(ids) = library_meaning_ids(args)? {
+                    let author = authors::name_key(query.unwrap());
+                    values.extend([
+                        terms.clone().into(), terms.into(),
+                        author.clone().into(), format!("{author}\u{10ffff}").into(), ids.into(),
+                    ]);
+                    "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC,
+                     CASE WHEN c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)
+                            OR c.seq IN (SELECT rowid FROM reader_article_search WHERE reader_article_search MATCH ?)
+                            OR c.seq IN (SELECT ca.capture FROM capture_authors ca JOIN author_names n ON n.author=ca.author
+                                         WHERE n.normalized >= ? AND n.normalized < ?)
+                          THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END,
+                     c.created_at DESC, c.seq DESC"
+                } else {
+                    "(c.seq IN (SELECT rowid FROM capture_search WHERE capture_search MATCH ?)) DESC, c.created_at DESC, c.seq DESC"
+                }
             }
             "relevance" => "c.created_at DESC, c.seq DESC",
             "newest" if optional(args, "scope")? == Some("inbox") => "(c.triage = 'inbox' AND c.due_at IS NOT NULL AND c.due_at <= unixepoch()) DESC, CASE WHEN c.due_at <= unixepoch() THEN c.due_at END DESC, c.created_at DESC, c.seq DESC",
@@ -1286,6 +1306,21 @@ fn is_youtube(url: String) -> bool {
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     host == "youtube.com" || host == "youtu.be" || host.ends_with(".youtube.com")
+}
+
+fn library_meaning_ids(args: &Map<String, Value>) -> Result<Option<String>> {
+    let Some(value) = args.get("meaning_ids") else {
+        return Ok(None);
+    };
+    let ids = value.as_array().context("meaning_ids must be an array")?;
+    ensure!(
+        ids.len() <= 200
+            && ids.iter().all(|id| id
+                .as_str()
+                .is_some_and(|id| !id.is_empty() && id.len() <= 256)),
+        "invalid Library meaning IDs"
+    );
+    Ok((!ids.is_empty()).then(|| value.to_string()))
 }
 
 fn widget_cover_name(name: &str) -> bool {

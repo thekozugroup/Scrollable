@@ -88,6 +88,7 @@ struct ScrollableSettings: View {
                 case "experiments":
                     Form {
                         Toggle("Search by meaning", isOn: $nativeMeaning)
+                        Toggle("Use in library search", isOn: $model.useMeaningInLibrary)
                         Button("Open Search by Meaning…") { openWindow(id: "semantic-search") }
                     }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model).formStyle(.grouped)

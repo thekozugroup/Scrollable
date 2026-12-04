@@ -148,7 +148,12 @@ fn run() -> Result<()> {
             .get("args")
             .filter(|v| v.is_object())
             .context("args must be an object")?;
-        println!("{}", store.call(op, args)?);
+        let result = if op == "library_meaning_ids" {
+            mcp::meaning::library_ids(&store, &vault, args)?
+        } else {
+            store.call(op, args)?
+        };
+        println!("{result}");
         return Ok(());
     }
     if command == "mcp" {
