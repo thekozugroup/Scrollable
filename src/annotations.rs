@@ -79,15 +79,16 @@ impl Store {
                 ensure!(count == 1, "annotation not found");
                 Ok(Value::Null)
             }
-            _ => {
-                let mut query = self.db.prepare(&format!(
-                    "SELECT {FIELDS} FROM annotations WHERE capture_id = ? ORDER BY seq"
-                ))?;
-                let annotations = query
-                    .query_map([id], Annotation::from_row)?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                Ok(serde_json::to_value(annotations)?)
-            }
+            _ => Self::capture_annotations(&self.db, id),
         }
+    }
+    pub(super) fn capture_annotations(db: &rusqlite::Connection, id: &str) -> Result<Value> {
+        let mut query = db.prepare_cached(&format!(
+            "SELECT {FIELDS} FROM annotations WHERE capture_id = ? ORDER BY seq"
+        ))?;
+        let annotations = query
+            .query_map([id], Annotation::from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::to_value(annotations)?)
     }
 }

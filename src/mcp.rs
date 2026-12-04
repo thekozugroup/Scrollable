@@ -614,10 +614,10 @@ pub(super) const SKILL: &str = concat!(
 
 fn capture_markdown(store: &Store, id: &str) -> Result<String> {
     let capture = store.call("agent_read", &json!({"id":id}))?;
-    Ok(format_agent_capture(&capture, &capture["annotations"]))
+    Ok(format_agent_capture(&capture))
 }
 
-fn format_agent_capture(capture: &Value, annotations: &Value) -> String {
+fn format_agent_capture(capture: &Value) -> String {
     let id = capture["id"].as_str().unwrap_or("");
     let state = if capture["trashed"] == true {
         "Trash"
@@ -676,7 +676,10 @@ fn format_agent_capture(capture: &Value, annotations: &Value) -> String {
             json!(name)
         ));
     }
-    if let Some(entries) = annotations.as_array().filter(|items| !items.is_empty()) {
+    if let Some(entries) = capture["annotations"]
+        .as_array()
+        .filter(|items| !items.is_empty())
+    {
         text.push_str("\n\n### Highlights and comments");
         for entry in entries {
             let kind = entry["kind"].as_str().unwrap_or("annotation");
@@ -729,10 +732,7 @@ fn handoff_markdown(
                     ));
                     continue;
                 }
-                text.push_str(&format_agent_capture(
-                    &item["capture"],
-                    &item["capture"]["annotations"],
-                ));
+                text.push_str(&format_agent_capture(&item["capture"]));
             }
             Ok(text)
         }

@@ -18,18 +18,13 @@ enum AgentSelectionFixtures {
             "preference": "like", "tags": ["media", "fixture"], "spaces": ["Research", "Archive"],
             "attachments": [first, second].map { ["path": $0.path, "kind": "text", "original_filename": "same.txt"] }
         ], vault: vault)
-        var annotatedJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(note)) as! [String: Any]
-        annotatedJSON["annotations"] = [
-            ["key":"h1", "kind":"highlight", "text":"", "page":0, "start":3, "length":4, "quote":"One\nTwo"],
-            ["key":"c1", "kind":"comment", "text":"Remember this", "start":8, "length":2, "quote":"🧪"],
-            ["key":"c2", "kind":"comment", "text":"Unanchored comment"]
-        ]
-        let annotated = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: annotatedJSON))
-        let formatted = AgentSelection.annotationMarkdown(annotated)
-        for text in ["#### Highlight", "Page: 1", "UTF-16 offset: 3", "UTF-16 length: 4", "> One\n> Two", "#### Comment", "Remember this", "> 🧪", "Unanchored comment"] {
-            precondition(formatted.contains(text), "Missing annotation field: \(text)")
+        for annotation: [String: Any] in [
+            ["id": note.id, "kind": "highlight", "text": "", "page": 0, "start": 3, "length": 4, "quote": "One\nTwo"],
+            ["id": note.id, "kind": "comment", "text": "Remember this", "start": 8, "length": 2, "quote": "🧪"],
+            ["id": note.id, "kind": "comment", "text": "Unanchored comment"]
+        ] {
+            _ = try await VaultRPC.call("add_annotation", annotation, vault: vault)
         }
-        precondition(AgentSelection.annotationMarkdown(note).contains("### Annotations") == false)
         let selection = AgentSelection(vault: vault, ids: [post.id, note.id])
         let ids = try await selection.captureIDs()
         precondition(ids == [post.id, note.id])
@@ -58,6 +53,9 @@ enum AgentSelectionFixtures {
         try await selection.export(ids, question: question, to: destination)
         let exportedMarkdown = try String(contentsOf: destination.appendingPathComponent("Captures.md"), encoding: .utf8)
         precondition(exportedMarkdown.contains(question) && exportedMarkdown.contains("Note body 🧪"))
+        for text in ["#### Highlight", "Page: 1", "UTF-16 offset: 3", "UTF-16 length: 4", "> One\n> Two", "#### Comment", "Remember this", "> 🧪", "Unanchored comment"] {
+            precondition(markdown.contains(text) && exportedMarkdown.contains(text), "Missing annotation field: \(text)")
+        }
         let manifestURL = destination.appendingPathComponent("Manifest.json")
         let manifest = try JSONDecoder().decode([Record].self, from: Data(contentsOf: manifestURL))
         precondition(manifest.map(\.id) == ids)

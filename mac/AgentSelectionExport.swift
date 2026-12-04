@@ -165,8 +165,6 @@ struct AgentSelection: Identifiable {
         return lines.joined(separator: "\n")
     }
 
-    static func annotationMarkdown(_ capture: Capture) -> String { markdown(capture) }
-
     private static func safeName(_ name: String) -> String {
         let name = (name as NSString).lastPathComponent
         let characters = name.unicodeScalars.map { scalar in
