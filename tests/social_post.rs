@@ -1,7 +1,16 @@
+#![cfg(unix)]
+
 use anyhow::Result;
 use scrollable::Store;
 use serde_json::{json, Value};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+
+fn private_scratch() -> Result<tempfile::TempDir> {
+    let root = tempfile::tempdir()?;
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700))?;
+    Ok(root)
+}
 
 // A 1×1 RGBA PNG. The optional text chunk makes a distinct valid original.
 const PNG: &[u8] = &[
@@ -40,7 +49,7 @@ const SOURCE: &str = "https://twitter.com/demo/status/123?s=20#ref";
 
 #[test]
 fn post_reuses_original_bytes_and_appends_to_a_real_stack() -> Result<()> {
-    let root = tempfile::tempdir()?;
+    let root = private_scratch()?;
     let vault = root.path().join("vault");
     let first = image(root.path(), "first.png", 0)?;
     let duplicate = image(root.path(), "copy.png", 0)?;
@@ -113,7 +122,7 @@ fn post_reuses_original_bytes_and_appends_to_a_real_stack() -> Result<()> {
 
 #[test]
 fn invalid_batch_and_failed_sql_leave_no_capture_or_managed_file() -> Result<()> {
-    let root = tempfile::tempdir()?;
+    let root = private_scratch()?;
     let vault = root.path().join("vault");
     let first = image(root.path(), "first.png", 0)?;
     let second = image(root.path(), "second.png", 1)?;
@@ -169,7 +178,7 @@ fn invalid_batch_and_failed_sql_leave_no_capture_or_managed_file() -> Result<()>
 
 #[test]
 fn concurrent_review_batches_share_identity_and_append_once() -> Result<()> {
-    let root = tempfile::tempdir()?;
+    let root = private_scratch()?;
     let vault = root.path().join("vault");
     Store::open(&vault)?;
     let first = image(root.path(), "first.png", 0)?;
@@ -201,5 +210,52 @@ fn concurrent_review_batches_share_identity_and_append_once() -> Result<()> {
     assert_eq!(members[0], left["capture_ids"][0]);
     assert!(members.contains(&left["capture_ids"][1]));
     assert!(members.contains(&right["capture_ids"][1]));
+    Ok(())
+}
+
+#[test]
+fn fifo_and_escaping_symlink_are_rejected_without_blocking_rpc() -> Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let root = private_scratch()?;
+    let vault = root.path().join("vault");
+    let fifo = root.path().join("blocked.png");
+    assert!(Command::new("mkfifo").arg(&fifo).status()?.success());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["rpc", "--vault"])
+        .arg(&vault)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child.stdin.take().unwrap().write_all(&serde_json::to_vec(&json!({
+        "op":"save_social_post","args":{"source_url":SOURCE,"assets":[{"path":fifo,"kind":"image"}]}
+    }))?)?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            child.kill()?;
+            child.wait()?;
+            anyhow::bail!("FIFO blocked the RPC");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let result = child.wait_with_output()?;
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("regular file"));
+
+    let store = Store::open(&vault)?;
+    let other = private_scratch()?;
+    let outside = image(other.path(), "outside.png", 0)?;
+    let link = root.path().join("outside.png");
+    std::os::unix::fs::symlink(outside["path"].as_str().unwrap(), &link)?;
+    assert!(save(&store, SOURCE, &[json!({"path":link,"kind":"image"})]).is_err());
+    let inside = image(root.path(), "inside.png", 1)?;
+    assert!(save(&store, SOURCE, &[inside.clone(), outside]).is_err());
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o755))?;
+    assert!(save(&store, SOURCE, &[inside]).is_err());
+    assert_eq!(store.call("count", &json!({}))?, 0);
+    assert_eq!(std::fs::read_dir(vault.join("files"))?.count(), 0);
     Ok(())
 }

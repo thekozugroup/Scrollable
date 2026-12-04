@@ -54,18 +54,29 @@ impl Store {
         // Take a bounded immutable snapshot before taking SQLite's writer lock.
         let mut remaining = MAX_BYTES;
         let mut staged = Vec::with_capacity(request.assets.len());
+        let mut scratch: Option<(PathBuf, File)> = None;
         for asset in request.assets {
             ensure!(asset.path.is_absolute(), "asset path must be absolute");
             let name = attachments::display_name(None, &asset.path)?;
-            let mut options = std::fs::OpenOptions::new();
-            options.read(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                // A pipe must not block the helper before the regular-file check.
-                options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-            }
-            let mut input = options.open(&asset.path)?;
+            let parent = asset
+                .path
+                .parent()
+                .context("missing asset directory")?
+                .canonicalize()?;
+            let root = match &scratch {
+                Some((root, dir)) => {
+                    ensure!(
+                        *root == parent,
+                        "assets must share one private scratch directory"
+                    );
+                    dir
+                }
+                None => &scratch.insert((parent.clone(), open_scratch(&parent)?)).1,
+            };
+            let mut input = open_asset(
+                root,
+                asset.path.file_name().context("missing asset filename")?,
+            )?;
             let metadata = input.metadata()?;
             ensure!(
                 metadata.is_file() && metadata.len() > 0,
@@ -295,4 +306,53 @@ fn media_suffix(kind: &str, header: &[u8; 16]) -> Result<&'static str> {
         "video" if &header[4..12] == b"ftypqt  " => Ok(".mov"),
         _ => bail!("unsupported or mismatched visual asset"),
     }
+}
+
+#[cfg(unix)]
+fn open_scratch(path: &Path) -> Result<File> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+    let dir = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(path)?;
+    let metadata = dir.metadata()?;
+    // SAFETY: geteuid takes no arguments and does not modify memory.
+    let uid = unsafe { libc::geteuid() };
+    ensure!(
+        metadata.uid() == uid && metadata.mode() & 0o077 == 0,
+        "asset directory must be private to the current user"
+    );
+    Ok(dir)
+}
+
+#[cfg(unix)]
+fn open_asset(dir: &File, name: &std::ffi::OsStr) -> Result<File> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    let name = std::ffi::CString::new(name.as_bytes())?;
+    // SAFETY: the directory FD and NUL-terminated basename remain live for openat.
+    let fd = unsafe {
+        libc::openat(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // SAFETY: openat returned a fresh FD that is now owned by File.
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+#[cfg(not(unix))]
+fn open_scratch(_path: &Path) -> Result<File> {
+    bail!("private social post scratch requires Unix")
+}
+
+#[cfg(not(unix))]
+fn open_asset(_dir: &File, _name: &std::ffi::OsStr) -> Result<File> {
+    bail!("private social post scratch requires Unix")
 }
