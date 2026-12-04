@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  index status | rebuild\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -272,6 +272,7 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
         ("vault", Some("stats")) | ("stats", _) => {
             ("vault.stats", if first == "stats" { 1 } else { 2 })
         }
+        ("vault", Some("current")) => ("vault.current", 2),
         ("vault", Some("list")) | ("vaults", _) => {
             ("vault.list", if first == "vaults" { 1 } else { 2 })
         }
@@ -306,6 +307,7 @@ fn compatibility_usage(command: &str) -> &str {
         "space.list" => "space list",
         "tag.list" => "tag list",
         "vault.stats" => "vault stats",
+        "vault.current" => "vault current [--format pretty|md|json]",
         "index.status" => "index status [--format pretty|md|json]",
         "index.rebuild" => "index rebuild [--format pretty|md|json]",
         _ => "vault list",
@@ -321,6 +323,7 @@ fn json_read(command: &str) -> bool {
             | "link.read"
             | "index.status"
             | "index.rebuild"
+            | "vault.current"
     )
 }
 
@@ -339,7 +342,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     if !public_update
         && !matches!(
             command,
-            "capture.pin" | "capture.unpin" | "index.status" | "index.rebuild"
+            "capture.pin" | "capture.unpin" | "index.status" | "index.rebuild" | "vault.current"
         )
         && !(structured && json_read(command))
     {
@@ -353,7 +356,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                     command,
                     Value::Null,
                     Some(
-                        json!({"code":if public_update || matches!(command, "index.status" | "index.rebuild") {"invalid_usage"} else {"invalid_input"},"message":format!("{err:#}"),"retryable":false})
+                        json!({"code":if public_update || matches!(command, "index.status" | "index.rebuild" | "vault.current") {"invalid_usage"} else {"invalid_input"},"message":format!("{err:#}"),"retryable":false})
                     )
                 )
             );
@@ -369,6 +372,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let public_update = command == "capture.update" && skip == 2;
     let pin_alias = matches!(command, "capture.pin" | "capture.unpin");
     let index = matches!(command, "index.status" | "index.rebuild");
+    let vault_current = command == "vault.current";
     let mut options = Map::new();
     let mut positional = Vec::new();
     let mut vault = None;
@@ -412,13 +416,15 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--non-interactive" | "--no-color" | "--verbose" => continue,
-            "--md" if command == "link.read" || index => {
+            "--md" if command == "link.read" || index || vault_current => {
                 explicit_json = false;
                 continue;
             }
             "--format" => {
                 let format = value(&mut args)?;
-                if (command == "link.read" || index) && matches!(format.as_str(), "pretty" | "md") {
+                if (command == "link.read" || index || vault_current)
+                    && matches!(format.as_str(), "pretty" | "md")
+                {
                     explicit_json = false;
                     continue;
                 }
@@ -427,7 +433,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 compatible_json_status = true;
                 continue;
             }
-            "--version" if index => {
+            "--version" if index || vault_current => {
                 println!("{}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
@@ -550,6 +556,28 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         arity.contains(&positional.len()),
         "wrong number of arguments for {command}"
     );
+    if vault_current && vault.is_none() {
+        vault = env::var_os("SCROLLABLE_VAULT")
+            .filter(|path| !path.is_empty())
+            .map(Into::into);
+        if vault.is_none() {
+            let message = "Select a Scrollable library with --vault PATH or SCROLLABLE_VAULT.";
+            if explicit_json {
+                let mut response = cli_capabilities::envelope(
+                    command,
+                    Value::Null,
+                    Some(json!({"code":"vault_unavailable","message":message,"retryable":false})),
+                );
+                if let Some(id) = request_id {
+                    response["requestId"] = id.into();
+                }
+                println!("{response}");
+            } else {
+                eprintln!("{message}");
+            }
+            std::process::exit(7);
+        }
+    }
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
     if command == "capture.get" && explicit_json {
@@ -625,12 +653,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         println!("{}", data["markdown"].as_str().context("missing Markdown")?);
         return Ok(());
     }
-    if index && !explicit_json {
+    if (index || vault_current) && !explicit_json {
         if let Some(error) = error {
-            eprintln!(
-                "{}",
-                error["message"].as_str().unwrap_or("Index command failed")
-            );
+            eprintln!("{}", error["message"].as_str().unwrap_or("Command failed"));
             std::process::exit(if error["code"] == "vault_unavailable" {
                 7
             } else {
@@ -638,7 +663,13 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             });
         }
         let path = data["path"].as_str().context("missing index path")?;
-        if command == "index.rebuild" {
+        if vault_current {
+            println!(
+                "{} (custom)\nid:   {}\npath: {path}",
+                data["name"].as_str().context("missing vault name")?,
+                data["id"].as_str().context("missing vault ID")?
+            );
+        } else if command == "index.rebuild" {
             println!(
                 "Rebuilt {} captures.\npath: {path}",
                 data["indexedCaptureCount"]
@@ -675,7 +706,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         Some("invalid_input") if public_update => 2,
         Some("conflict") if command == "capture.update" => 5,
         Some("invalid_input") if explicit_json && json_read(command) => 2,
-        Some("vault_unavailable") if index => 7,
+        Some("vault_unavailable") if index || vault_current => 7,
         Some("partial_failure") if command == "capture.get" && compatible_json_status => 6,
         _ => 1,
     };
@@ -684,6 +715,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     if explicit_json && json_read(command) {
         meta["durationMs"] = json!(started.elapsed().as_millis());
         meta["vaultEnvironment"] = json!("custom");
+        if vault_current && !failed {
+            meta["vaultId"] = data["id"].clone();
+        }
     }
     if let Some(id) = &request_id {
         meta["requestId"] = json!(id);
@@ -741,21 +775,34 @@ fn execute_compat(
         };
         return Ok((json!({"vaults": vaults}), Value::Null, None));
     }
-    if matches!(command, "index.status" | "index.rebuild") {
+    if matches!(command, "index.status" | "index.rebuild" | "vault.current") {
         if !vault.join("scrollable.sqlite3").is_file() {
+            let invalid = command == "vault.current" && vault.exists();
             return Ok((
                 Value::Null,
                 Value::Null,
                 Some(json!({
-                    "code":"vault_unavailable", "message":"Selected Scrollable vault does not exist.",
+                    "code":if invalid { "vault_invalid" } else { "vault_unavailable" },
+                    "message":if invalid { "Selected folder does not contain a Scrollable database." } else { "Selected Scrollable vault does not exist." },
                     "details":{"path":vault}, "retryable":false,
                 })),
             ));
         }
-        let data = if command == "index.status" {
-            Store::search_index_status(&vault)?
-        } else {
-            Store::open(&vault)?.rebuild_search_index()?
+        let data = match command {
+            "vault.current" => match vault_current(&vault) {
+                Ok(data) => data,
+                Err(error) => {
+                    return Ok((
+                        Value::Null,
+                        Value::Null,
+                        Some(json!({
+                            "code":"vault_invalid", "message":format!("{error:#}"), "details":{"path":vault}, "retryable":false,
+                        })),
+                    ))
+                }
+            },
+            "index.status" => Store::search_index_status(&vault)?,
+            _ => Store::open(&vault)?.rebuild_search_index()?,
         };
         return Ok((data, Value::Null, None));
     }
@@ -1470,6 +1517,23 @@ fn capture_rows(
             }
         }
     })
+}
+
+fn vault_current(path: &Path) -> Result<Value> {
+    let vault = path.canonicalize()?;
+    let db = rusqlite::Connection::open_with_flags(
+        vault.join("scrollable.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    let schema: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let (id, name): (String, String) = db.query_row(
+        "SELECT id,name FROM vault_identity WHERE singleton=1", [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ).context("read vault identity (older libraries acquire an identity when opened in the current app)")?;
+    Ok(
+        json!({"id":format!("vault_{id}"),"name":name,"path":vault,"schemaVersion":schema,"environment":"custom"}),
+    )
 }
 
 fn vault_stats(store: &Store) -> Result<Value> {

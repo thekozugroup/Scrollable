@@ -226,7 +226,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 22 {
+        if version(&db)? < 23 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -294,10 +294,19 @@ impl Store {
             if version(&tx)? == 21 {
                 tx.execute_batch(include_str!("store_v22.sql"))?;
             }
+            if version(&tx)? == 22 {
+                tx.execute_batch(include_str!("store_v23.sql"))?;
+                let name = vault
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("Library");
+                tx.execute("INSERT INTO vault_identity(singleton,id,name) VALUES(1,lower(hex(randomblob(16))),?)", [name])?;
+                tx.pragma_update(None, "user_version", 23)?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 22, "unsupported vault schema version {version}");
+        ensure!(version == 23, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }

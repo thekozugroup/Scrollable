@@ -607,13 +607,14 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 26);
+    assert_eq!(commands.len(), 27);
     for (path, access) in [
         ("capabilities", "none"),
         ("capture create", "vault.write"),
         ("capture pin", "vault.write"),
         ("capture submit", "vault.write"),
         ("capture unpin", "vault.write"),
+        ("vault current", "vault.read"),
         ("index status", "vault.read"),
         ("index rebuild", "vault.write"),
         ("mcp serve", "vault.read"),
@@ -637,7 +638,7 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         assert!(syntax.contains(flag));
     }
     assert_eq!(update["aliases"][0], "edit");
-    for path in ["capture open", "capture reveal", "vault current"] {
+    for path in ["capture open", "capture reveal"] {
         assert!(!commands.iter().any(|item| item["path"] == path));
     }
     assert!(!call(&["capabilities", "--vault", "unwanted"])
@@ -1228,5 +1229,88 @@ fn index_commands_repair_derived_data_and_roll_back_on_failure() -> anyhow::Resu
         store.call("list_ids", &json!({"query":"jadecaption"}))?,
         json!([])
     );
+    Ok(())
+}
+
+#[test]
+fn vault_current_keeps_identity_across_rename_backup_and_explicit_selection() -> anyhow::Result<()>
+{
+    use scrollable::Store;
+    use serde_json::json;
+    use std::fs;
+
+    let root = tempfile::tempdir()?;
+    let original = root.path().join("Research α");
+    let other = root.path().join("Other");
+    let renamed = root.path().join("Renamed");
+    let backup = root.path().join("Backup");
+    let run_without_selection = |vault: Option<&Path>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_scrollable"));
+        command.args(["vault", "current", "--json"]);
+        if let Some(vault) = vault {
+            command.env("SCROLLABLE_VAULT", vault);
+        } else {
+            command.env_remove("SCROLLABLE_VAULT");
+        }
+        command.output().unwrap()
+    };
+    let unselected = run_without_selection(None);
+    assert_eq!(unselected.status.code(), Some(7));
+    let missing = run(&original, &["vault", "current", "--json"]);
+    assert_eq!(missing.status.code(), Some(7));
+    assert!(!original.exists());
+    fs::create_dir(&original)?;
+    let invalid = run(&original, &["vault", "current", "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    assert_eq!(json_output(&invalid)["error"]["code"], "vault_invalid");
+    let store = Store::open(&original)?;
+    let data = success(
+        &original,
+        &["vault", "current", "--json", "--request-id", "fixture"],
+    );
+    let id = data["data"]["id"].as_str().unwrap();
+    assert_eq!(data["requestId"], "fixture");
+    assert_eq!(data["meta"]["vaultId"], id);
+    assert_eq!(data["data"]["name"], "Research α");
+    assert_eq!(data["data"]["schemaVersion"], 23);
+    assert_eq!(data["data"]["environment"], "custom");
+    assert_eq!(data["data"]["path"], json!(original.canonicalize()?));
+    assert!(id.starts_with("vault_") && id.len() == 38);
+    store.call("backup", &json!({"path":backup}))?;
+    drop(store);
+    fs::rename(&original, &renamed)?;
+    let database = renamed.join("scrollable.sqlite3");
+    let before = fs::read(&database)?;
+    let env_target = run_without_selection(Some(&renamed));
+    assert!(env_target.status.success());
+    let moved = json_output(&env_target);
+    assert_eq!(moved["data"]["id"], id);
+    assert_eq!(moved["data"]["name"], "Research α");
+    assert_eq!(moved["data"]["path"], json!(renamed.canonicalize()?));
+    assert_eq!(fs::read(&database)?, before);
+    assert_eq!(
+        success(&backup, &["vault", "current", "--json"])["data"]["id"],
+        id
+    );
+    Store::open(&other)?;
+    let explicit = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .env("SCROLLABLE_VAULT", &renamed)
+        .args(["vault", "current", "--format", "json", "--vault"])
+        .arg(&other)
+        .output()?;
+    assert!(explicit.status.success());
+    assert_ne!(json_output(&explicit)["data"]["id"], id);
+    let pretty = run(&renamed, &["vault", "current", "--md"]);
+    assert!(pretty.status.success());
+    assert!(String::from_utf8(pretty.stdout)?.contains("Research α (custom)"));
+    #[cfg(unix)]
+    {
+        let alias = root.path().join("Alias");
+        std::os::unix::fs::symlink(&renamed, &alias)?;
+        assert_eq!(
+            success(&alias, &["vault", "current", "--json"])["data"],
+            moved["data"]
+        );
+    }
     Ok(())
 }

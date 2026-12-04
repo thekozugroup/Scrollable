@@ -150,6 +150,12 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             "vault.read",
         ),
         (
+            "vault current",
+            compatibility_usage("vault.current"),
+            &["pretty", "md", "json"][..],
+            "vault.read",
+        ),
+        (
             "vault stats",
             compatibility_usage("vault.stats"),
             &["json"][..],
