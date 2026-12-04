@@ -23,3 +23,16 @@ In separate disposable vaults, Build 144 and both Scrollable previews started wi
 | MCP Find | 3/24 | 24/24 |
 
 Build 144 labeled a comment match Content. Queried excerpts preserved the comment's Markdown and separated saved comments with a blank line. An unqueried MCP brief excerpt still contained the note body alone. Scrollable matches these behaviors and backfills searchable comments during the schema 24 migration. Rust tests cover comment edits and deletes, migration, and index repair. Highlight-only matches, internal substrings, and the full search field list need separate comparisons.
+
+## Saved highlights in Preview 75
+
+A disposable copy of a synthetic Build 144 note backup isolated quotation text from the note body. Without the highlight, a search for its quotation returned zero. With the saved quotation present, the same query returned one match labeled Content. Build 144 also found text attached to the highlight. Its queried excerpt appended all annotation notes in saved order, then all highlight quotations in saved order. The fixture included a bare quote, a quote with a note, and two ordinary comments.
+
+The CLI ran ten queries with and without context. MCP ran the same queries at all three detail levels. The comparison covered rank, match mode, match field, and excerpt. It included full words, a prefix, a combined comment and detached quote, a missing term, and title and body queries.
+
+| Surface | Preview 74 matches | Preview 75 matches |
+| --- | ---: | ---: |
+| CLI Find | 2/20 | 20/20 |
+| MCP Find | 3/30 | 30/30 |
+
+A vault written by the released Preview 74 helper upgraded from schema 24 and returned its previously unindexed highlight text and quotation. Deleting the highlight cleared its match while preserving the title match. The fixed sample is unchanged. Build 144 also found an internal substring in a highlight quotation. Scrollable still uses word-prefix matching, and the comparison did not establish parity for full annotation detail objects.

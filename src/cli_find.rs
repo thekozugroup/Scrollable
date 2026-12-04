@@ -263,6 +263,7 @@ pub(super) fn searched_fields(query: Option<&str>) -> Value {
             "note",
             "reader text",
             "comments",
+            "highlights",
             "tags",
             "URL",
             "source app",

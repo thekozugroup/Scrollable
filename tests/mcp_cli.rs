@@ -61,7 +61,7 @@ fn find_explains_metadata_matches_and_quotes_saved_context() {
 }
 
 #[test]
-fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
+fn annotation_text_stays_in_sync_with_find_matches_and_excerpts() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();
     let store = scrollable::Store::open(vault.path()).unwrap();
@@ -74,6 +74,11 @@ fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
     let id = &capture["id"];
     let query = json!({"query":"pebble carbonlapis"});
     assert_eq!(store.call("count", &query).unwrap(), 0);
+    let highlight = store
+        .call("add_annotation", &json!({
+            "id":id, "kind":"highlight", "quote":"Phosphorite passage.", "text":"Saved highlight note."
+        }))
+        .unwrap();
     let comment = store
         .call(
             "add_annotation",
@@ -84,7 +89,7 @@ fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
         .unwrap();
     for include in ["brief", "summary", "context"] {
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
-            "name":"scrollable_find","arguments":{"query":"pebble carbonlapis","words_only":true,"include":include}
+            "name":"scrollable_find","arguments":{"query":"carbonlapis phosphorite","words_only":true,"include":include}
         }});
         let output = run(&["mcp", "serve", "--vault", path], &request.to_string());
         assert!(output.status.success());
@@ -93,7 +98,7 @@ fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
         assert_eq!(item["matchedField"], "Content", "{response}");
         assert_eq!(
             item["snippet"],
-            "A fixture. **Carbonlapis** flows.\n\nMore lines."
+            "A fixture. Saved highlight note.\n\n**Carbonlapis** flows.\n\nMore lines. Phosphorite passage."
         );
     }
     let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3")).unwrap();
@@ -109,6 +114,15 @@ fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
         .call("delete_annotation", &json!({"id":id,"key":comment["key"]}))
         .unwrap();
     assert_eq!(store.call("count", &edited).unwrap(), 0);
+    let quoted = json!({"query":"pebble phosphorite"});
+    assert_eq!(store.call("count", &quoted).unwrap(), 1);
+    store
+        .call(
+            "delete_annotation",
+            &json!({"id":id,"key":highlight["key"]}),
+        )
+        .unwrap();
+    assert_eq!(store.call("count", &quoted).unwrap(), 0);
     assert_eq!(store.call("count", &json!({"query":"pebble"})).unwrap(), 1);
 }
 

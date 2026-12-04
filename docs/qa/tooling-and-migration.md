@@ -67,3 +67,5 @@ A later anonymous HEAD request on each of the same official legacy links returne
 ## Legacy fixture availability
 
 A recheck of both legacy Mac URLs returned HTTP 429 with a Vercel challenge and no redirect. The mounted and installed copies both identify as 2.16.0 (144). No publisher-provided 1.x fixture was found. A synthetic 1.x vault with a note, original attachment, tag and Space would allow the documented Build 144 migration to be checked on a disposable copy. The resulting 2.x backup can then be imported into Scrollable and compared field by field. The separate 1.x import remains unverified. [Legacy migration guide](https://resurf.so/blog/migrate-from-resurf-1) · [Import guide](https://resurf.so/guides/import)
+
+The Preview 75 fixture search rechecked both publisher endpoints and received the same HTTP 429 challenge. The publisher identifies their payload as the final Electron release, labeled 2.0 beta. A usable copy of that release or a representative pre-Swift vault would allow the comparison to continue. [Apple Silicon download](https://resurf.so/download/mac?legacy=arm64) · [Intel download](https://resurf.so/download/mac?legacy=x64)

@@ -139,7 +139,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
     let call = |op, args| rpc(new, &vault, op, args);
     let details = || call("list_stack_details", json!({}));
     let membership = call("list_stacks", json!({}))?;
-    assert_eq!(schema(&vault)?, 24);
+    assert_eq!(schema(&vault)?, 25);
     if let Some(baseline) = baseline {
         assert_eq!(membership, baseline);
     }
@@ -207,7 +207,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
         rpc(new, &empty, "list_stack_details", json!({}))?,
         json!([])
     );
-    assert_eq!(schema(&empty)?, 24);
+    assert_eq!(schema(&empty)?, 25);
     let rows = rpc(new, &empty, "list", json!({}))?;
     assert_eq!(rows.as_array().unwrap().len(), 1);
     assert_eq!(rows[0]["title"], "Unstacked");

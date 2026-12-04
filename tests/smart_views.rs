@@ -16,22 +16,26 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
         "add_annotation",
         &json!({"id":capture["id"],"kind":"comment","text":"Retain malachite details."}),
     )?;
+    store.call(
+        "add_annotation",
+        &json!({"id":capture["id"],"kind":"highlight","text":"","quote":"Azurite details."}),
+    )?;
     drop(store);
 
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
-    db.execute_batch("DROP TABLE vault_identity; DROP TABLE capture_ai_attempts; DROP TABLE capture_ai_reviews; DROP TABLE smart_views; ALTER TABLE captures DROP COLUMN link_cover; DROP TRIGGER capture_search_metadata_update; DROP TRIGGER capture_search_comment_insert; DROP TRIGGER capture_search_comment_update; DROP TRIGGER capture_search_comment_delete; DROP VIEW capture_search_fields; PRAGMA user_version = 17;")?;
+    db.execute_batch("DROP TABLE vault_identity; DROP TABLE capture_ai_attempts; DROP TABLE capture_ai_reviews; DROP TABLE smart_views; ALTER TABLE captures DROP COLUMN link_cover; DROP TRIGGER capture_search_metadata_update; DROP TRIGGER capture_search_annotation_insert; DROP TRIGGER capture_search_annotation_update; DROP TRIGGER capture_search_annotation_delete; DROP VIEW capture_search_fields; PRAGMA user_version = 17;")?;
     drop(db);
     let store = Store::open(&vault)?;
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
-        24
+        25
     );
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]}))?["title"],
         "Original"
     );
-    let filters = json!({"query":"original malachite"});
+    let filters = json!({"query":"original malachite azurite"});
     assert_eq!(store.call("count", &filters)?, 1);
     store.rebuild_search_index()?;
     assert_eq!(store.call("count", &filters)?, 1);

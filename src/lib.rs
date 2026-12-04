@@ -250,7 +250,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 24 {
+        if version(&db)? < 25 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -330,10 +330,13 @@ impl Store {
             if version(&tx)? == 23 {
                 tx.execute_batch(include_str!("store_v24.sql"))?;
             }
+            if version(&tx)? == 24 {
+                tx.execute_batch(include_str!("store_v25.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 24, "unsupported vault schema version {version}");
+        ensure!(version == 25, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
