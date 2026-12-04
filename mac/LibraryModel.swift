@@ -241,7 +241,6 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
     @Published var incomingDraft: [String: String]?
-    private(set) var captureReceipt: CaptureReceipt?
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
     @Published var error: String?
     @Published private(set) var loading = false
@@ -282,7 +281,6 @@ final class LibraryModel: ObservableObject {
             incomingID = nil
         }
         if vault != url { resetSortForNavigation() }
-        captureReceipt = nil
         presentCaptureReceipt?(nil)
         spaceDragLibrary = UUID()
         vault = url
@@ -423,9 +421,10 @@ final class LibraryModel: ObservableObject {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard let capture = try? JSONDecoder().decode(Capture.self, from: data), !capture.trashed else { return }
-        captureReceipt = CaptureReceipt(captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
-                                        vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite)
-        presentCaptureReceipt?(captureReceipt)
+        presentCaptureReceipt?(CaptureReceipt(
+            captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
+            vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite
+        ))
     }
 
     func update(_ id: String, _ fields: [String: Any]) {

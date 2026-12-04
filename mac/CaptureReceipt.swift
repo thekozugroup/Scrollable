@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-struct CaptureReceipt: Equatable, Identifiable {
-    let id = UUID()
+struct CaptureReceipt: Equatable {
     let captureID: String
     let title: String
     let destination: String?
@@ -165,17 +164,21 @@ final class CaptureReceiptSession: ObservableObject {
 @MainActor
 final class CaptureReceiptController {
     private var panel: GlobalCapturePanel?
+    private var presented: CaptureReceipt?
 
     func show(_ receipt: CaptureReceipt, model: LibraryModel, open: @escaping () -> Void) {
         dismiss()
+        presented = receipt
         let panel = GlobalCapturePanel(content: NSView(), isDraft: true)
         panel.title = "Capture Saved"
         panel.setContentSize(NSSize(width: 430, height: 188))
         panel.onDismiss = { [weak self] in self?.dismiss() }
         let session = CaptureReceiptSession(receipt, model: model)
         panel.contentView = NSHostingView(rootView: CaptureReceiptView(
-            session: session, close: { [weak self] in self?.dismiss() }, open: { [weak self] in
-                guard session.isCurrentLibrary, !session.inTrash else { return }
+            session: session, close: { [weak self] in
+                if self?.presented == receipt { self?.dismiss() }
+            }, open: { [weak self] in
+                guard self?.presented == receipt, session.isCurrentLibrary, !session.inTrash else { return }
                 model.incomingID = receipt.captureID
                 self?.dismiss()
                 open()
@@ -189,6 +192,7 @@ final class CaptureReceiptController {
     func dismiss() {
         guard let panel else { return }
         self.panel = nil
+        presented = nil
         panel.onDismiss = nil
         panel.close()
         panel.contentView = nil

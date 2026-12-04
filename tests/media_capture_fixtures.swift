@@ -78,10 +78,12 @@ struct MediaCaptureFixtures {
     @MainActor
     private static func checkReceipt(_ directory: URL) async throws {
         let model = LibraryModel()
+        var published: [CaptureReceipt?] = []
+        model.presentCaptureReceipt = { published.append($0) }
         let root = directory.appendingPathComponent("Receipt Library")
         try model.switchVault(root)
         try await model.persistDraft(["title": "Receipt note", "body": "Original body"], id: nil, keepReceipt: true)
-        let receipt = model.captureReceipt!
+        let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
         let session = CaptureReceiptSession(receipt, model: model)
         let id = receipt.captureID
@@ -125,7 +127,7 @@ struct MediaCaptureFixtures {
         try model.switchVault(directory.appendingPathComponent("Other Receipt Library"))
         success = await session.apply(.pin)
         saved = try await current()
-        precondition(!success && !saved.favorite)
+        precondition(!success && !saved.favorite && (published.last ?? nil) == nil)
         print("Capture receipt passed: same-vault actions, versioned undo, tags, Spaces, reminder, context and Trash.")
     }
 
