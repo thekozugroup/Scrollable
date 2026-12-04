@@ -1,7 +1,7 @@
 #[path = "mcp_images.rs"]
 mod images;
 #[path = "mcp_meaning.rs"]
-mod meaning;
+pub(super) mod meaning;
 
 #[path = "mcp_write.rs"]
 mod write_contract;

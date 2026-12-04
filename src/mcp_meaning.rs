@@ -82,7 +82,15 @@ pub(super) fn search(store: &Store, vault: &Path, args: &Value) -> Result<(Value
     }
 
     if let Some(helper) = bundled_helper() {
-        if let Ok(ranked) = rank(store, vault, &helper, query, &filters, offset + limit) {
+        if let Ok(ranked) = rank(
+            store,
+            vault,
+            &helper,
+            query,
+            &filters,
+            offset + limit,
+            false,
+        ) {
             if ranked.available {
                 let mut items = Vec::new();
                 for ids in ranked.ids[offset.min(ranked.ids.len())..].chunks(16) {
@@ -118,6 +126,27 @@ pub(super) fn search(store: &Store, vault: &Path, args: &Value) -> Result<(Value
         json!({"mode":"keyword","notice":"The local embedding helper or usable model is unavailable. Showing keyword results.","items":summaries(items.as_array().context("Invalid capture list.")?.iter())}),
         page,
     ))
+}
+
+/// Private app RPC. The UI keeps these IDs for one Library search generation.
+pub(crate) fn library_ids(store: &Store, vault: &Path, args: &Value) -> Result<Value> {
+    let query = args["query"].as_str().unwrap_or_default().trim();
+    if query.is_empty() || query.chars().count() > 512 {
+        return Ok(json!([]));
+    }
+    let Some(helper) = bundled_helper() else {
+        return Ok(json!([]));
+    };
+    let mut filters = args.clone();
+    for field in ["query", "meaning_ids", "sort", "limit", "offset"] {
+        filters.as_object_mut().unwrap().remove(field);
+    }
+    Ok(
+        match rank(store, vault, &helper, query, &filters, MAX_RANKED, true) {
+            Ok(result) if result.available => json!(result.ids),
+            _ => json!([]),
+        },
+    )
 }
 
 fn summaries<'a>(items: impl Iterator<Item = &'a Value>) -> Vec<Value> {
@@ -167,8 +196,13 @@ fn rank(
     query: &str,
     filters: &Value,
     capacity: usize,
+    cancel_with_parent: bool,
 ) -> Result<Ranked> {
-    let mut child = Command::new(helper)
+    let mut command = Command::new(helper);
+    if cancel_with_parent {
+        command.env("SCROLLABLE_MEANING_PARENT", std::process::id().to_string());
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

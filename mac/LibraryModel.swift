@@ -54,9 +54,31 @@ enum VaultRPC {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable")
     }
 
+    private final class Cancellation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+
+        func launch(_ child: Process) throws {
+            lock.lock()
+            defer { lock.unlock() }
+            if cancelled { throw CancellationError() }
+            try child.run()
+            process = child
+        }
+
+        func cancel() {
+            lock.lock()
+            defer { lock.unlock() }
+            cancelled = true
+            if let process, process.isRunning { process.terminate() }
+        }
+    }
+
     static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
         let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
-        return try await Task.detached(priority: .userInitiated) {
+        let cancellation = operation == "library_meaning_ids" ? Cancellation() : nil
+        let task = Task.detached(priority: .userInitiated) {
             let process = Process()
             let stdin = Pipe(), stdout = Pipe()
             // RPC writes a result to stdout on success and a diagnostic to stderr on failure.
@@ -65,7 +87,7 @@ enum VaultRPC {
             process.standardError = stdout
             process.executableURL = helper
             process.arguments = ["rpc", "--vault", vault.path]
-            try process.run()
+            if let cancellation { try cancellation.launch(process) } else { try process.run() }
             let writer = Task.detached {
                 defer { try? stdin.fileHandleForWriting.close() }
                 try stdin.fileHandleForWriting.write(contentsOf: input)
@@ -78,7 +100,14 @@ enum VaultRPC {
             }
             try await writer.value
             return output
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            let result = try await task.value
+            if cancellation != nil { try Task.checkCancellation() }
+            return result
+        } onCancel: {
+            cancellation?.cancel()
+        }
     }
 }
 
@@ -113,6 +142,14 @@ final class LibraryModel: ObservableObject {
     private(set) var spaceDragLibrary = UUID()
     @Published var tags: [String] = []
     @Published var areas: [String] = []
+    @Published var useMeaningInLibrary = UserDefaults.standard.bool(forKey: "search.libraryMeaning") {
+        didSet {
+            guard oldValue != useMeaningInLibrary else { return }
+            UserDefaults.standard.set(useMeaningInLibrary, forKey: "search.libraryMeaning")
+            scheduleRefresh()
+        }
+    }
+
     @Published var query = "" {
         didSet {
             guard oldValue != query else { return }
@@ -209,7 +246,8 @@ final class LibraryModel: ObservableObject {
     private let pageSize = 60
     private var reload: Task<Void, Never>?
     private var nextOffset = 0
-    private var generation = 0
+    private(set) var generation = 0
+    private var meaningIDs: [String] = []
     private var reminderTimer: Timer?
 
     init() {
@@ -267,6 +305,7 @@ final class LibraryModel: ObservableObject {
 
     private func scheduleRefresh(delay: Bool = true) {
         generation += 1
+        meaningIDs = []
         reload?.cancel()
         loading = true
         let number = generation
@@ -287,6 +326,7 @@ final class LibraryModel: ObservableObject {
     var captureFilter: [String: String] {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
+        filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
         filter["space"] = space
         filter["tag"] = tag
         filter["kind"] = kind
@@ -299,6 +339,8 @@ final class LibraryModel: ObservableObject {
 
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
+        args.removeValue(forKey: "library_meaning")
+        if !meaningIDs.isEmpty { args["meaning_ids"] = meaningIDs }
         args["seed"] = shuffleSeed
         args["pinned"] = pinnedOnly ? true : nil
         args["created_since"] = createdSince
@@ -312,6 +354,12 @@ final class LibraryModel: ObservableObject {
         args["offset"] = append ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
+            if !append, useMeaningInLibrary, Self.isSearching(query) {
+                let ranked = try? await VaultRPC.call("library_meaning_ids", args, vault: target)
+                guard generation == number, !Task.isCancelled, vault == target else { return }
+                let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
+                args["meaning_ids"] = ids
+            }
             if append {
                 let page = try decoder.decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
                 guard generation == number else { return }
@@ -322,6 +370,7 @@ final class LibraryModel: ObservableObject {
             } else {
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
+                meaningIDs = args["meaning_ids"] as? [String] ?? []
                 items = page.items
                 nextOffset = items.count
                 hasMore = nextOffset < page.total

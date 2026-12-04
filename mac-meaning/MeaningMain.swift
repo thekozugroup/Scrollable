@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 @main
@@ -17,6 +18,11 @@ enum MeaningMain {
     }
 
     static func main() throws {
+        let parent = ProcessInfo.processInfo.environment["SCROLLABLE_MEANING_PARENT"].flatMap(Int32.init)
+        func checkParent() throws {
+            if let parent, getppid() != parent { throw CancellationError() }
+        }
+        try checkParent()
         guard let line = readLine() else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
         let request = try decoder.decode(Request.self, from: Data(line.utf8))
@@ -37,6 +43,7 @@ enum MeaningMain {
             }
         }
         while let line = readLine() {
+            try checkParent()
             guard let ranker else { continue }
             let document = try decoder.decode(SemanticDocument.self, from: Data(line.utf8))
             if shortlist {
@@ -47,6 +54,7 @@ enum MeaningMain {
         }
         if let ranker, shortlist {
             for (document, _) in candidates.values {
+                try checkParent()
                 if let score = try ranker.score(document) { add(document, score: score) }
             }
         }
