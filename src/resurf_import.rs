@@ -16,6 +16,7 @@ type Fields = Map<String, Value>;
 struct Record {
     id: String,
     created: i64,
+    updated: i64,
     fields: Value,
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
@@ -156,6 +157,7 @@ impl Store {
                 params![record.id, text, created],
             )?;
         }
+        Self::restore_capture_timestamp(&tx, &record.id, record.updated)?;
         tx.execute(
             "INSERT INTO resurf_imports VALUES (?,?,?,?,?)",
             params![
@@ -221,8 +223,10 @@ fn parse_record(
     let title = data["title"]
         .as_str()
         .filter(|value| !value.trim().is_empty());
-    let created = date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
-    date(&data["updatedAt"], "updatedAt")?;
+    let created = parse_date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
+    let updated = parse_date(&data["updatedAt"], "updatedAt")?
+        .unwrap_or(created)
+        .timestamp_millis();
     let state = object(&data["state"], "state")?;
     for key in ["archivedAt", "pinnedAt", "deletedAt", "laterAt", "returnAt"] {
         date(&data["state"][key], key)?;
@@ -475,7 +479,8 @@ fn parse_record(
         .to_string();
     Ok(Record {
         id: id.to_owned(),
-        created,
+        created: created.timestamp(),
+        updated,
         fields,
         primary,
         asset_hash,
@@ -623,14 +628,16 @@ fn verify_file(record: &Value, path: &Path, hash: &str) -> Result<()> {
 }
 
 fn date(value: &Value, key: &str) -> Result<Option<i64>> {
+    Ok(parse_date(value, key)?.map(|date| date.timestamp()))
+}
+
+fn parse_date(value: &Value, key: &str) -> Result<Option<DateTime<chrono::FixedOffset>>> {
     if value.is_null() {
         return Ok(None);
     }
     let date = value.as_str().with_context(|| format!("invalid {key}"))?;
     Ok(Some(
-        DateTime::parse_from_rfc3339(date)
-            .with_context(|| format!("invalid {key}"))?
-            .timestamp(),
+        DateTime::parse_from_rfc3339(date).with_context(|| format!("invalid {key}"))?,
     ))
 }
 

@@ -33,7 +33,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     fs::write(folder.join("note.md"), body)?;
     let time = "2026-12-03T20:50:37.585Z";
     let row = json!({
-        "schemaVersion":1,"id":"cap_A","type":"note","title":"Origin","createdAt":time,"updatedAt":time,
+        "schemaVersion":1,"id":"cap_A","type":"note","title":"Origin","createdAt":time,"updatedAt":"2026-12-03T15:50:42.987-05:00",
         "state":{"archivedAt":time,"pinnedAt":time,"deletedAt":time},
         "organization":{"spaceIds":["space_A","space_B"],"primarySpaceId":"space_B","tags":["qa"]},
         "content":{"notePath":"note.md"},
@@ -68,22 +68,22 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(imported["triage"], "archive");
     assert_eq!(imported["favorite"], true);
     assert_eq!(imported["trashed"], true);
-    assert_eq!(imported["created_at"], 1796331037_i64);
+    assert_eq!(imported["created_at"], 1_796_331_037_i64);
+    assert_eq!(imported["updated_at"], 1_796_331_042_987_i64);
     assert_eq!(
         store.call("annotations", &json!({"id":"cap_A"}))?[0]["text"],
         "A comment"
     );
 
-    store.call("update", &json!({"id":"cap_A","title":"Keep edit"}))?;
+    let local = store.call("update", &json!({"id":"cap_A","title":"Keep edit"}))?;
+    assert!(local["updated_at"].as_i64() > imported["updated_at"].as_i64());
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(store.call("read", &json!({"id":"cap_A"}))?, local);
     let mut changed = row.clone();
     changed["title"] = json!("Changed source");
     write_json(&path, &changed)?;
     assert_eq!(store.call("resurf_import", &args)?["invalid"], 3);
-    assert_eq!(
-        store.call("read", &json!({"id":"cap_A"}))?["title"],
-        "Keep edit"
-    );
+    assert_eq!(store.call("read", &json!({"id":"cap_A"}))?, local);
     assert_eq!(
         store
             .call("annotations", &json!({"id":"cap_A"}))?
@@ -92,6 +92,20 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
             .len(),
         1
     );
+    let older = fixture.join("Library/2026/12/cap_D");
+    fs::create_dir_all(&older)?;
+    fs::write(older.join("note.md"), body)?;
+    let mut legacy = row;
+    legacy["id"] = json!("cap_D");
+    let legacy_path = older.join("capture.json");
+    legacy["updatedAt"] = json!("invalid timestamp");
+    write_json(&legacy_path, &legacy)?;
+    assert_eq!(store.call("resurf_import", &args)?["invalid"], 4);
+    legacy.as_object_mut().unwrap().remove("updatedAt");
+    write_json(&legacy_path, &legacy)?;
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let fallback = store.call("read", &json!({"id":"cap_D"}))?;
+    assert_eq!(fallback["updated_at"], 1_796_331_037_585_i64);
     Ok(())
 }
 
