@@ -572,7 +572,7 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
     for index in 0..8 {
         store.call("save", &json!({
             "title":format!("Type case {index}"), "body":format!("typetest {}", "letterpress ".repeat(32)),
-            "preference":"like", "tags":["design"], "spaces":["Board"]
+            "preference":"like", "tags":["design"], "spaces":["Board"], "user_note":"Personal annotation"
         }))?;
     }
     let find =
@@ -587,6 +587,7 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
     assert_eq!(hit["matchedField"], "Content");
     assert_eq!(hit["preference"], "like");
     assert!(hit.get("body").is_none());
+    assert!(hit.get("userNote").is_none());
     assert!(hit.get("capture").is_none());
     assert!(hit.get("detail").is_none());
     assert_eq!(brief["page"]["returned"], 8);
@@ -602,6 +603,7 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
     );
     assert!(item["capture"]["version"].is_i64());
     assert_eq!(item["capture"]["fileCount"], 1);
+    assert_eq!(item["capture"]["userNote"], "Personal annotation");
     assert_eq!(item["spaces"][0]["name"], "Board");
     assert!(item["capture"].get("body").is_none());
     assert!(item.get("detail").is_none());

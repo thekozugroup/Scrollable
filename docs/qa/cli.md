@@ -219,3 +219,7 @@ That first Scrollable measurement used a shared result shape for the three MCP m
 In 46 paired CLI and MCP Find cases, Build 144 and Preview 64 matched on continuation or structured `conflict`. Adding or removing a match, replacing one match at the same total, and changing the order under Updated invalidated the cursor. An unrelated edit or an edit that preserved the ordered matches still allowed continuation. A separate Build 144 `capture list` case returned exit 5 after insertion. Scrollable verifies the list path with a Rust integration test.
 
 New cursors bind to the ordered capture IDs. SQLite reads the IDs, first-page refinements, and page rows from the same transaction. Preview 63 CLI and MCP cursors can resume with their original inputs; they did not record a result fingerprint. A validation failure returns `conflict` and a suggestion to restart without the cursor. [Cost of cursor validation](performance.md#validating-a-cursor-over-6000-matches)
+
+### Saved notes, highlights, and attachment text
+
+Preview 65 matches the Build 144 projection for the stored capture note in the Find summary, and for comment and highlight text and markers in context. The fixture holds a separate original Markdown body, saved capture note, comment, and highlight. The CLI keeps its existing local annotation fields. Find context now lists OCR and extracted PDF text alongside their readable MCP resources. [Mixed-media comparison](mcp-attachment-metadata.md#find-context-in-preview-65)

@@ -947,7 +947,7 @@ fn execute_compat(
                 Err(error) => return Err(error),
             };
             let dates = cli_find::SourceDates::open(&vault)?;
-            let capture = cli_find::detail(&store, &dates, capture, None, compact)?;
+            let capture = cli_find::detail(&store, &dates, &vault, capture, None, compact)?;
             json!({"capture":capture,"outcome":"created"})
         }
         "capture.create" => {
@@ -972,6 +972,7 @@ fn execute_compat(
             return cli_find::execute(
                 &store,
                 dates.as_ref().unwrap(),
+                &vault,
                 options,
                 positional.first().map(String::as_str),
                 warnings,
@@ -1036,6 +1037,7 @@ fn execute_compat(
                             cli_find::detail(
                                 &store,
                                 dates.as_ref().unwrap(),
+                                &vault,
                                 capture,
                                 include,
                                 compact,

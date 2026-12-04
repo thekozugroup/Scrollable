@@ -40,3 +40,9 @@ The build 144 helper and the development Scrollable helper both opened all six p
 A new native backup import keeps the listed image OCR and PDF extracted-text sidecars as managed UTF-8 files. MCP Get exposes `ocr` and `extractedText` with `text/plain` and an attachment URI. MCP Read uses the existing 1 MiB inline resource limit. Import keeps up to 32 MiB in the attachment. When a capture has no separate note, the first 2 MiB become searchable in its body, stopping on a UTF-8 boundary. Existing imports retain their records on retry.
 
 Build 144 and Scrollable returned the same 2,789 PDF text bytes and zero-byte OCR text by MCP Get and Read on the synthetic mixed backup. The PDF text SHA-256 was `01c6bc402c233b8ba67be706a6652dbe5598b4b7dba340d2da1f66c6a2256423`. The local regression fixture also read a nonempty OCR sidecar after backup and replication and found its indexed term. The PDF's original and thumbnail remain in their original attachment positions.
+
+## Find context in Preview 65
+
+The Build 144 helper and Scrollable returned the same projected OCR and extracted-text sections through CLI and MCP Find. The fixture used six images and one PDF from a disposable synthetic backup. One image carried 17 bytes of OCR and the other five carried empty OCR files. The PDF contained 200,000 bytes of synthetic Unicode text. Both helpers returned a 33,334-byte excerpt and marked the section truncated and the context incomplete. The MCP resource links returned identical complete text. Field names for internal attachment IDs, paths and revision metadata still differ.
+
+Find context reads text through the existing managed attachment boundary. Missing or unsafe text files are marked unavailable. Each section has a 20,000-character limit and Scrollable also caps it at 256 KiB. The regression test checks a symlink pointing outside the vault and verifies that Find cannot read the target. The separate MCP Read limit stays at 1 MiB.

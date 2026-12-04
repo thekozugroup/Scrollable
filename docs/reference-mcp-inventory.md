@@ -27,6 +27,8 @@ Preview 62 adds first-page refinements across all filtered matches. Thirteen liv
 
 Preview 63 carries the local revision with structured Find results and lists the saved Markdown resource in context results. A seeded note in each product had a source URL and app, a comment, and a context section tied to a readable file entry with the same byte count. Scrollable Find and Get agreed on the local version before and after a description edit, and a stale revision returned `conflict`. Build 144 Find and Get agreed with each other but both reported version 1 before and after the observed edit. Vendor device names, source-domain and origin metadata, and original file IDs are separate from Scrollable's local data.
 
+Preview 65 matched the reference's saved note in summary and context results, and matched the ordered comment and highlight text and markers in context. Brief omitted the saved note. CLI and MCP context expose OCR and extracted PDF text as linked resources, with availability and truncation flags. Raw annotation IDs, timestamps, and source metadata remain separate. [Media comparison](qa/mcp-attachment-metadata.md#find-context-in-preview-65)
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.

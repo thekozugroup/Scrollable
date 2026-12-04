@@ -1107,11 +1107,31 @@ fn find_matches_and_updates_capture_source_metadata() {
         "https://example.invalid/provenance"
     );
     assert_eq!(found_capture["fileCount"], 1);
+    let store = scrollable::Store::open(vault).unwrap();
+    store
+        .call(
+            "receipt_update",
+            &serde_json::json!({"id":id,"if_version":version,"user_note":"A separate note"}),
+        )
+        .unwrap();
+    for annotation in [
+        serde_json::json!({"id":id,"kind":"comment","text":"A comment"}),
+        serde_json::json!({"id":id,"kind":"highlight","text":"","quote":"cerulean","start":0,"length":8}),
+    ] {
+        store.call("add_annotation", &annotation).unwrap();
+    }
     let contextual = success(
         vault,
         &["find", "ceruleanbody", "--include", "context", "--json"],
     );
-    let detail = &contextual["data"]["items"][0]["detail"];
+    let item = &contextual["data"]["items"][0];
+    assert_eq!(item["capture"]["userNote"], "A separate note");
+    let detail = &item["detail"];
+    assert_eq!(item["capture"]["commentCount"], 2);
+    assert_eq!(detail["comments"].as_array().unwrap().len(), 2);
+    assert_eq!(detail["comments"][0]["isHighlight"], false);
+    assert_eq!(detail["comments"][1]["isHighlight"], true);
+    assert_eq!(detail["annotations"][1]["quote"], "cerulean");
     assert_eq!(detail["context"]["sections"][0]["fileId"], "note");
     let file = &detail["files"][0];
     assert_eq!(file["id"], "note");
@@ -1446,7 +1466,7 @@ fn find_response_budget_keeps_every_rank_and_cursor() {
     let store = scrollable::Store::open(vault.path()).unwrap();
     for index in 0..4 {
         store.call("save", &serde_json::json!({
-            "title":format!("Budget probe {index}"), "body":format!("budgetprobe {}", "é".repeat(14_000))
+            "title":format!("Budget probe {index}"), "body":format!("budgetprobe {}", "e\u{301}".repeat(21_000))
         })).unwrap();
     }
     let args = [
@@ -1466,6 +1486,18 @@ fn find_response_budget_keeps_every_rank_and_cursor() {
             page_args.extend(["--cursor", cursor]);
         }
         let reply = success(vault.path(), &page_args);
+        let context = &reply["data"]["items"][0]["detail"]["context"];
+        let section = &context["sections"][0];
+        assert_eq!(context["complete"], false);
+        assert_eq!(section["truncated"], true);
+        assert_eq!(section["sizeBytes"], "budgetprobe ".len() + 21_000 * 3);
+        assert_eq!(
+            section["text"],
+            format!(
+                "budgetprobe {}",
+                "e\u{301}".repeat(20_000 - "budgetprobe ".len())
+            )
+        );
         let item = &reply["data"]["items"][0];
         assert_eq!(item["rank"], rank);
         assert!(seen.insert(item["capture"]["id"].clone()));

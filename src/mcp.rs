@@ -270,6 +270,23 @@ pub(super) fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
     Ok(file)
 }
 
+pub(super) fn attachment_role(kind: &str) -> &str {
+    match kind {
+        scrollable::PDF_THUMBNAIL_KIND | scrollable::VIDEO_THUMBNAIL_KIND => "thumbnail",
+        scrollable::IMAGE_COLORS_KIND => "colors",
+        scrollable::IMAGE_OCR_KIND => "ocr",
+        scrollable::PDF_TEXT_KIND => "extractedText",
+        scrollable::VIDEO_PREVIEW_STRIP_KIND => "previewStrip",
+        scrollable::VIDEO_PREVIEW_METADATA_KIND => "previewStripMeta",
+        scrollable::LINK_FAVICON_KIND => "favicon",
+        "link_cover_page" => "ogImage",
+        "link_cover_screenshot" => "heroImage",
+        "link_cover_custom" => "customCover",
+        kind if scrollable::is_link_cover(kind) => kind,
+        _ => "original",
+    }
+}
+
 // Hash at most 8 MiB across a Get; omit checksums when the budget is exhausted.
 fn attachment_metadata(
     vault: &Path,
@@ -717,9 +734,7 @@ fn find_captures(
             item["spaces"] = json!(linked_spaces(&capture));
             item["capture"] = capture_summary;
             if context {
-                item["detail"] = context_detail(store, &capture)?;
-                item["detail"]["annotations"] =
-                    store.call("annotations", &json!({"id":capture["id"]}))?;
+                item["detail"] = context_detail(store, vault, &capture)?;
                 if let Some(note) = capture["user_note"]
                     .as_str()
                     .filter(|note| !note.is_empty())
@@ -1307,20 +1322,7 @@ fn handle(
                                 }
                                 let mut files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
                                     .enumerate().map(|(index, item)| {
-                                        let kind = match item["kind"].as_str() {
-                                            Some(scrollable::PDF_THUMBNAIL_KIND | scrollable::VIDEO_THUMBNAIL_KIND) => "thumbnail",
-                                            Some(scrollable::IMAGE_COLORS_KIND) => "colors",
-                                            Some(scrollable::IMAGE_OCR_KIND) => "ocr",
-                                            Some(scrollable::PDF_TEXT_KIND) => "extractedText",
-                                            Some(scrollable::VIDEO_PREVIEW_STRIP_KIND) => "previewStrip",
-                                            Some(scrollable::VIDEO_PREVIEW_METADATA_KIND) => "previewStripMeta",
-                                            Some(scrollable::LINK_FAVICON_KIND) => "favicon",
-                                            Some("link_cover_page") => "ogImage",
-                                            Some("link_cover_screenshot") => "heroImage",
-                                            Some("link_cover_custom") => "customCover",
-                                            Some(kind) if scrollable::is_link_cover(kind) => kind,
-                                            _ => "original",
-                                        };
+                                        let kind = attachment_role(item["kind"].as_str().unwrap_or_default());
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});
                                         for key in ["sizeBytes", "mimeType", "checksum", "width", "height"] {
                                             if let Some(value) = item.get(key) { file[key] = value.clone(); }

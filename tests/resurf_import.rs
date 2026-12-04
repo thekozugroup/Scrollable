@@ -212,7 +212,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let time = "2026-12-03T20:50:37.585Z";
     let row = json!({
         "schemaVersion":1,"id":"cap_A","type":"note","title":"Origin","description":"Separate summary","userNote":"QA receipt annotation","createdAt":time,"updatedAt":"2026-12-03T15:50:42.987-05:00",
-        "lastOpenedAt":time,
+        "lastOpenedAt":time,"source":{"app":"Synthetic Studio","url":"https://example.invalid/design"},
         "state":{"archivedAt":time,"pinnedAt":time,"deletedAt":time},
         "organization":{"spaceIds":["space_A","space_B"],"primarySpaceId":"space_B","tags":["qa"]},
         "content":{"notePath":"note.md"},
@@ -246,6 +246,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(imported["body"], "# Original note\n");
     assert_eq!(imported["description"], "Separate summary");
     assert_eq!(imported["user_note"], "QA receipt annotation");
+    assert_eq!(imported["source_app"], "Synthetic Studio");
     assert_eq!(imported["spaces"], json!(["Second", "First"]));
     assert_eq!(imported["tags"], json!(["qa"]));
     assert_eq!(imported["triage"], "archive");

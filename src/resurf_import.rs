@@ -735,6 +735,9 @@ fn parse_record(
     if let Some(note) = optional(&data, "userNote")? {
         fields["user_note"] = serde_json::json!(note);
     }
+    if let Some(app) = optional(&data["source"], "app")?.filter(|app| !app.trim().is_empty()) {
+        fields["source_app"] = serde_json::json!(app);
+    }
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
     let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
     let fingerprint_without_text = if let Some((_, hash)) = thumbnail.as_ref().or(colors.as_ref()) {

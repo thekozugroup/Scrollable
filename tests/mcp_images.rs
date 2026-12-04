@@ -362,6 +362,24 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             json!({"uri":recognized["uri"],"size":0}),
         )?;
         assert_eq!(read["result"]["content"][0]["text"], ocr);
+        let find = call(
+            helper,
+            copy,
+            "scrollable_find",
+            json!({"query":"periwinkle","include":"context"}),
+        )?;
+        let found = &find["result"]["structuredContent"]["data"]["items"][0];
+        let context = &found["detail"]["context"];
+        assert_eq!(found["capture"]["fileCount"], 3);
+        assert_eq!(context["complete"], true);
+        assert_eq!(
+            context["sections"],
+            json!([{"kind":"ocr","available":true,
+            "mimeType":"text/plain","sizeBytes":ocr.len(),"text":ocr,
+            "truncated":false,"fileId":"2"}])
+        );
+        assert_eq!(found["detail"]["files"][2]["uri"], recognized["uri"]);
+        assert_eq!(found["detail"]["files"][2]["kind"], "ocr");
         let colors = &capture["files"][1];
         assert_eq!(colors["kind"], "colors");
         assert_eq!(colors["mimeType"], "application/json");
@@ -383,6 +401,28 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             "W3sicmVkIjoxNDIsImdyZWVuIjoxMDEsImJsdWUiOjE2OCwiY292ZXJhZ2UiOjAuNSwicG9wdWxhdGlvbiI6MzAwLCJraW5kIjoibXV0ZWQifV0="
         );
     }
+
+    let capture = store.call("read", &json!({"id":"cap_Colors"}))?;
+    let file = Path::new(capture["attachments"][2]["path"].as_str().unwrap());
+    let outside = root.path().join("outside.txt");
+    fs::write(&outside, "private sentinel")?;
+    fs::remove_file(file)?;
+    std::os::unix::fs::symlink(&outside, file)?;
+    let find = call(
+        helper,
+        &vault,
+        "scrollable_find",
+        json!({"query":"periwinkle","include":"context"}),
+    )?;
+    let context = &find["result"]["structuredContent"]["data"]["items"][0]["detail"]["context"];
+    let unavailable = context["sections"].as_array().unwrap().last().unwrap();
+    assert_eq!(context["complete"], false);
+    assert_eq!(unavailable["kind"], "ocr");
+    assert_eq!(unavailable["available"], false);
+    assert!(unavailable.get("text").is_none());
+    assert!(!find.to_string().contains("private sentinel"));
+    fs::remove_file(file)?;
+    fs::write(file, ocr)?;
 
     let csv = root.path().join("csv");
     assert_eq!(
