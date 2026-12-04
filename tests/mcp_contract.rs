@@ -512,7 +512,7 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
     save("#2244A3")?;
     let note = store.call(
         "save",
-        &json!({"title":"Red pigment","body":"A red field study."}),
+        &json!({"title":"Red pigment","body":"A red and scarlet field study."}),
     )?;
     let response = result(call(
         path,
@@ -526,7 +526,7 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
         json!({"color":"#E63D2F","offset":1,"limit":1}),
     )?);
     assert_eq!(response["data"]["items"][0]["id"], nearby["capture"]["id"]);
-    for query in ["#e63d2f", "RED,", "red red"] {
+    for query in ["#e63d2f", "RED,", "red red", "scarlet", "red scarlet"] {
         let response = result(call(
             path,
             "scrollable_find",
@@ -538,17 +538,35 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
         assert_eq!(hit["matchedField"], "Color");
         assert!(hit.get("snippet").is_none());
     }
-    for (query, total) in [("\"red\"", 1), ("red pigment", 0), ("red blue", 0)] {
+    for (query, expected_field) in [
+        ("\"red\"", Some("Title")),
+        ("\"scarlet\"", Some("Content")),
+        ("red pigment", None),
+        ("red blue", None),
+    ] {
         let response = result(call(
             path,
             "scrollable_find",
             json!({"query":query,"words_only":true}),
         )?);
-        assert_eq!(response["page"]["total"], total, "{query}");
-        if total == 1 {
+        assert_eq!(
+            response["page"]["total"],
+            u64::from(expected_field.is_some()),
+            "{query}"
+        );
+        if let Some(field) = expected_field {
             assert_eq!(response["data"]["items"][0]["id"], note["id"]);
-            assert_eq!(response["data"]["items"][0]["matchedField"], "Title");
+            assert_eq!(response["data"]["items"][0]["matchedField"], field);
         }
+    }
+    save("#7130D5")?;
+    save("#753E78")?;
+    let mut purple_items = None;
+    for query in ["purple", "violet", "purple violet"] {
+        let response = result(call(path, "scrollable_find", json!({"query":query}))?);
+        assert_eq!(response["page"]["total"], 2, "{query}");
+        let items = &response["data"]["items"];
+        assert_eq!(purple_items.get_or_insert_with(|| items.clone()), items);
     }
     let invalid = call(path, "scrollable_find", json!({"color":"#E63"}))?;
     assert_eq!(

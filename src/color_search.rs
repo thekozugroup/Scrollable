@@ -138,18 +138,17 @@ fn query_color(term: &str) -> Option<String> {
     // shortcut: Common sRGB anchors for the names confirmed in Build 144.
     Some(
         match term.to_ascii_lowercase().as_str() {
-            "red" => "#FF0000",
+            "red" | "scarlet" => "#FF0000",
             "blue" => "#007AFF",
             "green" => "#34A853",
             "yellow" => "#EAB308",
             "orange" => "#F06818",
-            "purple" => "#8828E0",
+            "purple" | "violet" => "#8828E0",
             "pink" => "#E2397A",
             "brown" => "#A52A2A",
             "black" => "#000000",
             "white" => "#FFFFFF",
             "gray" | "grey" => "#888888",
-            "violet" => "#8F00FF",
             "indigo" => "#5453CB",
             "cyan" | "aqua" => "#40C0C0",
             "teal" => "#009088",
