@@ -21,3 +21,11 @@ The verified downloaded app opened a synthetic deep link containing the same pos
 A follow-up exercised the production Swift downloader and packaged Rust helper with the same URLs and verified a second save reused the same three IDs. The large rendition was about 2048 pixels wide. Changing only the public CDN size parameter to `name=orig` returned 4646 × 3401, 4779 × 3429, and 4863 × 3391, in the same order as build 144. The Chromium source now requests that rendition after URL validation. The original app's file bytes, native filename conventions, and photo downloads from other platforms remain separate comparisons.
 
 The temporary apps and vaults were removed. The project retains dimensions, ordered URLs, and test results.
+
+## Scrollable Preview 20 native Link flow
+
+In a fresh disposable vault, Library **Create capture → Link** took the public NASA Hubble permalink directly. **Save** found **@NASAHubble · 3 photos** and offered **Save Photos**, **Save Link**, and **Cancel**. Cancel preserved the URL, tag, and body in the draft and left the library empty.
+
+Resubmitting and choosing **Save Photos** created one **@NASAHubble** Stack with three distinct images in the same order and at the same pixel dimensions as build 144. All three records kept the canonical X URL and test tag. The first record also retained the synthetic draft body. General settings displayed **Ask each time**, **Save photos**, and **Save link**. No setting was changed.
+
+The test covered the direct native entry point and grouped result. Live browser-tab capture, exact managed bytes and filenames, other social sites, and video remain open. The test process and its disposable vault were removed.

@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.19). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.20). This preview uses ad-hoc signing. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -24,6 +24,8 @@ On first launch, choose a library folder. The default is `~/Library/Application 
 Preview 17 upgrades the vault to schema 17 using a full-text index rebuild. It preserves existing capture data and adds a dedicated capture note. Upgrade helpers and replica peers before editing or syncing the upgraded vault. Schema 16 introduced multiple Spaces with the same display name. Use the Space ID returned by MCP or the CLI to address a particular Space. Opening a schema 16 database requires an updated helper. A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
 
 Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Library opens the five-action picker. The global panel also offers Screenshot, Search and Open App.
+
+Save a supported public X permalink to choose between its photos and the link. Multiple photos become one ordered Stack. Change the default in **Settings → General → Social link capture**. [Native capture QA](docs/qa/reference-social.md)
 
 ## Search the Library by meaning
 
