@@ -692,3 +692,11 @@ The extracted download passed strict ad-hoc signature and architecture checks fo
 ## Library click preference
 
 Build 144 opened a note on one click and selected it on Command-click. Scrollable now defaults to **Single click** and offers **Double click** in Appearance. Foreground packaged checks passed for default opening, Command-click multiselection, single-click selection in Double click mode, and double-click opening. The fixed acceptance sample remains **38/52 (73%)**. [Library click QA](docs/qa/library-organization.md#library-card-opening)
+
+## Preview 40 release
+
+[Download Preview 40](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.40). Tag `b1ce9a4` includes the Library click preference. The 11,970,433-byte download matched the uploaded archive, GitHub metadata, and the production updater download from Preview 39. SHA-256 is `08204d0dde12e60374665b56a231335b75e89ba64b0ae0e41003165a5f435400`.
+
+The downloaded app passed strict signature and architecture checks for all seven universal executables. Packaged MCP and local replica checks passed. The native display fixture passed click routing, sort, and search checks. The ad-hoc-signed canonical bundle occupies 39,660 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`. All three extensions registered there. CleanOS verified removal of the release scratch, test app processes, compilers, archives, and disposable vaults. A pre-existing Preview process still maps the earlier synthetic Share PDF in its 8 KiB scratch directory.
+
+The fixed acceptance sample remains **38/52 (73%)**. Next comparisons include the rest of Appearance, the first-run tutorial, WidgetKit invocation, meaning search, and live voice. Physical iCloud remains unverified on this single Mac. Legacy import still requires a genuine legacy archive, and the four cloud-provider checks require test credentials. The installed Craft Anything CLI is 0.6.1. The MCP session in this chat still reports 0.6.0. Rust Anything 5.1.1 supplied the earlier behavioral replays.
