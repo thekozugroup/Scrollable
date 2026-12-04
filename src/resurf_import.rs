@@ -1,5 +1,5 @@
 //! Reader for the unzipped, user-visible Resurf 2.16.0 (144) backup layout.
-use super::*;
+use super::{reader_articles::ReaderArticle, *};
 use chrono::DateTime;
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
@@ -28,11 +28,20 @@ struct Record {
     colors: Option<(Vec<u8>, String)>,
     text: Option<(Vec<u8>, String)>,
     video_sidecars: Vec<VideoSidecar>,
+    reader_article: Option<ReaderArticle>,
     legacy_fingerprint: String,
     fingerprint_without_text: String,
     fingerprint: String,
     source_dates: String,
-    comments: Vec<(String, i64)>,
+    comments: Vec<ImportedAnnotation>,
+}
+
+struct ImportedAnnotation {
+    kind: &'static str,
+    text: String,
+    created: i64,
+    quote: Option<String>,
+    page: Option<i64>,
 }
 
 impl Store {
@@ -200,10 +209,13 @@ impl Store {
         if !files.is_empty() {
             self.write_attachment_set(&tx, &record.id, &files, false)?;
         }
-        for (text, created) in record.comments {
+        if let Some(article) = &record.reader_article {
+            super::reader_articles::write_reader_article(&tx, &record.id, article)?;
+        }
+        for annotation in record.comments {
             tx.execute(
-                "INSERT INTO annotations(capture_id,kind,text,created_at) VALUES (?,'comment',?,?)",
-                params![record.id, text, created],
+                "INSERT INTO annotations(capture_id,kind,text,created_at,quote,page) VALUES (?,?,?,?,?,?)",
+                params![record.id, annotation.kind, annotation.text, annotation.created, annotation.quote, annotation.page],
             )?;
         }
         Self::restore_capture_timestamp(&tx, &record.id, record.updated)?;
@@ -355,9 +367,12 @@ fn parse_record(
     let tags = strings(&data["organization"]["tags"], "tags")?;
     let content = object(&data["content"], "content")?;
     ensure!(
-        content
-            .keys()
-            .all(|key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")),
+        content.keys().all(
+            |key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")
+                || (kind == "link"
+                    && key == "productPrice"
+                    && (content[key].is_object() || content[key].is_null()))
+        ),
         "unsupported capture content fields"
     );
     array(&data["content"]["colorSwatches"], "colorSwatches")?;
@@ -371,6 +386,8 @@ fn parse_record(
     let mut colors = None;
     let mut text = None;
     let mut video_sidecars = Vec::new();
+    let mut reader_text = None;
+    let mut reader_hashes = Vec::new();
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -415,6 +432,32 @@ fn parse_record(
             text = Some((bytes, hash));
         } else if let Some(sidecar) = video_sidecar(kind, role, path, record, &resolved)? {
             video_sidecars.push(sidecar);
+        } else if matches!(
+            (kind, role, path),
+            ("link", "readerText", "files/reader.txt")
+                | ("link", "readerHtml", "files/reader.html")
+                | ("link", "readerMarkdown", "files/reader.md")
+                | ("link", "readerMeta", "files/reader-meta.json")
+        ) {
+            let (bytes, hash) = derived_file(
+                record,
+                &resolved,
+                if role == "readerMeta" {
+                    MAX_COLORS
+                } else {
+                    MAX_NOTE
+                },
+            )?;
+            let value = String::from_utf8(bytes).context("reader file must be UTF-8")?;
+            ensure!(!value.contains('\0'), "reader file contains NUL");
+            if role == "readerText" {
+                reader_text = Some(value);
+            } else if role == "readerMeta" {
+                let value: Value =
+                    serde_json::from_str(&value).context("invalid reader metadata JSON")?;
+                object(&value, "reader metadata")?;
+            }
+            reader_hashes.push((path, hash));
         } else {
             ensure!(
                 role == "original" && is_file && primary.is_none(),
@@ -470,7 +513,15 @@ fn parse_record(
         ensure!(
             fields.keys().all(|k| matches!(
                 k.as_str(),
-                "id" | "text" | "createdAt" | "updatedAt" | "source"
+                "id" | "text"
+                    | "createdAt"
+                    | "updatedAt"
+                    | "source"
+                    | "quote"
+                    | "textPrefix"
+                    | "textSuffix"
+                    | "pdfPageIndex"
+                    | "pdfRects"
             )),
             "unsupported comment fields"
         );
@@ -479,13 +530,49 @@ fn parse_record(
             .filter(|id| !id.is_empty())
             .context("missing comment ID")?;
         ensure!(comment_ids.insert(comment_id), "duplicate comment identity");
-        let text = comment["text"]
-            .as_str()
-            .filter(|text| !text.trim().is_empty())
-            .context("missing comment text")?;
+        let text = comment["text"].as_str().context("missing comment text")?;
+        let quote = optional(comment, "quote")?.filter(|quote| !quote.trim().is_empty());
+        let page = optional_integer(fields, "pdfPageIndex")?;
+        ensure!(
+            page.is_none_or(|page| page >= 0 && kind == "pdf"),
+            "invalid PDF comment page"
+        );
+        let rects = array(&comment["pdfRects"], "pdfRects")?;
+        ensure!(
+            rects.iter().all(|rect| {
+                page.is_some()
+                    && rect["pageIndex"].as_i64() == page
+                    && ["x", "y", "width", "height"].into_iter().all(|key| {
+                        rect[key]
+                            .as_f64()
+                            .is_some_and(|value| (0.0..=1.0).contains(&value))
+                    })
+            }),
+            "invalid PDF comment rectangle"
+        );
+        let prefix = optional(comment, "textPrefix")?;
+        let suffix = optional(comment, "textSuffix")?;
+        ensure!(
+            quote.is_some()
+                || (page.is_none()
+                    && prefix.is_none()
+                    && suffix.is_none()
+                    && !text.trim().is_empty()),
+            "missing annotation text or quote"
+        );
         let created =
             date(&comment["createdAt"], "comment createdAt")?.context("missing comment date")?;
-        comments.push((text.to_owned(), created));
+        comments.push(ImportedAnnotation {
+            kind: if text.trim().is_empty() {
+                "highlight"
+            } else {
+                "comment"
+            },
+            text: text.to_owned(),
+            created,
+            quote: quote.map(str::to_owned),
+            page,
+        });
     }
     for deleted in array(&data["deletedComments"], "deletedComments")? {
         let id = deleted
@@ -514,6 +601,25 @@ fn parse_record(
         kind != "link" || url.is_some(),
         "link has no supported source URL"
     );
+    let reader_article = if let Some(text) = reader_text {
+        let source = url
+            .context("reader article source URL is missing")?
+            .to_owned();
+        // shortcut: Import plain text without executing source HTML, revisit if the backup exposes a sanitized reader format.
+        let article = ReaderArticle {
+            source_url: source.clone(),
+            final_url: source,
+            text,
+        };
+        ensure!(
+            super::reader_articles::valid_article(&article),
+            "invalid imported reader article"
+        );
+        Some(article)
+    } else {
+        ensure!(reader_hashes.is_empty(), "reader text is missing");
+        None
+    };
     let fallback_title = if title.is_none() && kind == "note" {
         body.lines()
             .map(str::trim)
@@ -573,6 +679,12 @@ fn parse_record(
             Sha256::digest(serde_json::to_vec(&(&fingerprint, hashes))?)
         );
     }
+    if !reader_hashes.is_empty() {
+        fingerprint = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&fingerprint, reader_hashes))?)
+        );
+    }
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"]})
@@ -592,6 +704,7 @@ fn parse_record(
         colors,
         text,
         video_sidecars,
+        reader_article,
         legacy_fingerprint,
         fingerprint_without_text,
         fingerprint,

@@ -20,6 +20,10 @@ New imports preserve a registered PDF thumbnail alongside the original. Agent pr
 
 Video imports preserve the original and any registered PNG thumbnail, JPEG preview strip, and JSON preview metadata in the supported build 144 layout. The Library and WidgetKit snapshot can use the thumbnail. MCP can read the three preview files at their managed URIs. Backup and local replicas retain all four files. The native player does not use the preview strip for scrubbing.
 
+New imports preserve highlight and anchored comment text. For PDF annotations, Scrollable keeps the page and resolves the quote within that page. In notes, it resolves the quote within the rendered text. An ambiguous quote remains visible in the annotation list and has no jump target. PDF rectangles and reference note prefix and suffix hints are validated during import. Scrollable uses its own text anchors for display.
+
+Saved link reader text becomes searchable offline content and stays separate from the user's note. The importer validates the registered HTML, Markdown and metadata sidecars. The current Reader uses plain text and the saved source URL. Product price metadata, HTML styling and original redirect destination are outside this transfer.
+
 ## Evidence and regression
 
 The private synthetic `build144-mixed-backup.zip` contains nine records. Baseline preview accepted one and rejected eight: one PDF for its derived files, six images for color swatches, and one note for a missing title. The revised importer previews nine valid with zero destination captures, then imports nine with no skips or errors. Three are active and six are in Trash. A second import skips all nine.
@@ -30,4 +34,4 @@ To rerun, extract only the trusted `Resurf Library` tree to an owned temporary d
 
 ## Unsupported records and fields
 
-The importer does not extract ZIP archives or download cloud placeholders. It accepts notes, quotes with Markdown, plain links, and supported file, image, PDF, audio, or video records with one original attachment. It rejects unknown file roles, multiple originals, author-linked records, highlight or other unsupported comment fields, and unrecognized organization or lifecycle fields. Empty spaces, space colors and icons, AI metadata, preference mappings, other generated sidecars, and historical deletions are not transferred. Scrollable displays dates at whole-second precision and keeps source timestamps and lifecycle dates in import receipts.
+The importer expects an extracted local folder. It accepts notes, quotes with Markdown, links, and supported file, image, PDF, audio, or video records with one original attachment. It rejects unknown file roles, multiple originals, author-linked records, unsupported comment fields, and unrecognized organization or lifecycle fields. Empty spaces, space colors and icons, AI metadata, preference mappings, other generated sidecars, and historical deletions remain outside this transfer. Scrollable displays dates at whole-second precision and keeps source timestamps and lifecycle dates in import receipts.

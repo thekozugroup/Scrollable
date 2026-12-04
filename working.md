@@ -652,3 +652,11 @@ The 177-test Rust run and strict Clippy passed. The downloaded app's MCP and loc
 ## Video backup import
 
 The Rust importer now keeps the build 144 MP4 and three registered video preview sidecars. The mixed synthetic backup imported 51 of 54 entries, up from 50 in Preview 35. MCP matched the four source file digests and returned the exact preview bytes and MIME types. The native Library and widget snapshot use the imported thumbnail. The two annotated captures and link with reader sidecars remain open. [Import coverage](docs/resurf-vault-import.md#resurf-2x-folder)
+
+## Preview 36 release
+
+[Download Preview 36](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.36). Tag `e91ae76` includes video backup import (`5bd04a8`). The 11,835,147-byte ZIP matched the upload, GitHub digest and production updater download. SHA-256 is `ab178e4ad02b65a5f9e32fe778405674ccbb443a2365e4b2567d8784a07a87a3`. The downloaded app passed strict verification for seven universal executables and packaged MCP and local replica checks. The Rust run passed 178 tests with three opt-in cases ignored. The full native fixture suite also passed with the Preview 35 helper after fixing that runner's display-sort bundle path (`4fc962e`).
+
+## Imported annotations and offline links
+
+The Rust importer now retains note and PDF highlight text and PDF page numbers. The native readers resolved the exact imported Unicode note passage and page 71 PDF passage. Ambiguous quotes remain visible without a jump target. The native vault importer also retained the link's exact 1,123-byte offline article after restoring the capture from Trash. Preview and import accepted all 54 records in this synthetic backup. A retry skipped all 54. The fixed acceptance sample remains **38/52 (73%)**. [Import behavior and limits](docs/resurf-vault-import.md#resurf-2x-folder)

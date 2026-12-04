@@ -874,7 +874,7 @@ impl Store {
                     && super::reader_articles::valid_article(article),
                 "invalid replica reader article"
             );
-            tx.execute("INSERT INTO reader_articles(capture_id,source_url,final_url,text) VALUES (?,?,?,?) ON CONFLICT(capture_id) DO UPDATE SET source_url=excluded.source_url,final_url=excluded.final_url,text=excluded.text", params![id,article.source_url,article.final_url,article.text])?;
+            super::reader_articles::write_reader_article(tx, id, article)?;
         }
         tx.execute("DELETE FROM annotations WHERE capture_id = ?", [id])?;
         for annotation in &payload.annotations {

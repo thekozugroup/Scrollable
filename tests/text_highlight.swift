@@ -48,6 +48,10 @@ struct TextHighlightFixture {
         defer { try? FileManager.default.removeItem(at: staged) }
 
         let passage = "👩🏽‍💻 café e\u{301}"
+        let quoteOnly = ReaderAnnotation(key: "imported", kind: "highlight", text: "", page: nil,
+                                         start: nil, length: nil, quote: passage).anchor!
+        precondition(quoteOnly.resolved(in: "Before \(passage)") == NSRange(location: 7, length: passage.utf16.count))
+        precondition(quoteOnly.resolved(in: "\(passage) and \(passage)") == nil)
         let original = "# Synthetic note\n\n\(InlineNoteImage.Width.medium.marker)\n\nBefore **\(passage)** and [a link](https://example.invalid)."
         let edited = "Inserted paragraph 🧪\n\n" + original
         try await model.persistDraft(["title": "Text highlight fixture", "kind": "note", "body": original,

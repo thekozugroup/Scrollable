@@ -51,6 +51,15 @@ pub(super) fn stored_reader_article(db: &Connection, id: &str) -> Result<Option<
     .map_err(Into::into)
 }
 
+pub(super) fn write_reader_article(
+    tx: &Transaction<'_>,
+    id: &str,
+    article: &ReaderArticle,
+) -> Result<()> {
+    tx.execute("INSERT INTO reader_articles(capture_id,source_url,final_url,text) VALUES (?,?,?,?) ON CONFLICT(capture_id) DO UPDATE SET source_url=excluded.source_url,final_url=excluded.final_url,text=excluded.text", params![id,article.source_url,article.final_url,article.text])?;
+    Ok(())
+}
+
 impl Store {
     pub(super) fn article(&self, db: &Connection, id: &str) -> Result<Option<ReaderArticle>> {
         let capture = self.read(db, id)?;
@@ -84,8 +93,7 @@ impl Store {
             !article.text.trim().is_empty(),
             "reader article text is empty"
         );
-        tx.execute("INSERT INTO reader_articles(capture_id,source_url,final_url,text) VALUES (?,?,?,?) ON CONFLICT(capture_id) DO UPDATE SET source_url=excluded.source_url,final_url=excluded.final_url,text=excluded.text", params![id,article.source_url,article.final_url,article.text])?;
-        Ok(())
+        write_reader_article(tx, id, article)
     }
 
     pub(super) fn save_article(&self, args: &Map<String, Value>) -> Result<Value> {

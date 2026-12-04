@@ -11,8 +11,9 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
 
     var id: String { key }
     var anchor: ReaderAnchor? {
-        guard let start, let length, let quote else { return nil }
-        return ReaderAnchor(page: page, range: NSRange(location: start, length: length), quote: quote)
+        guard let quote, !quote.isEmpty else { return nil }
+        let range = start.flatMap { start in length.map { NSRange(location: start, length: $0) } }
+        return ReaderAnchor(page: page, range: range, quote: quote)
     }
 
     var color: NSColor {
@@ -23,10 +24,10 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
 struct ReaderAnchor: Equatable {
     // Page indexes are zero-based. Ranges use UTF-16 offsets in the page or article.
     let page: Int?
-    let range: NSRange
+    let range: NSRange?
     let quote: String
 
-    init(page: Int?, range: NSRange, quote: String) {
+    init(page: Int?, range: NSRange?, quote: String) {
         self.page = page
         self.range = range
         self.quote = quote
@@ -41,9 +42,9 @@ struct ReaderAnchor: Equatable {
     }
 
     func resolved(in source: String) -> NSRange? {
-        guard range.location >= 0, range.length > 0, !quote.isEmpty else { return nil }
+        guard !quote.isEmpty else { return nil }
         let text = source as NSString
-        if Self.isValid(range, in: text), text.substring(with: range) == quote { return range }
+        if let range, Self.isValid(range, in: text), text.substring(with: range) == quote { return range }
         // Reattach shifted text only when the quote uniquely identifies the passage.
         let first = text.range(of: quote, options: .literal)
         guard Self.isValid(first, in: text) else { return nil }
@@ -212,8 +213,8 @@ struct AnnotatedReader<Surface: View>: View {
         var args: [String: Any] = ["id": itemID, "kind": kind, "text": text]
         if let anchor {
             args["page"] = anchor.page
-            args["start"] = anchor.range.location
-            args["length"] = anchor.range.length
+            args["start"] = anchor.range?.location
+            args["length"] = anchor.range?.length
             args["quote"] = anchor.quote
         }
         mutate(errorPrefix: "Could not save annotation.") {

@@ -40,7 +40,8 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
         "content":{"notePath":"note.md"},
         "files":[{"kind":"note","path":"note.md","sizeBytes":body.len(),
                   "checksum":format!("sha256:{:x}",Sha256::digest(body))}],
-        "comments":[{"id":"sample","text":"A comment","source":"user","createdAt":time}]
+        "comments":[{"id":"sample","text":"A comment","source":"user","createdAt":time},
+                    {"id":"highlight","text":"","quote":"Original note","textPrefix":"# ","textSuffix":"\n","source":"user","createdAt":time}]
     });
     let path = folder.join("capture.json");
     write_json(&path, &row)?;
@@ -78,6 +79,10 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
         store.call("annotations", &json!({"id":"cap_A"}))?[0]["text"],
         "A comment"
     );
+    let annotations = store.call("annotations", &json!({"id":"cap_A"}))?;
+    assert_eq!(annotations[1]["kind"], "highlight");
+    assert_eq!(annotations[1]["quote"], "Original note");
+    assert!(annotations[1]["start"].is_null());
 
     let local = store.call("update", &json!({"id":"cap_A","title":"Keep edit"}))?;
     assert!(local["updated_at"].as_i64() > imported["updated_at"].as_i64());
@@ -94,7 +99,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
             .as_array()
             .unwrap()
             .len(),
-        1
+        2
     );
     let older = fixture.join("Library/2026/12/cap_D");
     fs::create_dir_all(&older)?;
@@ -220,6 +225,64 @@ fn imports_video_and_preserves_its_verified_preview_files() -> Result<()> {
     }
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
     fs::write(capture.join("files/preview-strip-640.json"), b"{}")?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    Ok(())
+}
+
+#[test]
+fn imported_offline_reader_text_survives_trash_restore_and_replica() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    write_json(
+        &shared.join("vault.json"),
+        &json!({
+            "schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}
+        }),
+    )?;
+    let capture = source.join("Library/2026/12/cap_Link");
+    fs::create_dir_all(capture.join("files"))?;
+    let text = "Offline article contains lupine.\n";
+    let html = "<article>Offline article contains lupine.</article>";
+    let time = "2026-12-03T20:50:37.585Z";
+    let url = "https://example.invalid/article";
+    fs::write(capture.join("files/reader.txt"), text)?;
+    fs::write(capture.join("files/reader.html"), html)?;
+    write_json(
+        &capture.join("capture.json"),
+        &json!({
+            "schemaVersion":1,"id":"cap_Link","type":"link","title":"Synthetic saved link",
+            "createdAt":time,"source":{"url":url},"organization":{},"state":{"deletedAt":time},
+            "content":{"notePath":"note.md","productPrice":{"source":"pageMetadata"}},
+            "files":[{"kind":"readerText","path":"files/reader.txt","sizeBytes":text.len()},
+                     {"kind":"readerHtml","path":"files/reader.html","sizeBytes":html.len()}]
+        }),
+    )?;
+    let store = Store::open(&root.path().join("destination"))?;
+    let args = json!({"path":source});
+    let imported = store.call("resurf_import", &args)?;
+    assert_eq!(imported["imported"], 1, "{imported}");
+    let id = json!({"id":"cap_Link"});
+    assert!(store.call("reader_article", &id).is_err());
+    let replica = Store::open(&root.path().join("replica"))?;
+    let shared = root.path().join("exchange");
+    fs::create_dir(&shared)?;
+    store.call("sync", &json!({"path":shared}))?;
+    replica.call("sync", &json!({"path":shared}))?;
+    replica.call("update", &json!({"id":"cap_Link","trashed":false}))?;
+    assert_eq!(
+        replica.call("reader_article", &id)?,
+        json!({"source_url":url,"final_url":url,"text":text})
+    );
+    assert_eq!(
+        replica.call("list", &json!({"query":"lupine"}))?[0]["id"],
+        "cap_Link"
+    );
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    let altered = text.replace("lupine", "orchid");
+    assert_eq!(altered.len(), text.len());
+    fs::write(capture.join("files/reader.txt"), altered)?;
     assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
     Ok(())
 }

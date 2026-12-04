@@ -55,6 +55,10 @@ struct PDFRoundTrip {
               let selection = CapturePDFView.selection(for: annotation, in: reopened) else { fatalError("annotation restore") }
         precondition(selection.string == "synthetic anchor passage")
         precondition(selection.pages.count == 1 && reopened.index(for: selection.pages[0]) == 70)
+        let quoteOnly = ReaderAnnotation(key: "imported", kind: "highlight", text: "", page: 70,
+                                         start: nil, length: nil, quote: "synthetic anchor passage")
+        let imported = CapturePDFView.selection(for: quoteOnly, in: reopened)
+        precondition(imported?.string == selection.string && imported?.pages.first == selection.pages.first)
         let view = PDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 500))
         view.document = reopened
         let controls = PDFReaderControls()
