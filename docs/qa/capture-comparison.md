@@ -43,3 +43,9 @@ Separately, clicking **Create Capture** in the signed universal build 10 opened 
 ## Global capture panel measurements
 
 At the observed display scale the build 144 dialog occupied about 380 × 213 points, excluding its shadow. The header occupied the first 40 points, with the close control centered near (358, 20). Note, Quote and Link occupied the first row of a three-column grid. Media, Voice and Screenshot occupied the second row. The tile centers were approximately x = 63, 190 and 317 and y = 74 and 142. The footer began near y = 177, with Search and Open App centered near x = 98 and 288. Note was selected initially. The observed key labels included N for Note, F for Search, O for Open App and Esc to close. The remaining key labels were not verified.
+
+## Signed universal Preview 11
+
+With the task-owned blank TextEdit document frontmost, a session-level Command-Shift-C opened **Quick Capture**. macOS reported a separate 380 × 213 pt window on layer 3 alongside the existing 1280 × 800 pt Library window on layer 0. The two rows contained Note, Quote, Link and Media, Voice, Screenshot, respectively. Search and Open App occupied the footer. Accessibility exposed eight actions plus Close, with keys N, Q, L, M, V, S, F, and O. Escape removed the panel from both accessibility and the settled on-screen window list.
+
+A second session shortcut opened the panel again. The accessibility button click returned an error, so N opened the separate **New Note** window. Clicking **Cancel** closed it and left the Library at 0 captures. Library Command-N still opened the five-action popover with Note, Quote, Link, Media, and Record.
