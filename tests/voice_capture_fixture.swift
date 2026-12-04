@@ -49,6 +49,20 @@ struct VoiceCaptureFixture {
         precondition(!panel.isVisible && !panel.isKeyWindow)
 
         try makeAudio(file)
+        let escaped = VoiceCaptureSession(url: file) { _ in preconditionFailure("Escape must not import") }
+        let escapeRecorder = SyntheticRecorder()
+        escaped.start(escapeRecorder)
+        let escapeHost = NSHostingView(rootView: VoiceCaptureControls(session: escaped))
+        panel.contentView = escapeHost
+        escapeHost.layoutSubtreeIfNeeded()
+        let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53)!
+        precondition(escapeHost.performKeyEquivalent(with: escape))
+        precondition(escaped.phase == .closed && escapeRecorder.stops == 1)
+        precondition(!FileManager.default.fileExists(atPath: file.path))
+
+        try makeAudio(file)
         let discarded = VoiceCaptureSession(url: file) { _ in preconditionFailure("Close must not import") }
         let discardedRecorder = SyntheticRecorder()
         discarded.start(discardedRecorder)
@@ -166,6 +180,9 @@ struct VoiceCaptureFixture {
         precondition(captures.count == 1 && captures[0].spaces == [space])
         let imported = try Data(contentsOf: URL(fileURLWithPath: captures[0].file!))
         precondition(imported == original)
+        precondition(captures[0].kind == "audio")
+        let reopened = try AVAudioFile(forReading: URL(fileURLWithPath: captures[0].file!))
+        precondition(reopened.length == 800 && reopened.processingFormat.sampleRate == 8_000)
         let empty = try await VaultRPC.call("count", [:], vault: other)
         precondition(String(decoding: empty, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "0")
         print("Failed RPC retained audio; retry stored exact bytes in the original vault and Space")
