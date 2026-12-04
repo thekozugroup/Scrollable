@@ -47,6 +47,9 @@ enum GlobalCaptureAction: String, CaseIterable {
 
 @MainActor
 final class GlobalCapturePanel: NSPanel {
+    var onBack: (() -> Void)?
+    var onDismiss: (() -> Void)?
+    var onPickerKey: ((Character) -> Bool)?
     init(content: NSView, isDraft: Bool = false) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: isDraft ? 510 : 380, height: isDraft ? 480 : 213),
                    styleMask: isDraft ? [.titled, .closable, .utilityWindow, .nonactivatingPanel]
@@ -66,7 +69,23 @@ final class GlobalCapturePanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
-    override func cancelOperation(_ sender: Any?) { orderOut(sender) }
+    override func cancelOperation(_ sender: Any?) {
+        if let onBack { onBack() } else { orderOut(sender); onDismiss?() }
+    }
+
+    override func close() { super.close(); onDismiss?() }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if onBack != nil && ((event.keyCode == 53 && flags.isEmpty) || (event.charactersIgnoringModifiers == "[" && flags == .command)) {
+                onBack?()
+                return
+            }
+            if flags.isEmpty, let key = event.charactersIgnoringModifiers?.lowercased().first, onPickerKey?(key) == true { return }
+        }
+        super.sendEvent(event)
+    }
 }
 
 @MainActor
@@ -74,6 +93,13 @@ final class GlobalCaptureController {
     private let model: LibraryModel
     private let openLibrary: (String?) -> Void
     private var panel: GlobalCapturePanel?
+    private var draftWindows: [String: GlobalCapturePanel] = [:]
+    private var draftVault: URL?
+    private var draftGenerations: [String: UUID] = [:]
+
+    static func pickerAction(for key: Character) -> GlobalCaptureAction? {
+        GlobalCaptureAction.allCases.first { $0.key == key }
+    }
 
     init(model: LibraryModel, openLibrary: @escaping (String?) -> Void) {
         self.model = model
@@ -81,8 +107,21 @@ final class GlobalCaptureController {
     }
 
     func show() {
+        discardDrafts()
+        showPicker()
+    }
+
+    private func showPicker() {
         if panel == nil {
             panel = GlobalCapturePanel(content: Self.picker { [weak self] action in self?.choose(action) })
+            panel?.onDismiss = { [weak self] in self?.discardDrafts() }
+            panel?.onPickerKey = { [weak self] key in
+                guard let self else { return false }
+                if key == "c" { self.panel?.orderOut(nil); self.discardDrafts(); QuickCaptureMenu.color(model: self.model); return true }
+                guard let action = Self.pickerAction(for: key) else { return false }
+                self.choose(action)
+                return true
+            }
         }
         guard let panel else { return }
         if !panel.isVisible {
@@ -101,11 +140,22 @@ final class GlobalCaptureController {
         panel?.orderOut(nil)
         switch action.destination {
         case let .draft(kind):
+            if draftVault != nil && draftVault != model.vault { discardDrafts() }
+            if let existing = draftWindows[kind] { existing.makeKeyAndOrderFront(nil); return }
             let target = model.vault
+            draftVault = target
+            let generation = UUID()
+            draftGenerations[kind] = generation
             var draft = CaptureDraft()
             draft.kind = kind
             draft.spaces = model.space.map { [$0] } ?? []
             let window = GlobalCapturePanel(content: NSView(), isDraft: true)
+            window.onBack = { [weak self, weak window] in window?.orderOut(nil); self?.showPicker() }
+            window.onDismiss = { [weak self] in
+                guard self?.draftGenerations[kind] == generation else { return }
+                self?.draftWindows.removeValue(forKey: kind)
+                self?.draftGenerations.removeValue(forKey: kind)
+            }
             window.title = "New \(action.title)"
             window.contentView = NSHostingView(rootView: CaptureEditor(
                 draft: draft, spaces: model.spaceRows, close: { [weak window] in window?.close() },
@@ -116,8 +166,7 @@ final class GlobalCaptureController {
                     try await model.persistDraft(fields, id: nil)
                 }
             ))
-            draftWindows = draftWindows.filter(\.isVisible)
-            draftWindows.append(window)
+            draftWindows[kind] = window
             window.center()
             window.makeKeyAndOrderFront(nil)
         case .media:
@@ -129,7 +178,13 @@ final class GlobalCaptureController {
         }
     }
 
-    private var draftWindows: [GlobalCapturePanel] = []
+    private func discardDrafts() {
+        let windows = Array(draftWindows.values)
+        draftWindows.removeAll()
+        draftGenerations.removeAll()
+        draftVault = nil
+        for window in windows { window.onDismiss = nil; window.close() }
+    }
 }
 
 private final class GlobalCapturePicker: NSView {

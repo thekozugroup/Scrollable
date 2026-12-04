@@ -55,3 +55,9 @@ The Note control exposed AXButton and AXPress. A native AXPress returned AX erro
 ## Signed Preview 12 Note accessibility action
 
 The global panel's Note control reported role **AXButton**. Listing actions returned 0 with **AXPress**. Performing that native action returned 0 and opened a separate **New Note** window. Clicking **Cancel** closed it. The disposable vault contained zero capture rows at shutdown.
+
+## Picker keyboard implementation check
+
+The global panel routes unmodified N, Q, L, M, V, S, F and O key-down events to the corresponding actions and C to the existing color sampler without adding a tile. In a draft, Escape or Command-[ returns to the picker while retaining that draft window; dismissing the picker or beginning a new capture session discards the unsaved draft. The draft retains the vault selected when it opened, and saving refuses a changed vault.
+
+A non-foreground AppKit fixture passed synthetic `NSPanel.sendEvent` key-down events for the letter keys and both draft-back shortcuts, and checked that closing invokes a separate dismissal callback. Existing direct button and `performKeyEquivalent` checks also passed. These are in-process synthetic events, not physical keyboard delivery, and do not establish the Preview 13 foreground behavior. Editing a draft, returning, reopening it, then dismissing or saving it still needs a paired foreground check with an isolated vault. No GUI lease was used for this fixture.

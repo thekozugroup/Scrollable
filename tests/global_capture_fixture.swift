@@ -64,14 +64,31 @@ enum GlobalCaptureFixture {
             precondition(chosen.last == action)
         }
         precondition(view.performKeyEquivalent(with: keyEvent("\u{1b}")))
+        var routed: [Character] = []
+        panel.onPickerKey = { key in routed.append(key); return GlobalCaptureController.pickerAction(for: key) != nil || key == "c" }
+        for key in ["n", "q", "l", "m", "v", "s", "f", "o", "c"] {
+            panel.sendEvent(keyEvent(key))
+        }
+        precondition(routed == Array("nqlmvsfoc"))
+        precondition(GlobalCaptureController.pickerAction(for: "n") == .note)
+        var backCount = 0
+        var closeCount = 0
+        let draftPanel = GlobalCapturePanel(content: NSView(), isDraft: true)
+        draftPanel.onBack = { backCount += 1 }
+        draftPanel.onDismiss = { closeCount += 1 }
+        draftPanel.sendEvent(keyEvent("\u{1b}", keyCode: 53))
+        draftPanel.sendEvent(keyEvent("[", modifiers: .command))
+        precondition(backCount == 2 && closeCount == 0)
+        draftPanel.close()
+        precondition(closeCount == 1)
         panel.cancelOperation(nil)
         precondition(!panel.isVisible)
         print("Global capture panel layout, button and keyboard routing, and draft validation passed")
     }
 
-    private static func keyEvent(_ key: String) -> NSEvent {
-        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+    private static func keyEvent(_ key: String, modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
                          windowNumber: 0, context: nil, characters: key,
-                         charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
+                         charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode)!
     }
 }
