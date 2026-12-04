@@ -161,3 +161,7 @@ A second fresh index read six active notes from the same hash-checked loopback i
 | 0.75 | None |
 
 The query was held constant while changing the setting. The product cutoff for the truncated Careful repair note lies between the measured 0.74 and 0.75 settings. The threshold value is an observed control value, and its relation to raw vector scores remains unverified. The threshold returned to 0.75, meaning search returned to Off, the downloaded model was removed and all six synthetic notes moved to recoverable Trash.
+
+### Candidate score comparison across both corpora
+
+The shipped Apple ranker reproduced all eleven complete-note expectations and five of the six truncated-note observations. Both bicycle passages produced the same peak Apple word similarity for `bike` (0.343158). Testing the word-vector centroid and the whole-passage sentence score also favored the truncated note. Contextual scores at the best matching word favored the complete note (0.628466 versus 0.609498), but a cutoff between them removed both measured `woodland` matches. Requiring support from a second distinct word reduced complete-corpus agreement to nine of eleven. The independent public model comparison likewise found no configuration that matched both corpora. The shipped ranking stays in use. [Public model comparison](embeddinggemma-public-replay.md#both-build-144-corpora)

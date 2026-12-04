@@ -8,6 +8,8 @@ struct Suggestions {
     summary: Option<String>,
     tags: Option<Vec<String>>,
     space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spaces: Option<Vec<String>>,
 }
 
 impl Suggestions {
@@ -16,6 +18,7 @@ impl Suggestions {
             && self.summary.is_none()
             && self.tags.as_ref().is_none_or(Vec::is_empty)
             && self.space.is_none()
+            && self.spaces.as_ref().is_none_or(Vec::is_empty)
     }
 
     fn validate(&self) -> Result<()> {
@@ -45,6 +48,18 @@ impl Suggestions {
         }
         if let Some(space) = &self.space {
             ensure!(valid(space, 3_000), "invalid suggested Space");
+        }
+        if let Some(spaces) = &self.spaces {
+            ensure!(
+                self.space.is_none(),
+                "space and spaces are mutually exclusive"
+            );
+            ensure!(
+                (1..=2).contains(&spaces.len())
+                    && spaces.iter().all(|space| valid(space, 3_000))
+                    && (spaces.len() < 2 || !spaces[0].eq_ignore_ascii_case(&spaces[1])),
+                "invalid suggested Spaces"
+            );
         }
         ensure!(!self.empty(), "the provider returned no usable suggestions");
         Ok(())
@@ -103,8 +118,18 @@ impl Store {
                     proposal.to_string().len() <= 16_384,
                     "suggestions are too large"
                 );
-                let suggestions: Suggestions = serde_json::from_value(proposal.clone())?;
+                let mut suggestions: Suggestions = serde_json::from_value(proposal.clone())?;
                 suggestions.validate()?;
+                if suggestions
+                    .spaces
+                    .as_ref()
+                    .is_some_and(|spaces| spaces.len() == 1)
+                {
+                    suggestions.space = suggestions
+                        .spaces
+                        .take()
+                        .and_then(|mut spaces| spaces.pop());
+                }
                 let review_id = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| {
                     row.get::<_, String>(0)
                 })?;
@@ -133,6 +158,26 @@ impl Store {
                         .context("suggestion fields are required")?;
                     ensure!((1..=3).contains(&fields.len()), "select 1 to 3 suggestions");
                     let keyword = optional(args, "keyword")?;
+                    let selected_spaces = args
+                        .get("spaces")
+                        .map(|value| value.as_array().context("spaces must be an array"))
+                        .transpose()?;
+                    if let Some(selected) = selected_spaces {
+                        ensure!(
+                            fields
+                                .iter()
+                                .filter(|field| field.as_str() == Some("space"))
+                                .count()
+                                == 1,
+                            "spaces requires one space field"
+                        );
+                        ensure!(
+                            (1..=2).contains(&selected.len())
+                                && selected.iter().all(Value::is_string)
+                                && (selected.len() < 2 || selected[0] != selected[1]),
+                            "select 1 to 2 distinct Spaces"
+                        );
+                    }
                     ensure!(
                         keyword.is_none()
                             || fields
@@ -178,11 +223,37 @@ impl Store {
                                 patch.insert("add_tags".into(), serde_json::to_value(accepted)?);
                             }
                             Some("space") => {
-                                let name =
-                                    suggestions.space.take().context("no suggested Space")?;
-                                let space = lookup_space_label(&tx, &name)?
-                                    .context("the suggested Space no longer exists")?;
-                                patch.insert("add_spaces".into(), serde_json::json!([space]));
+                                let mut names = suggestions
+                                    .spaces
+                                    .take()
+                                    .or_else(|| suggestions.space.take().map(|name| vec![name]))
+                                    .context("no suggested Space")?;
+                                let accepted = if let Some(selected) = selected_spaces {
+                                    let mut accepted = Vec::new();
+                                    for value in selected {
+                                        let index = names
+                                            .iter()
+                                            .position(|name| Some(name.as_str()) == value.as_str())
+                                            .context("Space is no longer suggested")?;
+                                        accepted.push(names.remove(index));
+                                    }
+                                    accepted
+                                } else {
+                                    std::mem::take(&mut names)
+                                };
+                                let spaces = accepted
+                                    .iter()
+                                    .map(|name| {
+                                        lookup_space_label(&tx, name)?
+                                            .context("the suggested Space no longer exists")
+                                    })
+                                    .collect::<Result<Vec<_>>>()?;
+                                if names.len() == 1 {
+                                    suggestions.space = names.pop();
+                                } else if !names.is_empty() {
+                                    suggestions.spaces = Some(names);
+                                }
+                                patch.insert("add_spaces".into(), serde_json::to_value(spaces)?);
                             }
                             _ => bail!("unsupported suggestion field"),
                         }

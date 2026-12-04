@@ -121,3 +121,83 @@ fn stale_review_and_invalid_space_cannot_overwrite_capture() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn two_spaces_can_be_applied_individually_and_fail_atomically() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    for name in ["Design", "Research"] {
+        store.call("add_space", &json!({"name":name}))?;
+    }
+    let capture = store.call("save", &json!({"title":"Original","body":"Keep"}))?;
+    let id = &capture["id"];
+    let state = || store.call("ai_review", &json!({"id":id}));
+    let save = |suggestions| {
+        store.call(
+            "save_ai_review",
+            &json!({"id":id,"if_version":state()?["version"],"suggestions":suggestions}),
+        )
+    };
+    for spaces in [
+        json!([]),
+        json!(["Design", "design"]),
+        json!(["Design", "Research", "Third"]),
+        json!([" "]),
+    ] {
+        assert!(save(json!({"spaces":spaces})).is_err());
+    }
+    assert!(save(json!({"space":"Design","spaces":["Research"]})).is_err());
+    let review = save(
+        json!({"title":"Suggested","summary":"Summary","tags":["tag"],"spaces":["Design","Research"]}),
+    )?;
+    let apply = |review: &serde_json::Value, fields, spaces| {
+        store.call(
+            "apply_ai_review",
+            &json!({"id":id,"review_id":review["id"],"fields":fields,"spaces":spaces}),
+        )
+    };
+    assert!(apply(
+        &review,
+        json!(["title", "space"]),
+        json!(["Design", "Unknown"])
+    )
+    .is_err());
+    assert!(apply(&review, json!(["title"]), json!(["Design"])).is_err());
+    assert_eq!(state()?["review"], review);
+    assert_eq!(store.call("read", &json!({"id":id}))?["title"], "Original");
+    let remaining = apply(&review, json!(["space"]), json!(["Design"]))?;
+    assert_eq!(remaining["suggestions"]["space"], "Research");
+    assert!(remaining["suggestions"].get("spaces").is_none());
+    assert_eq!(remaining["suggestions"]["title"], "Suggested");
+    assert_eq!(remaining["suggestions"]["summary"], "Summary");
+    assert_eq!(remaining["suggestions"]["tags"], json!(["tag"]));
+    assert!(apply(&review, json!(["space"]), json!(["Research"])).is_err());
+    let after = apply(&remaining, json!(["space"]), json!(["Research"]))?;
+    let result = store.call("read", &json!({"id":id}))?;
+    assert_eq!(result["spaces"], json!(["Design", "Research"]));
+    assert_eq!(result["body"], "Keep");
+    assert_eq!(after["suggestions"]["title"], "Suggested");
+    Ok(())
+}
+
+#[test]
+fn two_spaces_apply_all_or_fail_together_when_one_is_missing() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    store.call("add_space", &json!({"name":"Design"}))?;
+    let capture = store.call("save", &json!({"title":"Original"}))?;
+    let id = &capture["id"];
+    let version = store.call("capture_version", &json!({"id":id}))?;
+    let review = store.call("save_ai_review", &json!({"id":id,"if_version":version,"suggestions":{"title":"Suggested","spaces":["Design","Research"]}}))?;
+    let apply = json!({"id":id,"review_id":review["id"],"fields":["title","space"]});
+    assert!(store.call("apply_ai_review", &apply).is_err());
+    assert_eq!(store.call("read", &json!({"id":id}))?["title"], "Original");
+    assert_eq!(store.call("read", &json!({"id":id}))?["spaces"], json!([]));
+    store.call("add_space", &json!({"name":"Research"}))?;
+    store.call("apply_ai_review", &apply)?;
+    assert_eq!(
+        store.call("read", &json!({"id":id}))?["spaces"],
+        json!(["Design", "Research"])
+    );
+    Ok(())
+}

@@ -26,9 +26,10 @@ struct CaptureAIReview: Decodable {
     let stale: Bool
     let suggestions: CaptureAISuggestions
 
-    func apply(_ fields: [String], keyword: String? = nil, to captureID: String, in vault: URL) async throws -> Self? {
+    func apply(_ fields: [String], keyword: String? = nil, spaces: [String]? = nil, to captureID: String, in vault: URL) async throws -> Self? {
         var arguments: [String: Any] = ["id": captureID, "review_id": id, "fields": fields]
         arguments["keyword"] = keyword
+        arguments["spaces"] = spaces
         let data = try await VaultRPC.call("apply_ai_review", arguments, vault: vault)
         return try JSONDecoder().decode(Self?.self, from: data)
     }

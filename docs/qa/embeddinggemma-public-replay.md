@@ -20,3 +20,16 @@ The [Google model card](https://huggingface.co/google/embeddinggemma-2) recommen
 The 0.75 column is a direct cosine cutoff applied by this experiment. It is not known whether the reference slider represents the same score or whether its lexical and indexing pipeline changes the observed results. Thus four of six empty/nonempty outcomes match, but the bicycle and woodland results do not. This is not a parity pass.
 
 Single un-warmed observations: engine creation 0.439 s; each of six document embeddings 0.029–0.036 s; each query 0.029 s. `/usr/bin/time -l` reported 1.64 s total, maximum resident set 831,356,928 bytes and peak memory footprint 412,206,520 bytes for the Python process including the runtime and model. These are not controlled benchmarks and include memory mapping and process overhead; no GPU or image inference was exercised.
+
+## Both Build 144 corpora
+
+The same pinned runtime and model embedded both six-note corpora after checking all twelve Markdown hashes. The probe tried the model-card and LiteRT guide prefixes plus unprefixed text, each with whole notes, trimmed notes, and trimmed paragraphs. It took the largest paragraph score per capture and added the verified lexical hits. At cutoff 0.75 the strongest settings for each corpus were:
+
+| Input and prefixes | Truncated corpus | Complete corpus |
+| --- | ---: | ---: |
+| Model card, whole notes | 5/6 | 8/11 |
+| Model card, paragraphs | 5/6 | 11/11 |
+| LiteRT guide, whole notes | 4/6 | 10/11 |
+| No prefix, whole notes | 4/6 | 10/11 |
+
+The model-card paragraph probe scored Careful repair at 0.755872 on the truncated note and 0.750756 on the complete note for `bike`. No common cutoff could exclude only the higher of those scores. Benchmarked configurations used text only. The solution retains the shipped ranker.

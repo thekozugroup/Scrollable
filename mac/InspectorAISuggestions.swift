@@ -31,13 +31,16 @@ struct InspectorAISuggestions: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Use suggested title: \(title)")
                     }
-                    if let space = suggestions.space {
-                        Text("Suggested Space").font(.headline)
-                        Button { accept("space", review: review) } label: {
-                            Label(space, systemImage: "folder.badge.plus")
+                    let spaces = suggestions.suggestedSpaces
+                    if !spaces.isEmpty {
+                        Text(spaces.count == 1 ? "Suggested Space" : "Suggested Spaces").font(.headline)
+                        ForEach(spaces, id: \.self) { space in
+                            Button { accept("space", space: space, review: review) } label: {
+                                Label(space, systemImage: "folder.badge.plus")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Add to suggested Space: \(space)")
                         }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Add to suggested Space: \(space)")
                     }
                     if let tags = suggestions.tags, !tags.isEmpty {
                         Text("Suggested keywords").font(.headline)
@@ -68,14 +71,14 @@ struct InspectorAISuggestions: View {
         }
     }
 
-    private func accept(_ field: String, keyword: String? = nil, review: CaptureAIReview) {
+    private func accept(_ field: String, keyword: String? = nil, space: String? = nil, review: CaptureAIReview) {
         let vault = model.vault, library = model.spaceDragLibrary
         applying = true
         error = nil
         Task {
             defer { applying = false }
             do {
-                let remaining = try await review.apply([field], keyword: keyword, to: item.id, in: vault)
+                let remaining = try await review.apply([field], keyword: keyword, spaces: space.map { [$0] }, to: item.id, in: vault)
                 guard library == model.spaceDragLibrary else { return }
                 self.review = remaining
                 model.refresh()

@@ -79,13 +79,18 @@ struct AIProviderFixtures {
             let answer = try provider.answer(JSONSerialization.data(withJSONObject: response))
             let result = try CaptureAISuggestions.parse(answer, spaces: fixture.spaces)
             precondition(result.title == "Revised" && result.summary == "Short summary")
-            precondition(result.tags == ["fixture"] && result.space == "Research")
+            precondition(result.tags == ["fixture"] && result.suggestedSpaces == ["Research"])
             precondition((try? provider.answer(Data("{}".utf8))) == nil)
             print("\(provider.rawValue): request and response passed")
         }
         let rejected = try CaptureAISuggestions.parse(" ```json\n\(reply)\n``` ", spaces: [])
-        precondition(rejected.space == nil && rejected.title == "Revised")
+        precondition(rejected.suggestedSpaces.isEmpty && rejected.title == "Revised")
         precondition((try? CaptureAISuggestions.parse("not JSON", spaces: [])) == nil)
+        let replyWithSpaces = #"{"spaces":["Unknown","Research","Research","Inbox","Archive"]}"#
+        let two = try CaptureAISuggestions.parse(replyWithSpaces, spaces: ["Research", "Inbox", "Archive"])
+        precondition(two.suggestedSpaces == ["Research", "Inbox"])
+        let decoded = try JSONDecoder().decode(CaptureAISuggestions.self, from: JSONEncoder().encode(two))
+        precondition(decoded.suggestedSpaces == two.suggestedSpaces)
         var writing = CaptureWritingPreferences()
         writing.title = "Use the typeface name."
         writing.tags = "   "

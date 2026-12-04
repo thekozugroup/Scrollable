@@ -61,3 +61,9 @@ With an ordinary synthetic Space present, the loopback Ollama fixture received o
 Clicking the chip increased the Space count to one and left the AI title and both keywords pending. In **Add tags**, creating the suggested tag converted only that keyword. The second keyword and the AI title stayed pending. Editing the title and pressing Return removed the AI marker. Build 144 inserted the title as a heading and preserved the original paragraph. Preview 49 performed all three independent actions and stores the accepted title apart from the Markdown body.
 
 The synthetic note was moved to recoverable Trash. Its test Space and tag remain in the reference library for the recorded comparison. The fixture model was disconnected, AI features returned to On with no selected model, and the loopback server and its scratch directory were removed.
+
+## Two independent Space suggestions
+
+Build 144 passed both synthetic ordinary Spaces to the loopback provider. The provider proposed both for a single synthetic note. Choosing Saffron filed it into that Space and left Indigo available as a suggestion. Choosing Indigo added the second membership. The AI title and unconverted keyword stayed visible. The Ollama fixture was disconnected, the initial AI switch was restored, and both synthetic notes from the session went to recoverable Trash. The two empty fixture Spaces remain in the reference library.
+
+Scrollable accepts up to two allowed Space names. The inspector applies one at a time. The review sheet lets you select either or both. Rust validates selected names at application time and rejects stale or missing destinations before modifying the capture. Existing one-Space reviews remain readable.

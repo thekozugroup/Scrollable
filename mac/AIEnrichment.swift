@@ -20,15 +20,15 @@ struct CaptureAIActionView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var accepted: Set<Field> = []
+    @State private var acceptedSpaces: Set<String> = []
 
     private enum Field: String, CaseIterable {
-        case title, tags, space
+        case title, tags
 
         var label: String {
             switch self {
             case .title: "Replace title"
             case .tags: "Add tags"
-            case .space: "Add to existing Space"
             }
         }
     }
@@ -75,7 +75,7 @@ struct CaptureAIActionView: View {
                         .disabled(saving)
                     Button("Apply Selected Suggestions") { changeReview(review, discard: false) }
                         .buttonStyle(.borderedProminent)
-                        .disabled(saving || review.stale || accepted.isEmpty || current != item)
+                        .disabled(saving || review.stale || (accepted.isEmpty && acceptedSpaces.isEmpty) || current != item)
                 } else if enabled {
                     if pending != nil { ProgressView().controlSize(.small) }
                     Button("Send to \(provider.rawValue)") { send(request) }
@@ -138,8 +138,7 @@ struct CaptureAIActionView: View {
                 Text("Saved suggestions").font(.headline)
                 let values: [Field: String] = [
                     .title: suggestions.title,
-                    .tags: suggestions.tags?.isEmpty == false ? suggestions.tags?.joined(separator: ", ") : nil,
-                    .space: suggestions.space
+                    .tags: suggestions.tags?.isEmpty == false ? suggestions.tags?.joined(separator: ", ") : nil
                 ].compactMapValues { $0 }
                 ForEach(Field.allCases, id: \.self) { field in
                     if let value = values[field] {
@@ -149,6 +148,12 @@ struct CaptureAIActionView: View {
                         ))
                         Text(verbatim: value).textSelection(.enabled)
                     }
+                }
+                ForEach(suggestions.suggestedSpaces, id: \.self) { space in
+                    Toggle("Add to existing Space: \(space)", isOn: Binding(
+                        get: { acceptedSpaces.contains(space) },
+                        set: { if $0 { acceptedSpaces.insert(space) } else { acceptedSpaces.remove(space) } }
+                    ))
                 }
                 if let summary = suggestions.summary {
                     Text("Suggested Summary").font(.headline)
@@ -196,14 +201,15 @@ struct CaptureAIActionView: View {
         guard enabled, !saving, let vault, vault == model.vault, discard || current == item else { return }
         saving = true
         error = nil
-        let fields = Field.allCases.filter { accepted.contains($0) }.map(\.rawValue)
+        let spaces = review.suggestions.suggestedSpaces.filter { acceptedSpaces.contains($0) }
+        let fields = Field.allCases.filter { accepted.contains($0) }.map(\.rawValue) + (spaces.isEmpty ? [] : ["space"])
         Task {
             defer { saving = false }
             do {
                 if discard {
                     _ = try await VaultRPC.call("discard_ai_review", ["id": item.id, "review_id": review.id], vault: vault)
                 } else {
-                    _ = try await review.apply(fields, to: item.id, in: vault)
+                    _ = try await review.apply(fields, spaces: spaces.isEmpty ? nil : spaces, to: item.id, in: vault)
                 }
                 if vault == model.vault { model.refresh() }
                 dismiss()
@@ -218,5 +224,6 @@ struct CaptureAIActionView: View {
         pending = nil
         error = nil
         accepted.removeAll()
+        acceptedSpaces.removeAll()
     }
 }
