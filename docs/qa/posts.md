@@ -24,3 +24,19 @@ For the native review and reader regression, run `scripts/test-media-capture.sh 
 On 3 December 2026, starting with an empty active Library and 11 items in Trash, the running reference app's Create capture → Media → Add Files flow was exercised with two new synthetic PNGs. The file picker selected QA-blue.png followed by QA-amber.png. The review showed “2 files selected” with blue then amber previews, individual Remove buttons, Add Files, Copy all and Capture. No grouping control was exposed in that review's accessibility tree or visible panel.
 
 Capture returned “2 saved to Inbox Images.” The Inbox showed two selected captures, QA-amber.png then QA-blue.png, and Library and Inbox counts were 2. This is evidence that this local two-file path creates two separate captures; it does not establish grouped social-post behavior. Both newly created captures were moved to recoverable Trash using the selected-items action. Inbox returned to 0 and Trash increased from 11 to 13. No existing capture or setting was changed.
+
+## Build 144 public grouped-ingestion check
+
+The installed bundle reported build 144 and its helper passed strict signature verification. The probe used a disposable copy of the empty synthetic vault and two locally generated 1×1 PNGs. It ran public `capture submit --request PATH --attachment-paths PATH --vault VAULT --json --non-interactive` and inspected the resulting user-visible capture files.
+
+| Input | Observed result |
+| --- | --- |
+| One item with `content.kind: "post"` and two assets | Exit 2 and `invalid_input`. The error identified `items.[0].content.kind`. |
+| Two ordered items with `content.kind: "asset"` and one singular `asset` each | Exit 0, two distinct capture IDs with sequence 1 and 2. Each capture was an image with one `original` file, ID `file_original`, with byte-identical input content. The two records had no source URL. |
+| One link item pointing at an unreachable loopback URL | Exit 0, one link with the exact supplied URL and zero registered files. This checked plain link submission only. |
+
+The publisher describes a separate social-media flow reached by saving a supported social URL and choosing media. It also describes that group as a stack of captures: new media from the same post can join it. A manually created stack also groups separate captures. Scrollable's local grouped post is one capture with ordered managed attachments. A single tile does not establish equivalence between those storage models. [Social posts](https://resurf.so/guides/social-posts) · [Stacks and posts](https://resurf.so/guides/stacks)
+
+The public CSV guide accepts a `social` type and lists an export-owned `files_json` column. It supplies no authored multi-file example and instructs users to omit the export-owned JSON columns when building a CSV. It provides no observed directory-record mapping for grouped posts. [CSV format](https://resurf.so/guides/csv-format)
+
+For implementation, the measured submit sequence can order a batch of captures, but it says nothing about ordering inside a grouped social tile. The repeated `file_original` ID is capture-scoped, so identity for those originals needs both capture and file ID. The observed local PNG records provide no source URL to preserve. Grouped social import would need a genuine exported example to establish where the parent URL, any per-asset URLs, member order and identities are recorded, and whether the assets live on one capture or on separate stack members. This check produced no such record, so the directory importer remains unchanged and rejects unsupported multi-primary records. No social request, asset redistribution, GUI, or disk mounting was involved.
