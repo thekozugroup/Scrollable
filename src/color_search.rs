@@ -37,6 +37,66 @@ pub(super) fn filter(args: &Map<String, Value>) -> Result<Option<String>> {
     optional(args, "color")?.map(normalized).transpose()
 }
 
+const LIBRARY_COLORS: &[&str] = &[
+    "amber", "beige", "black", "blue", "brown", "cream", "cyan", "gray", "green", "indigo", "lime",
+    "maroon", "navy", "orange", "pink", "purple", "red", "rose", "silver", "sky", "teal", "white",
+    "yellow",
+];
+const COLOR_ALIASES: &[(&str, &str)] = &[
+    ("aqua", "cyan"),
+    ("blue", "sky"),
+    ("fuchsia", "pink"),
+    ("gold", "amber"),
+    ("grey", "gray"),
+    ("magenta", "pink"),
+    ("tan", "beige"),
+    ("violet", "purple"),
+];
+
+pub(super) fn library_options(query: &str) -> Value {
+    let query = query.trim().to_ascii_lowercase();
+    if let Ok(hex) = normalized(&query) {
+        return serde_json::json!([{"name":hex,"hex":hex,"is_prefix":true}]);
+    }
+    if query.is_empty() || !query.bytes().all(|ch| ch.is_ascii_alphabetic()) {
+        return serde_json::json!([]);
+    }
+    let mut suggestions = Vec::new();
+    let canonical = LIBRARY_COLORS
+        .iter()
+        .copied()
+        .filter(|name| name.starts_with(&query));
+    let aliases = COLOR_ALIASES
+        .iter()
+        .filter(|(alias, _)| alias.starts_with(&query));
+    for (name, is_prefix) in canonical
+        .map(|name| (name, true))
+        .chain(aliases.map(|(_, name)| (*name, false)))
+    {
+        if suggestions.iter().any(|(found, _)| *found == name) {
+            continue;
+        }
+        suggestions.push((name, is_prefix));
+    }
+    serde_json::json!(suggestions
+        .into_iter()
+        .filter_map(|(name, is_prefix)| {
+            query_color(name)
+                .map(|hex| serde_json::json!({"name":name,"hex":hex,"is_prefix":is_prefix}))
+        })
+        .collect::<Vec<_>>())
+}
+
+pub(super) fn named_filter(args: &Map<String, Value>) -> Result<Option<String>> {
+    optional(args, "named_color")?
+        .map(|name| {
+            ensure!(LIBRARY_COLORS.contains(&name), "unknown Library color name");
+            let hex = query_color(name).context("missing named color anchor")?;
+            Ok(serde_json::json!([hex]).to_string())
+        })
+        .transpose()
+}
+
 /// Route recognized, unquoted terms through the capture color index.
 pub fn apply_query_colors(args: &mut Map<String, Value>, query: &str) {
     let mut colors = Vec::new();
@@ -102,6 +162,7 @@ fn query_color(term: &str) -> Option<String> {
             "magenta" | "fuchsia" => "#F80878",
             "rose" => "#F03356",
             "cream" => "#FFE680",
+            "sky" => "#70B5F5",
             _ => return None,
         }
         .into(),

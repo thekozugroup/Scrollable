@@ -364,6 +364,9 @@ impl Store {
             self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
         }
         match op {
+            "library_color_options" => Ok(color_search::library_options(
+                optional(args, "query")?.unwrap_or_default(),
+            )),
             "create_handoff" | "read_handoff" => self.handoff(op, args),
             "pending_reminders" => {
                 let mut statement = self.db.prepare(
@@ -635,6 +638,12 @@ impl Store {
             sql.push_str(" IS NOT NULL");
             values.push(color.into());
         }
+        if let Some(color) = color_search::named_filter(args)? {
+            sql.push_str(" AND ");
+            sql.push_str(color_search::distance_sql!());
+            sql.push_str(" IS NOT NULL");
+            values.push(color.into());
+        }
         if let Some(colors) = args.get("query_colors") {
             sql.push_str(" AND ");
             sql.push_str(color_search::distance_sql!());
@@ -781,15 +790,25 @@ impl Store {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
         let query = optional(args, "query")?.filter(|q| query_terms(q).next().is_some());
         let color = color_search::filter(args)?;
+        let named_color = color_search::named_filter(args)?;
         let query_colors = args.get("query_colors");
         let related = library_related_ids(args)?;
-        let default_sort = if query.is_some() || color.is_some() || query_colors.is_some() {
+        let default_sort = if query.is_some()
+            || color.is_some()
+            || named_color.is_some()
+            || query_colors.is_some()
+        {
             "relevance"
         } else {
             "newest"
         };
         let sort = optional(args, "sort")?.unwrap_or(default_sort);
-        if sort == "relevance" && color.is_none() && query_colors.is_none() && related.is_none() {
+        if sort == "relevance"
+            && color.is_none()
+            && named_color.is_none()
+            && query_colors.is_none()
+            && related.is_none()
+        {
             if let Some(query) = query {
                 let title = literal_search::condition(query, values, true);
                 let mut order = format!("({title}) DESC, ");
@@ -805,6 +824,10 @@ impl Store {
         Ok(match sort {
             "relevance" if query_colors.is_some() => {
                 values.push(query_colors.unwrap().to_string().into());
+                concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
+            }
+            "relevance" if named_color.is_some() => {
+                values.push(named_color.unwrap().into());
                 concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
             }
             "relevance" if color.is_some() => {
@@ -1034,9 +1057,11 @@ impl Store {
             None
         };
         let page = serde_json::json!({"items":items, "total":total,
-            "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
-            "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
-            "search_kinds":kinds, "search_counts":search_counts});
+        "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
+        "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
+        "search_kinds":kinds, "search_counts":search_counts,
+        "search_color_options":color_search::library_options(optional(args, "query")?.unwrap_or_default()),
+        });
         tx.commit()?;
         Ok(page)
     }

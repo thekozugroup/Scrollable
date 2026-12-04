@@ -8,6 +8,7 @@ const FILTERS: &[&str] = &[
     "like_this",
     "kind",
     "color",
+    "named_color",
     "space",
     "tag",
     "area",

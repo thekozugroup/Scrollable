@@ -67,6 +67,15 @@ struct CaptureSwatch {
     }
 }
 
+struct LibraryColorOption: Decodable, Identifiable {
+    let name: String
+    let hex: String
+    let is_prefix: Bool
+
+    var id: String { name }
+    var title: String { name.hasPrefix("#") ? name : name.capitalized }
+}
+
 struct LibraryFailure: LocalizedError {
     var errorDescription: String?
     init(_ message: String) { errorDescription = message }
@@ -198,7 +207,8 @@ final class LibraryModel: ObservableObject {
         didSet {
             guard oldValue != query else { return }
             searchCounts = nil
-            if color == nil, Self.hasTextQuery(oldValue) != Self.hasTextQuery(query) { resetSearchSort() }
+            searchColorOptions = []
+            if color == nil, namedColor == nil, Self.hasTextQuery(oldValue) != Self.hasTextQuery(query) { resetSearchSort() }
             if resultSource == .all { scheduleRefresh() }
             else { resultSource = .all }
         }
@@ -208,7 +218,7 @@ final class LibraryModel: ObservableObject {
             guard oldValue != relatedAnchorID else { return }
             rankedRelatedIDs = []
             relatedAnchorTitle = nil
-            if (oldValue == nil) != (relatedAnchorID == nil), !Self.hasTextQuery(query), color == nil {
+            if (oldValue == nil) != (relatedAnchorID == nil), !Self.hasTextQuery(query), color == nil, namedColor == nil {
                 resetSearchSort()
             }
             scheduleRefresh()
@@ -223,6 +233,14 @@ final class LibraryModel: ObservableObject {
             scheduleRefresh()
         }
     }
+    @Published var namedColor: String? {
+        didSet {
+            guard oldValue != namedColor else { return }
+            resetSearchSort()
+            scheduleRefresh()
+        }
+    }
+    @Published private(set) var searchColorOptions: [LibraryColorOption] = []
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
@@ -246,7 +264,7 @@ final class LibraryModel: ObservableObject {
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private var isSearching: Bool { relatedAnchorID != nil || color != nil || Self.hasTextQuery(query) }
+    private var isSearching: Bool { relatedAnchorID != nil || color != nil || namedColor != nil || Self.hasTextQuery(query) }
 
     private func resetSearchSort() {
         searchSort = nil
@@ -430,6 +448,7 @@ final class LibraryModel: ObservableObject {
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
         filter["like_this"] = relatedAnchorID
         filter["color"] = color
+        filter["named_color"] = namedColor
         filter["space"] = space
         filter["area"] = area
         filter["tag"] = tag
@@ -535,6 +554,7 @@ final class LibraryModel: ObservableObject {
                 searchCounts = page.search_counts
                 scopeCounts = page.counts
                 searchKinds = page.search_kinds ?? []
+                searchColorOptions = page.search_color_options ?? []
                 tags = page.tags
                 areas = page.areas
                 spaceRows = page.spaces
@@ -842,6 +862,7 @@ final class LibraryModel: ObservableObject {
         let spaces: [SpaceAppearance]
         let smart_views: [SmartSpace]?
         let search_kinds: [String]?
+        let search_color_options: [LibraryColorOption]?
         let tags: [String]
         let areas: [String]
         let counts: [String: Int]

@@ -551,6 +551,7 @@ struct LibraryView: View {
             }
             model.query = ""
             model.color = nil
+            model.namedColor = nil
             model.kind = nil
             model.area = nil
             model.preference = nil
@@ -984,7 +985,8 @@ struct LibraryView: View {
     private var smartFilters: SmartSpace.Filters {
         SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
                            like_this: model.relatedAnchorID,
-                           color: model.color, kind: model.kind, space: model.space, tag: model.tag, area: model.area,
+                           color: model.color, named_color: model.namedColor,
+                           kind: model.kind, space: model.space, tag: model.tag, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
@@ -1002,6 +1004,7 @@ struct LibraryView: View {
         model.query = filters.query ?? ""
         model.relatedAnchorID = filters.like_this
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
+        model.namedColor = filters.named_color
         model.kind = filters.kind
         model.area = filters.area
         model.preference = filters.preference
@@ -1151,7 +1154,11 @@ struct LibraryView: View {
             }
             if directory == nil {
                 if let swatch = model.color.flatMap({ CaptureSwatch(hex: $0) }) {
-                    colorFilterChip(swatch)
+                    colorFilterChip(swatch.hex, swatch: swatch) { model.color = nil }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let name = model.namedColor {
+                    colorFilterChip(name.capitalized, swatch: nil) { model.namedColor = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if model.relatedAnchorID != nil {
@@ -1262,43 +1269,73 @@ struct LibraryView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(directory == .spaces ? "Search spaces" : "Search captures", text: $model.query)
-                .textFieldStyle(.plain)
-                .focused($searchFocused)
-                .onAppear { searchFocused = true }
-                .onExitCommand(perform: closeSearch)
-                .onSubmit(applySearchColor)
-            if let swatch = searchColor {
-                Button(action: applySearchColor) {
-                    HStack(spacing: 4) {
-                        colorIndicator(swatch)
-                        Text(swatch.hex)
-                    }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(searchPrompt, text: $model.query)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .onAppear { searchFocused = true }
+                    .onExitCommand(perform: closeSearch)
+                    .onSubmit(submitSearch)
+                Button(action: closeSearch) {
+                    Label("Close Search", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 }
+                .buttonStyle(.plain)
+            }
+            ForEach(searchColorOptions) { option in
+                Button { applySearchColor(option) } label: {
+                    HStack(spacing: 8) {
+                        if let swatch = CaptureSwatch(hex: option.hex) { colorIndicator(swatch) }
+                        Text(option.title)
+                        Spacer()
+                        Text("Color").foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
                 .font(.caption)
-                .help("Filter by color")
-                .accessibilityLabel("Filter by color \(swatch.hex)")
+                .accessibilityLabel("Filter by color \(option.title)")
             }
-            Button(action: closeSearch) {
-                Label("Close Search", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
-            }
-            .buttonStyle(.plain)
         }
         .padding(7)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private var searchColor: CaptureSwatch? {
-        guard directory == nil else { return nil }
-        return CaptureSwatch(hex: model.query.trimmingCharacters(in: .whitespacesAndNewlines))
+    private var searchPrompt: String {
+        if directory == .spaces { return "Search spaces" }
+        return model.color != nil || model.namedColor != nil ? "Add another filter…" : "Search captures"
     }
 
-    private func applySearchColor() {
-        guard let swatch = searchColor else { return }
-        model.color = swatch.hex
+    private var searchColorOptions: [LibraryColorOption] {
+        guard directory == nil else { return [] }
+        if let swatch = CaptureSwatch(hex: model.query.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            return [LibraryColorOption(name: swatch.hex, hex: swatch.hex, is_prefix: true)]
+        }
+        return model.searchColorOptions
+    }
+
+    private func submitSearch() {
+        guard directory == nil else { return }
+        if let option = searchColorOptions.first, option.is_prefix {
+            applySearchColor(option)
+        } else if searchColorOptions.isEmpty && !model.query.isEmpty {
+            let query = model.query, vault = model.vault
+            Task {
+                guard let data = try? await VaultRPC.call("library_color_options", ["query":query], vault: vault),
+                      let options = try? JSONDecoder().decode([LibraryColorOption].self, from: data),
+                      let option = options.first, option.is_prefix,
+                      model.query == query, model.vault == vault, showingSearch, searchFocused else { return }
+                applySearchColor(option)
+            }
+        }
+    }
+
+    private func applySearchColor(_ option: LibraryColorOption) {
+        model.color = option.name.hasPrefix("#") ? option.hex : nil
+        model.namedColor = option.name.hasPrefix("#") ? nil : option.name
         model.query = ""
+        searchFocused = true
     }
 
     private func colorIndicator(_ swatch: CaptureSwatch) -> some View {
@@ -1309,11 +1346,11 @@ struct LibraryView: View {
             .accessibilityHidden(true)
     }
 
-    private func colorFilterChip(_ swatch: CaptureSwatch) -> some View {
-        Button { model.color = nil } label: {
+    private func colorFilterChip(_ title: String, swatch: CaptureSwatch?, remove: @escaping () -> Void) -> some View {
+        Button(action: remove) {
             HStack(spacing: 5) {
-                colorIndicator(swatch)
-                Text("Color \(swatch.hex)")
+                if let swatch { colorIndicator(swatch) }
+                Text("Color \(title)")
                 Image(systemName: "xmark")
             }
         }
@@ -1321,7 +1358,7 @@ struct LibraryView: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .help("Remove color filter")
-        .accessibilityLabel("Remove color filter \(swatch.hex)")
+        .accessibilityLabel("Remove color filter \(title)")
     }
 
     private var colorFilterSheet: some View {
@@ -1334,6 +1371,7 @@ struct LibraryView: View {
                 Button("Cancel", role: .cancel) { editingColor = false }
                 Button("Apply") {
                     guard let swatch else { return }
+                    model.namedColor = nil
                     model.color = swatch.hex
                     editingColor = false
                 }
@@ -1508,13 +1546,14 @@ struct LibraryView: View {
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
-            || model.relatedAnchorID != nil
+            || model.relatedAnchorID != nil || model.namedColor != nil
     }
 
     private func clearCaptureFilters() {
         clearRelatedResults()
         model.kind = nil
         model.color = nil
+        model.namedColor = nil
         model.area = nil
         model.preference = nil
         model.createdDays = nil
@@ -1861,7 +1900,7 @@ struct LibraryView: View {
                 .padding(.bottom, 8)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(unfilteredLibrary ? "Library is empty" : (!model.query.isEmpty || model.color != nil) ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
+            Text(unfilteredLibrary ? "Library is empty" : (!model.query.isEmpty || model.color != nil || model.namedColor != nil) ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
             if starred {
                 Text("Star a capture to keep it here.").foregroundStyle(.secondary)

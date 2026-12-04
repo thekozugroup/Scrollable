@@ -32,6 +32,7 @@ struct SmartSpace: Decodable, Identifiable {
         var query: String?
         var like_this: String?
         var color: String?
+        var named_color: String?
         var kind: String?
         var space: String?
         var tag: String?
@@ -117,6 +118,9 @@ struct SmartSpaceEditor: View {
         Group {
             if draft.filters.like_this != nil {
                 Button("Remove Like This Filter") { draft.filters.like_this = nil }
+            }
+            if let name = draft.filters.named_color {
+                Button("Remove Color Filter (name.capitalized)") { draft.filters.named_color = nil }
             }
             TextField("Search", text: Binding(get: { draft.filters.query ?? "" }, set: { draft.filters.query = $0.isEmpty ? nil : $0 }))
             TextField("Color", text: Binding(

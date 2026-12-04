@@ -177,3 +177,49 @@ fn library_color_search_decodes_existing_image_captures() -> Result<()> {
     assert_eq!(copy.call("count", &json!({"color":"#2244A3"}))?, 1);
     Ok(())
 }
+#[test]
+fn native_named_color_options_and_saved_filters_share_search_behavior() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let save = |color| store.call("save_sampled_color", &json!({"color":color}));
+    let gold = save("#EAB308")?;
+    let navy = save("#000080")?;
+    let page = |args| store.call("library_page", &args);
+    let suggestions = page(json!({"query":"yel"}))?;
+    assert_eq!(suggestions["search_color_options"][0]["name"], "yellow");
+    assert_eq!(suggestions["search_color_options"][0]["is_prefix"], true);
+    let alias = page(json!({"query":"grey"}))?;
+    assert_eq!(alias["search_color_options"][0]["name"], "gray");
+    assert_eq!(alias["search_color_options"][0]["is_prefix"], false);
+    for query in ["yellow swatch", "\"yellow\"", "#fd0"] {
+        assert_eq!(
+            page(json!({"query":query}))?["search_color_options"],
+            json!([])
+        );
+    }
+    let options = store.call("library_color_options", &json!({"query":"#ffdd00"}))?;
+    assert_eq!(options[0]["hex"], "#FFDD00");
+    let view = store.call(
+        "add_smart_view",
+        &json!({"name":"Yellow Study","filters":{"named_color":"yellow"}}),
+    )?;
+    assert_eq!(view["filters"]["named_color"], "yellow");
+    assert_eq!(
+        page(view["filters"].clone())?["items"][0]["id"],
+        gold["capture"]["id"]
+    );
+    assert_eq!(
+        store.call("list_ids", &view["filters"])?,
+        json!([gold["capture"]["id"]])
+    );
+    assert_eq!(store.call("count", &json!({"named_color":"yellow"}))?, 1);
+    assert_eq!(
+        page(json!({"named_color":"navy"}))?["items"][0]["id"],
+        navy["capture"]["id"]
+    );
+    assert!(store
+        .call("count", &json!({"named_color":"unsupported"}))
+        .is_err());
+    assert_eq!(page(json!({}))?["total"], 2);
+    Ok(())
+}
