@@ -19,9 +19,9 @@ The script builds for the current Mac architecture, bundles the Rust helper, and
 
 For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vault** and preview the extracted folder. Review [supported records and import limits](docs/resurf-vault-import.md).
 
-On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 9 upgrades the vault to schema 14 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
+On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. The current source upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 
-A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. Standalone empty Areas stay local. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
+A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
 
 ## Give an agent context
 
