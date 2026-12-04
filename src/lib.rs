@@ -19,6 +19,8 @@
 //! `areas` and `list_areas` return [{name, spaces}]; `add_area {name}` returns
 //! the same shape. `add_space {name, area?}` groups or moves a space. Pass a null
 //! area to ungroup it. Space operations return the legacy flat name list.
+//! `assign_space {id, ids, additive}` uses the stable Space ID from `library_page`.
+//! It atomically assigns active captures, archives Inbox items, and returns null.
 //!
 //! `annotations {id}` lists annotations in creation order. `add_annotation`
 //! accepts the capture ID, kind (highlight or comment), text, and optional page,
@@ -287,6 +289,7 @@ impl Store {
             "capture_version" => Ok(Value::from(
                 self.read(&self.db, required(args, "id")?)?.version,
             )),
+            "assign_space" => self.assign_space(args),
             "move_space" => {
                 ensure!(args.contains_key("area"), "missing area");
                 let changed = self.db.execute(

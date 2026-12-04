@@ -22,6 +22,8 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
+mkdir -p "$work/prefs"
+export CFFIXED_USER_HOME="$work/prefs"
 trap 'exit 130' INT
 trap 'exit 143' TERM
 ulimit -c 0
@@ -32,7 +34,7 @@ export SCROLLABLE_SWIFT_CACHE="${SCROLLABLE_SWIFT_CACHE:-$work/swift-cache}"
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-swift=(xcrun swiftc -j 2 -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos14.0"
+swift=(xcrun swiftc -D SCROLLABLE_FIXTURE -j 2 -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos14.0"
        -module-cache-path "$SCROLLABLE_SWIFT_CACHE")
 cp "$root"/mac/*.swift "$work/source/"
 src="$work/source"
@@ -74,10 +76,26 @@ SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" 
 "${swift[@]}" "${sources[@]}" "$tests/text_highlight.swift" -o "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
 
+"${swift[@]}" "${sources[@]}" "$tests/space_drag_fixture.swift" -o "$fixture_app/Contents/MacOS/space_drag_fixture"
+SCROLLABLE_VAULT="$work/drag-vault" "$fixture_app/Contents/MacOS/space_drag_fixture" "$work/drag-vault"
+
+"${swift[@]}" "${sources[@]}" "$tests/stack_drag_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_drag_fixture"
+SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_drag_fixture"
+
+"${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
+SCROLLABLE_VAULT="$work/assign-vault" "$fixture_app/Contents/MacOS/capture_space_drop_fixture" "$work/assign-vault"
+
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
 
 run_fixture display_sort_fixtures "${sources[@]}"
 SCROLLABLE_VAULT="$work/sort-vault" "$work/display_sort_fixtures"
+
+"${swift[@]}" "${sources[@]}" "$tests/onboarding_final_fixture.swift" -o "$fixture_app/Contents/MacOS/onboarding_final"
+onboarding_args=("$work" "$work/onboarding-final.png")
+if [ -n "${SCROLLABLE_REFERENCE_ONBOARDING_PNG:-}" ]; then
+    onboarding_args+=("$SCROLLABLE_REFERENCE_ONBOARDING_PNG")
+fi
+SCROLLABLE_VAULT="$work/Synthetic Library" "$fixture_app/Contents/MacOS/onboarding_final" "${onboarding_args[@]}"
 
 run_fixture copy_hint_fixtures "${sources[@]}"
 "$work/copy_hint_fixtures"

@@ -1,6 +1,7 @@
 //! Atomic capture organization and device-local stacks.
 
 use super::*;
+use std::collections::BTreeSet;
 
 impl Store {
     pub(super) fn list_ids(&self, args: &Map<String, Value>) -> Result<Vec<String>> {
@@ -37,11 +38,50 @@ impl Store {
         Ok(serde_json::to_value(captures)?)
     }
 
+    pub(super) fn assign_space(&self, args: &Map<String, Value>) -> Result<Value> {
+        let target = required(args, "id")?;
+        let additive = args
+            .get("additive")
+            .and_then(Value::as_bool)
+            .context("additive must be a boolean")?;
+        let ids = capture_selection(args)?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let name: String = tx
+            .query_row(
+                "SELECT name FROM spaces WHERE sync_id = ?",
+                [target],
+                |row| row.get(0),
+            )
+            .optional()?
+            .context("Space no longer exists in this library")?;
+
+        for id in ids {
+            let capture = self.read(&tx, &id)?;
+            ensure!(!capture.trashed, "capture {id} is in Trash");
+            let mut spaces = if additive {
+                capture.spaces.clone()
+            } else {
+                Vec::new()
+            };
+            if !spaces.contains(&name) {
+                spaces.push(name.clone());
+            }
+            let mut fields = Map::new();
+            archive_filed_inbox(capture.inbox, &mut fields);
+            if spaces != capture.spaces {
+                fields.insert("spaces".into(), serde_json::to_value(spaces)?);
+            }
+            if !fields.is_empty() {
+                fields.insert("id".into(), id.into());
+                self.write_capture(&tx, "update", &fields, None, None)?;
+            }
+        }
+        tx.commit()?;
+        Ok(Value::Null)
+    }
+
     pub(super) fn organize(&self, args: &Map<String, Value>) -> Result<Value> {
-        let ids: Vec<String> =
-            serde_json::from_value(args.get("ids").cloned().context("ids are required")?)?;
-        let ids: std::collections::BTreeSet<_> = ids.into_iter().collect();
-        ensure!(!ids.is_empty(), "select at least one capture");
+        let ids = capture_selection(args)?;
 
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let action = required(args, "action")?;
@@ -93,9 +133,8 @@ impl Store {
                         if !values.iter().any(|value| value == name) {
                             values.push(name.to_owned());
                         }
-                        if key == "spaces" && capture.inbox {
-                            fields.insert("triage".into(), "archive".into());
-                            fields.insert("due_at".into(), Value::Null);
+                        if key == "spaces" {
+                            archive_filed_inbox(capture.inbox, &mut fields);
                         }
                     } else {
                         values.retain(|value| value != name);
@@ -108,6 +147,20 @@ impl Store {
         }
         tx.commit()?;
         Ok(Value::Null)
+    }
+}
+
+fn capture_selection(args: &Map<String, Value>) -> Result<BTreeSet<String>> {
+    let ids: BTreeSet<String> =
+        serde_json::from_value(args.get("ids").cloned().context("ids are required")?)?;
+    ensure!(!ids.is_empty(), "select at least one capture");
+    Ok(ids)
+}
+
+fn archive_filed_inbox(inbox: bool, fields: &mut Map<String, Value>) {
+    if inbox {
+        fields.insert("triage".into(), "archive".into());
+        fields.insert("due_at".into(), Value::Null);
     }
 }
 

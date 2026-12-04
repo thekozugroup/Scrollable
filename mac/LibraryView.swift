@@ -39,7 +39,13 @@ struct LibraryView: View {
     @State private var anchor: String?
     @State private var selectAllTask: Task<Void, Never>?
     @State private var stacks: [String: String] = [:]
-    @State private var expandedStacks: Set<String> = []
+    @State private var stackDetails: [StackDetail] = []
+    @State private var openStack: StackDetail?
+    @State private var stackSelectionOrder: [String] = []
+    @State private var stackDropTarget: String?
+    @State private var stackToTrash: StackDetail?
+    @State private var stackNaming: StackNaming?
+    @State private var stackName = ""
     @State private var stackRevision = 0
     @State private var bulkBusy = false
     @State private var newTagIDs: [String] = []
@@ -85,15 +91,28 @@ struct LibraryView: View {
             && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
     }
 
+    private struct StackDetail: Decodable, Identifiable {
+        let id: String
+        let name: String?
+        let members: [String]
+
+        var title: String { name ?? "Stack" }
+    }
+
+    private enum StackNaming {
+        case create([String])
+        case rename(StackDetail)
+    }
+
     private var stackCounts: [String: Int] {
-        Dictionary(grouping: model.items.compactMap { stacks[$0.id] }, by: { $0 }).mapValues(\.count)
+        Dictionary(uniqueKeysWithValues: stackDetails.map { ($0.id, $0.members.count) })
     }
 
     private func visibleIDs(_ ids: [String]) -> [String] {
         guard showStacks else { return ids }
         var seen: Set<String> = []
         return ids.filter { id in
-            guard let stack = stacks[id], !expandedStacks.contains(stack) else { return true }
+            guard let stack = stacks[id] else { return true }
             return seen.insert(stack).inserted
         }
     }
@@ -252,7 +271,11 @@ struct LibraryView: View {
                 .background(librarySurface)
                 // AppKit split panes inherit the titlebar inset separately from the library root.
                 .ignoresSafeArea(.container, edges: .top)
-                if isInbox, inboxPreviewVisible, geometry.size.width >= 750, let selected {
+                if let openStack {
+                    stackPane(openStack)
+                        .frame(minWidth: 280, idealWidth: 400)
+                        .ignoresSafeArea(.container, edges: .top)
+                } else if isInbox, inboxPreviewVisible, geometry.size.width >= 750, let selected {
                     VStack(spacing: 0) {
                         HStack {
                             Button("Close Preview", systemImage: "xmark") { inboxPreviewVisible = false }
@@ -285,6 +308,28 @@ struct LibraryView: View {
         }
         .sheet(item: $agentSelection) { selection in
             SendToAgentSheet(selection: selection)
+        }
+        .alert("Stack Name", isPresented: Binding(
+            get: { stackNaming != nil }, set: { if !$0 { stackNaming = nil } }
+        )) {
+            TextField("Optional name", text: $stackName)
+            Button("Save") {
+                switch stackNaming {
+                case let .create(ids): mutate("create_stack", ["ids": ids, "name": stackName])
+                case let .rename(stack): mutate("rename_stack", ["stack": stack.id, "name": stackName])
+                case nil: break
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete Stack and Trash Its Captures?", isPresented: Binding(
+            get: { stackToTrash != nil }, set: { if !$0 { stackToTrash = nil } }
+        ), titleVisibility: .visible, presenting: stackToTrash) { stack in
+            Button("Delete Stack and Trash Captures", role: .destructive) {
+                mutate("delete_stack", ["stack": stack.id, "trash_items": true])
+            }
+        } message: { stack in
+            Text("All \(stack.members.count) captures in this stack will move to Trash.")
         }
         .sheet(item: $reader) { item in
             VStack(spacing: 0) {
@@ -399,7 +444,11 @@ struct LibraryView: View {
         }
         .onChange(of: model.vault) { _, _ in
             stacks = [:]
-            expandedStacks = []
+            stackDetails = []
+            openStack = nil
+            stackSelectionOrder = []
+            stackToTrash = nil
+            stackNaming = nil
             imageMetadata = [:]
             aiCapture = nil
             reader = nil
@@ -575,12 +624,45 @@ struct LibraryView: View {
                 Button("Delete Space…", role: .destructive) { spaceToDelete = space }
             }
         return Group {
-            if sidebar, let id {
-                row.onDrag { LibrarySpaceDrag.provider(spaceID: id, library: library) }
+            if let id {
+                let target = row.onDrop(of: [LibraryStackTransfer.type], isTargeted: nil) {
+                    dropCapturesOnSpace($0, id: id, library: library)
+                }
+                if sidebar {
+                    target.onDrag { LibrarySpaceDrag.provider(spaceID: id, library: library) }
+                } else {
+                    target
+                }
             } else {
                 row
             }
         }
+    }
+
+    private func dropCapturesOnSpace(_ providers: [NSItemProvider], id: String, library: UUID) -> Bool {
+        let type = LibraryStackTransfer.type.identifier
+        guard !bulkBusy, model.spaceDragLibrary == library,
+              providers.count == 1, let provider = providers.first,
+              provider.hasItemConformingToTypeIdentifier(type),
+              !provider.hasItemConformingToTypeIdentifier(LibrarySpaceDrag.type.identifier) else { return false }
+        let vault = model.vault
+        let additive = NSEvent.modifierFlags.contains(.shift)
+        provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+            guard let data else { return }
+            Task { @MainActor in
+                guard !bulkBusy, model.spaceDragLibrary == library, model.vault == vault,
+                      let ids = LibraryStackTransfer.captureIDs(from: data, library: library) else { return }
+                bulkBusy = true
+                defer { bulkBusy = false }
+                do {
+                    _ = try await VaultRPC.call("assign_space", ["id": id, "ids": ids, "additive": additive], vault: vault)
+                    if model.spaceDragLibrary == library { model.refresh() }
+                } catch {
+                    if model.spaceDragLibrary == library { model.error = error.localizedDescription }
+                }
+            }
+        }
+        return true
     }
 
     private func spaceTint(_ color: String?) -> Color {
@@ -689,7 +771,10 @@ struct LibraryView: View {
     }
 
     private func show(_ next: Destination) {
-        if next != destination { model.resetSortForNavigation() }
+        if next != destination {
+            openStack = nil
+            model.resetSortForNavigation()
+        }
         selectOnly(nil)
         peeking = false
         inboxPreviewVisible = true
@@ -1145,7 +1230,13 @@ struct LibraryView: View {
             if handlesLibraryKeys { selectAllVisible() }
         }
         .onPasteCommand(of: [.fileURL, .url, .plainText]) { providers in
-            if handlesLibraryKeys { _ = dropCaptures(providers) }
+            if handlesLibraryKeys {
+                if let openStack, LibraryStackTransfer.read(from: .general) != nil {
+                    _ = pasteStackCaptures(into: openStack.id)
+                } else {
+                    _ = dropCaptures(providers)
+                }
+            }
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard handlesLibraryKeys else { return .ignored }
@@ -1154,7 +1245,12 @@ struct LibraryView: View {
                 case "a":
                     selectAllVisible()
                     return .handled
-                case "v": return pasteCaptures() ? .handled : .ignored
+                case "v":
+                    if let openStack, LibraryStackTransfer.read(from: .general) != nil {
+                        _ = pasteStackCaptures(into: openStack.id)
+                        return .handled
+                    }
+                    return pasteCaptures() ? .handled : .ignored
                 case "c" where !selectedIDs.isEmpty:
                     copyForAgent(selectionIDsForCopy)
                     return .handled
@@ -1229,6 +1325,7 @@ struct LibraryView: View {
                 guard !Task.isCancelled, model.vault == vault, model.captureFilter == filter else { return }
                 let ids = visibleIDs(try JSONDecoder().decode([String].self, from: data))
                 selectedIDs = Set(ids)
+                stackSelectionOrder = ids
                 selection = ids.first
                 anchor = ids.first
                 peeking = false
@@ -1243,6 +1340,7 @@ struct LibraryView: View {
         selection = id
         anchor = id
         selectedIDs = id.map { [$0] } ?? []
+        stackSelectionOrder = id.map { [$0] } ?? []
         peeking = false
     }
 
@@ -1252,7 +1350,8 @@ struct LibraryView: View {
         if extending, let anchor {
             let ids = visibleCaptures.map(\.id)
             if let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
-                selectedIDs = Set(ids[min(a, b)...max(a, b)])
+                stackSelectionOrder = Array(ids[min(a, b)...max(a, b)])
+                selectedIDs = Set(stackSelectionOrder)
                 selection = id
                 return
             }
@@ -1260,8 +1359,10 @@ struct LibraryView: View {
         if toggling {
             if selectedIDs.remove(id) == nil {
                 selectedIDs.insert(id)
+                stackSelectionOrder.append(id)
                 selection = id
             } else {
+                stackSelectionOrder.removeAll { $0 == id }
                 selection = visibleCaptures.first { selectedIDs.contains($0.id) }?.id
             }
             anchor = selection
@@ -1271,7 +1372,7 @@ struct LibraryView: View {
     private var selectionBar: some View {
         HStack {
             Menu("\(selectedIDs.count) selected") {
-                bulkActions(selectedIDs.sorted())
+                bulkActions(selectionIDsForCopy)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -1343,15 +1444,152 @@ struct LibraryView: View {
                 Button("Move to Inbox") { organize("inbox", ids: ids) }
                 Button("Archive") { organize("archive", ids: ids) }
                 Divider()
-                Button("Create Stack") { mutate("create_stack", ["ids": ids]) }
-                if ids.contains(where: { stacks[$0] != nil }) {
-                    Button("Ungroup Stack") { mutate("ungroup_stack", ["ids": ids]) }
+                Button("Create Stack…") {
+                    stackName = ""
+                    stackNaming = .create(ids)
                 }
+                .disabled(ids.count < 2 || ids.contains { stacks[$0] != nil })
+                stackMembershipActions(ids)
                 Button("Move to Trash", role: .destructive) { organize("trash", ids: ids) }
             }
             .disabled(bulkBusy)
         }
         Button("Send to Agent…") { sendToAgent(selectionIDsForCopy) }
+    }
+
+    @ViewBuilder
+    private func stackMembershipActions(_ ids: [String]) -> some View {
+        let ungrouped = ids.filter { stacks[$0] == nil }
+        if !ids.isEmpty && ungrouped.count == ids.count && !stackDetails.isEmpty {
+            Menu("Add to Stack") {
+                ForEach(Array(stackDetails.enumerated()), id: \.element.id) { index, stack in
+                    let loadedTitle = model.items.first { $0.id == stack.members.first }?.title
+                    let title = stack.name ?? loadedTitle.map { "Stack · \($0)" } ?? "Stack \(index + 1)"
+                    Button("\(title) (\(stack.members.count))") {
+                        mutate("append_stack", ["stack": stack.id, "ids": ids])
+                    }
+                }
+            }
+        }
+        let members = ids.filter { stacks[$0] != nil }
+        if !members.isEmpty {
+            Button(members.count == 1 ? "Remove from Stack" : "Remove Selected from Stacks") {
+                mutate("remove_stack_members", ["ids": members])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func stackManagementActions(_ stack: StackDetail) -> some View {
+        Button("Rename Stack…") {
+            stackName = stack.name ?? ""
+            stackNaming = .rename(stack)
+        }
+        Button("Delete Stack (Keep Captures)") {
+            mutate("delete_stack", ["stack": stack.id, "trash_items": false])
+        }
+        Button("Delete Stack and Trash Captures…", role: .destructive) { stackToTrash = stack }
+    }
+
+    private func stackPane(_ stack: StackDetail) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(stack.title).font(.headline)
+                Text("\(stack.members.count) captures").foregroundStyle(.secondary)
+                Spacer()
+                Button("Paste Captures") { _ = pasteStackCaptures(into: stack.id) }
+                Button("Done") { openStack = nil }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(stack.members, id: \.self) { id in
+                        StackMemberRow(id: id, vault: model.vault,
+                                       initial: model.items.first { $0.id == id }) { capture in
+                            reader = capture
+                        } remove: {
+                            mutate("remove_stack_members", ["ids": [id]])
+                        }
+                        .disabled(bulkBusy)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(librarySurface)
+        .onPasteCommand(of: [LibraryStackTransfer.type]) { _ in
+            _ = pasteStackCaptures(into: stack.id)
+        }
+        .onDrop(of: [LibraryStackTransfer.type], isTargeted: nil) {
+            dropStackCaptures($0, into: .stack(stack.id))
+        }
+    }
+
+    private var orderedStackSelection: [String] {
+        stackSelectionOrder.filter(selectedIDs.contains)
+    }
+
+    private func pasteStackCaptures(into id: String) -> Bool {
+        guard let data = LibraryStackTransfer.read(from: .general) else { return false }
+        return applyStackTransfer(data, into: .stack(id))
+    }
+
+    private func applyStackTransfer(_ data: Data, into target: LibraryStackTransfer.Target) -> Bool {
+        if case let .stack(id) = target, openStack?.id != id { return false }
+        guard !bulkBusy, let route = LibraryStackTransfer.route(
+            data, library: model.spaceDragLibrary, target: target, membership: stacks
+        ) else { return false }
+        mutate(route.operation, route.arguments)
+        return true
+    }
+
+    private func dropStackCaptures(_ providers: [NSItemProvider], into target: LibraryStackTransfer.Target) -> Bool {
+        let type = LibraryStackTransfer.type.identifier
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) }) else { return false }
+        let sourceDestination = destination
+        let sourceFilter = model.captureFilter
+        _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+            guard let data else { return }
+            Task { @MainActor in
+                guard destination == sourceDestination, model.captureFilter == sourceFilter else { return }
+                _ = applyStackTransfer(data, into: target)
+            }
+        }
+        return true
+    }
+
+    private struct StackMemberRow: View {
+        let id: String
+        let vault: URL
+        let initial: Capture?
+        let open: (Capture) -> Void
+        let remove: () -> Void
+        @State private var loaded: Capture?
+        @State private var failed = false
+
+        var body: some View {
+            HStack {
+                if let capture = initial ?? loaded {
+                    Button(capture.title) { open(capture) }
+                } else {
+                    Text(failed ? "Capture unavailable" : "Loading capture…").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Remove from Stack", systemImage: "minus.circle", action: remove)
+                    .labelStyle(.iconOnly)
+                    .help("Remove from Stack")
+            }
+            .task(id: id) {
+                guard initial == nil, loaded == nil else { return }
+                do {
+                    let data = try await VaultRPC.call("read", ["id": id], vault: vault)
+                    try Task.checkCancellation()
+                    loaded = try JSONDecoder().decode(Capture.self, from: data)
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+        }
     }
 
     private func organize(_ action: String, ids: [String], name: String? = nil) {
@@ -1363,6 +1601,12 @@ struct LibraryView: View {
     private func mutate(_ operation: String, _ fields: [String: Any]) {
         guard !bulkBusy else { return }
         let vault = model.vault
+        let trashedStackMembers: Set<String>
+        if fields["trash_items"] as? Bool == true, let id = fields["stack"] as? String {
+            trashedStackMembers = Set(stackDetails.first { $0.id == id }?.members ?? [])
+        } else {
+            trashedStackMembers = []
+        }
         bulkBusy = true
         Task {
             defer { bulkBusy = false }
@@ -1375,8 +1619,16 @@ struct LibraryView: View {
                     }
                     model.refresh()
                 } else {
+                    if fields["trash_items"] as? Bool == true {
+                        selectAllTask?.cancel()
+                        selectedIDs.subtract(trashedStackMembers)
+                        if let selection, !selectedIDs.contains(selection) {
+                            self.selection = visibleCaptures.first { selectedIDs.contains($0.id) }?.id
+                        }
+                        if let anchor, !selectedIDs.contains(anchor) { self.anchor = selection }
+                        model.refresh()
+                    }
                     await loadStacks()
-                    if operation == "create_stack" { selectOnly(nil) }
                 }
             } catch {
                 if model.vault == vault { model.error = error.localizedDescription }
@@ -1389,10 +1641,16 @@ struct LibraryView: View {
         stackRevision += 1
         let revision = stackRevision
         do {
-            let data = try await VaultRPC.call("list_stacks", [:], vault: vault)
+            let data = try await VaultRPC.call("list_stack_details", [:], vault: vault)
             guard revision == stackRevision, model.vault == vault, !Task.isCancelled else { return }
-            stacks = try JSONDecoder().decode([String: String].self, from: data)
-            expandedStacks.formIntersection(stacks.values)
+            let details = try JSONDecoder().decode([StackDetail].self, from: data)
+            stackDetails = details
+            stacks = details.reduce(into: [:]) { map, stack in
+                for id in stack.members { map[id] = stack.id }
+            }
+            if let openStack {
+                self.openStack = details.first { $0.id == openStack.id }
+            }
         } catch {
             if revision == stackRevision, model.vault == vault, !Task.isCancelled {
                 model.error = error.localizedDescription
@@ -1400,13 +1658,8 @@ struct LibraryView: View {
         }
     }
 
-    private func toggleStack(_ item: Capture) {
-        guard let stack = stacks[item.id] else { return }
-        if expandedStacks.remove(stack) == nil {
-            expandedStacks.insert(stack)
-        } else {
-            selectOnly(visibleCaptures.first { stacks[$0.id] == stack }?.id)
-        }
+    private func showStack(_ item: Capture) {
+        openStack = stackDetails.first { $0.id == stacks[item.id] }
     }
 
     private var selectionIDsForCopy: [String] {
@@ -1424,12 +1677,14 @@ struct LibraryView: View {
         let selection = AgentSelection(vault: model.vault, ids: ids)
         let clipboard = NSPasteboard.general
         let changeCount = clipboard.changeCount
+        let library = model.spaceDragLibrary
+        let order = orderedStackSelection
+        let captureIDs = Set(order) == Set(ids) ? order : ids
         Task {
             do {
                 let markdown = try await selection.markdown(ids, question: "")
-                guard model.vault == selection.vault, clipboard.changeCount == changeCount else { return }
-                clipboard.clearContents()
-                if !clipboard.setString(markdown, forType: .string) {
+                guard model.spaceDragLibrary == library, clipboard.changeCount == changeCount else { return }
+                if !LibraryStackTransfer.write(ids: captureIDs, library: library, markdown: markdown, to: clipboard) {
                     throw LibraryFailure("Could not copy captures to the clipboard.")
                 }
             } catch {
@@ -1523,9 +1778,8 @@ struct LibraryView: View {
         guard let selected else { return .ignored }
         switch key {
         case .return:
-            if showStacks, let stack = stacks[selected.id], stackCounts[stack, default: 0] > 1,
-               !expandedStacks.contains(stack) {
-                toggleStack(selected)
+            if showStacks, let stack = stacks[selected.id], stackCounts[stack, default: 0] > 1 {
+                showStack(selected)
             } else { reader = selected }
         case .space: peeking.toggle()
         case "s" where isInbox && !model.spaces.isEmpty:
@@ -1563,9 +1817,10 @@ struct LibraryView: View {
         }
     }
 
+    @ViewBuilder
     private func captureCell(_ item: Capture, mode: LibraryLayout, stackCount: Int) -> some View {
         let active = selectedIDs.contains(item.id)
-        return Button {
+        let cell = Button {
             let modifiers = NSEvent.modifierFlags
             pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
             resultsFocused = true
@@ -1606,21 +1861,21 @@ struct LibraryView: View {
         .accessibilityLabel(item.title)
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             selectOnly(item.id)
-            if stackCount > 1, let stack = stacks[item.id], !expandedStacks.contains(stack) {
-                toggleStack(item)
+            if stackCount > 1 {
+                showStack(item)
             } else { reader = item }
         })
         .id(item.id)
         .contextMenu {
             if active && selectedIDs.count > 1 {
-                bulkActions(selectedIDs.sorted())
+                bulkActions(selectionIDsForCopy)
             } else {
                 itemActions(item)
             }
         }
         .overlay(alignment: .topTrailing) {
             if stackCount > 1 {
-                Button { toggleStack(item) } label: {
+                Button { showStack(item) } label: {
                     Label("\(stackCount)", systemImage: "square.stack")
                         .font(.caption)
                         .padding(6)
@@ -1628,7 +1883,7 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(6)
-                .accessibilityLabel("Toggle stack of \(stackCount) captures")
+                .accessibilityLabel("Open stack of \(stackCount) captures")
             }
         }
         .popover(isPresented: Binding(
@@ -1644,6 +1899,33 @@ struct LibraryView: View {
             .padding(10)
         }
         .accessibilityAddTraits(active ? .isSelected : [])
+        if item.trashed {
+            cell
+        } else {
+            cell
+                .onDrag {
+                    let ids = selectedIDs.contains(item.id) ? orderedStackSelection : [item.id]
+                    return LibraryStackTransfer.provider(ids: ids, library: model.spaceDragLibrary)
+                }
+                .onDrop(of: [LibraryStackTransfer.type], isTargeted: Binding(
+                    get: { stackDropTarget == item.id },
+                    set: { targeted in
+                        if targeted { stackDropTarget = item.id }
+                        else if stackDropTarget == item.id { stackDropTarget = nil }
+                    }
+                )) {
+                    dropStackCaptures($0, into: .capture(item.id))
+                }
+                .overlay {
+                    if stackDropTarget == item.id {
+                        Text(stacks[item.id] == nil ? "Create Stack" : "Add to Stack")
+                            .font(.callout.weight(.semibold))
+                            .padding(8)
+                            .background(.regularMaterial, in: Capsule())
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
     }
 
     private func gridTile(_ item: Capture, active: Bool) -> some View {
@@ -1830,11 +2112,12 @@ struct LibraryView: View {
         Button("Open in Reader") { reader = item }
         Button("Edit…") { editor = CaptureDraft(item) }
         Button("Send to Agent…") { sendToAgent([item.id]) }
-        if showStacks, let stack = stacks[item.id], stackCounts[stack, default: 0] > 1 {
-            Button(expandedStacks.contains(stack) ? "Collapse Stack" : "Open Stack") { toggleStack(item) }
-        }
-        if stacks[item.id] != nil {
-            Button("Ungroup Stack") { mutate("ungroup_stack", ["ids": [item.id]]) }
+        if !item.trashed {
+            if let stack = stackDetails.first(where: { $0.id == stacks[item.id] }) {
+                if showStacks { Button("Open Stack") { showStack(item) } }
+                stackManagementActions(stack)
+            }
+            stackMembershipActions([item.id])
         }
         if !item.trashed { Button("AI Actions…") { aiCapture = item } }
         if let url = webURL(item) {

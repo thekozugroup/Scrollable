@@ -1,0 +1,23 @@
+# Capture comparison: menu bar, screenshot and voice
+
+Reference target: Resurf 2.16.0 build 144. The publisher guides below describe current behavior and are not version-pinned. They supply comparison targets, not proof that build 144 or Scrollable passes them. This review used retained QA and public guides; no new reference session or binary analysis was performed.
+
+## Fixed acceptance sample
+
+The four menu-bar and voice checks in [the acceptance sample](acceptance.md) remain open: each requires the observable action in both apps. The existing candidate feature list in [the coverage ledger](../coverage.md) is implementation evidence, not an interactive result. [Native QA](native.md) explicitly leaves reference microphone recording unverified. No retained evidence found for a paired global-shortcut, selected-screen-region, microphone-approved recording, or microphone-denial recovery test. Do not award credit solely for guide text, source inspection, a keyboard mapping fixture, or a permission prompt.
+
+The separate Capture-area check “Save multiple files as one post” also remains open. [The retained build 144 media review](posts.md) measured two local PNGs producing two separate captures and confirmed their review order; the candidate fixture measured a grouped local post. These are different actions and do not establish matching grouped-post behavior.
+
+## Next comparisons
+
+| Scenario | Published expected observation | Minimum useful paired check |
+| --- | --- | --- |
+| Global capture | From another app, Command-Shift-C opens the capture widget; Command-Shift-F opens Quick Search. Closing the main window leaves capture and search available while the app runs. [Capture widget](https://resurf.so/guides/capture-on-mac), [shortcuts](https://resurf.so/guides/keyboard-shortcuts), [menu bar](https://resurf.so/guides/menu-bar) | In each app, close the main window, focus another app, invoke capture, and record what opens. Test search separately. Record configured shortcut and collisions. |
+| Menu actions | The menu offers New capture, Screenshot, Note, Link, Media, Voice, Color, Open app and Search; Open app restores the window. The guide also lists Settings, support, roadmap and Quit. | Record actual entries and exercise Open app after closing the window. Menu presence alone does not prove a capture was saved. |
+| Screenshot selection and save | Command-Shift-2, the menu, or S in the widget begins region selection; Escape cancels. The result waits in Media for review and explicit save. If a browser was frontmost, the page is retained as a changeable or removable source. [Screenshots](https://resurf.so/guides/screenshots) | On a synthetic screen region, check cancel produces no capture; then select and explicitly save a region and verify its contents after reopening. Test source separately with a synthetic browser page. |
+| Screenshot permission | When Screen Recording is unavailable, the guide describes an explanatory card and an Open Settings action; it says the screenshot continues after permission is granted. | Record denial and recovery state in each app only in a controlled environment; do not infer permission recovery from a successful authorized capture. |
+| Voice save and discard | Choosing Voice starts recording; pause/resume is available; Command-Return or the checkmark saves, X discards, and closing the widget while recording discards. [Voice notes](https://resurf.so/guides/voice-notes) | With an approved microphone and synthetic spoken phrase, save, reopen, and play the recording. Separately test pause/resume and discard without retaining unintended audio. |
+| Microphone denial | The fixed sample requires recovery after denial, but the voice guide does not specify the exact denial UI. | In an isolated controlled permission state, record the actual denial message, available recovery action, and a subsequent successful recording after permission is restored. Do not change a user's existing permission state for this test. |
+| Transcription | The guide says transcription follows saving; on-device is default, with cloud optional and explicitly configured. | Test independently of the recording check, with a known local model and synthetic audio. Note model availability and actual transcript; no provider or download is implied by an audio-save pass. |
+
+The guide describes a six-mode picker with letter navigation, Escape/back behavior, an explicit save and a receipt; it also describes color picking and duplicate-color handling. These are additional comparisons, not substitutes for the four fixed checks. Current guide details and exact build 144 labels, keyboard focus, permission dialogs, recording lifecycle, and shortcut conflicts remain unmeasured here.

@@ -1,6 +1,6 @@
 # Vault-wide library organization verification
 
-The Saved filter sends the same Unix timestamp to the vault's list, count, and ID selection queries. Cmd-A retrieves matching IDs across the vault without loading capture bodies. When the library shows collapsed stacks, it selects the first matching capture in each collapsed stack. Expanded stacks select all matching members. Search, date, kind, preference, tag, and non-Library scope views show matching captures individually.
+The Saved filter sends the same Unix timestamp to the vault's list, count, and ID selection queries. Cmd-A retrieves matching IDs across the vault without loading capture bodies. When the library shows collapsed stacks, it selects the first matching capture in each collapsed stack. The open stack pane lists all members in stored order, including members beyond the current page. Search, date, kind, preference, tag, and non-Library scope views show matching captures individually.
 
 Batch actions use the selected IDs, including IDs beyond the loaded page. Copy for Agent reads those IDs in batches of up to 16 captures. Copy Space for Agent uses all active IDs in that space, including collapsed stack members, independently of the current view's filters. It formats original saved body text, source URL, capture link, tags, preference, and attachment name where available. The final Markdown is assembled in memory for the macOS pasteboard.
 
@@ -13,3 +13,9 @@ Batch actions use the selected IDs, including IDs beyond the loaded page. Copy f
 - Separate tests verified atomic rollback, persisted membership changes, and stack ungrouping without capture loss.
 
 The native keyboard, stack visibility, and clipboard interactions were reviewed in code and type-checked. They have yet to be exercised in the staged app. The Rust fixture verifies full record retrieval and bulk persistence through the same endpoints used by the UI.
+
+## Native stack drag and paste
+
+Drag a capture onto another capture to create a stack, or onto a stack tile or its open side pane to append. Command-click selections append in selection order. Range selections and Select All use library order. Copy for Agent keeps the Markdown representation and adds an internal capture payload. Open a stack and use Paste Captures or Command-V from the library results to append it. The pane stays open while users select or drag captures in the library. The store moves members from another stack atomically and keeps a member already present in its existing position.
+
+The internal type is separate from the sidebar Space drag type and external file, URL and text types. Its process and vault-session identifiers reject clipboard data from another vault, a prior vault session, or a prior launch. The store validates missing or trashed captures transactionally. The synthetic fixture uses a unique private pasteboard and the production helper to check creation, append, move, stable order, foreign-session rejection, and rollback for stale members. Live gesture dispatch and external file-drop behavior still need a packaged UI check.
