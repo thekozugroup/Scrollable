@@ -8,6 +8,8 @@ struct SharedAttachment {
 
     let id: UUID
     let file: URL
+    var directPDF = false
+    private static let directMarker = ".direct-pdf"
 
     static var inbox: URL {
         // The sandbox may redirect NSHomeDirectory to the extension container.
@@ -21,7 +23,7 @@ struct SharedAttachment {
         URL(string: "scrollable://share/\(id.uuidString)")!
     }
 
-    static func stage(_ source: URL, name: String? = nil, in inbox: URL = inbox) throws -> Self {
+    static func stage(_ source: URL, name: String? = nil, directPDF: Bool = false, in inbox: URL = inbox) throws -> Self {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
         guard source.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -58,7 +60,9 @@ struct SharedAttachment {
                 try output.write(contentsOf: chunk)
             }
             try output.synchronize()
-            return Self(id: id, file: target)
+            let direct = directPDF && isPDF(target)
+            if direct { try Data().write(to: directory.appendingPathComponent(directMarker)) }
+            return Self(id: id, file: target, directPDF: direct)
         } catch {
             try? manager.removeItem(at: directory)
             throw error
@@ -69,7 +73,7 @@ struct SharedAttachment {
         guard directory.lastPathComponent == ".\(id.uuidString)" else { return self }
         let destination = directory.deletingLastPathComponent().appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.moveItem(at: directory, to: destination)
-        return Self(id: id, file: destination.appendingPathComponent(file.lastPathComponent))
+        return Self(id: id, file: destination.appendingPathComponent(file.lastPathComponent), directPDF: directPDF)
     }
 
     static func resolve(_ url: URL, in inbox: URL = inbox) throws -> Self {
@@ -87,25 +91,37 @@ struct SharedAttachment {
         try validate(inbox, key: .isDirectoryKey)
         let directory = inbox.appendingPathComponent(id.uuidString, isDirectory: true)
         try validate(directory, key: .isDirectoryKey)
-        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
+                                                               options: .skipsHiddenFiles)
         guard files.count == 1, let file = files.first else { throw CocoaError(.fileReadCorruptFile) }
         try validate(file, key: .isRegularFileKey)
-        return Self(id: id, file: file)
+        let marker = directory.appendingPathComponent(directMarker)
+        let direct = (try? validate(marker, key: .isRegularFileKey)) != nil
+        return Self(id: id, file: file, directPDF: direct)
     }
 
     static func next(in inbox: URL = inbox) -> Self? {
-        guard (try? validate(inbox, key: .isDirectoryKey)) != nil else { return nil }
+        pending(in: inbox).first { !$0.directPDF }
+    }
+
+    static func pending(in inbox: URL = inbox) -> [Self] {
+        guard (try? validate(inbox, key: .isDirectoryKey)) != nil else { return [] }
         let entries = (try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: [.creationDateKey],
                                                                    options: .skipsHiddenFiles)) ?? []
         let ranked = entries.map { entry in
             (entry, (try? entry.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
         }.sorted { $0.1 < $1.1 }
-        for (entry, _) in ranked {
-            if let id = UUID(uuidString: entry.lastPathComponent), let pending = try? resolve(id, in: inbox) {
-                return pending
-            }
+        return ranked.compactMap { entry, _ in
+            guard let id = UUID(uuidString: entry.lastPathComponent) else { return nil }
+            return try? resolve(id, in: inbox)
         }
-        return nil
+    }
+
+    static func isPDF(_ file: URL) -> Bool {
+        guard file.pathExtension.lowercased() == "pdf",
+              let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 5)) == Data("%PDF-".utf8)
     }
 
     func discard() throws {

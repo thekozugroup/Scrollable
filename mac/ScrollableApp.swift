@@ -9,6 +9,7 @@ struct ScrollableApp: App {
     @Environment(\.openSettings) private var openSettings
     @AppStorage("appearanceMode") private var appearance = "system"
     @State private var captureService: CaptureService?
+    @State private var sharedPDFFailure: String?
     @State private var shortcuts: CaptureShortcuts?
     @State private var globalCapture: GlobalCaptureController?
 
@@ -33,6 +34,7 @@ struct ScrollableApp: App {
                 NSApp.appearance = value == "system" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
             }
             .onAppear {
+                recoverSharedPDFs()
                 NSApp.setActivationPolicy(.regular)
                 CopyHintController.shared.attach(model: model)
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
@@ -49,7 +51,9 @@ struct ScrollableApp: App {
                     NSApp.servicesProvider = captureService
                 }
             }
+            .onChange(of: finishedWelcome) { _, finished in if finished { recoverSharedPDFs() } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                recoverSharedPDFs()
                 if finishedWelcome { model.refresh() }
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableShowLibrary"))) { _ in
@@ -73,7 +77,11 @@ struct ScrollableApp: App {
                     model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
                     openWindow(id: "library")
                 } else if url.host == "share" {
-                    guard (try? SharedAttachment.resolve(url)) != nil else { return }
+                    guard let attachment = try? SharedAttachment.resolve(url) else { return }
+                    if attachment.directPDF {
+                        recoverSharedPDFs()
+                        return
+                    }
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                     NotificationCenter.default.post(name: .init("ScrollableReviewShare"), object: nil)
@@ -91,6 +99,14 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                 }
+            }
+            .alert("Shared PDF Still Pending", isPresented: Binding(
+                get: { sharedPDFFailure != nil }, set: { if !$0 { sharedPDFFailure = nil } }
+            )) {
+                Button("Retry") { recoverSharedPDFs() }
+                Button("Later", role: .cancel) {}
+            } message: {
+                Text(sharedPDFFailure ?? "")
             }
             .alert("Library", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
                 Button("OK") { model.error = nil }
@@ -149,6 +165,24 @@ struct ScrollableApp: App {
 
         MenuBarExtra("Scrollable", systemImage: "square.stack.3d.up") {
             QuickCaptureMenu(model: model)
+        }
+    }
+
+    private func recoverSharedPDFs() {
+        guard finishedWelcome else { return }
+        let target = model.vault
+        let pending = SharedAttachment.pending().filter(\.directPDF)
+        guard !pending.isEmpty else { return }
+        Task {
+            for attachment in pending {
+                do {
+                    try await attachment.savePDF(to: target)
+                    if model.vault == target { model.refresh() }
+                } catch {
+                    openWindow(id: "library")
+                    sharedPDFFailure = "Could not save \(attachment.file.lastPathComponent). \(error.localizedDescription)"
+                }
+            }
         }
     }
 

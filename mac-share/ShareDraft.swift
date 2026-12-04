@@ -3,14 +3,16 @@ import UniformTypeIdentifiers
 
 enum ShareDraft {
     @MainActor static func loadAttachment(_ items: [NSExtensionItem], in inbox: URL = SharedAttachment.inbox) async throws -> SharedAttachment? {
-        for provider in items.flatMap({ $0.attachments ?? [] }) {
+        let providers = items.flatMap { $0.attachments ?? [] }
+        let single = items.count == 1 && providers.count == 1
+        for provider in providers {
             let types = provider.registeredTypeIdentifiers.compactMap(UTType.init)
             if types.contains(.fileURL) {
                 guard let file = await loadURL(provider), file.isFileURL else {
                     throw CocoaError(.fileReadUnknown)
                 }
                 try Task.checkCancellation()
-                let attachment = try await Task.detached { try SharedAttachment.stage(file, in: inbox) }.value
+                let attachment = try await Task.detached { try SharedAttachment.stage(file, directPDF: single, in: inbox) }.value
                 if Task.isCancelled {
                     try? attachment.discard()
                     throw CancellationError()
@@ -30,7 +32,7 @@ enum ShareDraft {
                         continuation.resume(with: Result {
                             guard let file else { throw error ?? CocoaError(.fileReadUnknown) }
                             // The provider may delete the file as soon as this callback returns.
-                            return try SharedAttachment.stage(file, name: name, in: inbox)
+                            return try SharedAttachment.stage(file, name: name, directPDF: single && type.conforms(to: .pdf), in: inbox)
                         })
                     }
                 }

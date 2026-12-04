@@ -6,3 +6,9 @@
 | Published Scrollable Preview 5 | In the prior Apple Preview host check, selected **Scrollable** from the system Share picker, used **Open Capture Draft**, and clicked **Save**. The Library count increased from 3 to 4. [Host test](../../mac-share/README.md#apple-preview-host-check) · [Release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.5) | The managed 80-page synthetic PDF matched its source SHA-256, `591c0c6d615a20b5ac9a348cfd5b8aa9e7e3d1bdcae8cb6bd41299020f8058b9`. |
 
 The build 144 run used the existing enabled extension and changed no macOS settings. Only its newly shared capture was moved to recoverable Trash. Library returned to 0 and Trash increased from 18 to 19.
+
+## Single-PDF handoff
+
+Scrollable now stages and submits one validated local PDF after the host's Share selection. The app opens the staged token and uses its active vault at receipt, without assigning a Space. If onboarding is pending, the PDF waits until a library is ready. A failed delivery leaves the PDF staged, and Scrollable offers Retry. The destination remains pinned across retries. Other input types and multi-item payloads continue through manual review.
+
+The synthetic native fixture exercised the file provider, staged URL, pending recovery, concurrent app delivery and actual store receipt replay. It verified unchanged PDF bytes, one saved capture, preserved destination after failure, and no resurrection from replay after Trash. A packaged Apple Preview run still needs to verify host activation and the one-action result in a signed build.

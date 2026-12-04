@@ -68,6 +68,11 @@ done
 fixture_app="$work/PreviewFixtures.app"
 mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
 ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
+mkdir "$work/share-pdf"
+"${swift[@]}" "${sources[@]}" "$root/mac-share/ShareDraft.swift" "$tests/share_pdf_fixture.swift" \
+    -o "$fixture_app/Contents/MacOS/share_pdf_fixture"
+"$fixture_app/Contents/MacOS/share_pdf_fixture" "$work/share-pdf"
+
 "${swift[@]}" "${sources[@]}" "$tests/movie_resume.swift" -o "$fixture_app/Contents/MacOS/movie_resume"
 SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" "$work/movie.mp4" "$work/movie-vault"
 

@@ -52,6 +52,11 @@ final class ShareViewController: NSViewController {
                     ? "Share a file, image, web link, or plain text to create a draft."
                     : "Review and save this capture in Scrollable."
                 openButton.isEnabled = draft != nil
+                if staged?.directPDF == true {
+                    status.stringValue = "Saving PDF to Scrollable…"
+                    openButton.title = "Retry"
+                    openDraft()
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.status.stringValue = "Couldn’t prepare the shared attachment. Share one regular file up to 256 MiB."
@@ -76,13 +81,15 @@ final class ShareViewController: NSViewController {
         opening = true
         openButton.isEnabled = false
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        configuration.activates = attachment?.directPDF != true
         NSWorkspace.shared.open([draftURL], withApplicationAt: app, configuration: configuration) { [weak self] _, error in
             Task { @MainActor in
                 guard let self else { return }
                 if error != nil {
                     self.opening = false
-                    self.status.stringValue = "Could not open Scrollable. Try opening the app first."
+                    self.status.stringValue = self.attachment?.directPDF == true
+                        ? "Could not open Scrollable. Retry here or open the app to finish saving the PDF."
+                        : "Could not open Scrollable. Try opening the app first."
                     self.openButton.isEnabled = true
                 } else {
                     self.extensionContext?.completeRequest(returningItems: nil)
@@ -108,7 +115,9 @@ final class ShareViewController: NSViewController {
     @objc private func cancelShare() {
         guard !opening else { return }
         loadTask?.cancel()
-        try? attachment?.discard()
+        if let attachment, !attachment.directPDF || attachment.directory.lastPathComponent.hasPrefix(".") {
+            try? attachment.discard()
+        }
         attachment = nil
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
