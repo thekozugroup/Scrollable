@@ -8,6 +8,7 @@ use std::io::Read;
 use std::path::Component;
 
 const MAX_JSON: u64 = 16 * 1024 * 1024;
+const MAX_THUMBNAIL: u64 = 8 * 1024 * 1024;
 const MAX_NOTE: u64 = 32 * 1024 * 1024;
 
 type Fields = Map<String, Value>;
@@ -18,6 +19,8 @@ struct Record {
     fields: Value,
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
+    thumbnail: Option<(Vec<u8>, String)>,
+    legacy_fingerprint: String,
     fingerprint: String,
     source_dates: String,
     comments: Vec<(String, i64)>,
@@ -108,6 +111,29 @@ impl Store {
                 "source attachment changed during import"
             );
         }
+        let mut files = Vec::new();
+        if let Some((bytes, _)) = &record.thumbnail {
+            let mut thumbnail = tempfile::Builder::new()
+                .suffix(".png")
+                .tempfile_in(&self.files)?;
+            std::io::Write::write_all(thumbnail.as_file_mut(), bytes)?;
+            thumbnail.as_file().sync_all()?;
+            File::open(&self.files)?.sync_all()?;
+            files.push((
+                "pdf".to_owned(),
+                attachment
+                    .take()
+                    .context("PDF thumbnail requires an original")?,
+                record.fields["original_filename"]
+                    .as_str()
+                    .map(str::to_owned),
+            ));
+            files.push((
+                PDF_THUMBNAIL_KIND.to_owned(),
+                thumbnail,
+                Some("thumb.png".to_owned()),
+            ));
+        }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         if check_identity(&tx, vault, &record)? {
             return Ok(false);
@@ -116,9 +142,14 @@ impl Store {
             &tx,
             "save",
             record.fields.as_object().context("capture fields")?,
-            attachment.as_ref(),
+            attachment
+                .as_ref()
+                .or_else(|| files.first().map(|(_, file, _)| file)),
             Some((&record.id, Some(record.created))),
         )?;
+        if !files.is_empty() {
+            self.write_attachment_set(&tx, &record.id, &files)?;
+        }
         for (text, created) in record.comments {
             tx.execute(
                 "INSERT INTO annotations(capture_id,kind,text,created_at) VALUES (?,'comment',?,?)",
@@ -139,6 +170,9 @@ impl Store {
         if let Some(file) = &mut attachment {
             file.disable_cleanup(true);
         }
+        for (_, file, _) in &mut files {
+            file.disable_cleanup(true);
+        }
         Ok(true)
     }
 }
@@ -154,7 +188,7 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool>
         .optional()?;
     if let Some(previous) = previous {
         ensure!(
-            previous == record.fingerprint,
+            previous == record.fingerprint || previous == record.legacy_fingerprint,
             "source record changed after import; existing capture preserved"
         );
         return Ok(true);
@@ -270,6 +304,7 @@ fn parse_record(
     let mut primary = None;
     let mut asset_hash = None;
     let mut original_filename = None;
+    let mut thumbnail = None;
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -286,11 +321,21 @@ fn parse_record(
             verify_file(record, &resolved, &hash)?;
             body = String::from_utf8(bytes).context("note must be UTF-8")?;
             note_hash = Some(hash);
+        } else if (kind, role, path) == ("pdf", "thumbnail", "files/thumb.png") {
+            let bytes = thumbnail_bytes(&resolved)?;
+            let hash = format!("{:x}", Sha256::digest(&bytes));
+            ensure!(
+                record["sizeBytes"].as_u64() == Some(bytes.len() as u64),
+                "thumbnail size mismatch"
+            );
+            if !record["checksum"].is_null() {
+                verify_file(record, &resolved, &hash)?;
+            }
+            thumbnail = Some((bytes, hash));
         } else if matches!(
             (kind, role, path),
             ("image", "colors", "files/colors.json")
                 | ("image", "ocr", "files/ocr.txt")
-                | ("pdf", "thumbnail", "files/thumb.png")
                 | ("pdf", "extractedText", "files/extracted-text.txt")
         ) {
             // Build 144 lists these regenerable sidecars without requiring a checksum.
@@ -415,6 +460,15 @@ fn parse_record(
         "url":url,"triage":if later {"later"} else if archive {"archive"} else {"inbox"},
         "due_at":due,"original_filename":original_filename,"trashed":!data["state"]["deletedAt"].is_null(),"favorite":!data["state"]["pinnedAt"].is_null()});
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
+    let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
+    let fingerprint = if let Some((_, hash)) = &thumbnail {
+        format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&legacy_fingerprint, hash))?)
+        )
+    } else {
+        legacy_fingerprint.clone()
+    };
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"]})
@@ -427,7 +481,9 @@ fn parse_record(
         asset_hash,
         comments,
         source_dates,
-        fingerprint: format!("{:x}", Sha256::digest(fingerprint_bytes)),
+        thumbnail,
+        legacy_fingerprint,
+        fingerprint,
     })
 }
 
@@ -505,6 +561,44 @@ fn limited_read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
         .take(maximum + 1)
         .read_to_end(&mut bytes)?;
     ensure!(bytes.len() as u64 <= maximum, "source file is too large");
+    Ok(bytes)
+}
+
+fn thumbnail_bytes(path: &Path) -> Result<Vec<u8>> {
+    let parent = path.parent().context("thumbnail directory missing")?;
+    let resolved = confined(parent, Path::new("thumb.png"), false)?;
+    ensure!(resolved == path, "thumbnail path changed");
+    use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(target_os = "macos")]
+    const SAFE_OPEN: i32 = 0x100 | 0x04; // O_NOFOLLOW | O_NONBLOCK
+    #[cfg(not(target_os = "macos"))]
+    const SAFE_OPEN: i32 = 0x20000 | 0x800; // O_NOFOLLOW | O_NONBLOCK on Linux
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(SAFE_OPEN)
+        .open(resolved)?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "thumbnail must be a regular file"
+    );
+    let mut bytes = Vec::new();
+    file.take(MAX_THUMBNAIL + 1).read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= MAX_THUMBNAIL,
+        "thumbnail is too large"
+    );
+    ensure!(
+        bytes.get(..16) == Some(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR") && bytes.len() >= 33,
+        "invalid PNG thumbnail header"
+    );
+    let width = u32::from_be_bytes(bytes[16..20].try_into()?);
+    let height = u32::from_be_bytes(bytes[20..24].try_into()?);
+    ensure!(
+        (1..=8192).contains(&width)
+            && (1..=8192).contains(&height)
+            && u64::from(width) * u64::from(height) <= 16 * 1024 * 1024,
+        "invalid PNG thumbnail dimensions"
+    );
     Ok(bytes)
 }
 

@@ -883,6 +883,16 @@ fn handoffs_are_vault_scoped_ordered_live_and_expire() {
     assert!(
         markdown.contains("dislike") && markdown.contains("like") && markdown.contains("Trash")
     );
+    let cli = run(&["read", uri, "--vault", path], "");
+    assert!(
+        cli.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(cli.stdout).unwrap().trim_end(),
+        markdown.trim_end()
+    );
     let tool = call(
         path,
         "tools/call",
@@ -1141,8 +1151,5 @@ fn mcp_find_pages_after_pin_state_and_preference_filters() {
     assert_eq!(dislike["data"]["items"][0]["annotations"], json!([]));
     assert_eq!(dislike["data"]["interpretation"]["wordsOnly"], true);
     assert_eq!(search(json!({"limit":0}))["error"]["code"], "invalid_input");
-    assert_eq!(
-        search(json!({"sort":"opened"}))["error"]["code"],
-        "invalid_input"
-    );
+    assert_eq!(search(json!({"sort":"opened"}))["ok"], true);
 }

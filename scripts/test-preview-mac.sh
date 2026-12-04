@@ -61,16 +61,26 @@ sources=()
 for source in "$src"/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
-run_fixture movie_resume "$src/ReaderMedia.swift"
-"$work/movie_resume" "$work/movie.mp4"
 
 # Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.
 fixture_app="$work/PreviewFixtures.app"
 mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
 ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
+"${swift[@]}" "${sources[@]}" "$tests/movie_resume.swift" -o "$fixture_app/Contents/MacOS/movie_resume"
+SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" "$work/movie.mp4" "$work/movie-vault"
+
 "${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
+"${swift[@]}" "${sources[@]}" "$tests/text_highlight.swift" -o "$fixture_app/Contents/MacOS/text_highlight"
+SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
+
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
+
+run_fixture copy_hint_fixtures "${sources[@]}"
+"$work/copy_hint_fixtures"
+"${swift[@]}" "$root/mac-preview/PreviewMain.swift" -o "$work/scrollable-preview"
+run_fixture image_preview_fixtures
+"$work/image_preview_fixtures" "$work/scrollable-preview"
 
 run_fixture pdf_roundtrip "${sources[@]}"
 "$work/pdf_roundtrip" "$helper" "$work/pdf"

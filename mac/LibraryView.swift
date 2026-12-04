@@ -55,6 +55,8 @@ struct LibraryView: View {
     @State private var reader: Capture?
     @State private var nameAction: NameAction?
     @State private var spaceName = ""
+    @State private var spaceColor = ""
+    @State private var spaceIcon = ""
 
     private struct Destination: Equatable {
         var scope = "all"
@@ -326,12 +328,16 @@ struct LibraryView: View {
             get: { nameAction != nil }, set: { if !$0 { nameAction = nil } }
         )) {
             TextField("Name", text: $spaceName)
+            if case .space = nameAction {
+                TextField("Color (optional)", text: $spaceColor)
+                TextField("Symbol name (optional)", text: $spaceIcon)
+            }
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 let name = spaceName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
                 switch nameAction {
-                case .space: model.addSpace(name)
+                case .space: model.addSpace(name, color: spaceColor.isEmpty ? nil : spaceColor, icon: spaceIcon.isEmpty ? nil : spaceIcon)
                 case .area: model.addArea(name)
                 case let .rename(old): if name != old { model.renameSpace(old, name) }
                 case nil: break
@@ -485,10 +491,14 @@ struct LibraryView: View {
         }
     }
 
-    private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, action: @escaping () -> Void) -> some View {
+    private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, iconColor: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Label(name, systemImage: icon).lineLimit(1)
+                Label {
+                    Text(name).lineLimit(1)
+                } icon: {
+                    Image(systemName: icon).foregroundStyle(iconColor ?? (active ? Color.primary : Color.secondary))
+                }
                 Spacer(minLength: 2)
                 if let count, count > 0 {
                     Text(count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -504,11 +514,23 @@ struct LibraryView: View {
     }
 
     private func spaceRow(_ space: String) -> some View {
-        destination(space, icon: "folder", active: model.space == space, count: model.spaceCounts[space]) { navigate("all", space: space) }
+        destination(space, icon: model.spaceAppearance[space]?.icon ?? "folder", active: model.space == space, count: model.spaceCounts[space], iconColor: spaceTint(model.spaceAppearance[space]?.color)) { navigate("all", space: space) }
             .contextMenu {
                 Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
                 Button("Rename…") { editName(.rename(space), initial: space) }
+                Menu("Color") {
+                    Button("Default") { model.updateSpaceAppearance(space, color: nil, icon: model.spaceAppearance[space]?.icon) }
+                    ForEach(["red", "orange", "yellow", "green", "blue", "purple"], id: \.self) { color in
+                        Button(color.capitalized) { model.updateSpaceAppearance(space, color: color, icon: model.spaceAppearance[space]?.icon) }
+                    }
+                }
+                Menu("Icon") {
+                    Button("Default") { model.updateSpaceAppearance(space, color: model.spaceAppearance[space]?.color, icon: nil) }
+                    ForEach(["folder", "star", "heart", "bookmark", "lightbulb", "paintpalette"], id: \.self) { icon in
+                        Button(icon.capitalized) { model.updateSpaceAppearance(space, color: model.spaceAppearance[space]?.color, icon: icon) }
+                    }
+                }
                 Menu("Move to Area") {
                     ForEach(model.areas, id: \.self) { area in
                         Button(area) { model.setSpaceArea(space, area) }
@@ -522,8 +544,22 @@ struct LibraryView: View {
             }
     }
 
+    private func spaceTint(_ color: String?) -> Color {
+        switch color?.lowercased() {
+        case "red": return .red
+        case "orange": return .orange
+        case "yellow": return .yellow
+        case "green": return .green
+        case "blue": return .blue
+        case "purple": return .purple
+        default: return .secondary
+        }
+    }
+
     private func editName(_ action: NameAction, initial: String = "") {
         spaceName = initial
+        spaceColor = ""
+        spaceIcon = ""
         nameAction = action
     }
 
@@ -662,8 +698,8 @@ struct LibraryView: View {
         case .media, .mediaWidget: model.reviewMediaCapture()
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
         case let .go(name): openDestination(name)
-        case .general:
-            UserDefaults.standard.set("general", forKey: "settingsPane")
+        case let .settings(pane):
+            UserDefaults.standard.set(pane, forKey: "settingsPane")
             openSettings()
         case .space: editName(.space)
         }
@@ -883,6 +919,8 @@ struct LibraryView: View {
                         Text("Relevance").tag("relevance")
                         Text("Newest First").tag("newest")
                         Text("Oldest First").tag("oldest")
+                        Text("Recently Updated").tag("updated")
+                        Text("Recently Opened").tag("opened")
                         Text("Title").tag("title")
                         Text("Shuffle").tag("shuffle")
                     }
@@ -1547,7 +1585,7 @@ struct LibraryView: View {
             get: { selection == item.id && selectedIDs.count == 1 && peeking }, set: { if !$0 { peeking = false } }
         )) {
             VStack {
-                CaptureReader(item: item)
+                CaptureReader(item: item, recordsOpen: false)
                     .frame(width: 460, height: 320)
                 Button("Close Preview") { peeking = false }
                     .keyboardShortcut(.cancelAction)
@@ -1564,7 +1602,7 @@ struct LibraryView: View {
         let filename: String
         if item.kind == "post" {
             filename = item.title
-        } else if let original = item.attachments?.first?.original_filename {
+        } else if let original = item.attachments?.first(where: \.isOriginal)?.original_filename {
             filename = original
         } else {
             filename = item.title.lowercased().hasSuffix(suffix.lowercased()) ? item.title : item.title + suffix

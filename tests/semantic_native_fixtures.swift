@@ -53,6 +53,9 @@ enum SemanticNativeFixtures {
         precondition(articleHit.results.first?.snippet == "Personal note stays separate")
         _ = try await VaultRPC.call("update", ["id": link.id, "trashed": true], vault: vault)
 
+        let disabled = try await native.search(query: "ocean", vault: vault, meaning: false)
+        precondition(disabled.notice?.contains("Search by meaning is off") == true)
+        precondition(disabled.results.contains { $0.title == "Harbor crossing" })
         let noPreferenceMatch = try await fallback.search(query: "ocean", vault: vault, preference: "dislike")
         precondition(noPreferenceMatch.results.isEmpty && noPreferenceMatch.notice != nil)
         let updated = try await VaultRPC.call("update", ["id":ids["Careful repair"]!, "preference":"dislike"], vault: vault)

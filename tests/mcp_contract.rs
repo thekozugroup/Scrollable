@@ -409,6 +409,10 @@ fn add_only_edits_and_deletes_annotation_and_trash_is_reversible() -> Result<()>
         true,
         "restore",
     );
-    assert_eq!(store.call("read", &json!({"id":id}))?, seed);
+    let restored = store.call("read", &json!({"id":id}))?;
+    assert!(restored["updated_at"].as_i64() > seed["updated_at"].as_i64());
+    let mut expected = seed;
+    expected["updated_at"] = restored["updated_at"].clone();
+    assert_eq!(restored, expected);
     session.finish()
 }

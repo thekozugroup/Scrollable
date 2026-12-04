@@ -56,7 +56,7 @@ struct PostReader<Media: View>: View {
         let data = try await VaultRPC.call("read", ["id": id], vault: vault)
         try Task.checkCancellation()
         let post = try JSONDecoder().decode(Post.self, from: data)
-        if let attachments = post.attachments { return attachments }
+        if let attachments = post.attachments { return attachments.filter(\.isOriginal) }
         if let file = post.file, file.hasPrefix("/") {
             return [PostAttachment(path: file, kind: ContentExtraction.attachmentKind(for: URL(fileURLWithPath: file)))]
         }

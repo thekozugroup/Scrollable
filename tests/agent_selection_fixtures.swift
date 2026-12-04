@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 enum AgentSelectionFixtures {
     static func run(in directory: URL) async throws {
@@ -72,9 +73,35 @@ enum AgentSelectionFixtures {
         }
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         precondition(!leftovers.contains { $0.hasPrefix(".scrollable-export-") })
+        if let backup = ProcessInfo.processInfo.environment["SCROLLABLE_BUILD144_MIXED_VAULT"] {
+            try await checkImportedPDF(backup: backup, directory: directory)
+        }
         try await checkDraftActions()
         print("Agent draft fixtures passed: URL composition, invalid recipients, and clipboard-only isolation.")
         print("Agent selection fixtures passed: Markdown, ordered local handoff and originals, and export rollback.")
+    }
+
+    private static func checkImportedPDF(backup: String, directory: URL) async throws {
+        let vault = directory.appendingPathComponent("Imported PDF Vault")
+        let id = "cap_1D1083DB10C34EF8A020"
+        _ = try await VaultRPC.call("resurf_import", ["path": backup], vault: vault)
+        let raw = try await VaultRPC.call("read", ["id": id], vault: vault)
+        let capture = try JSONDecoder().decode(Capture.self, from: raw)
+        precondition(capture.attachments?.map(\.kind) == ["pdf", "pdf_thumbnail"])
+        let originals = try await PostReader<EmptyView>.load(id: id, vault: vault)
+        precondition(originals.map(\.kind) == ["pdf"])
+        let selection = AgentSelection(vault: vault, ids: [id])
+        let markdown = try await selection.markdown([id], question: "")
+        precondition(!markdown.contains("thumb.png"))
+        let destination = directory.appendingPathComponent("Imported PDF Export")
+        try await selection.export([id], question: "", to: destination)
+        let manifest = try JSONDecoder().decode([Record].self, from: Data(contentsOf: destination.appendingPathComponent("Manifest.json")))
+        let paths = manifest.flatMap(\.attachments).map(\.path)
+        precondition(paths.count == 1 && paths[0].hasSuffix(".pdf"))
+        let exported = try Data(contentsOf: destination.appendingPathComponent(paths[0]))
+        let original = try Data(contentsOf: URL(fileURLWithPath: capture.file!))
+        precondition(exported == original)
+        print("Imported PDF fixture passed: reader and agent export expose only the original.")
     }
 
     @MainActor

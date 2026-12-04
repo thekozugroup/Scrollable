@@ -100,7 +100,7 @@ struct AgentSelection: Identifiable {
     }
 
     private static func attachments(_ capture: Capture) -> [PostAttachment] {
-        if let attachments = capture.attachments, !attachments.isEmpty { return attachments }
+        if let attachments = capture.attachments, !attachments.isEmpty { return attachments.filter(\.isOriginal) }
         return capture.file.map { [PostAttachment(path: $0, kind: capture.kind)] } ?? []
     }
 

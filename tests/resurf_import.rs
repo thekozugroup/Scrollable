@@ -156,6 +156,11 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
                         file["checksum"]
                     );
                 }
+                "thumbnail" if capture["kind"] == "pdf" => {
+                    let thumbnail = &capture["attachments"][1];
+                    assert_eq!(thumbnail["kind"], "pdf_thumbnail");
+                    assert_eq!(fs::read(thumbnail["path"].as_str().unwrap())?, original);
+                }
                 "note" => assert_eq!(capture["body"], String::from_utf8(original)?),
                 _ => {}
             }
@@ -166,5 +171,56 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     let note = store.call("read", &json!({"id":"cap_39FEC59734734A49BB61"}))?;
     assert_eq!(note["title"], "Editorial serif study");
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 9);
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let exchange = root.path().join("exchange");
+    fs::create_dir(&exchange)?;
+    let replica = Store::open(&root.path().join("replica"))?;
+    store.call("sync", &json!({"path":exchange}))?;
+    replica.call("sync", &json!({"path":exchange}))?;
+    let pdf = json!({"id":"cap_1D1083DB10C34EF8A020"});
+    let original = store.call("read", &pdf)?;
+    let csv = root.path().join("csv");
+    assert_eq!(
+        store.call("csv_export", &json!({"path":csv}))?["exported"],
+        3
+    );
+    let assets = fs::read_dir(csv.join("assets"))?.collect::<std::io::Result<Vec<_>>>()?;
+    let pdfs: Vec<_> = assets
+        .iter()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "pdf"))
+        .collect();
+    assert_eq!(pdfs.len(), 1);
+    assert_eq!(
+        fs::read(&pdfs[0])?,
+        fs::read(original["file"].as_str().unwrap())?
+    );
+    assert_eq!(assets.len(), 2); // Amber and the original PDF.
+    let csv_vault = Store::open(&root.path().join("csv-vault"))?;
+    assert_eq!(
+        csv_vault.call("csv_import", &json!({"path":csv}))?["imported"],
+        3
+    );
+    let csv_pdf = csv_vault.call("read", &pdf)?;
+    assert_eq!(csv_pdf["attachments"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        fs::read(csv_pdf["file"].as_str().unwrap())?,
+        fs::read(&pdfs[0])?
+    );
+    for copy in [Store::open(&backup)?, replica] {
+        let capture = copy.call("read", &pdf)?;
+        for index in [0, 1] {
+            assert_eq!(
+                capture["attachments"][index]["kind"],
+                original["attachments"][index]["kind"]
+            );
+            assert_eq!(
+                fs::read(capture["attachments"][index]["path"].as_str().unwrap())?,
+                fs::read(original["attachments"][index]["path"].as_str().unwrap())?
+            );
+        }
+    }
+
     Ok(())
 }

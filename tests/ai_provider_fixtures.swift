@@ -60,6 +60,15 @@ struct AIProviderFixtures {
         let rejected = try CaptureAISuggestions.parse(" ```json\n\(reply)\n``` ", spaces: [])
         precondition(rejected.space == nil && rejected.title == "Revised")
         precondition((try? CaptureAISuggestions.parse("not JSON", spaces: [])) == nil)
+        var writing = CaptureWritingPreferences()
+        writing.title = "Use the typeface name."
+        writing.tags = "   "
+        let restored = CaptureWritingPreferences.decode(try JSONEncoder().encode(writing))
+        precondition(restored == writing && restored.entries.count == 1)
+        let custom = CaptureAIRequest(id: "local", title: "Poster", body: "Blue", spaces: [], writingPreferences: restored)
+        precondition(custom.instructions.contains("Title: Use the typeface name."))
+        precondition(custom.instructions.hasPrefix(CaptureAIRequest.instruction))
+        precondition(fixture.instructions == CaptureAIRequest.instruction)
         let bounded = CaptureAIRequest(id: "id", title: String(repeating: "é", count: 500),
                                        body: String(repeating: "🐈", count: 500),
                                        spaces: Array(repeating: String(repeating: "\\", count: 100), count: 70))

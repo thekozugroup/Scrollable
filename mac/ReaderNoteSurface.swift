@@ -7,6 +7,7 @@ struct ReaderNoteSurface: NSViewRepresentable {
     let annotations: [ReaderAnnotation]
     let jump: ReaderAnnotationJump?
     let selectionChanged: (ReaderAnchor?) -> Void
+    @Environment(\.readerHighlightAction) private var highlightAction
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -34,6 +35,7 @@ struct ReaderNoteSurface: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView, let layout = view.layoutManager else { return }
         view.setAccessibilityLabel(label)
         coordinator.selectionChanged = selectionChanged
+        coordinator.highlightAction = highlightAction
 
         let changed = coordinator.source != text
         if changed {
@@ -95,6 +97,27 @@ struct ReaderNoteSurface: NSViewRepresentable {
         var annotations: [ReaderAnnotation] = []
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?
+
+        var highlightAction: ((ReaderAnchor) -> Void)?
+        private var menuAnchor: ReaderAnchor?
+
+        func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+            let range = view.selectedRange()
+            menuAnchor = nil
+            guard highlightAction != nil, NSLocationInRange(charIndex, range),
+                  let anchor = ReaderAnchor(page: nil, range: range, source: view.string) else { return menu }
+            menuAnchor = anchor
+            let item = NSMenuItem(title: "Highlight", action: #selector(highlightSelection), keyEquivalent: "")
+            item.target = self
+            menu.insertItem(item, at: 0)
+            return menu
+        }
+
+        @objc private func highlightSelection() {
+            guard let menuAnchor else { return }
+            self.menuAnchor = nil
+            highlightAction?(menuAnchor)
+        }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }

@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 struct CaptureAIActionView: View {
+    @AppStorage("capture.writingPreferences") private var writingData = Data()
     static let enabledPreference = "assistant.captureActionsEnabled"
 
     let item: Capture
@@ -27,7 +28,8 @@ struct CaptureAIActionView: View {
 
     private var current: Capture? { model.items.first { $0.id == item.id && !$0.trashed } }
     private var request: CaptureAIRequest {
-        CaptureAIRequest(id: item.id, title: item.title, body: item.body, spaces: model.spaces)
+        CaptureAIRequest(id: item.id, title: item.title, body: item.body, spaces: model.spaces,
+                         writingPreferences: .decode(writingData))
     }
 
     var body: some View {
@@ -41,7 +43,7 @@ struct CaptureAIActionView: View {
                     reviewRequest(request)
                 }
             } else {
-                Text("Enable Capture AI Actions in AI Providers settings to request suggestions.")
+                Text("Enable Capture AI Actions in AI settings to request suggestions.")
                 Button("Open AI Providers Settings…") {
                     UserDefaults.standard.set("providers", forKey: "settingsPane")
                     openSettings()
@@ -97,6 +99,13 @@ struct CaptureAIActionView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if !request.writingPreferences.entries.isEmpty {
+                DisclosureGroup("Writing instructions sent with this capture") {
+                    ForEach(request.writingPreferences.entries, id: \.0) { entry in
+                        LabeledContent(entry.0) { Text(verbatim: entry.1).textSelection(.enabled) }
+                    }
+                }
+            }
             Text("Sends up to 256 UTF-8 bytes of title and 1,200 of body text, plus the space names shown.")
                 .foregroundStyle(.secondary)
         }
@@ -136,7 +145,7 @@ struct CaptureAIActionView: View {
             defer { if !Task.isCancelled { pending = nil } }
             do {
                 let text = try await provider.send(model: modelID, question: request.question, sources: [request.source],
-                                                   instruction: CaptureAIRequest.instruction)
+                                                   instruction: request.instructions)
                 try Task.checkCancellation()
                 suggestions = try CaptureAISuggestions.parse(text, spaces: request.spaces)
             } catch {

@@ -39,6 +39,7 @@ fn enabled() -> bool {
 struct ImportRow {
     id: Option<String>,
     created_at: Option<i64>,
+    updated_at: Option<i64>,
     fields: Map<String, Value>,
     attachment: Option<PathBuf>,
     omitted: Vec<&'static str>,
@@ -181,6 +182,14 @@ impl Store {
             (!updating).then_some((&id, row.created_at)),
         )?;
         super::agent_write::patch_source_metadata(&tx, &id, &row.fields)?;
+        if let Some(updated_at) = row.updated_at.or_else(|| {
+            (!updating)
+                .then_some(row.created_at)
+                .flatten()
+                .map(|created| created * 1000)
+        }) {
+            Self::restore_capture_timestamp(&tx, &id, updated_at)?;
+        }
         tx.commit()?;
         if let Some(file) = &mut attachment {
             file.disable_cleanup(true);
@@ -217,12 +226,10 @@ impl Store {
         let mut exported = 0;
         for capture in captures {
             let capture = capture?;
+            let mut originals = capture.original_attachments();
+            let primary = originals.next();
             ensure!(
-                capture.attachments.len() <= 1
-                    && capture
-                        .attachments
-                        .first()
-                        .is_none_or(|file| file.kind == capture.kind),
+                originals.next().is_none() && primary.is_none_or(|file| file.kind == capture.kind),
                 "CSV cannot preserve multi-asset posts; create a vault backup instead"
             );
             exported += 1;
@@ -233,11 +240,9 @@ impl Store {
             }
             let mut asset_path = String::new();
             let mut original_filename = String::new();
-            if let Some(file) = &capture.file {
-                original_filename = capture.attachments[0]
-                    .original_filename
-                    .clone()
-                    .unwrap_or_default();
+            if let Some(primary) = primary {
+                let file = &primary.path;
+                original_filename = primary.original_filename.clone().unwrap_or_default();
                 let extension = file.extension().and_then(|ext| ext.to_str()).unwrap_or("");
                 asset_path = if extension.is_empty() {
                     format!("assets/{exported}")
@@ -247,6 +252,9 @@ impl Store {
                 fs::copy(file, stage.path().join(&asset_path))?;
             }
             let created_at = format_date(capture.created_at)?;
+            let updated_at = DateTime::<Utc>::from_timestamp_millis(capture.updated_at)
+                .context("updated_at timestamp out of range")?
+                .to_rfc3339_opts(SecondsFormat::Millis, true);
             let pinned_at = if capture.favorite {
                 created_at.as_str()
             } else {
@@ -275,6 +283,7 @@ impl Store {
                 "spaces" => &spaces,
                 "primary_space" => capture.space.as_deref().unwrap_or(""),
                 "created_at" => &created_at,
+                "updated_at" => &updated_at,
                 "pinned_at" => pinned_at,
                 "later_at" => &later_at,
                 "note_path" => &note_path,
@@ -360,6 +369,15 @@ fn parse_row(
     }
     let tags = names(&organization["tags"], cell("tags"))?;
     let created_at = date(field("created_at"), "created_at")?;
+    let updated_at = if field("updated_at").is_empty() {
+        None
+    } else {
+        Some(
+            DateTime::parse_from_rfc3339(field("updated_at"))
+                .context("invalid updated_at timestamp")?
+                .timestamp_millis(),
+        )
+    };
     let favorite = state["favorite"]
         .as_bool()
         .unwrap_or(date(field("pinned_at"), "pinned_at")?.is_some());
@@ -456,6 +474,7 @@ fn parse_row(
         .filter_map(|(name, provided)| (!provided).then_some(name))
         .collect(),
         created_at,
+        updated_at,
         fields: fields.as_object().unwrap().clone(),
         attachment,
     }))

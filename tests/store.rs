@@ -326,7 +326,11 @@ fn annotations_migrate_and_concurrent_adds_preserve_capture() -> Result<()> {
     let store = Store::open(vault.path())?;
     let annotations = store.call("annotations", &json!({"id":"existing"}))?;
     assert_eq!(annotations.as_array().unwrap().len(), 2);
-    assert_eq!(store.call("read", &json!({"id":"existing"}))?, before);
+    let after = store.call("read", &json!({"id":"existing"}))?;
+    assert!(after["updated_at"].as_i64() > before["updated_at"].as_i64());
+    let mut expected = before;
+    expected["updated_at"] = after["updated_at"].clone();
+    assert_eq!(after, expected);
     assert!(store
         .call(
             "delete_annotation",

@@ -348,19 +348,20 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 21);
+    assert_eq!(commands.len(), 23);
     for (path, access) in [
         ("capabilities", "none"),
         ("capture pin", "vault.write"),
+        ("capture submit", "vault.write"),
         ("capture unpin", "vault.write"),
         ("mcp serve", "vault.read"),
+        ("mcp skill", "none"),
     ] {
         let command = commands.iter().find(|item| item["path"] == path).unwrap();
         assert_eq!(command["access"], access);
         assert_eq!(command["requiresVault"], access != "none");
     }
     for path in [
-        "capture submit",
         "capture open",
         "capture reveal",
         "index rebuild",
@@ -409,7 +410,12 @@ fn capture_pin_aliases_update_existing_ids_and_distinguish_errors() {
     let output = success(&vault, &["capture", "unpin", id]);
     assert_eq!(output["command"], "capture.unpin");
     assert_eq!(output["data"]["capture"]["pinned"], false);
-    assert_eq!(store.call("read", &json!({"id":id})).unwrap(), saved);
+    let mut unpinned = store.call("read", &json!({"id":id})).unwrap();
+    assert!(unpinned["updated_at"].as_i64() > current["updated_at"].as_i64());
+    success(&vault, &["capture", "unpin", id]);
+    assert_eq!(store.call("read", &json!({"id":id})).unwrap(), unpinned);
+    unpinned["updated_at"] = saved["updated_at"].clone();
+    assert_eq!(unpinned, saved);
 }
 
 #[test]
@@ -560,4 +566,76 @@ fn get_context_keeps_saved_body_and_reader_text_separate() {
         "Saved reader text"
     );
     assert!(capture.get("comments").is_none());
+}
+
+#[test]
+fn link_reads_preserve_preferences_and_support_markdown_or_json() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("library");
+    let saved = success(
+        &vault,
+        &["note", "--title", "Paper", "--body", "Blue ink on linen"],
+    );
+    let id = saved["id"].as_str().unwrap();
+    let uri = format!("scrollable://open/{id}");
+    let plain = run(&vault, &["read", &uri]);
+    assert!(plain.status.success());
+    let markdown = String::from_utf8(plain.stdout).unwrap();
+    assert!(markdown.contains("Blue ink on linen"));
+    assert!(markdown.contains("Preference: neutral"));
+    assert_eq!(
+        run(&vault, &["read", &uri, "--md"]).stdout,
+        markdown.as_bytes()
+    );
+    for link in [
+        &uri,
+        &format!("resurf://open/{id}"),
+        &format!("https://resurf.so/open#{id}"),
+    ] {
+        let result = success(
+            &vault,
+            &["read", "--format", "json", link, "--request-id", "fixture"],
+        );
+        assert_eq!(result["command"], "link.read");
+        assert_eq!(result["requestId"], "fixture");
+        assert_eq!(result["data"]["link"], link.as_str());
+        assert_eq!(result["data"]["markdown"], markdown.trim_end());
+    }
+    assert_eq!(success(&vault, &["read", id, "--json"])["id"], id);
+    for (link, exit, code) in [
+        ("resurf://open/missing", 3, "not_found"),
+        (
+            "scrollable://handoff/00000000000000000000000000000000",
+            3,
+            "not_found",
+        ),
+        ("scrollable://handoff/bad", 2, "invalid_input"),
+        ("file:///unrelated", 2, "invalid_input"),
+    ] {
+        let result = run(&vault, &["read", link, "--json"]);
+        assert_eq!(result.status.code(), Some(exit));
+        assert_eq!(json_output(&result)["error"]["code"], code);
+    }
+    let absent = root.path().join("absent");
+    assert!(!run(&absent, &["read", &uri]).status.success());
+    assert!(!absent.exists());
+}
+
+#[test]
+fn agent_guide_is_available_without_a_vault() {
+    let guide = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let full = guide(&["mcp", "skill"]);
+    let body = guide(&["mcp", "skill", "--body"]);
+    assert!(full.status.success() && body.status.success());
+    assert!(full.stdout.starts_with(&body.stdout));
+    assert!(full.stdout.len() > body.stdout.len());
+    assert!(String::from_utf8(body.stdout)
+        .unwrap()
+        .contains("scrollable_find_meaning"));
+    assert!(!guide(&["mcp", "skill", "--unknown"]).status.success());
 }

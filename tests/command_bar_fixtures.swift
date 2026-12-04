@@ -9,8 +9,11 @@ struct CommandBarFixtures {
             .note, .link, .record, .media, .screenshot, .mediaWidget
         ] + LibraryCommand.destinations.map(LibraryCommand.go))
         precondition(LibraryCommand.matches("  STAR ").map(\.action) == [
-            .search("STAR"), .go("Starred"), .pinned, .general, .space
+            .search("STAR"), .go("Starred"), .pinned, .settings("general"), .space
         ])
+        for (id, title, _) in LibraryCommand.settingsSections.flatMap(\.1) {
+            precondition(LibraryCommand.matches(title + " settings").contains { $0.action == .settings(id) })
+        }
         precondition(LibraryCommand.matches("open media").map(\.action) == [
             .search("open media"), .mediaWidget
         ])

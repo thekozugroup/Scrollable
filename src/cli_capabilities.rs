@@ -40,7 +40,13 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             &["json", "paths"][..],
             "vault.read",
         ),
-        ("read", "read ID", &["json"][..], "vault.read"),
+        (
+            "read",
+            "read ID | read LINK [--json | --md]",
+            &["json", "md"][..],
+            "vault.read",
+        ),
+        ("mcp skill", "mcp skill [--body]", &["md"][..], "none"),
         (
             "note",
             "note --title TITLE (--body TEXT | --stdin) [--tag NAME]... [--space NAME]",
@@ -56,6 +62,12 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         (
             "file",
             compatibility_usage("capture.create"),
+            &["json"][..],
+            "vault.write",
+        ),
+        (
+            "capture submit",
+            super::cli_submit::USAGE,
             &["json"][..],
             "vault.write",
         ),
@@ -164,7 +176,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
                 "aliases":{"list":"capture list","get":"capture get","search":"capture search",
                     "edit":"capture update","spaces":"space list","tags":"tag list",
                     "stats":"vault stats","vaults":"vault list","mcp":"mcp serve"},
-                "outputFormats":["json","paths","json-rpc"],
+                "outputFormats":["json","paths","json-rpc","md"],
                 "writeRequirements":{
                     "cli":"Select a writable vault with --vault PATH. CLI writes have no MCP permission flag.",
                     "rpc":"Operation-dependent. Read a single JSON request from stdin.",

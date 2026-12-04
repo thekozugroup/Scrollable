@@ -180,7 +180,12 @@ pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) ->
     let uri = format!("scrollable://open/{id}");
     let original = dates.for_capture(id)?;
     let count = capture_comments(store, &json!({"id":capture["id"]}))?.len();
-    let file_count = capture["attachments"].as_array().map_or(0, Vec::len);
+    let file_count = capture["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["kind"] != scrollable::PDF_THUMBNAIL_KIND)
+        .count();
     let author_ids = dates.author_ids(id)?;
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
@@ -235,6 +240,7 @@ fn files(capture: &Value) -> Vec<Value> {
         .into_iter()
         .flatten()
         .enumerate()
+        .filter(|(_, item)| item["kind"] != scrollable::PDF_THUMBNAIL_KIND)
         .map(|(index, item)| {
             let mut file = item.clone();
             file["id"] = json!(index.to_string());

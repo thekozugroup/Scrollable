@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SemanticSearchView: View {
     @ObservedObject var model: LibraryModel
+    @AppStorage("search.nativeMeaning") private var nativeMeaning = true
     @State private var query = ""
     @State private var response: SemanticTextSearch.Response?
     @State private var searching = false
@@ -17,10 +18,11 @@ struct SemanticSearchView: View {
         let query: String
         let vault: URL
         let preference: String?
+        let meaning: Bool
     }
 
     var body: some View {
-        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault, preference: preference)
+        let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault, preference: preference, meaning: nativeMeaning)
         VStack(alignment: .leading, spacing: 12) {
             TextField("Search by meaning", text: $query)
                 .textFieldStyle(.roundedBorder)
@@ -96,7 +98,7 @@ struct SemanticSearchView: View {
         do {
             try await Task.sleep(for: .milliseconds(220))
             let result = try await SemanticTextSearch.shared.search(query: request.query, vault: request.vault,
-                                                                   preference: request.preference)
+                                                                   preference: request.preference, meaning: request.meaning)
             try Task.checkCancellation()
             response = result
             searching = false
@@ -165,9 +167,12 @@ actor SemanticTextSearch {
         self.embeddingForLanguage = embeddingForLanguage
     }
 
-    func search(query: String, vault: URL, preference: String? = nil) async throws -> Response {
+    func search(query: String, vault: URL, preference: String? = nil, meaning: Bool = true) async throws -> Response {
         try Task.checkCancellation()
         let filters: [String: Any] = preference.map { ["preference": $0] } ?? [:]
+        guard meaning else {
+            return try await keywords(query, vault: vault, filters: filters, notice: "Search by meaning is off.")
+        }
         guard let ranker = SemanticRanker(query: query, vault: vault, cacheRoot: cacheRoot,
                                           embeddingForLanguage: embeddingForLanguage) else {
             return try await keywords(query, vault: vault, filters: filters,

@@ -4,6 +4,7 @@ import SwiftUI
 struct AudioTranscript: View {
     let item: Capture
     @ObservedObject var model: LibraryModel
+    @AppStorage("voice.locale") private var voiceLocale = ""
     @State private var recognition: SFSpeechRecognitionTask?
     @State private var proposed: String?
     @State private var message: String?
@@ -47,7 +48,8 @@ struct AudioTranscript: View {
 
     private func begin() {
         guard let path = item.file else { return }
-        guard let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition else {
+        let locale = voiceLocale.isEmpty ? Locale.current : Locale(identifier: voiceLocale)
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
             message = "On-device transcription is unavailable for the current language."
             return
         }

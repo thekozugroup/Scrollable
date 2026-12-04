@@ -54,7 +54,7 @@ extension LibraryModel {
 final class MediaCaptureReview: ObservableObject {
     @Published var files: [URL] = []
     @Published var title = ""
-    @Published var grouped = false
+    @Published var grouped = UserDefaults.standard.bool(forKey: "capture.groupFiles")
     @Published var takingScreenshot = false
     @Published var message: String?
     @Published var previews: [URL: NSImage] = [:]

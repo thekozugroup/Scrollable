@@ -33,6 +33,7 @@ struct ScrollableApp: App {
             }
             .onAppear {
                 NSApp.setActivationPolicy(.regular)
+                CopyHintController.shared.attach(model: model)
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil { shortcuts = CaptureShortcuts(model: model, activate: showLibrary) }
                 if captureService == nil {

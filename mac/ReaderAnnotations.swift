@@ -64,6 +64,17 @@ struct ReaderAnnotationJump {
     let annotation: ReaderAnnotation
 }
 
+private struct ReaderHighlightActionKey: EnvironmentKey {
+    static let defaultValue: ((ReaderAnchor) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var readerHighlightAction: ((ReaderAnchor) -> Void)? {
+        get { self[ReaderHighlightActionKey.self] }
+        set { self[ReaderHighlightActionKey.self] = newValue }
+    }
+}
+
 struct AnnotatedReader<Surface: View>: View {
     let itemID: String
     let vault: URL
@@ -110,6 +121,9 @@ struct AnnotatedReader<Surface: View>: View {
                 .font(.callout)
             }
             surface(annotations, jump) { selection = $0 }
+                .environment(\.readerHighlightAction, ready && !busy ? { anchor in
+                    add(kind: "highlight", text: "", anchor: anchor)
+                } : nil)
         }
         .task { await load() }
         .sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 && !busy { draft = nil } })) {

@@ -21,7 +21,23 @@ fn sparse_reference_is_retrievable_beyond_the_first_page() {
     .unwrap();
     let filter = json!({"query":"serif","preference":"dislike"});
     assert_eq!(store.call("count", &json!({})).unwrap(), 12000);
+    store.call("add_area", &json!({"name":"Design"})).unwrap();
+    store
+        .call(
+            "add_space",
+            &json!({"name":"Print","color":"blue","area":"Design"}),
+        )
+        .unwrap();
+    let page = store.call("library_page", &filter).unwrap();
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["counts"]["all"], 12000);
+    assert_eq!(page["areas"], json!(["Design"]));
+    assert_eq!(
+        page["spaces"],
+        json!([{"name":"Print","color":"blue","area":"Design","icon":null,"count":0}])
+    );
     let result = store.call("list", &filter).unwrap();
+    assert_eq!(page["items"], result);
     assert_eq!(result.as_array().unwrap().len(), 1);
     assert_eq!(result[0]["title"], "Reference 02317");
     let page = store

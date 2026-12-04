@@ -36,6 +36,7 @@
 mod agent_write;
 mod annotations;
 mod attachments;
+pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
 mod authors;
 mod backup;
 mod handoffs;
@@ -44,11 +45,13 @@ mod reader_articles;
 mod replica;
 mod resurf_import;
 mod submissions;
+pub use submissions::LocalSubmission;
 mod transfer;
 
 use anyhow::{bail, ensure, Context, Result};
 use organization::apply_membership_delta;
 use rusqlite::types::Value as SqlValue;
+use rusqlite::OptionalExtension;
 use rusqlite::{params, params_from_iter, Connection, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -74,7 +77,9 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
         (SELECT file, kind, original_filename FROM capture_attachments WHERE capture = c.seq ORDER BY position)), c.original_filename,
     (SELECT description FROM capture_source_metadata WHERE capture_id = c.id),
     (SELECT source_app FROM capture_source_metadata WHERE capture_id = c.id),
-    (SELECT revision FROM replica_changes WHERE capture_id = c.id)";
+    (SELECT revision FROM replica_changes WHERE capture_id = c.id),
+    (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
+    (SELECT opened_at FROM capture_history WHERE capture_id = c.id)";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -103,12 +108,22 @@ struct Capture {
     inbox: bool,
     trashed: bool,
     created_at: i64,
+    updated_at: i64,
+    opened_at: Option<i64>,
     file: Option<PathBuf>,
     attachments: Vec<attachments::Attachment>,
     #[serde(skip)]
     explicit_attachments: bool,
     #[serde(skip)]
     version: i64,
+}
+
+impl Capture {
+    fn original_attachments(&self) -> impl Iterator<Item = &attachments::Attachment> {
+        self.attachments
+            .iter()
+            .filter(|file| file.kind != PDF_THUMBNAIL_KIND)
+    }
 }
 
 impl Store {
@@ -133,7 +148,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 10 {
+        if version(&db)? < 12 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -165,17 +180,26 @@ impl Store {
             if version(&tx)? == 9 {
                 tx.execute_batch(include_str!("store_v10.sql"))?;
             }
+            if version(&tx)? == 10 {
+                tx.execute_batch(include_str!("store_v11.sql"))?;
+            }
+            if version(&tx)? == 11 {
+                tx.execute_batch(include_str!("store_v12.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 10, "unsupported vault schema version {version}");
+        ensure!(version == 12, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
     /// Calls one operation with a JSON object and returns its raw JSON result.
     pub fn call(&self, op: &str, args: &Value) -> Result<Value> {
         let args = args.as_object().context("args must be a JSON object")?;
-        if matches!(op, "list" | "list_ids" | "read_batch" | "count" | "read") {
+        if matches!(
+            op,
+            "library_page" | "list" | "list_ids" | "read_batch" | "count" | "read"
+        ) {
             self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
         }
         match op {
@@ -226,15 +250,8 @@ impl Store {
                 Ok(counts.into())
             }
             "semantic_documents" => self.semantic_documents(args),
-            "count" => {
-                let (filter, values) = Self::capture_filter(args)?;
-                let count: i64 = self.db.query_row(
-                    &format!("SELECT count(*) FROM captures c {filter}"),
-                    params_from_iter(values),
-                    |row| row.get(0),
-                )?;
-                Ok(Value::from(count))
-            }
+            "count" => Ok(self.filtered_count(args)?.into()),
+            "library_page" => self.library_page(args),
             "authors" | "capture_authors" | "add_author" | "link_author" | "unlink_author" => {
                 self.author_operation(op, args)
             }
@@ -252,6 +269,14 @@ impl Store {
             "capture_version" => Ok(Value::from(
                 self.read(&self.db, required(args, "id")?)?.version,
             )),
+            "record_open" => {
+                let count = self.db.execute(
+                    "UPDATE capture_history SET opened_at = max(coalesce(opened_at, 0) + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE capture_id = ?",
+                    [required(args, "id")?],
+                )?;
+                ensure!(count == 1, "capture not found");
+                Ok(Value::Null)
+            }
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
             "submit_once" => self.submit_once(args),
@@ -259,7 +284,8 @@ impl Store {
             "bulk_organize" | "list_stacks" | "create_stack" | "ungroup_stack" => {
                 self.organize(op, args)
             }
-            "spaces" | "add_space" | "rename_space" | "delete_space" => self.spaces(op, args),
+            "spaces" | "space_details" | "add_space" | "update_space" | "rename_space"
+            | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),
             "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
             "resurf_preview" | "resurf_import" => {
@@ -361,6 +387,8 @@ impl Store {
             inbox: row.get(8)?,
             trashed: row.get(9)?,
             created_at: row.get(10)?,
+            updated_at: row.get(22)?,
+            opened_at: row.get(23)?,
             file,
             attachments,
             explicit_attachments,
@@ -373,6 +401,7 @@ impl Store {
         let scope = optional(args, "scope")?.unwrap_or("all");
         let scope_sql = match scope {
             "all" => "c.trashed = 0",
+            "any_state" => "1",
             "inbox" => "c.trashed = 0 AND c.inbox = 1",
             "later" => "c.trashed = 0 AND c.triage = 'later'",
             "archive" => "c.trashed = 0 AND c.triage = 'archive'",
@@ -472,6 +501,10 @@ impl Store {
             "relevance" => "c.created_at DESC, c.seq DESC",
             "newest" if optional(args, "scope")? == Some("inbox") => "(c.triage = 'inbox' AND c.due_at IS NOT NULL AND c.due_at <= unixepoch()) DESC, CASE WHEN c.due_at <= unixepoch() THEN c.due_at END DESC, c.created_at DESC, c.seq DESC",
             "newest" => "c.created_at DESC, c.seq DESC",
+            "updated" => "(SELECT updated_at FROM capture_history WHERE capture_id = c.id) DESC, c.seq DESC",
+            "updated_asc" => "(SELECT updated_at FROM capture_history WHERE capture_id = c.id) ASC, c.seq ASC",
+            "opened" => "(SELECT opened_at FROM capture_history WHERE capture_id = c.id) DESC NULLS LAST, c.seq ASC",
+            "opened_asc" => "(SELECT opened_at FROM capture_history WHERE capture_id = c.id) ASC NULLS LAST, c.seq ASC",
             "oldest" => "c.created_at ASC, c.seq ASC",
             "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
             "shuffle" => {
@@ -517,6 +550,48 @@ impl Store {
         Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
     }
 
+    fn filtered_count(&self, args: &Map<String, Value>) -> Result<i64> {
+        let (filter, values) = Self::capture_filter(args)?;
+        Ok(self.db.query_row(
+            &format!("SELECT count(*) FROM captures c {filter}"),
+            params_from_iter(values),
+            |row| row.get(0),
+        )?)
+    }
+
+    fn library_page(&self, args: &Map<String, Value>) -> Result<Value> {
+        let tx = self.db.unchecked_transaction()?;
+        let items = self.list(args)?;
+        let spaces = {
+            let mut statement = tx.prepare(
+                "SELECT s.name, s.color, s.icon, s.area, count(c.seq) FROM spaces s
+                 LEFT JOIN capture_spaces m ON m.space = s.name
+                 LEFT JOIN captures c ON c.seq = m.capture AND c.trashed = 0
+                 GROUP BY s.name ORDER BY s.name COLLATE NOCASE, s.name",
+            )?;
+            let rows = statement.query_map([], |r| {
+                Ok(serde_json::json!({
+                    "name":r.get::<_,String>(0)?, "color":r.get::<_,Option<String>>(1)?,
+                    "icon":r.get::<_,Option<String>>(2)?, "area":r.get::<_,Option<String>>(3)?,
+                    "count":r.get::<_,i64>(4)?
+                }))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let mut statement =
+            tx.prepare("SELECT name FROM areas ORDER BY name COLLATE NOCASE, name")?;
+        let areas = statement
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(statement);
+        let empty = serde_json::json!({});
+        let page = serde_json::json!({"items":items, "total":self.filtered_count(args)?,
+            "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
+            "counts":self.call("scope_counts", &empty)?});
+        tx.commit()?;
+        Ok(page)
+    }
+
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
         let (filter, mut values) = Self::capture_filter(args)?;
         let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
@@ -555,6 +630,10 @@ impl Store {
             let mut staged = Vec::with_capacity(supplied.len());
             for item in supplied {
                 attachments::validate_kind(&item.kind)?;
+                ensure!(
+                    item.kind != PDF_THUMBNAIL_KIND,
+                    "PDF thumbnail is a reserved attachment role"
+                );
                 let name =
                     attachments::display_name(item.original_filename.as_deref(), &item.path)?;
                 staged.push((item.kind, self.copy_attachment(&item.path)?, name));
@@ -588,6 +667,15 @@ impl Store {
             file.disable_cleanup(true);
         }
         Ok(capture)
+    }
+
+    // Transfer writes apply this after all capture and relationship triggers.
+    fn restore_capture_timestamp(tx: &Transaction<'_>, id: &str, updated_at: i64) -> Result<()> {
+        tx.execute(
+            "UPDATE capture_history SET updated_at = ? WHERE capture_id = ?",
+            params![updated_at, id],
+        )?;
+        Ok(())
     }
 
     fn write_capture(
@@ -637,6 +725,7 @@ impl Store {
         if args.contains_key("url") {
             capture.url = optional(args, "url")?.map(str::to_owned);
         }
+        let previous_spaces = capture.spaces.clone();
         if let Some(spaces) = args.get("spaces") {
             capture.spaces = serde_json::from_value(spaces.clone())
                 .context("spaces must be an array of strings")?;
@@ -684,8 +773,7 @@ impl Store {
                 .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
                 .collect();
         }
-        let spaces_changed =
-            apply_membership_delta(args, "add_spaces", "remove_spaces", &mut capture.spaces)?;
+        apply_membership_delta(args, "add_spaces", "remove_spaces", &mut capture.spaces)?;
         apply_membership_delta(args, "add_tags", "remove_tags", &mut capture.tags)?;
         capture.space = capture.spaces.first().cloned();
         for (key, field) in [
@@ -704,7 +792,7 @@ impl Store {
 
         if attachment.is_some() || args.contains_key("file") {
             ensure!(
-                imported.is_some() || capture.attachments.len() <= 1,
+                imported.is_some() || capture.original_attachments().count() <= 1,
                 "use attachments to replace a multi-file capture"
             );
             tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)", [&id])?;
@@ -753,7 +841,7 @@ impl Store {
                 id
             ],
         )?;
-        if spaces_changed || args.contains_key("space") || args.contains_key("spaces") {
+        if previous_spaces != capture.spaces {
             let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [&id], |row| {
                 row.get(0)
             })?;
@@ -795,14 +883,7 @@ impl Store {
                 )?;
             }
         }
-        if args.contains_key("attribution")
-            || args.contains_key("authors")
-            || args.contains_key("file")
-            || attachment.is_some()
-        {
-            return self.read(tx, &id);
-        }
-        Ok(capture)
+        self.read(tx, &id)
     }
 
     fn copy_attachment(&self, source: &Path) -> Result<NamedTempFile> {
@@ -830,7 +911,7 @@ impl Store {
     }
 
     fn spaces(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
-        let behavior = if op == "spaces" {
+        let behavior = if matches!(op, "spaces" | "space_details") {
             TransactionBehavior::Deferred
         } else {
             TransactionBehavior::Immediate
@@ -839,13 +920,66 @@ impl Store {
         match op {
             "add_space" => {
                 let name = required(args, "name")?.trim();
+                ensure!(!name.is_empty(), "space name must not be empty");
+                let existing: Option<String> = tx
+                    .query_row(
+                        "SELECT name FROM spaces WHERE name=? COLLATE NOCASE",
+                        [name],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                let created = existing.is_none();
+                let name = existing.as_deref().unwrap_or(name);
                 tx.execute("INSERT OR IGNORE INTO spaces(name) VALUES (?)", [name])?;
+                for key in ["color", "icon"] {
+                    if created && args.contains_key(key) {
+                        let value = optional(args, key)?;
+                        ensure!(
+                            value
+                                .is_none_or(|v| v.len() <= 128 && !v.chars().any(char::is_control)),
+                            "invalid space appearance"
+                        );
+                        let sql = if key == "color" {
+                            "UPDATE spaces SET color=? WHERE name=?"
+                        } else {
+                            "UPDATE spaces SET icon=? WHERE name=?"
+                        };
+                        tx.execute(sql, params![value, name])?;
+                    }
+                }
                 if args.contains_key("area") {
                     let area = optional(args, "area")?.map(str::trim);
                     tx.execute(
                         "UPDATE spaces SET area = ? WHERE name = ?",
                         params![area, name],
                     )?;
+                }
+            }
+            "update_space" => {
+                let name = required(args, "name")?.trim();
+                ensure!(
+                    tx.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM spaces WHERE name=?)",
+                        [name],
+                        |r| r.get::<_, bool>(0)
+                    )?,
+                    "space not found"
+                );
+                for key in ["color", "icon"] {
+                    if args.contains_key(key) {
+                        let value = optional(args, key)?;
+                        ensure!(
+                            value
+                                .is_none_or(|v| v.len() <= 128 && !v.chars().any(char::is_control)),
+                            "invalid space appearance"
+                        );
+                        let sql = if key == "color" {
+                            "UPDATE spaces SET color=? WHERE name=?"
+                        } else {
+                            "UPDATE spaces SET icon=? WHERE name=?"
+                        };
+                        tx.execute(sql, params![value, name])?;
+                    }
                 }
             }
             "rename_space" => {
@@ -866,6 +1000,12 @@ impl Store {
                 ensure!(changed == 1, "space not found");
             }
             _ => {}
+        }
+        if op == "space_details" {
+            let mut statement =
+                tx.prepare("SELECT name,color,icon FROM spaces ORDER BY name COLLATE NOCASE,name")?;
+            let rows = statement.query_map([], |row| Ok(serde_json::json!({"name":row.get::<_, String>(0)?,"color":row.get::<_, Option<String>>(1)?,"icon":row.get::<_, Option<String>>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            return Ok(Value::Array(rows));
         }
         let spaces = {
             let mut statement =

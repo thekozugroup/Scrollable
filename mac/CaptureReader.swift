@@ -7,6 +7,8 @@ struct CaptureReader: View {
     let item: Capture
     var onNavigate: ((String) -> Void)? = nil
 
+    var recordsOpen = true
+
     @State private var selectedID: Capture.ID?
 
     var body: some View {
@@ -17,6 +19,10 @@ struct CaptureReader: View {
             if let onNavigate { onNavigate(id) } else { selectedID = id }
         }
             .id(ReaderIdentity(item: current.id, vault: model.vault))
+            .task(id: ReaderIdentity(item: current.id, vault: model.vault)) {
+                guard recordsOpen, !Task.isCancelled else { return }
+                await model.recordOpen(current.id)
+            }
             .onChange(of: item.id) { _, _ in selectedID = nil }
             .onChange(of: model.vault) { _, _ in selectedID = nil }
     }
@@ -309,7 +315,7 @@ struct CaptureReader_Previews: PreviewProvider {
         }
         """#
         if let item = try? JSONDecoder().decode(Capture.self, from: Data(fixture.utf8)) {
-            CaptureReader(item: item).environmentObject(LibraryModel()).frame(width: 520, height: 340)
+            CaptureReader(item: item, recordsOpen: false).environmentObject(LibraryModel()).frame(width: 520, height: 340)
         } else {
             Text("Reader preview data could not be decoded.")
         }

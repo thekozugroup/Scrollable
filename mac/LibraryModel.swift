@@ -6,6 +6,8 @@ struct PostAttachment: Codable, Equatable {
     let kind: String
     var original_filename: String?
 
+    var isOriginal: Bool { kind != "pdf_thumbnail" }
+
     var fileURL: URL? {
         guard path.hasPrefix("/") else { return nil }
         return URL(fileURLWithPath: path)
@@ -86,6 +88,7 @@ final class LibraryModel: ObservableObject {
     @Published var tags: [String] = []
     @Published var areas: [String] = []
     @Published var spaceAreas: [String: String] = [:]
+    @Published var spaceAppearance: [String: SpaceAppearance] = [:]
     @Published var query = "" { didSet { if oldValue != query { scheduleRefresh() } } }
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
@@ -107,6 +110,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var vault: URL
     private let pageSize = 60
     private var reload: Task<Void, Never>?
+    private var nextOffset = 0
     private var generation = 0
     private var reminderTimer: Timer?
 
@@ -140,9 +144,19 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
-        items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]
+        items = []; spaces = []; tags = []; areas = []; spaceAreas = [:]; spaceAppearance = [:]
         spaceCounts = [:]; scopeCounts = [:]; totalCount = 0
         refresh()
+    }
+
+    func recordOpen(_ id: String) async {
+        let target = vault
+        do {
+            _ = try await VaultRPC.call("record_open", ["id": id], vault: target)
+            if vault == target && ["opened", "opened_asc"].contains(sort) { refresh() }
+        } catch {
+            if vault == target && !Task.isCancelled { self.error = error.localizedDescription }
+        }
     }
 
     func refresh() {
@@ -195,30 +209,32 @@ final class LibraryModel: ObservableObject {
         let target = vault
         var args = captureArguments
         args["limit"] = pageSize
-        args["offset"] = append ? items.count : 0
+        args["offset"] = append ? nextOffset : 0
         do {
-            let page = try JSONDecoder().decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
-            guard generation == number else { return }
+            let decoder = JSONDecoder()
             if append {
+                let page = try decoder.decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
+                guard generation == number else { return }
                 let known = Set(items.map(\.id))
                 items.append(contentsOf: page.filter { !known.contains($0.id) })
-            } else { items = page }
-            hasMore = page.count == pageSize
-            if !append {
-                let summaries = try JSONDecoder().decode([SpaceCount].self, from: await VaultRPC.call("space_counts", [:], vault: target))
-                let labels = try JSONDecoder().decode([String].self, from: await VaultRPC.call("tags", [:], vault: target))
+                nextOffset += page.count
+                hasMore = page.count == pageSize
+            } else {
+                let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
-                let groups = try JSONDecoder().decode([Area].self, from: await VaultRPC.call("areas", [:], vault: target))
-                guard generation == number else { return }
-                let count = try JSONDecoder().decode(Int.self, from: await VaultRPC.call("count", args, vault: target))
-                guard generation == number else { return }
-                let counts = try JSONDecoder().decode([String: Int].self, from: await VaultRPC.call("scope_counts", [:], vault: target))
-                guard generation == number else { return }
-                scopeCounts = counts
-                totalCount = count
-                spaces = summaries.map(\.name); tags = labels; areas = groups.map(\.name)
-                spaceCounts = Dictionary(uniqueKeysWithValues: summaries.map { ($0.name, $0.count) })
-                spaceAreas = Dictionary(uniqueKeysWithValues: groups.flatMap { area in area.spaces.map { ($0, area.name) } })
+                items = page.items
+                nextOffset = items.count
+                hasMore = nextOffset < page.total
+                totalCount = page.total
+                scopeCounts = page.counts
+                tags = page.tags
+                areas = page.areas
+                spaces = page.spaces.map(\.name)
+                spaceCounts = Dictionary(uniqueKeysWithValues: page.spaces.map { ($0.name, $0.count) })
+                spaceAppearance = Dictionary(uniqueKeysWithValues: page.spaces.map { ($0.name, $0) })
+                spaceAreas = Dictionary(uniqueKeysWithValues: page.spaces.compactMap { space in
+                    space.area.map { (space.name, $0) }
+                })
             }
         } catch {
             guard generation == number else { return }
@@ -257,19 +273,33 @@ final class LibraryModel: ObservableObject {
         Task { await perform("update", args, at: target) }
     }
 
-    func addSpace(_ name: String) {
-        let target = vault
-        Task { await perform("add_space", ["name": name], at: target) }
-    }
-
-    private struct SpaceCount: Decodable {
+    struct SpaceAppearance: Decodable {
         let name: String
+        let color: String?
+        let icon: String?
+        let area: String?
         let count: Int
     }
 
-    private struct Area: Decodable {
-        let name: String
-        let spaces: [String]
+    func addSpace(_ name: String, color: String? = nil, icon: String? = nil) {
+        let target = vault
+        var args: [String: Any] = ["name": name]
+        args["color"] = color
+        args["icon"] = icon
+        Task { await perform("add_space", args, at: target) }
+    }
+
+    func updateSpaceAppearance(_ name: String, color: String?, icon: String?) {
+        change("update_space", ["name":name, "color":color as Any? ?? NSNull(), "icon":icon as Any? ?? NSNull()])
+    }
+
+    private struct LibraryPage: Decodable {
+        let items: [Capture]
+        let spaces: [SpaceAppearance]
+        let tags: [String]
+        let areas: [String]
+        let counts: [String: Int]
+        let total: Int
     }
 
     func addArea(_ name: String) { change("add_area", ["name": name]) }

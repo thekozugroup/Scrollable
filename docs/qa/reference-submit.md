@@ -20,7 +20,7 @@ All writes targeted an explicit copy of the supplied synthetic vault. No MCP fil
 }
 ```
 
-The three shapes were tested in separate submissions or batches. Omission of `schemaVersion` also worked. Explicit version 999 was rejected. A request needs `requestID` and unique item IDs. The local attachment map has the shape `{"red":"/absolute/disposable/path/red.png"}`. Item `metadata.title` and `organization.tags` were verified by subsequent Get. The tested organization keys `spaces`, `spaceIDs`, `spaceIds`, and `spaceNames` did not assign a space. The supported field for assigning a space in a CaptureRequest remains unverified.
+The three shapes were tested in separate submissions or batches. Omission of `schemaVersion` also worked. Explicit version 999 was rejected. A request needs `requestID` and unique item IDs. The local attachment map has the shape `{"red":"/absolute/disposable/path/red.png"}`. Item `metadata.title` and `organization.tags` were verified by subsequent Get. The follow-up probe below verified the case-sensitive field `organization.spaceIDs`.
 
 ## Observed results
 
@@ -45,6 +45,35 @@ Successful response data exposed `batchID`, `counts`, `items`, `inputClosed`, `p
 The packaged Scrollable helper from bundle build 6 did not advertise a public CLI Submit command. Help and actual note, link, separate-image and post fixture commands exited 1 with `unknown subcommand for capture`. The explicit candidate vault was not created. The pass7 debug helper returned the same diagnostic for the note fixture. Scrollable's MCP Submit and native Media Capture grouping are separate entry points and were outside this CLI check. There is no shared accepted CLI fixture to retain.
 
 The tested packaged helper SHA-256 was `56f2d547746fe90715aa1489ee6e965190d6bf534698b1ae49f70be49b962c9a`.
+
+## Current Scrollable source comparison
+
+On 2026-12-03, the same JSON requests and two synthetic PNGs were run against the public CLI of Resurf 2.0.0 build 144 and a fresh Scrollable debug build. The reference used an explicit disposable copy of a synthetic vault with one existing note. Scrollable used a separate empty vault. All ten cases below matched on exit status and the asserted item outcomes.
+
+| Submission | Both helpers |
+| --- | --- |
+| Text plus unmapped asset | Exit 6 and `partial_failure`. The text was saved and the asset was rejected with `sourceUnavailable` and `retryable: false`. |
+| Identical partial replay | Exit 6. Same capture ID and per-item results at attempt 1. Receipt revision increased from 5 to 6. |
+| Repaired map, same request ID | Exit 6. Same per-item results. Receipt revision increased to 7. |
+| Changed text, same request ID | Exit 5 and `idempotency_conflict`. |
+| Repaired map, new request ID, two distinct PNGs | Exit 0. The note and both images were saved with distinct capture IDs. |
+| Successful replay with an empty map | Exit 0. Same capture IDs and per-item results. |
+| Previously submitted asset, new request ID | Exit 0. The item was `reused` with its original capture ID. |
+| Unsupported schema version | Exit 2 and `invalid_input`. |
+| Valid note followed by an assets-only array | Exit 2 and `invalid_input`. |
+| Duplicate item IDs | Exit 2 and `invalid_input`. |
+
+Final lists contained two submitted notes and two images per helper, plus the reference vault's existing note. The Scrollable regression also checks that malformed requests leave a missing vault uncreated, that each image has one named attachment, and that supplying changed file bytes to an already completed request replays its receipt. Separate build 144 probes confirmed that a repeated link URL under a new request ID reuses the capture and that an unreadable mapped file reports a per-item `persistence` failure. Revisions are receipt-local and sequence values are vault-local.
+
+Scrollable uses its own CLI envelope identifier and diagnostics. Local paths are accepted only by the CLI command. Asset reuse is indexed for files saved through this command. Remote assets and the full publisher metadata schema are outside the verified local subset. The native grouped-post RPC and atomic MCP Submit have separate regression coverage.
+
+## Space assignment and interrupted submissions
+
+The build 144 CLI accepted `items[].organization.spaceIDs` as an array of space IDs from `space list`. A two-space submission returned both IDs in order, with the first as `primarySpaceId`. A string in place of the array returned `invalid_input`. A new request reusing the same link appended the requested space and retained the existing primary. The probe used a disposable vault and loopback URL.
+
+Scrollable accepts the same field with local space names from `space list`, which are its space identifiers. It uses the existing ordered space membership writer. New names follow Scrollable's normal behavior of creating named spaces.
+
+A regression starts three CLI processes against a locked synthetic vault. Two use the same request ID, and all use the same asset. It checks that partial receipts agree on the capture ID, that only one capture and file are stored, and that the next submit removes a simulated orphan while preserving unrelated files. The orphan represents an interruption before SQLite committed the receipt. Recovery runs under the same writer lock and is limited to files named by the CLI stager.
 
 ## Replay
 

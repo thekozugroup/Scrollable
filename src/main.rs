@@ -1,5 +1,6 @@
 mod cli_capabilities;
 mod cli_find;
+mod cli_submit;
 mod mcp;
 use anyhow::{bail, ensure, Context, Result};
 use scrollable::Store;
@@ -10,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -19,6 +20,22 @@ fn main() {
 }
 fn run() -> Result<()> {
     let mut argv = env::args().skip(1).collect::<Vec<_>>();
+    if argv.first().is_some_and(|arg| arg == "capture")
+        && argv.get(1).is_some_and(|arg| arg == "submit")
+    {
+        return cli_submit::run(&argv[2..]);
+    }
+    if argv.first().is_some_and(|v| v == "mcp") && argv.get(1).is_some_and(|v| v == "skill") {
+        match &argv[2..] {
+            [] => print!("{}", mcp::SKILL),
+            [arg] if arg == "--body" => print!("{}", mcp::SKILL_BODY),
+            [arg] if arg == "--help" || arg == "-h" => {
+                println!("Usage: scrollable mcp skill [--body]")
+            }
+            _ => bail!("usage: scrollable mcp skill [--body]"),
+        }
+        return Ok(());
+    }
     if argv.first().is_some_and(|arg| arg == "capabilities") {
         return cli_capabilities::run(&argv[1..]);
     }
@@ -200,6 +217,14 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
     let first = args.first()?.as_str();
     let second = args.get(1).map(String::as_str);
     let cmd = match (first, second) {
+        ("read", _)
+            if args
+                .iter()
+                .skip(1)
+                .any(|arg| arg.contains("://") || arg == "--md" || arg == "--format") =>
+        {
+            ("link.read", 1)
+        }
         ("file", _) => ("capture.create", 1),
         ("capture", Some("find")) => ("capture.find", 2),
         ("capture", Some("list")) | ("list", _) => {
@@ -242,9 +267,10 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
 
 fn compatibility_usage(command: &str) -> &str {
     match command {
+        "link.read" => "read LINK [--md | --format pretty|md|json]",
         "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces]",
-        "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
-        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
+        "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
+        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
         "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact]",
         "capture.update" => "capture update ID [--title TITLE] [--source-url URL] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
         "capture.pin" => "capture pin ID",
@@ -252,7 +278,7 @@ fn compatibility_usage(command: &str) -> &str {
         "capture.search" => "capture search QUERY [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc]",
         "comment.add" => "comment add ID --text TEXT",
         "comment.list" => "comment list ID",
-        "space.create" => "space create NAME",
+        "space.create" => "space create NAME [--color COLOR] [--icon ICON]",
         "space.list" => "space list",
         "tag.list" => "tag list",
         "vault.stats" => "vault stats",
@@ -261,7 +287,10 @@ fn compatibility_usage(command: &str) -> &str {
 }
 
 fn json_read(command: &str) -> bool {
-    matches!(command, "capture.find" | "capture.list" | "capture.get")
+    matches!(
+        command,
+        "capture.find" | "capture.list" | "capture.get" | "link.read"
+    )
 }
 
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
@@ -342,8 +371,17 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--non-interactive" | "--no-color" | "--verbose" => continue,
+            "--md" if command == "link.read" => {
+                explicit_json = false;
+                continue;
+            }
             "--format" => {
-                ensure!(value(&mut args)? == "json", "only JSON output is supported");
+                let format = value(&mut args)?;
+                if command == "link.read" && matches!(format.as_str(), "pretty" | "md") {
+                    explicit_json = false;
+                    continue;
+                }
+                ensure!(format == "json", "unsupported output format");
                 explicit_json = true;
                 compatible_json_status = true;
                 continue;
@@ -412,6 +450,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 push(&mut options, key, value(&mut args)?);
                 continue;
             }
+            "--color" | "--icon" if command == "space.create" => &arg[2..],
             "--title" if matches!(command, "capture.create" | "capture.update") => "title",
             "--source-url" if command == "capture.update" => "url",
             "--text" if command == "comment.add" => "text",
@@ -441,7 +480,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         "capture.get" => 1..=usize::MAX,
         "capture.find" => 0..=1,
         "capture.create" | "capture.update" | "capture.search" | "comment.add" | "comment.list"
-        | "space.create" | "capture.pin" | "capture.unpin" => 1..=1,
+        | "space.create" | "capture.pin" | "capture.unpin" | "link.read" => 1..=1,
         _ => 0..=0,
     };
     ensure!(
@@ -469,7 +508,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
-    if pin_alias {
+    if pin_alias || command == "link.read" {
         ensure!(
             !positional[0].trim().is_empty(),
             "capture ID must not be empty"
@@ -504,6 +543,18 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 (Value::Null, Value::Null, Some(failure))
             }
         };
+    if command == "link.read" && !explicit_json {
+        if let Some(error) = error {
+            eprintln!("{}", error["message"].as_str().unwrap_or("Read failed"));
+            std::process::exit(match error["code"].as_str() {
+                Some("not_found") => 3,
+                Some("invalid_input") => 2,
+                _ => 1,
+            });
+        }
+        println!("{}", data["markdown"].as_str().context("missing Markdown")?);
+        return Ok(());
+    }
     if let Some(paths) = data.as_str() {
         print!("{paths}");
         return Ok(());
@@ -516,7 +567,12 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     };
     let failed = error.is_some();
     let mut meta = json!({"cliVersion": env!("CARGO_PKG_VERSION")});
-    if explicit_json && matches!(command, "capture.find" | "capture.list" | "capture.get") {
+    if explicit_json
+        && matches!(
+            command,
+            "capture.find" | "capture.list" | "capture.get" | "link.read"
+        )
+    {
         meta["durationMs"] = json!(started.elapsed().as_millis());
         meta["vaultEnvironment"] = json!("custom");
     }
@@ -576,6 +632,19 @@ fn execute_compat(
         return Ok((json!({"vaults": vaults}), Value::Null, None));
     }
     let store = Store::open(&vault)?;
+    if command == "link.read" {
+        let uri = &positional[0];
+        return Ok(match mcp::read_link(&store, uri) {
+            Ok(text) => (json!({"link":uri, "markdown":text}), Value::Null, None),
+            Err((code, message)) => (
+                Value::Null,
+                Value::Null,
+                Some(
+                    json!({"code":code,"message":message,"retryable":false,"details":{"uri":uri}}),
+                ),
+            ),
+        });
+    }
     let id = || json!({"id": positional[0]});
     let mut page = Value::Null;
     let mut error = None;
@@ -777,21 +846,32 @@ fn execute_compat(
             store.call("read", &id())?;
             json!({"comments":capture_comments(&store, &id())?})
         }
-        "space.list" => {
-            let spaces: Vec<String> = serde_json::from_value(store.call("spaces", &json!({}))?)?;
-            json!({"spaces": spaces.iter().map(|name| json!({"name":name})).collect::<Vec<_>>()})
-        }
+        "space.list" => json!({"spaces":store.call("space_details", &json!({}))?}),
         "space.create" => {
             let name = positional[0].trim();
             ensure!(!name.is_empty(), "space name must not be empty");
-            let spaces: Vec<String> = serde_json::from_value(store.call("spaces", &json!({}))?)?;
-            let outcome = if spaces.iter().any(|space| space == name) {
-                "existing"
-            } else {
-                "created"
-            };
-            store.call("add_space", &json!({"name":name}))?;
-            json!({"space":{"name":name},"outcome":outcome})
+            let spaces = store.call("space_details", &json!({}))?;
+            let existing = spaces.as_array().unwrap().iter().any(|space| {
+                space["name"]
+                    .as_str()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(name))
+            });
+            if !existing {
+                options.insert("name".into(), json!(name));
+                store.call("add_space", &Value::Object(options.clone()))?;
+            }
+            let spaces = store.call("space_details", &json!({}))?;
+            let space = spaces
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|space| {
+                    space["name"]
+                        .as_str()
+                        .is_some_and(|value| value.eq_ignore_ascii_case(name))
+                })
+                .unwrap();
+            json!({"space":space,"outcome":if existing {"existing"} else {"created"}})
         }
         "tag.list" => json!({"tags": store.call("tags", &json!({}))?}),
         "vault.stats" => vault_stats(&store)?,
@@ -848,6 +928,13 @@ fn attachment_kind(path: &Path) -> &'static str {
     }
 }
 
+fn history_date(value: &Value) -> Option<Value> {
+    let timestamp = chrono::DateTime::from_timestamp_millis(value.as_i64()?)?;
+    Some(json!(
+        timestamp.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    ))
+}
+
 fn capture_output(mut capture: Value, include_body: bool) -> Value {
     let fields = capture.as_object_mut().expect("store capture object");
     for (from, to) in [
@@ -856,6 +943,8 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
         ("trashed", "deleted"),
         ("file", "primaryPath"),
         ("created_at", "createdAt"),
+        ("updated_at", "updatedAt"),
+        ("opened_at", "openedAt"),
     ] {
         if let Some(mut value) = fields.remove(from) {
             if from == "created_at" {
@@ -865,6 +954,12 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
                 {
                     value = json!(timestamp.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
                 }
+            }
+            if matches!(from, "updated_at" | "opened_at") {
+                let Some(date) = history_date(&value) else {
+                    continue;
+                };
+                value = date;
             }
             fields.insert(to.into(), value);
         }
@@ -895,22 +990,29 @@ fn list_with_matches(
         offset.is_none() || cursor.is_none(),
         "use either --offset or --cursor"
     );
-    let sort = options.remove("sort");
-    let explicit_sort = sort.is_some();
+    let options_sort = options.remove("sort");
+    let explicit_sort = options_sort.is_some();
     let fold = options.get("canonical_filters").is_some();
-    let explicit_is_relevance = sort.as_ref().and_then(Value::as_str) == Some("relevance");
+    let explicit_is_relevance = options_sort.as_ref().and_then(Value::as_str) == Some("relevance");
     ensure!(
         matches!(
-            sort.as_ref().and_then(Value::as_str),
-            None | Some("created" | "relevance")
+            options_sort.as_ref().and_then(Value::as_str),
+            None | Some("created" | "relevance" | "updated" | "opened")
         ),
-        "only created and relevance sorting are supported"
+        "sort must be created, relevance, updated, or opened"
     );
     let order = options.remove("order");
     let sort = match order.as_ref().and_then(Value::as_str) {
         None | Some("desc") => "newest",
         Some("asc") => "oldest",
         _ => bail!("--order expects asc or desc"),
+    };
+    let sort = match (options_sort.as_ref().and_then(Value::as_str), sort) {
+        (Some("updated"), "newest") => "updated",
+        (Some("updated"), _) => "updated_asc",
+        (Some("opened"), "newest") => "opened",
+        (Some("opened"), _) => "opened_asc",
+        (_, sort) => sort,
     };
     if options.get("query").is_some() && sort == "newest" && explicit_sort && explicit_is_relevance
     {
@@ -943,7 +1045,11 @@ fn list_with_matches(
     };
 
     options.remove("canonical_filters");
-    let all_states = options.remove("all_states").is_some();
+    let mut all_states = options.remove("all_states").is_some();
+    if all_states && matches!(sort, "updated" | "updated_asc" | "opened" | "opened_asc") {
+        options.insert("scope".into(), json!("any_state"));
+        all_states = false;
+    }
     let favorite = options.remove("favorite").and_then(|value| value.as_bool());
     let tag_any = options.remove("tag_match") == Some(json!("any"));
     let space_any = options.remove("space_match") == Some(json!("any"));

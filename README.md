@@ -19,7 +19,7 @@ The script builds for the current Mac architecture, bundles the Rust helper, and
 
 For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vault** and preview the extracted folder. Review [supported records and import limits](docs/resurf-vault-import.md).
 
-On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders.
+On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 7 upgrades the vault schema and writes a new timestamp field in replica records.
 
 ## Give an agent context
 
@@ -39,6 +39,8 @@ Open **Scrollable → Connect AI Agents…** for the paths to the running app an
 A read-only connection can search captures, read details, and list spaces and tags. For example, ask the agent to search a project's space twice, once with `preference: "like"` and once with `preference: "dislike"`, then cite the matching captures when explaining your preferences. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
 
 In **Settings → MCP**, enable local meaning search to find related concepts and filter by preference. Read a result's capture URI to retrieve its note, saved article, source, tags, Spaces and like/dislike choice. The response identifies whether local embeddings or keyword search supplied the result. [Search behavior and measurements](docs/qa/semantic-native.md)
+
+For visual inspiration, call `scrollable_get` with capture IDs and `include_images: true`. It returns a preview alongside each available image or PDF and its saved context. Read a returned file URI with `size: 0` for the managed original. The bundled helper also supports `mcp skill --body` and `read LINK --md` for agents running shell commands. [Agent guide](docs/agent-guide.md) · [Image and PDF behavior](docs/qa/image-context.md)
 
 ## Test
 

@@ -1,6 +1,8 @@
 use super::*;
 use serde::Deserialize;
 
+pub(super) type StagedAttachment = (String, NamedTempFile, Option<String>);
+
 pub(super) const MAX_ATTACHMENTS: usize = 64;
 
 #[derive(Deserialize, Serialize)]
@@ -25,7 +27,7 @@ impl Store {
         &self,
         tx: &Transaction<'_>,
         id: &str,
-        files: &[(String, NamedTempFile, Option<String>)],
+        files: &[StagedAttachment],
     ) -> Result<Capture> {
         let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [id], |row| {
             row.get(0)

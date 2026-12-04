@@ -18,6 +18,8 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
             "triage":"later","due_at":4102444800_i64,"favorite":true
         }),
     )?;
+    let key = json!({"id":saved["id"]});
+    source.call("record_open", &key)?;
     let folder = root.path().join("export");
     assert_eq!(
         source.call("csv_export", &json!({"path":folder}))?,
@@ -56,6 +58,24 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
     assert_eq!(
         target.call("read", &json!({"id":saved["id"]}))?["title"],
         "Keep my edit"
+    );
+    target.call("record_open", &key)?;
+    let opened = target.call("read", &key)?["opened_at"].clone();
+    let update = json!({"path":folder,"duplicates":"update"});
+    assert_eq!(target.call("csv_import", &update)?["imported"], 1);
+    expected["opened_at"] = opened;
+    assert_eq!(
+        target.call("read", &key)?["updated_at"],
+        expected["updated_at"]
+    );
+    assert_eq!(
+        target.call("read", &key)?["opened_at"],
+        expected["opened_at"]
+    );
+    assert_eq!(target.call("csv_import", &update)?["imported"], 1);
+    assert_eq!(
+        target.call("read", &key)?["updated_at"],
+        expected["updated_at"]
     );
     Ok(())
 }
@@ -196,5 +216,32 @@ fn csv_preserves_source_metadata_and_retains_it_on_older_updates() -> Result<()>
         assert_eq!(capture["source_app"], "Example App");
         assert_eq!(capture["body"], "Original body");
     }
+    Ok(())
+}
+
+#[test]
+fn legacy_csv_defaults_update_time_to_creation_on_first_import() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("vault"))?;
+    let input = root.path().join("captures.csv");
+    fs::write(
+        &input,
+        "capture_id,type,title,created_at,spaces\noriginal,note,First,2024-01-01T00:00:00Z,Fixture\n",
+    )?;
+    let key = json!({"id":"original"});
+    assert_eq!(
+        store.call("csv_import", &json!({"path":input}))?["imported"],
+        1
+    );
+    let original = store.call("read", &key)?;
+    assert_eq!(original["updated_at"], 1_704_067_200_000_i64);
+
+    fs::write(&input, "capture_id,type,title\noriginal,note,Edited\n")?;
+    let args = json!({"path":input,"duplicates":"update"});
+    assert_eq!(store.call("csv_import", &args)?["imported"], 1);
+    let edited = store.call("read", &key)?;
+    assert!(edited["updated_at"].as_i64() > original["updated_at"].as_i64());
+    assert_eq!(store.call("csv_import", &args)?["imported"], 1);
+    assert_eq!(store.call("read", &key)?, edited);
     Ok(())
 }

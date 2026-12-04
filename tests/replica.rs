@@ -27,13 +27,15 @@ fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
         "add_annotation",
         &json!({"id":id,"kind":"comment","text":"Note"}),
     )?;
+    let exported = a.call("read", &json!({"id":id}))?;
+    assert!(exported["updated_at"].as_i64() > original["updated_at"].as_i64());
     assert_eq!(sync(&a, &shared)?["published"], 1);
     assert_eq!(sync(&b, &shared)?["applied"], 1);
     let received = b.call("read", &json!({"id":id}))?;
     let managed = Path::new(received["file"].as_str().unwrap());
     assert!(managed.starts_with(root.path().join("b").canonicalize()?));
     assert_eq!(fs::read(managed)?, b"immutable attachment");
-    let mut expected = original.clone();
+    let mut expected = exported;
     expected["file"] = received["file"].clone();
     expected["attachments"][0]["path"] = received["file"].clone();
     assert_eq!(received, expected);
@@ -283,6 +285,10 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
         .as_object_mut()
         .unwrap()
         .remove("source_metadata");
+    legacy_edit["payload"]
+        .as_object_mut()
+        .unwrap()
+        .remove("updated_at");
     let bytes = serde_json::to_vec(&legacy_edit)?;
     fs::write(
         records.join(format!("{:x}.json", Sha256::digest(&bytes))),
@@ -308,5 +314,35 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
     assert!(cleared["source_app"].is_null() && cleared["description"].is_null());
     assert_eq!(source.call("reader_article", &json!({"id":id}))?, article);
     assert_eq!(sync(&source, &shared)?["published"], 0);
+    Ok(())
+}
+
+#[test]
+fn capture_update_time_syncs_but_open_time_stays_local() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let source = Store::open(&root.path().join("source"))?;
+    let target = Store::open(&root.path().join("target"))?;
+    let saved = source.call("save", &json!({"title":"Timestamp fixture"}))?;
+    let key = json!({"id":saved["id"]});
+    source.call("record_open", &key)?;
+    assert_eq!(sync(&source, &shared)?["published"], 1);
+    assert_eq!(sync(&target, &shared)?["applied"], 1);
+    assert_eq!(target.call("read", &key)?, saved);
+
+    target.call("record_open", &key)?;
+    let local_open = target.call("read", &key)?["opened_at"].clone();
+    assert!(local_open.is_i64());
+    assert_eq!(sync(&target, &shared)?["published"], 0);
+    let changed = source.call("update", &json!({"id":saved["id"],"title":"Edited"}))?;
+    assert!(changed["updated_at"].as_i64() > saved["updated_at"].as_i64());
+    assert_eq!(sync(&source, &shared)?["published"], 1);
+    assert_eq!(sync(&target, &shared)?["applied"], 1);
+    let mut expected = changed;
+    expected["opened_at"] = local_open;
+    assert_eq!(target.call("read", &key)?, expected);
+    assert_eq!(sync(&target, &shared)?["published"], 0);
+    assert_eq!(sync(&target, &shared)?["applied"], 0);
     Ok(())
 }

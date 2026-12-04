@@ -27,3 +27,9 @@ Run `scripts/test-media-capture.sh /absolute/path/to/built/scrollable` to exerci
 ## Shared capture context
 
 A capture URI and a selection handoff render the same capture details. They include the current preference, source URL, source app, description, attribution, Spaces, tags, user note, and a separately labeled cached reader article when present. Selection Markdown and folder exports also preserve the note and saved article. Routine library listings omit article text. Rust protocol tests compare the rendered capture with its handoff. The native export fixture checks that a disliked saved link keeps both texts.
+
+## CLI access to guide and shared links
+
+Build 144 returned the same complete guide from `mcp skill` and the MCP skill resource. Its `--body` form omitted the generated footer. Reading a synthetic capture’s app URI and HTTPS link returned Markdown by default or a `link.read` JSON envelope on request. A missing capture and a well-formed missing handoff exited 3. A malformed handoff and the skill URI passed to `read` exited 2. These checks used the public executable with a disposable synthetic vault.
+
+Scrollable exposes its own guide through the corresponding commands and resource. The Rust helper renders a selected capture or ordered handoff from the current vault. `read ID` retains the legacy JSON output. `read scrollable://open/ID --format json --request-id ID` returns both the input link and its Markdown. `read scrollable://handoff/ID` prints the selected captures directly. The CLI also recognizes Resurf capture links for imported IDs. A Resurf handoff requires a corresponding record in the selected local database. Successful resolution of a vendor-created handoff remains unverified.

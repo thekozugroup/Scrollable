@@ -29,6 +29,8 @@ struct Payload {
     trashed: bool,
     due_at: Option<i64>,
     created_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    updated_at: Option<i64>,
     asset: Option<Asset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assets: Option<Vec<PostAsset>>,
@@ -232,10 +234,11 @@ impl Store {
             let winner = heads[0];
             let winning_hash = winner.1.payload.hash()?;
             // A missing blob must not allow a winning edit to erase another head.
-            let mut seen_payloads = HashSet::from([winning_hash.clone()]);
+            // Timestamp differences alone do not need conflict copies.
+            let mut seen_payloads = HashSet::from([winner.1.payload.content_hash()?]);
             let mut branches = Vec::new();
             for (hash, revision) in heads.into_iter().skip(1) {
-                if seen_payloads.insert(revision.payload.hash()?) {
+                if seen_payloads.insert(revision.payload.content_hash()?) {
                     branches.push((hash, revision));
                 }
             }
@@ -303,12 +306,19 @@ impl Store {
                 continue;
             }
             for (target, payload, head, attachment, files) in &mut staged {
-                if head.is_none() && capture_exists(&tx, target)? {
+                let existed = capture_exists(&tx, target)?;
+                if head.is_none() && existed {
                     continue;
                 }
-                self.apply_payload(&tx, target, payload, attachment.as_ref())?;
+                self.apply_payload(&tx, target, payload, attachment.as_ref(), existed)?;
                 if let Some(files) = files {
                     self.write_attachment_set(&tx, target, files)?;
+                }
+                if let Some(updated_at) = payload
+                    .updated_at
+                    .or_else(|| (!existed).then(|| payload.created_at.saturating_mul(1000)))
+                {
+                    Self::restore_capture_timestamp(&tx, target, updated_at)?;
                 }
                 let mut actual = local_payload(&tx, &self.read(&tx, target)?)?;
                 actual.asset.clone_from(&payload.asset);
@@ -374,6 +384,7 @@ impl Store {
         id: &str,
         payload: &Payload,
         attachment: Option<&NamedTempFile>,
+        exists: bool,
     ) -> Result<()> {
         let mut args = json!({
             "id": id, "title": payload.title, "body": payload.body, "kind": payload.kind,
@@ -389,7 +400,6 @@ impl Store {
             args["authors"] = serde_json::to_value(authors)?;
             args["attribution"] = serde_json::to_value(&payload.attribution)?;
         }
-        let exists = capture_exists(tx, id)?;
         let op = if exists { "update" } else { "save" };
         self.write_capture(
             tx,
@@ -563,6 +573,12 @@ impl Revision {
             !payload.title.trim().is_empty() && !payload.kind.trim().is_empty(),
             "invalid capture"
         );
+        ensure!(
+            payload
+                .updated_at
+                .is_none_or(|value| chrono::DateTime::from_timestamp_millis(value).is_some()),
+            "invalid updated_at timestamp"
+        );
         validate_preference(&payload.preference)?;
         validate_triage(&payload.triage)?;
         for names in [&payload.spaces, &payload.tags] {
@@ -623,6 +639,12 @@ impl Revision {
 }
 
 impl Payload {
+    fn content_hash(&self) -> Result<String> {
+        let mut content = self.clone();
+        content.updated_at = None;
+        content.hash()
+    }
+
     fn hash(&self) -> Result<String> {
         Ok(digest(&serde_json::to_vec(self)?))
     }
@@ -668,6 +690,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         trashed: capture.trashed,
         due_at: capture.due_at,
         created_at: capture.created_at,
+        updated_at: Some(capture.updated_at),
         asset: None,
         assets: None,
         annotations,
