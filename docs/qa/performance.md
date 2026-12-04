@@ -33,3 +33,15 @@ Both helpers received the same 1,500 synthetic notes through their public submit
 | Persistent MCP Find, 20 returned | 59.44 ms | 67.99 ms | 1.01 ms | 1.19 ms |
 
 The figures cover steady-state lexical queries and end-to-end response handling. Native input and rendering latency, semantic search and mixed-media workloads remain separate comparisons.
+
+## MCP detail levels with eight notes
+
+Build 144, Preview 60 and the Preview 61 release helper searched disposable vaults containing eight matching synthetic notes. Each request asked for five results, and all three helpers returned five. Persistent stdio sessions completed five warm-ups and 30 measured requests per mode in alternating order. Elapsed time includes sending the JSON-RPC request and parsing its reply. Wire size includes both MCP representations of the result.
+
+| MCP Find mode | Build 144 median | Preview 60 median | Preview 61 median | Preview 60 reply | Preview 61 reply |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Brief | 5.94 ms | 0.40 ms | 0.39 ms | 10,752 bytes | 7,192 bytes |
+| Summary | 9.12 ms | 0.41 ms | 0.95 ms | 10,756 bytes | 9,846 bytes |
+| Context | 13.13 ms | 0.47 ms | 1.10 ms | 10,936 bytes | 16,164 bytes |
+
+Preview 61's context includes saved content and annotation detail. Preview 60's modes all returned the same raw capture body and only added annotations for context. These are measurements for the eight-note fixture.

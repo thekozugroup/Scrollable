@@ -6,11 +6,11 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 60 | Next verification |
+| Area | Preview 61 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Close remaining response and handoff differences |
+| MCP | 4/4 · 100% | Compare Find refinements, provenance, and remaining handoff details |
 | CLI command availability | 31/31 · 100% | Verify remaining output, ranking, and pagination differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -931,3 +931,11 @@ The public 12,802,910-byte archive matched the local build byte for byte. SHA-25
 **CLI command availability is 31/31 (100%). The fixed sample stays at 39/52 (75%).** With 1,500 synthetic notes, Scrollable's median CLI word search took 7.44 ms versus 67.93 ms in Build 144. Median persistent MCP word search took 1.01 ms versus 59.44 ms. Native input and rendering still need paired timings. The official legacy installer endpoints returned HTTP 429, leaving the genuine legacy fixture open. [Performance](docs/qa/performance.md#1500-note-baseline-on-december-4-2026) · [Acceptance sample](docs/qa/acceptance.md)
 
 The next source checkpoint adds size-aware Find pages to the Rust CLI and MCP server. The paired synthetic corpus matched all results across six CLI and three MCP cursor walks. Exact page boundaries and MCP presentation levels still differ. [Find QA](docs/qa/cli.md#find-response-size-and-cursor-continuity)
+
+## Preview 61 MCP Find detail levels
+
+[Download Preview 61](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.61). Source commits `d9be11e`, `ca6bb1f` and `f3deac3` add distinct brief, summary and context results and update coverage for stable Space identity. Build 144 and the packaged helper returned all eight synthetic notes in all three modes. Context defaulted to five results and continued with three. Three over- or under-limit requests matched in error code and limit details. Find refinements, vendor provenance, and the exact payload remain open. [MCP Find comparison](docs/reference-mcp-inventory.md#resurf_find)
+
+The 12,813,107-byte public archive matched the local ZIP byte for byte and verified all seven universal executables. SHA-256 is `c24b6e3a6eea59d2fcfe727af2826b1c0799216f77541310af08d9e9e07f873e`. Packaged agent and replica smoke tests passed. Rust passed 203 tests with three ignored. Formatting and strict Clippy passed. The canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,272 KiB and exposes all three registered extensions. CleanOS verified removal of the checkpoint’s build outputs, disposable vaults, comparison scripts and duplicate archives.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI command availability 31/31 (100%), MCP sample 4/4 (100%).** On five-result Find requests, Preview 61 context took a median 1.10 ms versus 13.13 ms in Build 144. Brief replies fell from 10,752 bytes in Preview 60 to 7,192 bytes in Preview 61. The native tutorial and finish remain open, along with physical microphone and two-Mac sync checks. [Performance](docs/qa/performance.md#mcp-detail-levels-with-eight-notes) · [Acceptance sample](docs/qa/acceptance.md)
