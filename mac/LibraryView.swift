@@ -33,6 +33,7 @@ struct LibraryView: View {
     @State private var peeking = false
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
+    @State private var areaToDelete: String?
     @State private var agentSelection: AgentSelection?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
@@ -395,6 +396,16 @@ struct LibraryView: View {
                 }
             }
         }
+        .confirmationDialog("Delete Area?", isPresented: Binding(
+            get: { areaToDelete != nil }, set: { if !$0 { areaToDelete = nil } }
+        ), titleVisibility: .visible, presenting: areaToDelete) { area in
+            Button("Delete Area", role: .destructive) {
+                model.deleteArea(area)
+                collapsedAreas.remove(area)
+            }
+        } message: { area in
+            Text("Spaces in “\(area)” will move to the top level. Their captures stay in the library.")
+        }
         .confirmationDialog("Delete Space?", isPresented: Binding(
             get: { spaceToDelete != nil }, set: { if !$0 { spaceToDelete = nil } }
         ), titleVisibility: .visible, presenting: spaceToDelete) { space in
@@ -443,6 +454,8 @@ struct LibraryView: View {
             resultsFocused = true
         }
         .onChange(of: model.vault) { _, _ in
+            areaToDelete = nil
+            spaceToDelete = nil
             stacks = [:]
             stackDetails = []
             openStack = nil
@@ -521,6 +534,9 @@ struct LibraryView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 5)
                             .contentShape(Rectangle())
+                            .contextMenu {
+                                Button("Delete Area…", role: .destructive) { areaToDelete = area }
+                            }
                             .background(targetedSpaceArea == area ? Color.accentColor.opacity(0.15) : .clear,
                                         in: RoundedRectangle(cornerRadius: 5))
                             .onDrop(of: [LibrarySpaceDrag.type], isTargeted: Binding(

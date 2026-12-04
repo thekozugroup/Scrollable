@@ -401,6 +401,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func addArea(_ name: String) { change("add_area", ["name": name]) }
+    func deleteArea(_ name: String) { change("delete_area", ["name": name]) }
     func moveSpace(id: String, to area: String?) {
         let target = vault
         let library = spaceDragLibrary

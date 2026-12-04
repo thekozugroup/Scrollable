@@ -61,7 +61,14 @@ struct SpaceDragFixture {
         let replacement = try await storedSpace(vault)
         try check(replacement.id != nil && replacement.id != id && replacement.area == "Source",
                   "The replacement was moved by a stale identity")
-        print("Space drag fixture passed: provider, persisted move, foreign library, same Area, stale identity.")
+        model.deleteArea("Source")
+        try await waitUntil("deleted Area released its Space") {
+            !model.areas.contains("Source") && model.spaceAppearance["Studio"]?.id == replacement.id &&
+                model.spaceAppearance["Studio"]?.area == nil
+        }
+        let afterDeletion = try await storedSpace(vault)
+        try check(afterDeletion.id == replacement.id && afterDeletion.area == nil, "Area deletion changed its Space")
+        print("Space drag fixture passed: provider, persisted move, foreign library, same Area, stale identity and Area deletion.")
     }
 
     private static func check(_ condition: Bool, _ message: String) throws {

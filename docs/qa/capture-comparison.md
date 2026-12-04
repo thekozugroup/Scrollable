@@ -21,3 +21,9 @@ The separate Capture-area check “Save multiple files as one post” also remai
 | Transcription | The guide says transcription follows saving; on-device is default, with cloud optional and explicitly configured. | Test independently of the recording check, with a known local model and synthetic audio. Note model availability and actual transcript; no provider or download is implied by an audio-save pass. |
 
 The guide describes a six-mode picker with letter navigation, Escape/back behavior, an explicit save and a receipt; it also describes color picking and duplicate-color handling. These are additional comparisons, not substitutes for the four fixed checks. Current guide details and exact build 144 labels, keyboard focus, permission dialogs, recording lifecycle, and shortcut conflicts remain unmeasured here.
+
+## Build 144 UI spot check
+
+A CUA click on the Library’s **Create capture** button (labeled ⌘N) opened an anchored popover. Its accessibility tree exposed five buttons in order: Note (N), Quote (Q), Link (L), Media (M), and Record (R). Escape dismissed the popover. The Library still showed 0 items.
+
+A CUA Command-Shift-C sent to a focused blank TextEdit document did not produce a picker in the Resurf accessibility tree. System-wide delivery was unverified. This leaves the paired global-shortcut check open.
