@@ -33,7 +33,7 @@ enum LibrarySpaceDrag {
     static func move(_ data: Data, area: String, model: LibraryModel) -> Bool {
         guard let id = spaceID(from: data, library: model.spaceDragLibrary),
               model.areas.contains(area),
-              let space = model.spaceAppearance.values.first(where: { $0.id == id }),
+              let space = model.spaceRows.first(where: { $0.id == id }),
               space.area != area else { return false }
         model.moveSpace(id: id, to: area)
         return true

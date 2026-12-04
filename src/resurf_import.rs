@@ -18,6 +18,7 @@ struct Record {
     created: i64,
     updated: i64,
     fields: Value,
+    memberships: Vec<(String, String)>,
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
     thumbnail: Option<(Vec<u8>, String)>,
@@ -74,6 +75,15 @@ impl Store {
                 if check_identity(&self.db, vault_id, &record)? {
                     return Ok(None);
                 }
+                for (id, label) in &record.memberships {
+                    super::transfer::restore_space_identity(
+                        &self.db,
+                        &source_space_id(vault_id, id),
+                        label,
+                        true,
+                        false,
+                    )?;
+                }
                 if !preview {
                     return self
                         .import_resurf_record(vault_id, record)
@@ -100,7 +110,7 @@ impl Store {
         })
     }
 
-    fn import_resurf_record(&self, vault: &str, record: Record) -> Result<bool> {
+    fn import_resurf_record(&self, vault: &str, mut record: Record) -> Result<bool> {
         let mut attachment = record
             .primary
             .as_deref()
@@ -139,6 +149,13 @@ impl Store {
         if check_identity(&tx, vault, &record)? {
             return Ok(false);
         }
+        let mut space_ids = Vec::with_capacity(record.memberships.len());
+        for (id, label) in &record.memberships {
+            let id = source_space_id(vault, id);
+            super::transfer::restore_space_identity(&tx, &id, label, true, true)?;
+            space_ids.push(id);
+        }
+        record.fields["spaces"] = serde_json::json!(space_ids);
         self.write_capture(
             &tx,
             "save",
@@ -289,7 +306,7 @@ fn parse_record(
             let name = space_names
                 .get(id)
                 .with_context(|| format!("unknown space {id}"))?;
-            ensure!(seen.insert(name), "duplicate or ambiguous space membership");
+            ensure!(seen.insert(id), "duplicate space membership");
             Ok(name)
         })
         .collect::<Result<Vec<_>>>()?;
@@ -482,6 +499,7 @@ fn parse_record(
         created: created.timestamp(),
         updated,
         fields,
+        memberships: ids.into_iter().zip(spaces.into_iter().cloned()).collect(),
         primary,
         asset_hash,
         comments,
@@ -490,6 +508,10 @@ fn parse_record(
         legacy_fingerprint,
         fingerprint,
     })
+}
+
+fn source_space_id(vault: &str, id: &str) -> String {
+    format!("{:x}", Sha256::digest(format!("resurf-space:{vault}:{id}")))
 }
 
 fn load_spaces(shared: &Path) -> Result<BTreeMap<String, String>> {

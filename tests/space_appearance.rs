@@ -12,16 +12,17 @@ fn appearance_survives_rename_reopen_and_backup() -> Result<()> {
         &json!({"name":"Work","color":"blue","icon":"star"}),
     )?;
     assert_eq!(store.call("spaces", &json!({}))?, json!(["Work"]));
+    let id = store.call("space_details", &json!({}))?[0]["id"].clone();
     store.call("rename_space", &json!({"name":"Work","new_name":"Studio"}))?;
     assert_eq!(
         store.call("space_details", &json!({}))?,
-        json!([{"name":"Studio","color":"blue","icon":"star"}])
+        json!([{"id":id,"name":"Studio","color":"blue","icon":"star"}])
     );
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     assert_eq!(
         Store::open(&backup)?.call("space_details", &json!({}))?,
-        json!([{"name":"Studio","color":"blue","icon":"star"}])
+        json!([{"id":id,"name":"Studio","color":"blue","icon":"star"}])
     );
     drop(store);
     let store = Store::open(&vault)?;
@@ -31,7 +32,7 @@ fn appearance_survives_rename_reopen_and_backup() -> Result<()> {
     )?;
     assert_eq!(
         store.call("space_details", &json!({}))?,
-        json!([{"name":"Studio","color":null,"icon":"heart"}])
+        json!([{"id":id,"name":"Studio","color":null,"icon":"heart"}])
     );
     assert!(store
         .call("update_space", &json!({"name":"missing","color":"red"}))
@@ -47,13 +48,14 @@ fn repeated_create_ignores_appearance_and_trims_name() -> Result<()> {
         "add_space",
         &json!({"name":" Work ","color":" #00FfFa ","icon":"🧪"}),
     )?;
+    let id = store.call("space_details", &json!({}))?[0]["id"].clone();
     store.call(
         "add_space",
         &json!({"name":" work ","color":"red","icon":"star"}),
     )?;
     assert_eq!(
         store.call("space_details", &json!({}))?,
-        json!([{"name":"Work","color":" #00FfFa ","icon":"🧪"}])
+        json!([{"id":id,"name":"Work","color":" #00FfFa ","icon":"🧪"}])
     );
     store.call(
         "update_space",
@@ -61,7 +63,7 @@ fn repeated_create_ignores_appearance_and_trims_name() -> Result<()> {
     )?;
     assert_eq!(
         store.call("space_details", &json!({}))?,
-        json!([{"name":"Work","color":"","icon":null}])
+        json!([{"id":id,"name":"Work","color":"","icon":null}])
     );
     Ok(())
 }

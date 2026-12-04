@@ -87,12 +87,6 @@ fn search_filters_pagination_and_restore_survive_reopen() -> Result<()> {
         json!(["Drinks", "Empty"])
     );
     assert_eq!(store.call("read", &json!({"id":id}))?["space"], "Drinks");
-    assert!(store
-        .call(
-            "rename_space",
-            &json!({"name":"Drinks", "new_name":"Empty"})
-        )
-        .is_err());
     assert_eq!(store.call("read", &json!({"id":id}))?["space"], "Drinks");
     assert_eq!(
         store.call("delete_space", &json!({"name":"Drinks"}))?,

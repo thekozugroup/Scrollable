@@ -36,7 +36,7 @@ fn legacy_capture_stays_with_historical_space_through_name_collision() -> Result
     let db = Connection::open(vault.join("scrollable.sqlite3"))?;
     let membership_ids = |capture: &Value| -> Result<Vec<String>> {
         let mut query = db.prepare(
-            "SELECT s.sync_id FROM capture_spaces m JOIN spaces s ON s.name=m.space
+            "SELECT s.sync_id FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space
              JOIN captures c ON c.seq=m.capture WHERE c.id=? ORDER BY m.position",
         )?;
         let ids = query.query_map([capture.as_str().unwrap()], |row| row.get(0))?;
@@ -55,8 +55,7 @@ fn legacy_capture_stays_with_historical_space_through_name_collision() -> Result
         );
     }
 
-    let local_note = local.call("read", &json!({"id":original["id"]}))?;
-    let local_name = local_note["spaces"][0].as_str().unwrap();
+    let local_name = local_id.as_str();
     local.call("update_space", &json!({"name":local_name,"color":"red"}))?;
     local.call(
         "rename_space",

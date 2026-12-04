@@ -160,8 +160,6 @@ struct DisplaySpace {
 }
 
 fn display_spaces(catalog: &Catalog) -> BTreeMap<&str, DisplaySpace> {
-    let mut names = HashSet::new();
-    let mut collisions = Vec::new();
     let mut display = BTreeMap::new();
     for (id, fields) in catalog {
         if fields.contains_key("deleted") {
@@ -171,9 +169,6 @@ fn display_spaces(catalog: &Catalog) -> BTreeMap<&str, DisplaySpace> {
         let Some(name) = value("name") else {
             continue;
         };
-        if !names.insert(name.to_ascii_lowercase()) {
-            collisions.push(id.as_str());
-        }
         display.insert(
             id.as_str(),
             DisplaySpace {
@@ -183,17 +178,6 @@ fn display_spaces(catalog: &Catalog) -> BTreeMap<&str, DisplaySpace> {
                 icon: value("icon"),
             },
         );
-    }
-    for id in collisions {
-        let space = display.get_mut(id).unwrap();
-        let base = format!("{} (Sync conflict {})", space.name, &id[..12]);
-        let mut name = base.clone();
-        let mut suffix = 2;
-        while !names.insert(name.to_ascii_lowercase()) {
-            name = format!("{base} {suffix}");
-            suffix += 1;
-        }
-        space.name = name;
     }
     display
 }
@@ -242,19 +226,9 @@ fn materialize(tx: &Transaction<'_>, catalog: &Catalog) -> Result<()> {
         "UPDATE space_replica_control SET applying=1 WHERE singleton=1",
         [],
     )?;
-    // Move renamed rows aside first. Foreign keys keep memberships attached through swaps.
-    for (id, old) in &current {
-        match wanted.get(id.as_str()) {
-            None => {
-                tx.execute("DELETE FROM spaces WHERE sync_id=?", [id])?;
-            }
-            Some(new) if old.name != new.name => {
-                tx.execute(
-                    "UPDATE spaces SET name=char(0)||lower(hex(randomblob(16))) WHERE sync_id=?",
-                    [id],
-                )?;
-            }
-            _ => (),
+    for id in current.keys() {
+        if !wanted.contains_key(id.as_str()) {
+            tx.execute("DELETE FROM spaces WHERE sync_id=?", [id])?;
         }
     }
     for (id, space) in wanted {
@@ -418,15 +392,15 @@ pub(super) fn resolve(tx: &Transaction<'_>, payload: &Payload) -> Result<Option<
             &legacy_ids
         }
     };
-    let mut names = Vec::with_capacity(ids.len());
+    let mut resolved = Vec::with_capacity(ids.len());
     for id in ids {
-        let name: Option<String> = tx
-            .query_row("SELECT name FROM spaces WHERE sync_id=?", [id], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if let Some(name) = name {
-            names.push(name);
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM spaces WHERE sync_id=?)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if exists {
+            resolved.push(id.clone());
         } else if !tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM space_replica_properties WHERE id=? AND field='deleted')",
             [id],
@@ -435,5 +409,5 @@ pub(super) fn resolve(tx: &Transaction<'_>, payload: &Payload) -> Result<Option<
             return Ok(None);
         }
     }
-    Ok(Some(names))
+    Ok(Some(resolved))
 }

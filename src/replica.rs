@@ -725,17 +725,17 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         body: capture.body.clone(),
         kind: capture.kind.clone(),
         url: capture.url.clone(),
-        spaces: capture.spaces.clone(),
-        space_ids: if capture.spaces.is_empty() {
-            None
-        } else {
-            let mut stmt = tx.prepare_cached(
-                "SELECT s.sync_id FROM capture_spaces m JOIN spaces s ON s.name=m.space
-                WHERE m.capture=(SELECT seq FROM captures WHERE id=?) ORDER BY m.position",
-            )?;
-            let rows = stmt.query_map([&capture.id], |r| r.get(0))?;
-            Some(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+        // Older peers validate this legacy label vector even when they resolve by ID.
+        // IDs are safe wire placeholders for repeated labels and never materialize as labels.
+        spaces: {
+            let unique: HashSet<_> = capture.spaces.iter().collect();
+            if unique.len() == capture.spaces.len() {
+                capture.spaces.clone()
+            } else {
+                capture.space_ids.clone()
+            }
         },
+        space_ids: (!capture.space_ids.is_empty()).then(|| capture.space_ids.clone()),
         tags: capture.tags.clone(),
         preference: capture.preference.clone(),
         triage: capture.triage.clone(),

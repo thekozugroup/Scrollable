@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 impl Store {
     pub(super) fn list_ids(&self, args: &Map<String, Value>) -> Result<Vec<String>> {
-        let (filter, mut values) = Self::capture_filter(args)?;
+        let (filter, mut values) = self.capture_filter(args)?;
         let order = self.capture_order(args, &mut values)?;
         let mut statement = self.db.prepare(&format!(
             "SELECT c.id FROM captures c {filter} ORDER BY {order}"
@@ -46,9 +46,9 @@ impl Store {
             .context("additive must be a boolean")?;
         let ids = capture_selection(args)?;
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let name: String = tx
+        let target_id: String = tx
             .query_row(
-                "SELECT name FROM spaces WHERE sync_id = ?",
+                "SELECT sync_id FROM spaces WHERE sync_id = ?",
                 [target],
                 |row| row.get(0),
             )
@@ -59,16 +59,16 @@ impl Store {
             let capture = self.read(&tx, &id)?;
             ensure!(!capture.trashed, "capture {id} is in Trash");
             let mut spaces = if additive {
-                capture.spaces.clone()
+                capture.space_ids.clone()
             } else {
                 Vec::new()
             };
-            if !spaces.contains(&name) {
-                spaces.push(name.clone());
+            if !spaces.contains(&target_id) {
+                spaces.push(target_id.clone());
             }
             let mut fields = Map::new();
             archive_filed_inbox(capture.inbox, &mut fields);
-            if spaces != capture.spaces {
+            if spaces != capture.space_ids {
                 fields.insert("spaces".into(), serde_json::to_value(spaces)?);
             }
             if !fields.is_empty() {
@@ -125,19 +125,28 @@ impl Store {
                     let name = name.context("name is required")?;
                     ensure!(!name.is_empty(), "name must not be empty");
                     let (key, mut values) = if action.ends_with("space") {
-                        ("spaces", capture.spaces)
+                        ("spaces", capture.space_ids)
                     } else {
                         ("tags", capture.tags)
                     };
+                    let selector = if key == "spaces" {
+                        if action.starts_with("add") {
+                            ensure_space(&tx, name)?
+                        } else {
+                            resolve_space_selector(&tx, name, false)?
+                        }
+                    } else {
+                        name.to_owned()
+                    };
                     if action.starts_with("add") {
-                        if !values.iter().any(|value| value == name) {
-                            values.push(name.to_owned());
+                        if !values.iter().any(|value| value == &selector) {
+                            values.push(selector.clone());
                         }
                         if key == "spaces" {
                             archive_filed_inbox(capture.inbox, &mut fields);
                         }
                     } else {
-                        values.retain(|value| value != name);
+                        values.retain(|value| value != &selector);
                     }
                     fields.insert(key.into(), serde_json::to_value(values)?);
                 }
