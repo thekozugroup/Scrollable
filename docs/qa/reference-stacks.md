@@ -33,3 +33,7 @@ In a follow-up build 144 run, **Rename stack** opened an inline **Stack name…*
 Regrouping those same two captures and promoting the unnamed stack while the first empty **New space** still existed created a **second Space also named New space**. The sidebar simultaneously showed the original empty Space, the named Space with two captures, and the new duplicate with two captures. The Library total stayed at two. This preserved membership in the named Space.
 
 The two follow-up notes moved to recoverable Trash. All three empty task-created Spaces, including the original from the prior run, were removed through native confirmation. Final UI showed **No spaces yet**, Library **0 items**, and Trash **18**.
+
+### Signed Preview 13 duplicate Space navigation
+
+In the signed build 13 app, Library **Create Stack** grouped two synthetic notes without a name. Clearing the bulk selection exposed **Promote to Space** on the tile context menu. Promotion navigated directly to **New space** and showed both notes. Regrouping the same notes from Library and promoting again created a second **New space** with a different identity. The sidebar displayed identity-qualified labels to distinguish the duplicates. Clicking each row selected it independently and displayed both notes and a count of two. The vault still contained two capture rows.

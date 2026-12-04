@@ -12,3 +12,7 @@ The build 144 run used the existing enabled extension and changed no macOS setti
 Scrollable now stages and submits one validated local PDF after the host's Share selection. The app opens the staged token and uses its active vault at receipt, without assigning a Space. If onboarding is pending, the PDF waits until a library is ready. A failed delivery leaves the PDF staged, and Scrollable offers Retry. The destination remains pinned across retries. Other input types and multi-item payloads continue through manual review.
 
 The synthetic native fixture exercised the file provider, staged URL, pending recovery, concurrent app delivery and actual store receipt replay. It verified unchanged PDF bytes, one saved capture, preserved destination after failure, and no resurrection from replay after Trash. A packaged Apple Preview run still needs to verify host activation and the one-action result in a signed build.
+
+## Signed Preview 13 direct-save availability
+
+The signed build 13 Share extension registered at the disposable app path. Apple Preview opened a one-page synthetic PDF and showed the real system Share sheet. The sheet offered Resurf and **Edit Extensions…**, but did not offer Scrollable. No settings were changed. The Preview 13 direct-save behavior and its managed-byte hash remain unverified through Apple Preview.
