@@ -7,3 +7,7 @@ Typing `#qareceiptcedar` showed **New tag #qareceiptcedar**. Return added it to 
 Clicking **Pin** changed the control to **Unpin**. After dismissal the sidebar showed **Starred, 1**. **Remind…** opened **Tomorrow**, **This weekend**, and **Next week**. Escape closed the list and left the receipt open. No reminder was scheduled. Space selection and Undo were not verified from the receipt.
 
 The two test notes were moved to recoverable Trash. The empty test Space was removed via native confirmation. Final state was zero active items, no Spaces, and 31 Trash entries.
+
+## Signed Preview 16 spot check
+
+The final app passed deep, strict signature verification and reported build 16. A disposable copy used its own vault and preferences. Library Command-N → Note → Save opened a floating **Capture Saved** window showing **Saved to Inbox**, the synthetic title, **Pin**, and **Remind**. The window was still visible 4.8 seconds after the first observation. The vault held one saved note. The test ended before measuring expiration or the candidate's standalone receipt.
