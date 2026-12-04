@@ -1,5 +1,12 @@
 import AppKit
 import SwiftUI
+
+enum StackKeyboardNavigation {
+    static func next(in members: [String], current: String, step: Int) -> String? {
+        guard let index = members.firstIndex(of: current), !members.isEmpty else { return members.first }
+        return members[min(max(index + step, 0), members.count - 1)]
+    }
+}
 import UniformTypeIdentifiers
 
 @MainActor
@@ -25,6 +32,7 @@ struct LibraryView: View {
     @State private var forwardStack: [Destination] = []
     @FocusState private var searchFocused: Bool
     @FocusState private var resultsFocused: Bool
+    @FocusState private var stackMemberFocus: String?
     private enum Directory { case spaces }
     @State private var directory: Directory?
     @State private var showingTagBrowser = false
@@ -1512,13 +1520,14 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
                     .help("Send Stack to Agent")
                 Button("Paste Captures") { _ = pasteStackCaptures(into: stack.id) }
-                Button("Done") { openStack = nil }.keyboardShortcut(.cancelAction)
+                Button("Done") { openStack = nil; resultsFocused = true }.keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(stack.members, id: \.self) { id in
                         StackMemberRow(id: id, vault: model.vault,
-                                       initial: model.items.first { $0.id == id }) { capture in
+                                       initial: model.items.first { $0.id == id }, focus: $stackMemberFocus,
+                                       members: stack.members) { capture in
                             reader = capture
                         } remove: {
                             mutate("remove_stack_members", ["ids": [id]])
@@ -1531,6 +1540,7 @@ struct LibraryView: View {
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(librarySurface)
+        .onAppear { stackMemberFocus = stack.members.first }
         .onPasteCommand(of: [LibraryStackTransfer.type]) { _ in
             _ = pasteStackCaptures(into: stack.id)
         }
@@ -1576,6 +1586,8 @@ struct LibraryView: View {
         let id: String
         let vault: URL
         let initial: Capture?
+        let focus: FocusState<String?>.Binding
+        let members: [String]
         let open: (Capture) -> Void
         let remove: () -> Void
         @State private var loaded: Capture?
@@ -1585,6 +1597,18 @@ struct LibraryView: View {
             HStack {
                 if let capture = initial ?? loaded {
                     Button(capture.title) { open(capture) }
+                        .focused(focus, equals: id)
+                        .onKeyPress(phases: [.down, .repeat]) { press in
+                            guard press.modifiers.isEmpty else { return .ignored }
+                            let step: Int
+                            switch press.key {
+                            case .upArrow: step = -1
+                            case .downArrow: step = 1
+                            default: return .ignored
+                            }
+                            focus.wrappedValue = StackKeyboardNavigation.next(in: members, current: id, step: step)
+                            return .handled
+                        }
                 } else {
                     Text(failed ? "Capture unavailable" : "Loading capture…").foregroundStyle(.secondary)
                 }
