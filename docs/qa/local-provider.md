@@ -53,3 +53,11 @@ Build 144 displayed `qa-alder` under Tags on the synthetic note before it was fi
 ## Preview 49 inline review
 
 The native inspector opened a stored synthetic review without a provider call. Clicking `qa-alder` created only that tag and left `qa-poster` pending. Clicking the suggested Space raised its capture count to one and left the original title and remaining keyword visible. Clicking the proposed title updated the card. Vault readback confirmed the exact original body and separate stored summary. The store rejected an unoffered keyword. The explicit tag-picker route in Build 144 and Scrollable's inline action differ in presentation. The assistant review sheet remains available.
+
+## Build 144 Space, keyword and title acceptance
+
+With an ordinary synthetic Space present, the loopback Ollama fixture received one compatibility probe and one request for the synthetic note. Build 144 passed the Space ID and name as an eligible candidate. The fixture returned that ID, a title and two keywords. The saved draft opened with a suggested Space chip, the AI title marker and both unconverted keywords.
+
+Clicking the chip increased the Space count to one and left the AI title and both keywords pending. In **Add tags**, creating the suggested tag converted only that keyword. The second keyword and the AI title stayed pending. Editing the title and pressing Return removed the AI marker. Build 144 inserted the title as a heading and preserved the original paragraph. Preview 49 performed all three independent actions and stores the accepted title apart from the Markdown body.
+
+The synthetic note was moved to recoverable Trash. Its test Space and tag remain in the reference library for the recorded comparison. The fixture model was disconnected, AI features returned to On with no selected model, and the loopback server and its scratch directory were removed.
