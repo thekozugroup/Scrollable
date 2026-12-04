@@ -416,7 +416,7 @@ A second paired run compared the media-choice screens. Build 144 showed a roughl
 
 ### Capture receipts
 
-Commit `96a804b` adds the note word count and points a mixed reused/new photo receipt at the first new capture. The downloaded app's Library receipt showed **Note · 3 words** and the expected controls for the synthetic reference body. Its timeout elapsed before the tag interaction. The native fixture covered receipt writes, undo and mixed photo selection. Live standalone receipt editing, advanced suggestions and exact geometry remain open. [Receipt QA](docs/qa/reference-receipt.md) · [Photo QA](docs/qa/posts.md)
+Commit `96a804b` adds the note word count and points a mixed reused/new photo receipt at the first new capture. The downloaded app's Library receipt showed **Note · 3 words** and the expected controls for the synthetic reference body. Its timeout elapsed before the tag interaction. In the standalone receipt reached via onboarding, tag, separate capture note, pin and reminder-menu dismissal behaved as observed in build 144. Vault readback confirmed that the original body survived every action. Inline suggestions and exact geometry remain open. [Receipt QA](docs/qa/reference-receipt.md) · [Photo QA](docs/qa/posts.md)
 
 ### MCP and checkpoint
 
