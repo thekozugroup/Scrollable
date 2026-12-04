@@ -459,7 +459,7 @@ fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
 
 pub(super) fn context_detail(store: &Store, vault: &Path, capture: &Value) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
-    let (derived, body_is_indexed_text) = derived_text_sections(vault, capture, body);
+    let (derived, body_is_indexed_text) = derived_text_sections(vault, capture, body, false);
     let mut sections = Vec::new();
     if !body.is_empty() && !body_is_indexed_text {
         let kind = if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
@@ -510,7 +510,12 @@ pub(super) fn context_detail(store: &Store, vault: &Path, capture: &Value) -> Re
     )
 }
 
-fn derived_text_sections(vault: &Path, capture: &Value, body: &str) -> (Vec<Value>, bool) {
+pub(super) fn derived_text_sections(
+    vault: &Path,
+    capture: &Value,
+    body: &str,
+    include_reader: bool,
+) -> (Vec<Value>, bool) {
     // Reuse the importer's maximum searchable prefix when identifying the same
     // text stored in both the attachment and the search body.
     const INDEXED_TEXT_LIMIT: usize = 2 * 1024 * 1024;
@@ -522,14 +527,22 @@ fn derived_text_sections(vault: &Path, capture: &Value, body: &str) -> (Vec<Valu
         .enumerate()
         .filter_map(|(index, item)| {
             let stored_kind = item["kind"].as_str()?;
-            if !matches!(
+            let indexed = matches!(
                 stored_kind,
                 scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND
-            ) {
-                return None;
-            }
+            );
+            let mime = match stored_kind {
+                scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND => "text/plain",
+                scrollable::READER_MARKDOWN_KIND if include_reader => "text/markdown",
+                scrollable::READER_METADATA_KIND if include_reader => "application/json",
+                _ => return None,
+            };
             let kind = super::mcp::attachment_role(stored_kind);
-            let prefix_limit = body.len().clamp(CONTEXT_TEXT_LIMIT, INDEXED_TEXT_LIMIT);
+            let prefix_limit = if indexed {
+                body.len().clamp(CONTEXT_TEXT_LIMIT, INDEXED_TEXT_LIMIT)
+            } else {
+                CONTEXT_TEXT_LIMIT
+            };
             let text = (|| -> Result<Value> {
                 let path = Path::new(item["path"].as_str().context("missing attachment path")?);
                 let file = super::mcp::open_attachment(vault, path)?;
@@ -550,12 +563,12 @@ fn derived_text_sections(vault: &Path, capture: &Value, body: &str) -> (Vec<Valu
                     } else {
                         size as usize
                     };
-                body_is_indexed |= body.len() == copied_len && text.starts_with(body);
-                Ok(text_section(kind, "text/plain", text, size))
+                body_is_indexed |= indexed && body.len() == copied_len && text.starts_with(body);
+                Ok(text_section(kind, mime, text, size))
             })();
             let mut section = text.unwrap_or_else(|_| {
                 json!({"kind":kind,"available":false,
-                "mimeType":"text/plain","truncated":false})
+                "mimeType":mime,"truncated":false})
             });
             section["fileId"] = json!(index.to_string());
             Some(section)
@@ -566,7 +579,7 @@ fn derived_text_sections(vault: &Path, capture: &Value, body: &str) -> (Vec<Valu
 
 const CONTEXT_TEXT_LIMIT: usize = 256 * 1024;
 
-fn text_section(kind: &str, mime: &str, text: &str, size: u64) -> Value {
+pub(super) fn text_section(kind: &str, mime: &str, text: &str, size: u64) -> Value {
     let max = text.floor_char_boundary(text.len().min(CONTEXT_TEXT_LIMIT));
     let end = text
         .grapheme_indices(true)

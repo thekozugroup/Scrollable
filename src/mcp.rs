@@ -966,12 +966,12 @@ pub(super) const SKILL: &str = concat!(
     " • Current guide: scrollable://skill\n"
 );
 
-fn capture_markdown(store: &Store, id: &str) -> Result<String> {
+fn capture_markdown(store: &Store, vault: &Path, id: &str) -> Result<String> {
     let capture = store.call("agent_read", &json!({"id":id}))?;
-    Ok(format_agent_capture(&capture))
+    Ok(format_agent_capture(vault, &capture))
 }
 
-fn format_agent_capture(capture: &Value) -> String {
+fn format_agent_capture(vault: &Path, capture: &Value) -> String {
     let id = capture["id"].as_str().unwrap_or("");
     let state = if capture["trashed"] == true {
         "Trash"
@@ -984,6 +984,25 @@ fn format_agent_capture(capture: &Value) -> String {
         capture["kind"].as_str().unwrap_or(""),
         capture["preference"].as_str().unwrap_or("neutral")
     );
+    let body = capture["body"].as_str().unwrap_or_default();
+    let (mut sections, indexed_body) =
+        super::cli_find::derived_text_sections(vault, capture, body, true);
+    let has_reader_markdown = sections
+        .iter()
+        .any(|section| section["kind"] == "readerMarkdown" && section["available"] == true);
+    if !body.is_empty() && !indexed_body {
+        let is_note = matches!(capture["kind"].as_str(), Some("note" | "quote"));
+        let mut section = super::cli_find::text_section(
+            if is_note { "note" } else { "body" },
+            "text/markdown",
+            body,
+            body.len() as u64,
+        );
+        if note_body(capture).is_some() {
+            section["fileId"] = json!("note");
+        }
+        sections.insert(0, section);
+    }
     for (field, label) in [
         ("url", "Source"),
         ("source_app", "Source app"),
@@ -1006,34 +1025,50 @@ fn format_agent_capture(capture: &Value) -> String {
             ));
         }
     }
-    if let Some(body) = capture["body"].as_str().filter(|s| !s.is_empty()) {
-        text.push_str(&format!("\n\n### Text context\n\n{body}"));
-    }
     if let Some(note) = capture["user_note"].as_str().filter(|s| !s.is_empty()) {
         text.push_str(&format!("\n\n### User note\n\n{note}"));
     }
-    if let Some(article) = capture["reader_article"]["text"].as_str() {
-        text.push_str(&format!("\n\n### Reader article\n\n{article}"));
-    }
-    let attachments = capture["attachments"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter(|(_, item)| {
-            !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
-        });
-    let mut heading = false;
-    for (index, item) in attachments {
-        if !heading {
-            text.push_str("\n\n### Attachments");
-            heading = true;
+    if !has_reader_markdown {
+        if let Some(article) = capture["reader_article"]["text"].as_str() {
+            let section = super::cli_find::text_section(
+                "Reader article",
+                "text/plain",
+                article,
+                article.len() as u64,
+            );
+            text.push_str(&format!(
+                "\n\n### Reader article\n\n{}",
+                section["text"].as_str().unwrap_or("")
+            ));
+            if section["truncated"] == true {
+                text.push_str("\n\n_Reader article truncated._");
+            }
         }
-        let name = item["original_filename"].as_str().unwrap_or("Attachment");
-        text.push_str(&format!(
-            "\n- {}: scrollable://file/{id}/attachment/{index}",
-            json!(name)
-        ));
+    }
+    format_agent_files(&mut text, vault, capture, id);
+    if !sections.is_empty() {
+        text.push_str("\n\n### Text context");
+        for section in sections {
+            let kind = section["kind"].as_str().unwrap_or("text");
+            text.push_str(&format!("\n\n#### {kind}\n\n"));
+            if section["available"] == false {
+                text.push_str("_Saved text unavailable._");
+                continue;
+            }
+            text.push_str(section["text"].as_str().unwrap_or(""));
+            if section["truncated"] == true {
+                text.push_str("\n\n_Excerpt truncated.");
+                if let Some(file) = section["fileId"].as_str() {
+                    let suffix = if file == "note" {
+                        "note".to_owned()
+                    } else {
+                        format!("attachment/{file}")
+                    };
+                    text.push_str(&format!(" Full resource: scrollable://file/{id}/{suffix}"));
+                }
+                text.push('_');
+            }
+        }
     }
     if let Some(entries) = capture["annotations"]
         .as_array()
@@ -1062,8 +1097,102 @@ fn format_agent_capture(capture: &Value) -> String {
     text
 }
 
+fn format_agent_files(text: &mut String, vault: &Path, capture: &Value, id: &str) {
+    let attachments = capture["attachments"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let note = note_body(capture);
+    if attachments.is_empty() && note.is_none() {
+        return;
+    }
+    text.push_str("\n\n### Files\n");
+    if let Some(body) = note {
+        text.push_str(&format!(
+            "\n- note: \"note.md\" (text/markdown, {} bytes) — scrollable://file/{id}/note",
+            body.len()
+        ));
+    }
+    let mut colors = None;
+    let (mut hash_budget, mut dimension_budget) = (0, 0);
+    for (index, attachment) in attachments.iter().enumerate() {
+        let kind = attachment["kind"].as_str().unwrap_or_default();
+        let role = attachment_role(kind);
+        let name = attachment["original_filename"]
+            .as_str()
+            .unwrap_or("Attachment");
+        let uri = format!("scrollable://file/{id}/attachment/{index}");
+        let metadata = attachment["path"].as_str().and_then(|path| {
+            attachment_metadata(
+                vault,
+                Path::new(path),
+                &mut hash_budget,
+                &mut dimension_budget,
+                kind,
+            )
+            .ok()
+        });
+        if let Some(metadata) = metadata {
+            text.push_str(&format!(
+                "\n- {role}: {} ({}, {} bytes) — {uri}",
+                json!(name),
+                metadata["mimeType"]
+                    .as_str()
+                    .unwrap_or("application/octet-stream"),
+                metadata["sizeBytes"]
+            ));
+        } else {
+            text.push_str(&format!(
+                "\n- {role}: {} (unavailable) — {uri}",
+                json!(name)
+            ));
+        }
+        if kind == scrollable::IMAGE_COLORS_KIND {
+            colors = attachment["path"]
+                .as_str()
+                .and_then(|path| agent_palette(vault, Path::new(path)));
+        }
+    }
+    if let Some(colors) = colors
+        .as_ref()
+        .and_then(Value::as_array)
+        .filter(|items| !items.is_empty())
+    {
+        text.push_str("\n\n### Colors\n");
+        for swatch in colors.iter().take(64) {
+            if let (Some(red), Some(green), Some(blue), Some(count)) = (
+                color_channel(&swatch["red"]),
+                color_channel(&swatch["green"]),
+                color_channel(&swatch["blue"]),
+                swatch["population"].as_u64(),
+            ) {
+                let label = match swatch["kind"].as_str() {
+                    Some("muted") => "muted",
+                    Some("vibrant") => "vibrant",
+                    _ => "swatch",
+                };
+                text.push_str(&format!(
+                    "\n- {label}: #{red:02X}{green:02X}{blue:02X} (population {count})"
+                ));
+            }
+        }
+    }
+}
+
+fn color_channel(value: &Value) -> Option<u8> {
+    u8::try_from(value.as_u64()?).ok()
+}
+
+fn agent_palette(vault: &Path, path: &Path) -> Option<Value> {
+    let file = open_attachment(vault, path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(16 * 1024 + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() <= 16 * 1024).then_some(())?;
+    serde_json::from_slice(&bytes).ok()
+}
+
 fn handoff_markdown(
     store: &Store,
+    vault: &Path,
     uri: &str,
 ) -> Option<std::result::Result<String, (i64, String)>> {
     let id = uri
@@ -1091,7 +1220,7 @@ fn handoff_markdown(
                     ));
                     continue;
                 }
-                text.push_str(&format_agent_capture(&item["capture"]));
+                text.push_str(&format_agent_capture(vault, &item["capture"]));
             }
             Ok(text)
         }
@@ -1104,9 +1233,10 @@ fn handoff_markdown(
 
 pub(super) fn read_link(
     store: &Store,
+    vault: &Path,
     uri: &str,
 ) -> std::result::Result<String, (&'static str, String)> {
-    if let Some(result) = handoff_markdown(store, uri) {
+    if let Some(result) = handoff_markdown(store, vault, uri) {
         return result.map_err(|(code, message)| {
             (
                 if code == -32602 {
@@ -1119,7 +1249,7 @@ pub(super) fn read_link(
         });
     }
     if let Some(id) = open_uri_id(uri) {
-        return capture_markdown(store, id).map_err(|err| {
+        return capture_markdown(store, vault, id).map_err(|err| {
             if matches!(
                 err.downcast_ref::<rusqlite::Error>(),
                 Some(rusqlite::Error::QueryReturnedNoRows)
@@ -1251,13 +1381,13 @@ fn handle(
             }
             let text = if uri == "scrollable://skill" {
                 SKILL.to_owned()
-            } else if let Some(result) = handoff_markdown(store, uri) {
+            } else if let Some(result) = handoff_markdown(store, vault, uri) {
                 match result {
                     Ok(text) => text,
                     Err((code, message)) => return Some(error(id, code, &message)),
                 }
             } else if let Some(capture) = open_uri_id(uri) {
-                match capture_markdown(store, capture) {
+                match capture_markdown(store, vault, capture) {
                     Ok(text) => text,
                     Err(_) => {
                         return Some(error(
@@ -1591,7 +1721,7 @@ fn handle(
                             json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":SKILL}],"isError":false}}),
                         );
                     }
-                    if let Some(result) = handoff_markdown(store, uri) {
+                    if let Some(result) = handoff_markdown(store, vault, uri) {
                         let (text, is_error) = match result {
                             Ok(text) => (text, false),
                             Err((_, message)) => (message, true),
@@ -1670,7 +1800,7 @@ fn handle(
                     let Some(capture_id) = open_uri_id(uri) else {
                         return Some(error(id, -32602, "Invalid capture URI"));
                     };
-                    return Some(match capture_markdown(store, capture_id) {
+                    return Some(match capture_markdown(store, vault, capture_id) {
                         Ok(text) => {
                             json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}],"isError":false}})
                         }

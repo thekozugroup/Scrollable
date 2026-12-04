@@ -887,7 +887,7 @@ fn execute_compat(
     let store = Store::open(&vault)?;
     if command == "link.read" {
         let uri = &positional[0];
-        return Ok(match mcp::read_link(&store, uri) {
+        return Ok(match mcp::read_link(&store, &vault, uri) {
             Ok(text) => (json!({"link":uri, "markdown":text}), Value::Null, None),
             Err((code, message)) => (
                 Value::Null,

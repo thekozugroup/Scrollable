@@ -362,6 +362,30 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             json!({"uri":recognized["uri"],"size":0}),
         )?;
         assert_eq!(read["result"]["content"][0]["text"], ocr);
+        let markdown = call(
+            helper,
+            copy,
+            "scrollable_read",
+            json!({"uri":"scrollable://open/cap_Colors"}),
+        )?;
+        let markdown = markdown["result"]["content"][0]["text"].as_str().unwrap();
+        assert_eq!(markdown.matches(ocr).count(), 1);
+        assert!(markdown.contains("#### ocr"));
+        assert!(markdown.contains("muted: #8E65A8 (population 300)"));
+        assert!(markdown.contains("colors.json") && markdown.contains("ocr.txt"));
+        assert!(markdown.contains("scrollable://file/cap_Colors/attachment/2"));
+        assert!(!markdown.contains(copy.to_str().unwrap()));
+        let handoff = Store::open(copy)?.call("create_handoff", &json!({"ids":["cap_Colors"]}))?;
+        let selected = call(
+            helper,
+            copy,
+            "scrollable_read",
+            json!({"uri":handoff["uri"]}),
+        )?;
+        assert!(selected["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(markdown));
         let find = call(
             helper,
             copy,
@@ -456,6 +480,17 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
     let refused = legacy_read(&vault, "file_ocr")?;
     assert_eq!(refused["result"]["isError"], true);
     assert!(!refused.to_string().contains("private sentinel"));
+    let unavailable = call(
+        helper,
+        &vault,
+        "scrollable_read",
+        json!({"uri":"scrollable://open/cap_Colors"}),
+    )?;
+    let markdown = unavailable["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(markdown.contains("Saved text unavailable"));
+    assert!(!markdown.contains("private sentinel"));
     fs::remove_file(file)?;
     fs::write(file, "A different local revision")?;
     assert_eq!(legacy_read(&vault, "file_ocr")?["result"]["isError"], true);
