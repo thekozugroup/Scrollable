@@ -28,3 +28,7 @@ python3 scripts/replay-organization-parity.py \
 ```
 
 The runner creates a fresh copy of the synthetic vault for each invocation and supplies explicit vault paths to every helper command. Rust Anything used public process recording and replay with `--no-traps`. No GUI or proprietary implementation inspection was used.
+
+## Preview 9 live replay
+
+Rust Anything 5.1.1 ran the checked-in lifecycle runner against live build 144 and the downloaded Preview 9 bundled helper. Each invocation used a fresh copy of either the original synthetic fixture or its matching Scrollable import. Build 144 self-replay and Preview 9 each passed 1/1. The runner exited 0 and both projections produced the pin sequence `false, true, true, false, false`. Fresh get and pinned-list checks agreed at every step. The capture's identity, title, type, note, tags, Space membership and active state remained stable. The matching projected state sequence had SHA-256 `c2cb0d43634e683be6e25549a6e4ae92a435745c9d455687e110262781e60299` over sorted compact JSON. [Preview 9 read replay](cli.md#preview-9-live-public-read-replay)

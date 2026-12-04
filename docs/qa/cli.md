@@ -84,3 +84,21 @@ Rust Anything 5.1.1 recorded the local Preview 7 release helper and replayed bot
 | Expanded | 5/5 | 5/5 |
 
 The expanded replay used the standard four-case projection and, for partial get, compared command, success flag, error code and ordered item IDs/statuses. Both helpers exited 6 for partial get and 0 for the other four cases. Raw replay is byte-sensitive and the Preview 7 self-replay already differed in one case. The table establishes agreement on the selected fields and exit codes.
+
+## Preview 9 live public read replay
+
+Rust Anything 5.1.1 ran the checked-in read runner against the responsive build 144 helper and the downloaded Scrollable Preview 9 bundle (bundle build 9, bundled helper SHA-256 `1f29619129aaa95a6b1d18ef7609cfa52093464363570c104fd755cb3ea7084f`). The reference vault was a disposable copy of the single-note synthetic fixture. Preview 9 imported that fixture via `resurf_import`. Both runners exited 0 using public commands with explicit vault paths.
+
+| Replay | Build 144 self-replay | Preview 9 |
+| --- | ---: | ---: |
+| Raw | 4/4 | 0/4 |
+| Expanded | 4/4 | 4/4 |
+
+| Expanded case | Shared SHA-256 |
+| --- | --- |
+| Find `Synthetic` | `368b2e299f2220e0f30db808c431c6a3dac1aede4d22e6330a02b8640925c545` |
+| Find `zzzznomatch` | `8e9952505b8b820bd383f79ee6e94f30b24e2592a52c62d610f83ac117af0780` |
+| List one | `af74e9ea0a37ee6608c61391f1e58c66b8da5c61f0ed8bdc9d8e67efe97b2124` |
+| Get one | `b8d109091b5218fe1366f22416b539358ecfdc966eccf8fff350cb64c125d84e` |
+
+The live empty-query result matches the Preview 8 check that used the same text. The earlier historical digest used a different query. The separate stateful replay also passed. [Pin lifecycle replay](organization-replay.md)
