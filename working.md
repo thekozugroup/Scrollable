@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 89 | Next verification |
+| Area | Preview 90 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1193,3 +1193,12 @@ Rust passed 218 tests with three ignored and strict Clippy passed. The independe
 Craft Anything's installed CLI and configured MCP launch both reported the latest `0.6.1`. The existing chat connection still reported `0.6.0`. The new comparisons used the public Build 144 interfaces. [Tooling](docs/qa/tooling-and-migration.md)
 
 **Fixed Build 144 sample 39/52 (75%).** CLI availability remains **31/31 (100%)**, sampled MCP **4/4 (100%)**, and sampled native workflows **24/28 (86%)**. The new creation-order cases are outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+
+## Preview 90 Library Composition
+
+[Download Preview 90](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.90). Commits `af2fa54` and `dd11b7f` carry the selected image comparison from Similar into the main Library and saved Smart Spaces. The native fixture confirmed that a reopened Composition filter returns the direct Composition ranking and that legacy filters use Visual. The Rust fixtures verified validation, vault reopen, and backup. The native fixture exercised the Library model with the independently downloaded Rust helper. Foreground button and screen comparison for this added mode remains open. [Native and backup evidence](docs/qa/similar-inspector.md#library-composition-in-preview-90)
+
+Rust passed 218 tests with three ignored and strict Clippy passed. The independent 13,749,779-byte ZIP matched SHA-256 `0bb242404da2027cc1b698f2d8c0155140b721130d5d08c3086c821ce526472f`. All seven universal executables passed strict signature and architecture checks. Packaged MCP and local replica checks passed. The 46,668 KiB canonical app registered all three extensions. CleanOS verified removal of the temporary build, test vaults, caches, release copies, and superseded local app. Available space increased by 1,818,148 KiB across the cleanup checks.
+
+**Fixed Build 144 sample 39/52 (75%), app interface and native workflows 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** The related-image mode adds no fixed-sample credit. The installed Build 144 GUI had no vault switch control and the bundled helper returned `vault_invalid` for the native path it advertised. A successful reference-created MCP selection link still needs an isolated native session. First-run and microphone comparisons, the meaning-search mismatch, broader style relevance, and signed or physical-device checks remain open. [Acceptance sample](docs/qa/acceptance.md) · [Reference connection check](docs/qa/reference-handoff.md#preview-89-isolation-follow-up)
