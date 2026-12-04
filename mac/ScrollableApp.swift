@@ -35,7 +35,10 @@ struct ScrollableApp: App {
                 NSApp.setActivationPolicy(.regular)
                 CopyHintController.shared.attach(model: model)
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
-                if shortcuts == nil { shortcuts = CaptureShortcuts(model: model, activate: showLibrary) }
+                if shortcuts == nil {
+                    let capture = GlobalCaptureController(model: model, openLibrary: showLibrary)
+                    shortcuts = CaptureShortcuts(model: model, openCapture: capture.show, activate: showLibrary)
+                }
                 if captureService == nil {
                     captureService = CaptureService(model: model) {
                         openWindow(id: "library")
@@ -147,11 +150,13 @@ struct ScrollableApp: App {
         }
     }
 
-    private func showLibrary(_ notification: String) {
+    private func showLibrary(_ notification: String?) {
         openWindow(id: "library")
         NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .init(notification), object: nil)
+        if let notification {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .init(notification), object: nil)
+            }
         }
     }
 }

@@ -2277,7 +2277,7 @@ private struct CaptureThumbnail: View {
     }
 }
 
-private struct CaptureDraft: Identifiable {
+struct CaptureDraft: Identifiable {
     let id = UUID()
     let captureID: String?
     let originalURL: String?
@@ -2332,7 +2332,7 @@ private struct CaptureDraft: Identifiable {
     }
 }
 
-private struct CaptureEditor: View {
+struct CaptureEditor: View {
     @State private var saving = false
     @State private var saved = false
     @State private var failure: String?

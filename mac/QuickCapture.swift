@@ -104,18 +104,20 @@ final class CaptureShortcuts {
     private var screenshot: EventHotKeyRef?
 
     private let activate: (String) -> Void
+    private let openCapture: () -> Void
     private let model: LibraryModel
 
     static func action(for id: UInt32) -> String? {
         switch id {
-        case 1: return "ScrollableNewCapture"
+        case 1: return "ScrollableGlobalCapture"
         case 2: return "ScrollableSearch"
         case 3: return "ScrollableScreenshot"
         default: return nil
         }
     }
 
-    init(model: LibraryModel, activate: @escaping (String) -> Void) {
+    init(model: LibraryModel, openCapture: @escaping () -> Void, activate: @escaping (String) -> Void) {
+        self.openCapture = openCapture
         self.activate = activate
         self.model = model
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -128,6 +130,7 @@ final class CaptureShortcuts {
             guard let notification = CaptureShortcuts.action(for: id.id) else { return OSStatus(eventNotHandledErr) }
             DispatchQueue.main.async {
                 if notification == "ScrollableScreenshot" { QuickCaptureMenu.screenshot(model: owner.model) }
+                else if notification == "ScrollableGlobalCapture" { owner.openCapture() }
                 else { owner.activate(notification) }
             }
             return noErr
