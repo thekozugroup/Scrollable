@@ -33,6 +33,7 @@ pub(super) fn execute(
         return Ok((Value::Null, Value::Null, Some(error)));
     }
     let paths = options.remove("paths").is_some();
+    let markdown = options.remove("markdown_output").is_some();
     let words_only = options.remove("words_only").is_some();
     let include = options.remove("include");
     ensure!(
@@ -81,6 +82,23 @@ pub(super) fn execute(
         "ascending relevance is unavailable; use --sort created --order asc"
     );
     let color_match = options.contains_key("query_colors");
+    // The Markdown summary reports a count. Structured alternatives also need ranked samples.
+    let before_filters = if markdown && !options.contains_key("cursor") {
+        let mut unfiltered = options.clone();
+        for key in ["kinds", "tags", "spaces", "triage", "favorite"] {
+            unfiltered.remove(key);
+        }
+        if unfiltered != options {
+            if unfiltered.remove("all_states").is_some() {
+                unfiltered.insert("scope".into(), json!("any_state"));
+            }
+            Some(unfiltered)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let mut list = list_rows(store, options, !paths, true)?;
     if paths {
         return Ok((json!(super::primary_paths(&list.rows)?), Value::Null, None));
@@ -109,12 +127,14 @@ pub(super) fn execute(
         list.page["nextCursor"] = list.cli_cursor(items.len());
         warnings.push(warning);
     }
-    Ok((
-        json!({"items":items,"alternatives":{},"interpretation":interpretation,
-        "refinements":list.refinements}),
-        list.page,
-        None,
-    ))
+    let mut data = json!({"items":items,"alternatives":{},"interpretation":interpretation,
+        "refinements":list.refinements});
+    if list.page["total"] == 0 {
+        if let Some(options) = before_filters {
+            data["beforeFilters"] = store.call("count", &Value::Object(options))?;
+        }
+    }
+    Ok((data, list.page, None))
 }
 
 pub(super) struct FindRefinements {

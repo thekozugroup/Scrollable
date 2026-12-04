@@ -22,7 +22,7 @@ Used the bundled helper from Resurf 2.16.0 (144), which reported CLI 2.0.0. The 
 
 The new grouped commands and aliases use the `scrollable.cli/v1` JSON envelope. The reference helper used `resurf.cli/v1`. Capture IDs, cursor tokens, local paths, and detailed metadata are native to each app. Existing `find`, `read`, `note`, `link`, `rpc`, and MCP output and permissions keep their prior contracts.
 
-The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Grouped Get also accepts Markdown. Grouped Find and List support updated and opened sorting. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages. [History sorting](sort-history.md#resurf-2160-cli-follow-up)
+The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Grouped Get, Find and List also accept Markdown. Grouped Find and List support updated and opened sorting. Cursors bind to the query and ordered results. [History sorting](sort-history.md#resurf-2160-cli-follow-up)
 
 ### Markdown note creation
 
@@ -30,9 +30,15 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 
 ### Markdown capture reads
 
-`capture get` and `get` accept `--md` or `--format md`. Note content is included by default. `--include context` adds file resources, annotations, and stored text sections. An ordered batch keeps failed items in place. Mixed results exit 6, all missing exits 3, and `--require-all` exits 3 with its diagnostic on stderr before printing any captures. Grouped Find and List Markdown remain open.
+`capture get` and `get` accept `--md` or `--format md`. Note content is included by default. `--include context` adds file resources, annotations, and stored text sections. An ordered batch keeps failed items in place. Mixed results exit 6, all missing exits 3, and `--require-all` exits 3 with its diagnostic on stderr before printing any captures.
 
 Seven paired runs used two synthetic Build 144 notes imported into a disposable Scrollable vault. They covered default content, reverse order, full context, compact with explicit content, mixed results, all missing, and require all. The comparison matched exit codes and Markdown after accounting for product-specific deep links, resource schemes, attachment paths, and comment IDs and provenance.
+
+### Markdown List and Find
+
+`capture list` (`list`) and `capture find` (`find`) accept `--md` and `--format md`. Find includes matching fields, excerpts, first-page refinements, and optional context. A filtered empty first page can report how many word matches existed before applying the type, tag, Space, triage or pin filters. The count retains the requested lifecycle scope. The Markdown output uses the same ranked page and cursor as JSON. Legacy unflagged `find` still returns its existing array.
+
+The paired three-note fixture covered browsing, creation ordering, lexical search, text context, filtered and unfiltered empty pages, errors and two cursor continuations. The 16 projections compare Markdown after normalizing local cursor values, resource schemes, file paths, and Space identifiers in detailed sections. Each helper reports its supported search fields and meaning availability. The test checks exit codes and output stream for errors. It leaves structured Find alternatives and exact diagnostic wording open.
 
 ### Versioned capture updates
 

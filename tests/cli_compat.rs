@@ -29,6 +29,137 @@ fn success(vault: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn markdown_find_and_list_render_their_existing_ordered_pages() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    for (title, body, tag) in [
+        ("Ink alpha", "Ink on linen.", "texture"),
+        ("Paper beta", "A study in ink.", "palette"),
+    ] {
+        store
+            .call(
+                "save",
+                &json!({"kind":"note","title":title,"body":body,"tags":[tag]}),
+            )
+            .unwrap();
+    }
+    for base in [
+        vec!["capture", "list", "--format", "md"],
+        vec!["find", "ink", "--md", "--words-only"],
+    ] {
+        let mut args = base;
+        args.extend(["--sort", "created", "--order", "asc", "--limit", "1"]);
+        let first = run(vault, &args);
+        assert!(
+            first.status.success(),
+            "{}",
+            String::from_utf8_lossy(&first.stderr)
+        );
+        let first = String::from_utf8(first.stdout).unwrap();
+        assert!(first.contains("**Ink alpha**"));
+        assert!(!first.contains("**Paper beta**"));
+        let cursor = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Next: --cursor "))
+            .unwrap();
+        args.extend(["--cursor", cursor]);
+        let second = run(vault, &args);
+        assert!(second.status.success());
+        let second = String::from_utf8(second.stdout).unwrap();
+        assert!(second.contains("**Paper beta**"));
+        assert!(!second.contains("Next: --cursor "));
+        if args[0] == "find" {
+            assert!(first.contains("matched: Title"));
+            assert!(first.contains("Tags: #palette 1, #texture 1"));
+            assert!(second.lines().any(|line| line.starts_with("2. `")));
+        }
+    }
+    let output = run(
+        vault,
+        &["capture", "find", "ink", "--md", "--type", "image"],
+    );
+    assert!(output.status.success());
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.contains("- Filters: types=image"));
+    assert!(output.contains("Alternative: 2 matches before filters."));
+    let output = run(vault, &["find", "ink", "--md", "--include", "context"]);
+    assert!(output.status.success());
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("### Text context"));
+    assert_eq!(
+        run(vault, &["list", "--md", "--paths"]).status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(vault, &["find", "--md", "--cursor", "bad"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(vault, &["list", "--md", "--tag", "missing"])
+            .status
+            .code(),
+        Some(3)
+    );
+    assert_eq!(
+        success(vault, &["find", "ink", "--json"])["page"]["total"],
+        2
+    );
+}
+
+#[test]
+fn grouped_created_sort_preserves_imported_subsecond_dates() {
+    use serde_json::json;
+    use std::fs;
+
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("reference");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(
+        shared.join("vault.json"),
+        json!({"schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}})
+            .to_string(),
+    )
+    .unwrap();
+    for (id, title, created) in [
+        ("cap_A", "Newest", "2026-12-03T20:50:37.900Z"),
+        ("cap_Z", "Oldest", "2026-12-03T20:50:37.100Z"),
+    ] {
+        let folder = source.join("Library/2026/12").join(id);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("capture.json"), json!({"schemaVersion":1,"id":id,"type":"link","title":title,"createdAt":created,"source":{"url":"https://example.invalid/"},"state":{},"organization":{},"content":{},"files":[]}).to_string()).unwrap();
+    }
+    let vault = root.path().join("candidate");
+    let store = scrollable::Store::open(&vault).unwrap();
+    assert_eq!(
+        store
+            .call("resurf_import", &json!({"path":source}))
+            .unwrap()["imported"],
+        2
+    );
+    for (order, expected) in [("asc", "cap_Z"), ("desc", "cap_A")] {
+        let listed = success(
+            &vault,
+            &[
+                "capture", "list", "--json", "--sort", "created", "--order", order,
+            ],
+        );
+        assert_eq!(listed["data"]["captures"][0]["id"], expected);
+        let found = success(
+            &vault,
+            &["find", "--json", "--sort", "created", "--order", order],
+        );
+        assert_eq!(found["data"]["items"][0]["capture"]["id"], expected);
+    }
+}
+
+#[test]
 fn grouped_get_markdown_keeps_order_context_and_batch_exit_codes() {
     use serde_json::json;
 

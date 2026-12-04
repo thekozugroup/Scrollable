@@ -51,7 +51,7 @@ fn run() -> Result<()> {
             .iter()
             .skip(1)
             .take_while(|arg| arg.as_str() != "--")
-            .any(|arg| matches!(arg.as_str(), "--json" | "--format"))
+            .any(|arg| matches!(arg.as_str(), "--json" | "--md" | "--format"))
     {
         return run_compat(("capture.find", 1), &argv);
     }
@@ -304,8 +304,8 @@ fn compatibility_usage(command: &str) -> &str {
         "link.read" => "read LINK [--md | --format pretty|md|json]",
         "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces]",
         "capture.note" => "capture create [--title TITLE] (--body TEXT | --stdin) [--description TEXT] [--source-url URL] [--source-app NAME] [--tag TAG]... [--space NAME]...",
-        "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
-        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
+        "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths | --md | --format md|json]",
+        "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths | --md | --format md|json] [--compact]",
         "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact] [--md | --format md|json]",
         "capture.update" => "capture update ID [--title TITLE] [--description TEXT] [--source-url URL] [--source-app NAME] [--quote-attribution TEXT] [--if-version N] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
         "capture.open" => "capture open ID [--allow-ui] [--format pretty|md|json]",
@@ -341,12 +341,16 @@ fn json_read(command: &str) -> bool {
     )
 }
 
+fn markdown_capture_read(command: &str) -> bool {
+    matches!(command, "capture.get" | "capture.list" | "capture.find")
+}
+
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     let flags = argv[skip..]
         .split(|arg| arg == "--")
         .next()
         .unwrap_or_default();
-    let markdown_get = command == "capture.get"
+    let markdown = markdown_capture_read(command)
         && (flags.iter().any(|arg| arg == "--md")
             || flags
                 .windows(2)
@@ -357,7 +361,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
     let public_update = command == "capture.update" && skip == 2;
     if !public_update
-        && !markdown_get
+        && !markdown
         && !matches!(
             command,
             "capture.pin"
@@ -406,7 +410,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let groups = matches!(command, "capture.list" | "capture.find");
     let creates_note = command == "capture.note";
     let mut explicit_json = false;
-    let mut markdown_get = false;
+    let mut markdown = false;
     let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
@@ -438,7 +442,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--json" => {
-                ensure!(!markdown_get, "output options are mutually exclusive");
+                ensure!(!markdown, "output options are mutually exclusive");
                 explicit_json = true;
                 continue;
             }
@@ -446,12 +450,12 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--allow-ui" if ui => "allow_ui",
             "--file" if command == "capture.reveal" => "primary",
             "--non-interactive" | "--no-color" | "--verbose" => continue,
-            "--md" if command == "capture.get" => {
+            "--md" if markdown_capture_read(command) => {
                 ensure!(
-                    !explicit_json && !markdown_get,
+                    !explicit_json && !markdown,
                     "output options are mutually exclusive"
                 );
-                markdown_get = true;
+                markdown = true;
                 continue;
             }
             "--md" if command == "link.read" || index || vault_current || ui => {
@@ -460,10 +464,10 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             }
             "--format" => {
                 let format = value(&mut args)?;
-                ensure!(!markdown_get, "output options are mutually exclusive");
-                if command == "capture.get" && format == "md" {
+                ensure!(!markdown, "output options are mutually exclusive");
+                if markdown_capture_read(command) && format == "md" {
                     ensure!(!explicit_json, "output options are mutually exclusive");
-                    markdown_get = true;
+                    markdown = true;
                     continue;
                 }
                 if (command == "link.read" || index || vault_current || ui)
@@ -630,7 +634,17 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     }
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
-    if command == "capture.get" && (explicit_json || markdown_get) {
+    if markdown {
+        ensure!(
+            !options.contains_key("paths"),
+            "--paths cannot be combined with Markdown output"
+        );
+        ensure!(
+            vault.join("scrollable.sqlite3").is_file(),
+            "selected vault does not exist"
+        );
+    }
+    if command == "capture.get" && (explicit_json || markdown) {
         ensure!(
             positional
                 .iter()
@@ -660,8 +674,11 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
-    if markdown_get {
+    if markdown && command == "capture.get" {
         options.entry("include").or_insert_with(|| json!("content"));
+    }
+    if markdown && command == "capture.find" {
+        options.insert("markdown_output".into(), json!(true));
     }
     let mut warnings = Vec::new();
     let (data, page, error) = match execute_compat(
@@ -669,7 +686,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         &vault,
         options,
         &positional,
-        explicit_json || markdown_get,
+        explicit_json || markdown,
         public_update,
         &mut warnings,
     ) {
@@ -698,15 +715,32 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             (Value::Null, Value::Null, Some(failure))
         }
     };
-    if markdown_get {
-        if let Some(items) = data["items"].as_array() {
-            print!("{}", cli_markdown::capture_get(items));
+    if markdown {
+        let output = match command {
+            "capture.get" => data["items"]
+                .as_array()
+                .map(|items| cli_markdown::capture_get(items)),
+            "capture.list" if error.is_none() => Some(cli_markdown::capture_list(&data, &page)),
+            "capture.find" if error.is_none() => {
+                Some(cli_markdown::capture_find(&data, &page, &warnings))
+            }
+            _ => None,
+        };
+        if let Some(output) = output {
+            print!("{output}");
         } else if let Some(error) = &error {
             eprintln!("{}", error["message"].as_str().unwrap_or("Read failed"));
+            if let Some(hints) = error["suggestions"].as_array() {
+                for hint in hints.iter().filter_map(Value::as_str) {
+                    eprintln!("  hint: {hint}");
+                }
+            }
         }
         if let Some(error) = error {
             std::process::exit(match error["code"].as_str() {
-                Some("not_found") => 3,
+                Some("invalid_input") => 2,
+                Some("not_found" | "ambiguous_selector") => 3,
+                Some("conflict") => 5,
                 Some("partial_failure") => 6,
                 _ => 1,
             });
@@ -1457,6 +1491,8 @@ fn list_rows(
     let history_sort = history_sort(sort_field, ascending, grouped);
     let sort = history_sort.unwrap_or(if ascending { "oldest" } else { "newest" });
     let has_query = options.contains_key("query") || options.contains_key("query_colors");
+    let precise_creation =
+        grouped && (sort_field == Some("created") || sort_field.is_none() && !has_query);
     if (has_query || options.contains_key("color"))
         && sort == "newest"
         && explicit_sort
@@ -1502,6 +1538,16 @@ fn list_rows(
 
     if options.remove("all_states").is_some() {
         options.insert("scope".into(), json!("any_state"));
+    }
+    if precise_creation {
+        options.insert(
+            "sort".into(),
+            json!(if ascending {
+                "cli_created_asc"
+            } else {
+                "cli_created"
+            }),
+        );
     }
     options.insert("limit".into(), json!(limit));
     options.insert("offset".into(), json!(offset));

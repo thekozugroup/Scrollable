@@ -32,7 +32,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             else {format!("{syntax} --vault PATH")},"outputFormats":formats,"access":access,
             "requiresVault":access != "none"});
         if path == "find" {
-            item["syntax"] = json!(format!("{syntax} --json --vault PATH"));
+            item["syntax"] = json!(format!("{syntax} --vault PATH"));
             item["aliases"] = json!(["capture find"]);
             item["legacySyntax"] = json!("find [QUERY] --vault PATH [--type KIND] [--space NAME] [--tag NAME] [--preference VALUE] [--scope SCOPE] [--limit N] [--offset N]");
         }
@@ -81,7 +81,7 @@ pub(super) fn commands_catalog() -> [CommandInfo; 31] {
         (
             "find",
             compatibility_usage("capture.find"),
-            &["json", "paths"][..],
+            &["json", "paths", "md"][..],
             "vault.read",
         ),
         (
@@ -124,7 +124,7 @@ pub(super) fn commands_catalog() -> [CommandInfo; 31] {
         (
             "capture list",
             compatibility_usage("capture.list"),
-            &["json", "paths"][..],
+            &["json", "paths", "md"][..],
             "vault.read",
         ),
         (
