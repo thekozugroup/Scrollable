@@ -710,3 +710,7 @@ Scrollable now exposes default layout, Use everywhere, list density, card size a
 [Download Preview 41](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.41). Tag `9a6de28` includes the new Appearance controls. The 12,007,255-byte download matched the published archive and GitHub's SHA-256 `b6ad05fe47ac84325140546e9ba0e8c93d91ef820dd966f460337f1a20120776`.
 
 The downloaded app passed strict ad-hoc signature checks for seven universal executables, packaged MCP, and local replica exchange. The native Display fixture passed. All three extensions registered from the canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (39,916 KiB allocated). CleanOS verified removal of the Preview 41 build, archives, compiler caches, and test vaults. Compact row measurements, reference double-click interaction, and the remaining Appearance controls are open.
+
+## Meaning-search calibration check
+
+Measured the two stored `bike` runs with Apple's English word and sentence embeddings. Both cases had the same best word score. The complete note, which both apps should return, had the lower sentence score. A cutoff on these features would lose that valid result first, so the ranker stays unchanged. The fixed sample remains **38/52 (73%)**. CleanOS verified removal of the measurement scratch. [Score results](docs/qa/semantic-corpus.md#single-word-score-follow-up)
