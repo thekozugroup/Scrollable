@@ -209,8 +209,10 @@ fn guarded_directory(parent: &Path, name: &str) -> Option<Result<()>> {
             }
         }
         let child = guard_dir(&parent.join(name.to_str()?))?;
-        child.sync_all()?;
-        dir.sync_all()?;
+        if result == 0 {
+            child.sync_all()?;
+            dir.sync_all()?;
+        }
         Ok(())
     })())
 }
@@ -227,6 +229,35 @@ fn guarded_publish(path: &Path, expected: &str, input: &mut impl Read) -> Option
         let name =
             std::ffi::CString::new(path.file_name().context("missing object name")?.as_bytes())?;
         let dir = guard_dir(parent)?;
+        let verify_existing = || -> Result<Option<bool>> {
+            let fd = unsafe {
+                libc::openat(
+                    dir.as_raw_fd(),
+                    name.as_ptr(),
+                    libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                )
+            };
+            if fd < 0 {
+                let error = std::io::Error::last_os_error();
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    return Ok(None);
+                }
+                return Err(error.into());
+            }
+            let mut existing = unsafe { File::from_raw_fd(fd) };
+            ensure!(
+                existing.metadata()?.is_file(),
+                "expected regular replica object"
+            );
+            ensure!(
+                copy_hash(&mut existing, &mut std::io::sink())? == expected,
+                "replica object checksum mismatch"
+            );
+            Ok(Some(false))
+        };
+        if let Some(result) = verify_existing()? {
+            return Ok(result);
+        }
         let temp = std::ffi::CString::new(format!(".upload-{}", uuid_for_stage()?))?;
         let fd = unsafe {
             libc::openat(
@@ -271,26 +302,7 @@ fn guarded_publish(path: &Path, expected: &str, input: &mut impl Read) -> Option
             if error.kind() != std::io::ErrorKind::AlreadyExists {
                 return Err(error.into());
             }
-            let existing = unsafe {
-                libc::openat(
-                    dir.as_raw_fd(),
-                    name.as_ptr(),
-                    libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
-                )
-            };
-            if existing < 0 {
-                return Err(std::io::Error::last_os_error().into());
-            }
-            let mut existing = unsafe { File::from_raw_fd(existing) };
-            ensure!(
-                existing.metadata()?.is_file(),
-                "expected regular replica object"
-            );
-            ensure!(
-                copy_hash(&mut existing, &mut std::io::sink())? == expected,
-                "replica object checksum mismatch"
-            );
-            Ok(false)
+            verify_existing()?.context("replica object disappeared")
         })();
         unsafe {
             libc::unlinkat(dir.as_raw_fd(), temp.as_ptr(), 0);
@@ -388,6 +400,42 @@ mod guard_tests {
         assert!(publish_file(&objects.join("object"), &digest(b"data"), &mut input).is_err());
         assert_eq!(fs::read_dir(&objects)?.count(), 0);
         assert_eq!(fs::read_dir(canonical.join("old"))?.count(), 0);
+        SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
+        Ok(())
+    }
+
+    #[test]
+    fn existing_object_is_verified_without_reading_source() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let canonical = root.path().canonicalize()?;
+        let metadata = fs::metadata(&canonical)?;
+        let handle = File::open(&canonical)?;
+        SYNC_GUARD.with(|slot| {
+            *slot.borrow_mut() = Some(FolderGuard {
+                path: canonical.clone(),
+                handle,
+                device: metadata.dev() as u64,
+                inode: metadata.ino(),
+                birth_sec: metadata.st_birthtime(),
+                birth_nsec: metadata.st_birthtime_nsec(),
+            })
+        });
+        let objects = directory(&canonical, "objects")?;
+        fs::write(objects.join("object"), b"data")?;
+        struct NeverRead;
+        impl Read for NeverRead {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                panic!("source must not be read")
+            }
+        }
+        assert!(!publish_file(
+            &objects.join("object"),
+            &digest(b"data"),
+            &mut NeverRead
+        )?);
+        assert!(publish_file(&objects.join("object"), &digest(b"other"), &mut NeverRead).is_err());
+        std::os::unix::fs::symlink(objects.join("object"), objects.join("link"))?;
+        assert!(publish_file(&objects.join("link"), &digest(b"data"), &mut NeverRead).is_err());
         SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
         Ok(())
     }

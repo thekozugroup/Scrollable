@@ -238,6 +238,41 @@ fn unchanged_sync_at_library_scale() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "local synthetic run for guarded sync performance"]
+fn guarded_sync_at_library_scale() -> Result<()> {
+    use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as UnixMetadataExt;
+    use std::time::Instant;
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<12000) INSERT INTO captures(title,kind,body,tags,preference) SELECT 'Capture ' || i,'note',hex(zeroblob(512)),'[]','neutral' FROM n;")?;
+    let media = root.path().join("media.bin");
+    fs::File::create(&media)?.set_len(64 * 1024 * 1024)?;
+    store.call("save", &json!({"title":"Media","file":media}))?;
+    let metadata = fs::metadata(&shared)?;
+    let identity = json!({"device":metadata.dev(),"inode":metadata.ino(),"birth_sec":metadata.st_birthtime(),"birth_nsec":metadata.st_birthtime_nsec()});
+    let sync = || store.call("sync_guarded", &json!({"path":shared,"identity":identity}));
+    let first = Instant::now();
+    assert_eq!(sync()?["published"], 12001);
+    let elapsed = first.elapsed();
+    sync()?;
+    let cached = Instant::now();
+    for _ in 0..5 {
+        assert_eq!(
+            sync()?,
+            json!({"published":0,"applied":0,"conflicts":0,"invalid":0,"deferred":0})
+        );
+    }
+    eprintln!("guarded 12,001 captures (one 64 MiB attachment): initial {elapsed:?}; five unchanged calls {:?}", cached.elapsed());
+    Ok(())
+}
+
 #[test]
 fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<()> {
     let root = tempfile::tempdir()?;

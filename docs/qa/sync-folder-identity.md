@@ -8,6 +8,10 @@ Guarded directory creation and object publication now traverse from the retained
 
 This protects the tested write destinations from redirection into a replacement, but does not make the entire exchange atomic. Inventory and remote-record reads remain path-based, and a swap after the final recheck can publish to an already-open directory that has been moved away. It does not identify an Apple Account, cancel in-flight writes, or protect direct unguarded `sync` RPC calls. No cloud behavior is claimed.
 
+### Guarded scale check
+
+On this Mac, the debug `sync_guarded` test used the existing scale fixture: 12,000 synthetic notes plus one 64 MiB attachment. Initial publication of 12,001 captures took 117.689 seconds; five unchanged calls took 0.727 seconds total after one warm-up. The supplied Preview 18 unguarded debug baseline was 110.31 seconds and 0.574 seconds for the same phases. These are single runs, not a controlled repeated benchmark; the unchanged times are totals for five calls, not individual-call timings. The guarded implementation avoids directory fsync for an already-existing directory and verifies an already-existing object via its anchored descriptor without staging or reading the source. A unit test checks that fast path, checksum failure and symlink rejection. The full Rust suite passed; intentionally ignored external/scale fixtures were not all exercised.
+
 Replica channel history currently uses the canonical path. Explicitly selecting a different folder at the same path can therefore inherit old channel state; this change does not reset it. A prospective design must bind channel state to an approved folder generation and keep the previous channel and remote data intact, then treat the replacement as a fresh exchange with conflict-safe import. Migration, in-flight sync, and old-folder reselection require tests before any reset. Until then, same-path replacement is not a verified safe fresh channel.
 
 ## Local APFS volume remount
