@@ -744,3 +744,9 @@ The downloaded app passed strict ad-hoc verification for seven universal executa
 ## Native link cover import
 
 Build 144 exported two synthetic link records containing screenshot, page image, custom cover and favicon PNGs. Preview 43 rejected both. The new importer accepted both and skipped them on repeat import. MCP returned byte-identical copies of all five PNGs. The import preserved the saved screenshot selection, Trash state, and supplied filenames. Build 144 showed the custom cover above the saved screenshot and cleared the custom artwork on Use default. Scrollable now follows that behavior. The native/loopback cover fixture and 15 targeted Rust tests passed, including both real exports. The fixed sample remains **38/52 (73%)**. [Cover import evidence](docs/qa/web-reader-redirect.md#native-backup-cover-import)
+
+## Preview 44 release
+
+[Download Preview 44](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.44). Tag `344e267` includes cover import and native picker fixes. The 12,229,191-byte archive matched the upload and GitHub's SHA-256 `fce94b1a72a9f6fa77d15e7a2365a863992a956ac863066597c53522b65c6975`.
+
+The extracted download passed strict ad-hoc verification for all seven universal executables, packaged MCP and local replica checks, and import of both genuine Build 144 fixtures. The packaged foreground app saved the uploaded cover through the native picker and cleared it with **Use default**. All three extensions registered under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (40,964 KiB allocated). CleanOS verified removal of the test processes, backup copies, compiler outputs and scratch. The minimized 356 KiB private archive `qa-private/fixtures/build144-link-covers.zip` is retained for regression. Other source formats and cross-origin or script-rendered artwork remain open.
