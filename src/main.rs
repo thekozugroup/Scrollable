@@ -1366,6 +1366,7 @@ fn history_sort(sort: Option<&str>, ascending: bool, grouped: bool) -> Option<&'
 
 struct CaptureListPage {
     rows: Vec<Value>,
+    comments: std::collections::HashMap<String, String>,
     page: Value,
     offset: u64,
     options_hash: String,
@@ -1479,6 +1480,7 @@ fn list_rows(
     let next = offset + snapshot.rows.len() as u64;
     let mut result = CaptureListPage {
         rows: snapshot.rows,
+        comments: snapshot.comments,
         offset,
         options_hash,
         result_hash: snapshot.fingerprint,

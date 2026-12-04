@@ -142,6 +142,7 @@ type FindRefinementCounts = [std::collections::HashMap<String, usize>; 3];
 
 pub struct FindPage {
     pub rows: Vec<Value>,
+    pub comments: std::collections::HashMap<String, String>,
     pub total: u64,
     pub fingerprint: String,
     pub refinements: Option<FindRefinementCounts>,
@@ -249,7 +250,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 23 {
+        if version(&db)? < 24 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -326,10 +327,13 @@ impl Store {
                 tx.execute("INSERT INTO vault_identity(singleton,id,name) VALUES(1,lower(hex(randomblob(16))),?)", [name])?;
                 tx.pragma_update(None, "user_version", 23)?;
             }
+            if version(&tx)? == 23 {
+                tx.execute_batch(include_str!("store_v24.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 23, "unsupported vault schema version {version}");
+        ensure!(version == 24, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
@@ -1066,22 +1070,38 @@ impl Store {
         let refinements = include_refinements
             .then(|| self.find_refinement_counts(args))
             .transpose()?;
-        let rows = if page_number(args, "offset", 0)? as u64 >= total {
+        let captures = if page_number(args, "offset", 0)? as u64 >= total {
             Vec::new()
         } else {
             self.list(args)?
-                .into_iter()
-                .map(|capture| {
-                    let version = capture.version;
-                    let mut row = serde_json::to_value(capture)?;
-                    row["version"] = Value::from(version);
-                    Ok(row)
-                })
-                .collect::<Result<_>>()?
         };
+        let mut comments = std::collections::HashMap::new();
+        if !captures.is_empty() && optional(args, "query")?.is_some() {
+            let ids: Vec<_> = captures.iter().map(|capture| &capture.id).collect();
+            let mut query = tx.prepare_cached(
+                "SELECT c.id, f.comments FROM json_each(?) j
+                 JOIN captures c ON c.id = j.value JOIN capture_search_fields f ON f.seq = c.seq
+                 WHERE f.comments IS NOT NULL",
+            )?;
+            comments = query
+                .query_map([serde_json::to_string(&ids)?], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+        }
+        let rows = captures
+            .into_iter()
+            .map(|capture| {
+                let version = capture.version;
+                let mut row = serde_json::to_value(capture)?;
+                row["version"] = Value::from(version);
+                Ok(row)
+            })
+            .collect::<Result<_>>()?;
         tx.commit()?;
         Ok(FindPage {
             rows,
+            comments,
             total,
             fingerprint,
             refinements,

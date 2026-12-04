@@ -61,6 +61,58 @@ fn find_explains_metadata_matches_and_quotes_saved_context() {
 }
 
 #[test]
+fn comment_text_stays_in_sync_with_find_matches_and_excerpts() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let capture = store
+        .call(
+            "save",
+            &json!({"title":"Pebble Patterns","body":"A fixture."}),
+        )
+        .unwrap();
+    let id = &capture["id"];
+    let query = json!({"query":"pebble carbonlapis"});
+    assert_eq!(store.call("count", &query).unwrap(), 0);
+    let comment = store
+        .call(
+            "add_annotation",
+            &json!({
+                "id":id, "kind":"comment", "text":"**Carbonlapis** flows.\n\nMore lines."
+            }),
+        )
+        .unwrap();
+    for include in ["brief", "summary", "context"] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":{"query":"pebble carbonlapis","words_only":true,"include":include}
+        }});
+        let output = run(&["mcp", "serve", "--vault", path], &request.to_string());
+        assert!(output.status.success());
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let item = &response["result"]["structuredContent"]["data"]["items"][0];
+        assert_eq!(item["matchedField"], "Content", "{response}");
+        assert_eq!(
+            item["snippet"],
+            "A fixture. **Carbonlapis** flows.\n\nMore lines."
+        );
+    }
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE annotations SET text = 'Heliotrope' WHERE key = ?",
+        [comment["key"].as_str().unwrap()],
+    )
+    .unwrap();
+    assert_eq!(store.call("count", &query).unwrap(), 0);
+    let edited = json!({"query":"pebble heliotrope"});
+    assert_eq!(store.call("count", &edited).unwrap(), 1);
+    store
+        .call("delete_annotation", &json!({"id":id,"key":comment["key"]}))
+        .unwrap();
+    assert_eq!(store.call("count", &edited).unwrap(), 0);
+    assert_eq!(store.call("count", &json!({"query":"pebble"})).unwrap(), 1);
+}
+
+#[test]
 fn capture_and_handoff_markdown_include_annotations_and_managed_originals() {
     let vault = tempfile::tempdir().unwrap();
     let sources = tempfile::tempdir().unwrap();

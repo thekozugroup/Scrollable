@@ -860,7 +860,13 @@ fn find_captures(
     let mut items = Vec::with_capacity(rows.len());
     let mut budget = FindPageBudget::new(rows.len());
     for (index, capture) in rows.into_iter().enumerate() {
-        let mut item = find_match(&capture, query.as_deref(), offset + index as u64 + 1);
+        let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
+        let mut item = find_match(
+            &capture,
+            comments.map(String::as_str),
+            query.as_deref(),
+            offset + index as u64 + 1,
+        );
         if let Some(dates) = &dates {
             let mut capture_summary = find_summary(store, dates, &capture)?;
             for key in [

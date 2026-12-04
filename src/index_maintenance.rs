@@ -72,7 +72,7 @@ impl Store {
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         tx.execute_batch(
             "INSERT INTO capture_search(capture_search) VALUES ('delete-all');
-             INSERT INTO capture_search(rowid,title,body,url,tags,user_note,description,source_app)
+             INSERT INTO capture_search(rowid,title,body,url,tags,user_note,description,source_app,comments)
                 SELECT * FROM capture_search_fields;
              DELETE FROM reader_article_search;
              INSERT INTO reader_article_search(rowid,text)

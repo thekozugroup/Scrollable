@@ -87,7 +87,13 @@ pub(super) fn execute(
     let mut items = Vec::new();
     let mut budget = FindPageBudget::new(list.rows.len());
     for (index, capture) in list.rows.iter().enumerate() {
-        let mut item = find_match(capture, query, list.offset + index as u64 + 1);
+        let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
+        let mut item = find_match(
+            capture,
+            comments.map(String::as_str),
+            query,
+            list.offset + index as u64 + 1,
+        );
         item["spaces"] = json!(linked_spaces(capture));
         item["capture"] = find_summary(store, dates, capture)?;
         if context {
@@ -184,7 +190,12 @@ pub(super) fn linked_spaces(capture: &Value) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn find_match(capture: &Value, query: Option<&str>, rank: u64) -> Value {
+pub(super) fn find_match(
+    capture: &Value,
+    comments: Option<&str>,
+    query: Option<&str>,
+    rank: u64,
+) -> Value {
     let mut item = json!({"rank":rank});
     if let Some(query) = query {
         let body = capture["body"].as_str().unwrap_or_default();
@@ -200,7 +211,9 @@ pub(super) fn find_match(capture: &Value, query: Option<&str>, rank: u64) -> Val
             Some("Tag")
         } else if capture["url"].as_str().is_some_and(matches) {
             Some("URL")
-        } else if [note, description, body].into_iter().any(matches) {
+        } else if [note, description, body].into_iter().any(matches)
+            || comments.is_some_and(matches)
+        {
             Some("Content")
         } else if capture["source_app"].as_str().is_some_and(matches) {
             Some("Metadata")
@@ -212,13 +225,19 @@ pub(super) fn find_match(capture: &Value, query: Option<&str>, rank: u64) -> Val
         if let Some(field) = field {
             item["matchedField"] = json!(field);
         }
-        let text = [note.trim(), description.trim(), body.trim()]
+        let mut text = [note.trim(), description.trim(), body.trim()]
             .into_iter()
             .filter(|text| !text.is_empty())
             .map(markdown_excerpt)
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
+        if let Some(comments) = comments {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(comments);
+        }
         let plain = if text.is_empty() { title } else { &text };
         item["snippet"] = json!(query_excerpt(plain, &terms));
     }
@@ -243,6 +262,7 @@ pub(super) fn searched_fields(query: Option<&str>) -> Value {
             "description",
             "note",
             "reader text",
+            "comments",
             "tags",
             "URL",
             "source app",
