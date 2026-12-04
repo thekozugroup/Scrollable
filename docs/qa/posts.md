@@ -49,6 +49,8 @@ The accepted URL shapes are X/Twitter `/<handle>/status/<decimal-id>`, Instagram
 
 The result is `{post_id, stack_id, capture_ids, added, reused}`. `post_id` is a platform-qualified post ID. `stack_id` is null for a singleton. `capture_ids` follows first occurrence in request order for distinct byte digests, and the two counts refer to that list. Read the whole stack in display order using `stack_selection {stack: stack_id}`. Existing stack members stay in order. New members append in request order within each transaction. Trashed matches are reused without restoration. A user-removed member stays removed. If the original stack was deleted or promoted, a repeat of existing media still reuses it, and a request containing new media fails atomically.
 
+The native link draft can pass `metadata: {title?, body?, tags?, spaces?, triage?}` when saving its photos. These fields apply to newly added captures. Existing matches keep their edits. The Rust helper validates the metadata in the same transaction as the files and Stack.
+
 An immediate SQLite transaction commits identity, captures and stack membership together. The files are synced before the transaction and staged files are cleaned on handled failure. A hard process termination before commit can leave unreferenced managed files, as with other single-file saves. Retry remains safe at the database level.
 
 The private tables are provisioned atomically on first use and do not consume a `user_version` migration slot. A database backup preserves both the index and stack. Replica and CSV transport the captures through their existing pathways, but neither transports stack membership or the social identity index. Recapturing a copied post in those vaults may therefore create duplicates. Cross-device stack and post identity reconciliation is outside this local RPC.
@@ -60,3 +62,9 @@ The Chromium popup can inspect the active, user-selected X permalink and offer a
 Synthetic fixtures cover browser discovery, dispatch and encoding, native route validation, and the Rust batch's ordered storage, replay, rollback, local backup recovery and filesystem boundaries. Live Chromium handoff, site video and Safari social inspection remain open.
 
 [Paired Preview 19 test](reference-social.md) saved a real public X post in both native apps. Each created one named stack with three ordered images. Scrollable was opened with the ordered media URL route. Its Chromium source now requests the original rendition from validated X image URLs. Discovery from a real X tab and direct detection on a pasted link remain open.
+
+## Native pasted-link capture
+
+When the user saves one supported X permalink, Scrollable checks the public page for numbered photos. This check sends the permalink to X without cookies, uses a bounded HTML response, and parses it without running page code. A valid photo group offers **Save Photos**, **Save Link**, and **Cancel**. Remembering the choice sets the default for later links. **Settings → General → Social link capture** changes that default. Unsupported pages, a missing photo group, or an unavailable page follow the ordinary link path. Multiple pasted or dropped URLs follow the batch link path.
+
+The native fixture exercised cancellation, a vault change while discovery was pending, draft metadata, and a remembered photo choice. The discovery fixture also verified the three original CDN URLs from the public NASA Hubble post. [Reference and candidate comparison](reference-social.md)
