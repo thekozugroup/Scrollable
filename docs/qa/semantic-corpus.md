@@ -83,3 +83,7 @@ The canonical signed build 14 `scrollable-meaning` helper ranked all six recover
 | volcano | None | None |
 
 Five of six queries matched on hit identity and order. `bike` remained the difference. Recovering the actual truncated Harbor crossing text accounted for the missing literal `ocean` term in this corpus. Empty title fields also mean neither candidate title matching nor title embeddings could contribute. This compares the persisted payload to the existing Build 144 oracle. It does not establish the exact semantic features retained in the original index at query time. No new model download or acceptance credit.
+
+### Preview 21 score inspection
+
+The production candidate ranker was fed the same six records with an isolated cache. For `bike`, Careful repair scored 0.343158 and Railway commute 0.000335. For `woodland`, Forest paths scored 0.128517. Raising a single cutoff enough to exclude both `bike` hits would also exclude the desired `woodland` hit. The candidate still needs a ranking change supported by broader paired samples. The source, packaged build and acceptance count stayed the same after this probe.

@@ -425,3 +425,7 @@ Commit `1b7af31` makes plain MCP Get requests with 0 or 51 IDs return the same s
 ### Local artifacts
 
 The re-downloaded application replaced the canonical Preview 20 app. The Preview 21 QA app exited. Its temporary extension registrations, synthetic vaults, archive copies, superseded app and build caches were removed. The local build and QA scratch measured 2,017,504 KiB before removal. The canonical Preview 21 app uses 35,780 KiB and private QA evidence uses 3,360 KiB. The existing orchestration run remains open for parity work.
+
+### Semantic ranking follow-up
+
+On the recovered six-note corpus, the unwanted `bike` result scored 0.343158 and the desired `woodland` result scored 0.128517. A single cutoff cannot preserve the desired result while removing the unwanted one. The probe used the candidate ranker and an isolated cache. Both were removed after the measurement. [Corpus scores](docs/qa/semantic-corpus.md#preview-21-score-inspection)
