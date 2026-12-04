@@ -1661,7 +1661,7 @@ struct LibraryView: View {
                     }.pickerStyle(.segmented)
                 } else {
                     HStack {
-                        Slider(value: tileScale, in: 75...180, step: 1) { Text("Tile size") }
+                        Slider(value: tileScale, in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Tile size") }
                             .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
                         Text("\(Int(tileScale.wrappedValue.rounded()))%")
                             .monospacedDigit()
@@ -1786,7 +1786,9 @@ struct LibraryView: View {
             }
             guard press.modifiers.intersection([.command, .control, .option]).isEmpty else { return .ignored }
             if layout.wrappedValue != .list, ["+", "=", "-"].contains(press.characters) {
-                tileScale.wrappedValue += press.characters == "-" ? -10 : 10
+                let percent = tileScale.wrappedValue
+                let next = LibraryWallGeometry.keyboardZoomPercent(from: percent, increasing: press.characters != "-")
+                if next != percent { tileScale.wrappedValue = next }
                 return .handled
             }
             return handleLibraryKey(press.key, extending: press.modifiers.contains(.shift))

@@ -56,3 +56,9 @@ In build 144, the native Library contained one synthetic image, Amber.png. The s
 Resurf exported that capture with the same two space names in its CSV. Scrollable imported the capture into a disposable vault with its original ID. To repeat the assignment from the same starting point, the test cleared its memberships and set its triage to Inbox. In the packaged app, Assign Spaces accepted both names, and opening each space showed Amber. After Move to Trash, QA Type showed zero captures. Restore from Trash returned Amber to both spaces. Neither app was asked to empty Trash.
 
 The workflow comparison also exposed a display difference. Resurf showed the active counts next to space names. Preview 4 showed them only inside each space. The subsequent sidebar change uses one grouped database query covering all spaces, including zero-count spaces.
+
+## Library keyboard zoom
+
+In Resurf 2.16.0 (144), the Display popover exposed a continuous tile-size range from 60% to 220%. In Masonry, pressing `=` twice changed the native slider from 100% to 112% and then 125.44%. Pressing `-` returned to 112%. Shift-`=` increased it to 125.44% again. Command-`=` left it at 125.44%. A decrease from 61% and an increase from 219% left the slider at its current value. The test restored the original 100% setting.
+
+Scrollable uses the measured 12% multiplier and reciprocal, with the same endpoints in Library Display and Appearance settings. The wall fixture verifies the numerical steps and bounds. The Display label rounds fractional percentages. Trackpad pinch and the card geometry at each zoom level still need paired measurements. [Resurf keyboard shortcuts](https://resurf.so/guides/keyboard-shortcuts#in-the-library)

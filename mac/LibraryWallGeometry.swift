@@ -4,13 +4,24 @@ enum LibraryWallGeometry {
     static let gridInset: CGFloat = 32
     static let gridAspect: CGFloat = 4 / 3
     static let gridCaptionHeight: CGFloat = 28
+    static let tilePercentRange = 60.0...220.0
+
+    private static func clampedTilePercent(_ percent: Double) -> Double {
+        guard percent.isFinite else { return 100 }
+        return min(tilePercentRange.upperBound, max(tilePercentRange.lowerBound, percent))
+    }
 
     static func tilePercent(for size: Double) -> Double {
-        size.isFinite ? min(180, max(75, size / 155 * 100)) : 100
+        clampedTilePercent(size / 155 * 100)
     }
 
     static func tileSize(for percent: Double) -> Double {
-        percent.isFinite ? min(180, max(75, percent)) / 100 * 155 : 155
+        clampedTilePercent(percent) / 100 * 155
+    }
+
+    static func keyboardZoomPercent(from percent: Double, increasing: Bool) -> Double {
+        let next = increasing ? percent * 1.12 : percent / 1.12
+        return tilePercentRange.contains(next) ? next : percent
     }
 
     static func gridColumns(containerWidth: CGFloat, scale: CGFloat, gap: CGFloat) -> (count: Int, width: CGFloat) {
@@ -26,7 +37,9 @@ enum LibraryWallGeometry {
     ) -> [CGRect] {
         guard width.isFinite, width > 0, !aspects.isEmpty else { return [] }
         let width = min(width, 16_384)
-        let size = tileSize.isFinite ? min(max(tileSize, 120), 280) : 155
+        let minimum = Self.tileSize(for: tilePercentRange.lowerBound)
+        let maximum = Self.tileSize(for: tilePercentRange.upperBound)
+        let size = tileSize.isFinite ? min(max(tileSize, minimum), maximum) : Self.tileSize(for: 100)
         let gap = gap.isFinite ? min(max(gap, 0), 44) : 32
         let columns = max(1, Int((width + gap) / (size + gap)))
         let columnWidth = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)

@@ -5,6 +5,17 @@ import UniformTypeIdentifiers
 @main
 struct LibraryWallFixtures {
     static func main() async throws {
+        let first = LibraryWallGeometry.keyboardZoomPercent(from: 100, increasing: true)
+        let second = LibraryWallGeometry.keyboardZoomPercent(from: first, increasing: true)
+        let back = LibraryWallGeometry.keyboardZoomPercent(from: second, increasing: false)
+        precondition(abs(first - 112) < 0.000001)
+        precondition(abs(second - 125.44) < 0.000001)
+        precondition(abs(back - first) < 0.000001)
+        precondition(LibraryWallGeometry.keyboardZoomPercent(from: 61, increasing: false) == 61)
+        precondition(LibraryWallGeometry.keyboardZoomPercent(from: 219, increasing: true) == 219)
+        precondition(LibraryWallGeometry.tilePercent(for: LibraryWallGeometry.tileSize(for: 30)) == 60)
+        precondition(LibraryWallGeometry.tilePercent(for: LibraryWallGeometry.tileSize(for: 250)) == 220)
+
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let images = LibraryImages()
         let samples = [(1800, 600, 1), (600, 1800, 1), (800, 800, 1), (1800, 600, 6), (1800, 600, 5)]

@@ -132,7 +132,7 @@ struct ScrollableSettings: View {
                             Slider(value: Binding(
                                 get: { LibraryWallGeometry.tilePercent(for: tileSize) },
                                 set: { tileSize = LibraryWallGeometry.tileSize(for: $0) }
-                            ), in: 75...180, step: 1) { Text("Card size") }
+                            ), in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Card size") }
                                 .accessibilityValue("\(Int(LibraryWallGeometry.tilePercent(for: tileSize).rounded())) percent")
                             Slider(value: $tileGap, in: 4...44, step: 2) { Text("Spacing") }
                                 .accessibilityValue("\(Int((tileGap.isFinite ? min(44, max(4, tileGap)) : 32).rounded())) points")
