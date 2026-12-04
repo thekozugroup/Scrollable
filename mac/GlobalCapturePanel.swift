@@ -49,6 +49,7 @@ enum GlobalCaptureAction: String, CaseIterable {
 final class GlobalCapturePanel: NSPanel {
     var onBack: (() -> Void)?
     var onDismiss: (() -> Void)?
+    var onCommandReturn: (() -> Void)?
     var onPickerKey: ((Character) -> Bool)?
     init(content: NSView, isDraft: Bool = false) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: isDraft ? 510 : 380, height: isDraft ? 480 : 213),
@@ -78,6 +79,10 @@ final class GlobalCapturePanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if event.keyCode == 36, flags == .command, let onCommandReturn {
+                onCommandReturn()
+                return
+            }
             if onBack != nil && ((event.keyCode == 53 && flags.isEmpty) || (event.charactersIgnoringModifiers == "[" && flags == .command)) {
                 onBack?()
                 return

@@ -445,3 +445,7 @@ Build 144 and the Scrollable source build accepted the same multiline Markdown t
 The complete native fixture suite also passed with the downloaded Preview 21 helper, including all six local folder phases, simulated voice permission and save, WidgetKit snapshots, onboarding, and browser reader recovery. The suite emitted the existing Share enumeration deprecation warning. These fixtures exercise local behavior. The fixed build-144 sample remains **38/52 (73%)**. [Fixed sample](docs/qa/acceptance.md) · [Remaining gaps](docs/coverage.md)
 
 The verified Preview 22 bundle replaced the canonical Preview 21 bundle and occupies 35,796 KiB. The 1,874,160 KiB release scratch, including the old bundle, compiler outputs and disposable vaults, was removed. The prior Preview 21 native QA scratch was also removed. The active Babysitter state and private QA evidence remain.
+
+## Native social choice
+
+The app now shows a standalone utility panel for single-post media selection. Both apps expose Back and Close separately. On the Scrollable build, Back preserved the draft, Close discarded it, Command–Return saved three photos as one Stack, and Command–L saved one separate link. The three images kept the test tag. The candidate uses a 420-point window with a native title bar and footer Back button. Build 144 uses a narrower Link panel with Back in the header. The fixed sample remains **38/52 (73%)**. [Screen and action comparison](docs/qa/reference-social.md#standalone-scrollable-media-choice)

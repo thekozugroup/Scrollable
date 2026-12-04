@@ -404,12 +404,12 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    // False means the user canceled the media choice. Keep the editor and its draft.
+    // False keeps the editor open. A discarded media choice closes it without writing.
     func saveNewCapture(
         _ fields: [String: Any], keepReceipt: Bool = false,
         preferences: UserDefaults = .standard,
         discover: (URL) async throws -> [String] = SocialPostDiscovery.find,
-        choose: (@MainActor (SocialCapture) -> (SocialLinkPreference, remember: Bool)?)? = nil,
+        choose: (@MainActor (SocialCapture) -> SocialLinkChoice)? = nil,
         savePhotos: (SocialCapture, URL, [String: Any]) async throws -> SocialCapture.SaveResult = {
             try await $0.saveMedia(to: $1, metadata: $2)
         }
@@ -436,9 +436,11 @@ final class LibraryModel: ObservableObject {
 
         let selection: (SocialLinkPreference, remember: Bool)
         if preference == .ask {
-            let selected = (choose ?? chooseSocialLink)(capture)
-            guard let selected else { return false }
-            selection = selected
+            switch (choose ?? chooseSocialLink)(capture) {
+            case .back: return false
+            case .discard: return true
+            case .save(let destination, let remember): selection = (destination, remember)
+            }
         } else {
             selection = (.photos, false)
         }

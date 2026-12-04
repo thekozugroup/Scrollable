@@ -131,9 +131,13 @@ struct MediaCaptureFixtures {
             return ["https://pbs.twimg.com/media/social-fixture.jpg?name=orig"]
         }
         let canceled = try await model.saveNewCapture(
-            fields, preferences: preferences, discover: discover, choose: { _ in nil }
+            fields, preferences: preferences, discover: discover, choose: { _ in .back }
         )
         precondition(!canceled && preferences.string(forKey: SocialLinkPreference.key) == nil)
+        let discarded = try await model.saveNewCapture(
+            fields, preferences: preferences, discover: discover, choose: { _ in .discard }
+        )
+        precondition(discarded && preferences.string(forKey: SocialLinkPreference.key) == nil)
         let afterCancel = try await VaultRPC.call("count", [:], vault: vault)
         let count = try JSONDecoder().decode(Int.self, from: afterCancel)
         precondition(count == 0)
@@ -167,7 +171,7 @@ struct MediaCaptureFixtures {
         }
         let accepted = try await model.saveNewCapture(
             fields, preferences: preferences, discover: discover,
-            choose: { _ in (.photos, true) }, savePhotos: simulatedSave
+            choose: { _ in .save(.photos, remember: true) }, savePhotos: simulatedSave
         )
         precondition(accepted && preferences.string(forKey: SocialLinkPreference.key) == SocialLinkPreference.photos.rawValue)
         precondition(receipt?.captureID == newID && receipt?.reused == false)

@@ -65,7 +65,7 @@ Synthetic fixtures cover browser discovery, dispatch and encoding, native route 
 
 ## Native pasted-link capture
 
-When the user saves one supported X permalink, Scrollable checks the public page for numbered photos. This check sends the permalink to X without cookies, uses a bounded HTML response, and parses it without running page code. A valid photo group offers **Save Photos**, **Save Link**, and **Cancel**. Remembering the choice sets the default for later links. **Settings → General → Social link capture** changes that default. Unsupported pages, a missing photo group, or an unavailable page follow the ordinary link path. Multiple pasted or dropped URLs follow the batch link path.
+When the user saves one supported X permalink, Scrollable checks the public page for numbered photos. This check sends the permalink to X without cookies, uses a bounded HTML response, and parses it without running page code. A valid photo group offers **Save Photos**, **Save Link**, and **Back** in a standalone window. Back preserves the draft and Close discards it. Remembering the choice sets the default for later links. **Settings → General → Social link capture** changes that default. Unsupported pages, a missing photo group, or an unavailable page follow the ordinary link path. Multiple pasted or dropped URLs follow the batch link path.
 
 The native fixture exercised cancellation, a vault change while discovery was pending, draft metadata, and a remembered photo choice. The discovery fixture also verified the three original CDN URLs from the public NASA Hubble post. [Reference and candidate comparison](reference-social.md)
 

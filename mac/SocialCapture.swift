@@ -141,25 +141,59 @@ enum SocialLinkPreference: String {
     case ask, photos, link
 }
 
+enum SocialLinkChoice: Equatable {
+    case back, discard, save(SocialLinkPreference, remember: Bool)
+}
+
 @MainActor
-func chooseSocialLink(_ capture: SocialCapture) -> (SocialLinkPreference, remember: Bool)? {
-    let alert = NSAlert()
-    alert.messageText = "Save photos or link?"
-    let count = capture.photos.count
-    alert.informativeText = "\(capture.handle) · \(count) \(count == 1 ? "photo" : "photos")"
-    alert.showsSuppressionButton = true
-    alert.suppressionButton?.title = "Remember my choice"
-    alert.addButton(withTitle: "Save Photos").keyEquivalent = "\r"
-    let link = alert.addButton(withTitle: "Save Link")
-    link.keyEquivalent = "l"
-    link.keyEquivalentModifierMask = [.command]
-    alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+func chooseSocialLink(_ capture: SocialCapture) -> SocialLinkChoice {
+    var choice = SocialLinkChoice.back
+    let select: (SocialLinkChoice) -> Void = { value in
+        choice = value
+        NSApp.stopModal()
+    }
+    let panel = GlobalCapturePanel(content: NSView(), isDraft: true)
+    let options = SocialLinkOptions()
+    panel.title = "Save Social Post"
+    panel.setContentSize(NSSize(width: 420, height: 182))
+    panel.onBack = { select(.back) }
+    panel.onDismiss = { select(.discard) }
+    panel.onCommandReturn = { select(.save(.photos, remember: options.remember)) }
+    panel.contentView = NSHostingView(rootView: SocialLinkChooser(capture: capture, options: options, select: select))
+    panel.center()
     NSApp.activate(ignoringOtherApps: true)
-    let remember = { alert.suppressionButton?.state == .on }
-    switch alert.runModal() {
-    case .alertFirstButtonReturn: return (.photos, remember())
-    case .alertSecondButtonReturn: return (.link, remember())
-    default: return nil
+    NSApp.runModal(for: panel)
+    panel.onCommandReturn = nil
+    panel.orderOut(nil)
+    return choice
+}
+
+private final class SocialLinkOptions: ObservableObject {
+    @Published var remember = false
+}
+
+private struct SocialLinkChooser: View {
+    let capture: SocialCapture
+    @ObservedObject var options: SocialLinkOptions
+    let select: (SocialLinkChoice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Choose what to save", systemImage: "photo.on.rectangle")
+                .font(.headline)
+            Text("\(capture.handle) · \(capture.photos.count) \(capture.photos.count == 1 ? "photo" : "photos")")
+                .foregroundStyle(.secondary)
+            Toggle("Remember my choice", isOn: $options.remember)
+            Spacer(minLength: 0)
+            HStack {
+                Button("Back") { select(.back) }
+                Spacer()
+                Button("Save Link") { select(.save(.link, remember: options.remember)) }.keyboardShortcut("l")
+                Button("Save Photos") { select(.save(.photos, remember: options.remember)) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

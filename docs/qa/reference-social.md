@@ -37,3 +37,9 @@ In a paired cancellation run, build 144 presented a standalone Link panel measur
 Preview 20 presented a macOS alert with the handle and photo count. Its accessibility order was **Save Photos**, **Save Link**, and **Cancel**, plus an unchecked **Remember my choice**. A pixel capture of this alert returned blank, so its size and spacing were unverified. Cancel returned to the preserved Link draft. Canceling that draft returned to Library.
 
 Both vaults remained empty of active captures. The reference retained 34 synthetic entries in Trash. Both task-launched apps and disposable files were cleaned up.
+
+### Standalone Scrollable media choice
+
+The next Scrollable build used a native utility window. A screen capture showed a 420-point-wide panel with a system title bar, a Back button, the unchecked **Remember my choice** control, and **Save Link** before **Save Photos**. Build 144's observed window was about 380 points wide and placed Back in the header.
+
+With the same public X post, Command–Left Bracket returned to the draft and preserved its URL and synthetic tag. The system Close button discarded the draft and returned to an empty Library. Command–Return saved three tagged images into the `@NASAHubble` stack. A subsequent Command–L saved one separate link to the same post. Vault readback confirmed three images and one link, all with the same source. The fixture also covered a vault change, close without writing, and saving with the remembered photo choice. The live check left Remember my choice off. The candidate receipt described the first saved capture. Build 144 showed an aggregate count.
