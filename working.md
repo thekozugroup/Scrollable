@@ -6,12 +6,12 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 63 | Next verification |
+| Area | Preview 64 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Compare source origin fields, nonempty Find alternatives, and remaining handoff details |
-| CLI command availability | 31/31 · 100% | Verify remaining output, ranking, and pagination differences |
+| CLI command availability | 31/31 · 100% | Verify remaining output and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -959,3 +959,13 @@ The native semantic fixture now checks both hash-verified Build 144 corpora. The
 The 12,852,952-byte archive matched the public download and verified all seven universal executables. SHA-256 is `3ac9dba8103e0bec829b96032ce3b0b4c9b918c883e741611807ce509fb51031`. Packaged agent and replica tests, 204 Rust tests, strict Clippy, and the native semantic fixture passed. Three Rust cases were ignored. CleanOS verified removal of this checkpoint’s scratch. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,376 KiB and has three registered extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Native first-run isolation, legacy import, signed distribution, physical voice, semantic ranking, and two-Mac iCloud checks remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 64 cursor consistency across edits
+
+[Download Preview 64](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.64). Commit `e2b96e5` adds ordered-result validation for CLI Find and List and for MCP Find. New cursors report `conflict` when the matching capture IDs or their order change. Continuation works after edits that preserve the ordered matches. Preview 63 cursors resume with their original inputs. Changes to a capture's description or source app now update its modification time.
+
+The Build 144 comparison matched 46/46 projected CLI and MCP outcomes, including equal-count replacement and Updated sort after a metadata edit. The downloaded helper passed the packaged verification suite. On a 6,000-match local fixture, median MCP continuation took 13.19 ms in Preview 64 and 11.23 ms in Preview 63. [Cursor behavior](docs/qa/cli.md#changes-between-pages) · [Performance](docs/qa/performance.md#validating-a-cursor-over-6000-matches)
+
+The 12,857,525-byte public archive matched the local ZIP. SHA-256 is `1dca8419298240db66db0769453bb5927f71140427daab08b767fe0f8b5ceba0`. All seven universal executables, 206 Rust tests, strict Clippy, and packaged agent and replica checks passed. Three Rust tests were ignored. CleanOS verified removal of the checkpoint scratch. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,408 KiB and exposes all three registered extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** First-run behavior, remaining native support checks, semantic rank, and platform capabilities remain open. [Acceptance sample](docs/qa/acceptance.md)
