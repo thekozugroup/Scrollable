@@ -481,3 +481,9 @@ The downloaded helper passed packaged MCP and local replica checks. It returned 
 In a fresh test bundle, **Skip to library** opened Inbox with all three photos selected after opening their receipt. All three were pinned. The fixed sample remains **38/52 (73%)**. Notification Center and desktop controls still did not expose the live WidgetKit gallery. [Grouped receipt](docs/qa/reference-social.md#group-pin-and-onboarding-follow-up) · [WidgetKit](docs/qa/widget-gallery.md#preview-24-follow-up) · [Fixed sample](docs/qa/acceptance.md)
 
 The complete macOS fixture suite passed, including the onboarding receipt regression, six local folder phases, simulated voice recovery, WidgetKit snapshots and updater staging. The Share enumeration emitted its existing deprecation warning. The GitHub download replaced the canonical bundle and occupies 36,052 KiB. Its three extensions registered at that path. CleanOS verified removal of the release scratch, whose `du` reading before removal was 1,958,588 KiB. Available space on the data volume increased by 1,897,624 KiB over that interval.
+
+## Guarded sync and reference updater follow-up
+
+Build 144 **Check now** reported that version 2.16.0 was current. Scrollable discovered and verified Preview 25 from Preview 24. Installation remains open, so the fixed sample stays **38/52 (73%)**. [Update checks](docs/qa/updates.md#build-144-and-preview-25-discovery)
+
+The current source anchors incoming capture, Space, Area and blob reads to opened replica directories during guarded macOS sync. The swap test verifies that a scan continues to read its original directory. A separate local peer imported a capture, its verified attachment, a Space and an Area. The Rust suite passed 163 tests and strict Clippy passed. The 12,001-capture debug exchange passed separately. Same-path channel reuse and physical iCloud checks remain open. [Replica evidence](docs/qa/sync-folder-identity.md#guarded-replica-reads-after-preview-25)

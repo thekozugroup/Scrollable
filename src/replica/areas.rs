@@ -19,20 +19,20 @@ pub(super) fn sync(db: &Connection, root: &Path, counts: &mut Counts) -> Result<
     }
     let mut merged = BTreeMap::<String, Area>::new();
     let mut invalid_ids = HashSet::new();
-    for entry in fs::read_dir(&folder)? {
-        let entry = entry?;
-        if entry.file_name().as_encoded_bytes().starts_with(b".") {
+    let directory = RemoteDir::open(&folder)?;
+    for name in directory.names()? {
+        if name.as_encoded_bytes().starts_with(b".") {
             continue;
         }
         let result = (|| -> Result<Area> {
-            let name = entry.file_name();
             let hash = name
                 .to_str()
                 .and_then(|s| s.strip_suffix(".json"))
                 .filter(|s| is_hash(s))
                 .context("invalid Area filename")?;
             let mut bytes = Vec::new();
-            regular_file(&entry.path())?
+            directory
+                .file(&name)?
                 .take(128 * 1024 + 1)
                 .read_to_end(&mut bytes)?;
             ensure!(
@@ -151,6 +151,7 @@ pub(super) fn sync(db: &Connection, root: &Path, counts: &mut Counts) -> Result<
     if counts.invalid == 0 && before == inventory(&[&folder])? {
         tx.execute("INSERT INTO area_replica_inventory(folder,fingerprint,revision) SELECT ?,?,revision FROM space_replica_control WHERE singleton=1 ON CONFLICT(folder) DO UPDATE SET fingerprint=excluded.fingerprint,revision=excluded.revision", params![folder.to_string_lossy(),before])?;
     }
+    check_guard()?;
     tx.commit()?;
     Ok(())
 }

@@ -93,9 +93,8 @@ fn merge(fields: &mut Fields, mut other: Fields) {
 
 fn read_remote(folder: &Path, counts: &mut Counts) -> Result<Catalog> {
     let mut catalog = Catalog::new();
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let name = entry.file_name();
+    let directory = RemoteDir::open(folder)?;
+    for name in directory.names()? {
         if name.as_encoded_bytes().starts_with(b".") {
             continue;
         }
@@ -106,7 +105,8 @@ fn read_remote(folder: &Path, counts: &mut Counts) -> Result<Catalog> {
                 .filter(|s| is_hash(s))
                 .context("invalid Space record filename")?;
             let mut bytes = Vec::new();
-            regular_file(&entry.path())?
+            directory
+                .file(&name)?
                 .take(MAX_SPACE_RECORD + 1)
                 .read_to_end(&mut bytes)?;
             ensure!(
@@ -348,6 +348,7 @@ pub(super) fn sync(db: &Connection, root: &Path, channel: &str, counts: &mut Cou
             ON CONFLICT(folder) DO UPDATE SET fingerprint=excluded.fingerprint,revision=excluded.revision",
             params![channel,before])?;
     }
+    check_guard()?;
     tx.commit()?;
     Ok(())
 }

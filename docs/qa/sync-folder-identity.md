@@ -8,6 +8,14 @@ Guarded directory creation and object publication now traverse from the retained
 
 This protects the tested write destinations from redirection into a replacement, but does not make the entire exchange atomic. Inventory and remote-record reads remain path-based, and a swap after the final recheck can publish to an already-open directory that has been moved away. It does not identify an Apple Account, cancel in-flight writes, or protect direct unguarded `sync` RPC calls. No cloud behavior is claimed.
 
+### Guarded replica reads after Preview 25
+
+The guarded sync helper lists entries, fingerprints metadata and opens replica records relative to the opened directory descriptor. This applies to capture records, Areas, Spaces and managed blobs. A test swapped the `records` directory after listing it and confirmed metadata and contents came from the same opened directory. A symlink was fingerprinted as a symlink and rejected for content reads. A replacement of the configured root stopped later opens. The incoming write checks the root again before committing. A second fixture used the guarded RPC to apply an Area, Space, Capture and exact attachment bytes to a local peer, then repeated the exchange with no changes.
+
+The guarded sync path retains the current per-directory and per-record transaction boundaries. A newly opened subdirectory can differ from an earlier scan, and completed transactions do not roll back with the entire exchange. Unguarded CLI sync still uses paths. The same-path channel and Apple Account checks below remain open.
+
+A debug run during verification published 12,001 captures including one 64 MiB attachment in 124.59 s. After warming the inventory, five unchanged calls took 0.714 s total. These are single-machine local measurements.
+
 ### Guarded scale check
 
 On this Mac, the debug `sync_guarded` test used the existing scale fixture: 12,000 synthetic notes plus one 64 MiB attachment. Initial publication of 12,001 captures took 117.689 seconds; five unchanged calls took 0.727 seconds total after one warm-up. The supplied Preview 18 unguarded debug baseline was 110.31 seconds and 0.574 seconds for the same phases. These are single runs, not a controlled repeated benchmark; the unchanged times are totals for five calls, not individual-call timings. The guarded implementation avoids directory fsync for an already-existing directory and verifies an already-existing object via its anchored descriptor without staging or reading the source. A unit test checks that fast path, checksum failure and symlink rejection. The full Rust suite passed; intentionally ignored external/scale fixtures were not all exercised.

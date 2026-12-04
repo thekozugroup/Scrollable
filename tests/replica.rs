@@ -29,6 +29,44 @@ fn guarded_rpc_rejects_replacement_before_creating_replica() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
+    use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as UnixMetadataExt;
+
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let a = Store::open(&root.path().join("a"))?;
+    let b = Store::open(&root.path().join("b"))?;
+    a.call("add_area", &json!({"name":"Design"}))?;
+    a.call("add_space", &json!({"name":"Clips","area":"Design"}))?;
+    let file = root.path().join("clip.txt");
+    fs::write(&file, b"managed bytes")?;
+    let capture = a.call(
+        "save",
+        &json!({"title":"Synthetic clip","file":file,"space":"Clips"}),
+    )?;
+    sync(&a, &shared)?;
+
+    let metadata = fs::metadata(&shared)?;
+    let identity = json!({"device":metadata.dev(),"inode":metadata.ino(),"birth_sec":metadata.st_birthtime(),"birth_nsec":metadata.st_birthtime_nsec()});
+    let exchange = || b.call("sync_guarded", &json!({"path":shared,"identity":identity}));
+    let received = exchange()?;
+    for key in ["areas_applied", "spaces_applied", "applied"] {
+        assert_eq!(received[key], 1, "{key}");
+    }
+    let row = b.call("read", &json!({"id":capture["id"]}))?;
+    assert_eq!(row["spaces"], json!(["Clips"]));
+    assert_eq!(fs::read(row["file"].as_str().unwrap())?, b"managed bytes");
+    assert_eq!(
+        exchange()?,
+        json!({"published":0,"applied":0,"conflicts":0,"invalid":0,"deferred":0})
+    );
+    Ok(())
+}
+
 #[test]
 fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
     let root = tempfile::tempdir()?;

@@ -1,7 +1,9 @@
 mod areas;
+mod remote_dir;
 mod spaces;
 use super::{validate_preference, validate_triage, Capture, Store};
 use anyhow::{ensure, Context, Result};
+use remote_dir::RemoteDir;
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -329,6 +331,53 @@ mod guard_tests {
     use std::os::unix::fs::MetadataExt as UnixMetadataExt;
 
     #[test]
+    fn guarded_read_keeps_enumerated_directory_after_swap() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let shared = root.path().join("shared");
+        let records = shared.join("records");
+        fs::create_dir_all(&records)?;
+        let original = records.join("record.json");
+        let link = records.join("link.json");
+        fs::write(&original, b"original")?;
+        std::os::unix::fs::symlink(&original, &link)?;
+        let baseline = inventory(&[&records])?;
+        let canonical = shared.canonicalize()?;
+        let metadata = fs::metadata(&canonical)?;
+        let handle = File::open(&canonical)?;
+        SYNC_GUARD.with(|slot| {
+            *slot.borrow_mut() = Some(FolderGuard {
+                path: canonical.clone(),
+                handle,
+                device: metadata.dev(),
+                inode: metadata.ino(),
+                birth_sec: metadata.st_birthtime(),
+                birth_nsec: metadata.st_birthtime_nsec(),
+            })
+        });
+        let records = canonical.join("records");
+        assert_eq!(inventory(&[&records])?, baseline);
+        let opened = RemoteDir::open(&records)?;
+        let names = opened.names()?;
+        fs::rename(&records, canonical.join("parked"))?;
+        fs::create_dir(&records)?;
+        fs::write(records.join("record.json"), b"replacement")?;
+        fs::write(records.join("link.json"), b"replacement")?;
+        let name = names.iter().find(|name| *name == "record.json").unwrap();
+        let mut bytes = Vec::new();
+        opened.file(name)?.read_to_end(&mut bytes)?;
+        assert_eq!(bytes, b"original");
+        assert_eq!(opened.inventory_entry(name)?.0, 8);
+        assert!(opened.file("link.json".as_ref()).is_err());
+        assert!(!opened.inventory_entry("link.json".as_ref())?.2);
+        assert_ne!(inventory(&[&records])?, baseline);
+        fs::rename(&canonical, root.path().join("parked-root"))?;
+        fs::create_dir(&canonical)?;
+        assert!(RemoteDir::open(&records).is_err());
+        SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
+        Ok(())
+    }
+
+    #[test]
     fn replacement_is_rejected_before_directory_creation_and_publication() -> Result<()> {
         let root = tempfile::tempdir()?;
         let folder = root.path().join("shared");
@@ -498,6 +547,7 @@ impl Store {
             .optional()?;
         let ids = dirty_ids(&self.db, channel)?;
         if ids.is_empty() && cached.as_ref() == Some(&initial_inventory) {
+            check_guard()?;
             return Ok(serde_json::to_value(counts)?);
         }
         let mut replica = Replica::open(records, blobs, &mut counts)?;
@@ -542,6 +592,7 @@ impl Store {
                 if change(&tx, &id)? == revision && state(&tx, channel, &id)? == baseline {
                     save_state(&tx, channel, &id, parent.as_deref(), &payload_hash)?;
                 }
+                check_guard()?;
                 tx.commit()?;
                 continue;
             }
@@ -580,6 +631,7 @@ impl Store {
             } else {
                 counts.deferred += 1;
             }
+            check_guard()?;
             tx.commit()?;
         }
 
@@ -661,6 +713,7 @@ impl Store {
                 })
                 .collect::<Result<Vec<_>>>();
             let Ok(mut staged) = staged else {
+                check_guard()?;
                 counts.deferred += 1;
                 continue;
             };
@@ -713,6 +766,7 @@ impl Store {
                 let (_, local_hash) = current.context("missing replica baseline")?;
                 save_state(&tx, channel, id, Some(winner.0), &local_hash)?;
             }
+            check_guard()?;
             tx.commit()?;
             for (_, _, _, attachment, files) in &mut staged {
                 if let Some(files) = files {
@@ -727,6 +781,7 @@ impl Store {
         }
         if counts.deferred == 0 && counts.invalid == 0 && counts.published == 0 {
             let final_inventory = inventory(&[&replica.records, &replica.blobs])?;
+            check_guard()?;
             if final_inventory == initial_inventory {
                 self.db.execute(
                     "INSERT INTO replica_inventory VALUES (?,?) ON CONFLICT(folder)
@@ -735,11 +790,12 @@ impl Store {
                 )?;
             }
         }
+        check_guard()?;
         Ok(serde_json::to_value(counts)?)
     }
 
     fn stage_replica_asset(&self, replica: &Replica, asset: &Asset) -> Result<NamedTempFile> {
-        let mut source = regular_file(&replica.blobs.join(&asset.hash))?;
+        let mut source = RemoteDir::open(&replica.blobs)?.file(asset.hash.as_ref())?;
         let suffix = if asset.extension.is_empty() {
             String::new()
         } else {
@@ -833,10 +889,9 @@ impl Store {
 impl Replica {
     fn open(records: PathBuf, blobs: PathBuf, counts: &mut Counts) -> Result<Self> {
         let mut revisions = BTreeMap::new();
-        for entry in fs::read_dir(&records)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let Some(name) = name.to_str().filter(|name| !name.starts_with('.')) else {
+        let directory = RemoteDir::open(&records)?;
+        for entry in directory.names()? {
+            let Some(name) = entry.to_str().filter(|name| !name.starts_with('.')) else {
                 continue;
             };
             let Some(hash) = name.strip_suffix(".json").filter(|hash| is_hash(hash)) else {
@@ -844,7 +899,7 @@ impl Replica {
                 continue;
             };
             let revision = (|| -> Result<Revision> {
-                let mut file = regular_file(&entry.path())?.take(MAX_RECORD + 1);
+                let mut file = directory.file(&entry)?.take(MAX_RECORD + 1);
                 let mut bytes = Vec::new();
                 file.read_to_end(&mut bytes)?;
                 ensure!(
@@ -1311,37 +1366,17 @@ fn is_current(db: &rusqlite::Connection, channel: &str, id: &str) -> Result<bool
 fn inventory(directories: &[&Path]) -> Result<String> {
     let mut hash = Sha256::new();
     for directory in directories {
+        let directory = RemoteDir::open(directory)?;
         let mut entries = Vec::new();
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with('.') {
+        for name in directory.names()? {
+            if name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            let metadata = fs::symlink_metadata(entry.path())?;
-            entries.push((
-                entry.file_name(),
-                metadata.len(),
-                metadata.modified().ok(),
-                metadata.is_file(),
-                file_identity(&metadata),
-            ));
+            let (size, modified, regular, identity) = directory.inventory_entry(&name)?;
+            entries.push((name, size, modified, regular, identity));
         }
         entries.sort_unstable();
         hash.update(format!("{entries:?}"));
     }
     Ok(format!("{:x}", hash.finalize()))
 }
-
-#[cfg(unix)]
-fn file_identity(metadata: &fs::Metadata) -> (u64, u64, i64, i64) {
-    use std::os::unix::fs::MetadataExt;
-    (
-        metadata.dev(),
-        metadata.ino(),
-        metadata.ctime(),
-        metadata.ctime_nsec(),
-    )
-}
-
-#[cfg(not(unix))]
-fn file_identity(_metadata: &fs::Metadata) {}
