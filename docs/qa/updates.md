@@ -51,3 +51,9 @@ The production updater discovered Preview 18 from Preview 17 and reported no upd
 The same production path discovered Preview 19 from Preview 18 and reported no update from Preview 19. The 10,923,494-byte archive passed the updater's digest check, independent SHA-256 verification and ZIP integrity testing. [Preview 19 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.19)
 
 Preview 19 discovered Preview 20 and Preview 20 reported no update. The production updater verified 11,004,782 bytes. The archive matched an independent release download and passed ZIP integrity testing. Normal installation and restart remain open. [Preview 20 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.20)
+
+## Build 144 and Preview 25 discovery
+
+Resurf **Settings → General → Updates** showed version **2.16.0 (144)** and Automatic updates on. **Check now** changed the status to **You're up to date**. No release or installation action was offered, and the app quit with its update setting unchanged.
+
+Scrollable's production updater discovered Preview 25 from Preview 24 and reported no newer release for Preview 25. The 11,082,918-byte download matched both the uploaded ZIP and a separate GitHub download. The updater's restart and installation comparison remains open. [Preview 25 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.25)

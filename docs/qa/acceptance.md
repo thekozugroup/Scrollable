@@ -16,7 +16,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | PASS — match all write permission and revocation paths |
 | Transfer and backup | PASS — create a local backup from the app or its vault service | PASS — compare a reference CSV import with a round-trip export | PASS — restore a backup containing several media types | Import an older reference library without modifying it |
 | Sync | Compare first replication across physical Macs | Reconcile edits made offline on both Macs | Recover an interrupted attachment transfer across devices | Change accounts without exposing a previous vault |
-| Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | PASS — share a PDF from Apple Preview and verify the managed original | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
+| Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | PASS — share a PDF from Apple Preview and verify the managed original | Invoke a working WidgetKit widget | Compared — both discovered current versions. Installation remains open. |
 
 ## Evidence
 
@@ -40,6 +40,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 - [Reference movie reopen behavior](movie-resume.md) and [semantic corpus](semantic-corpus.md)
 - [CLI comparisons against synthetic vaults](cli.md)
 - [Title and body search ranking](search-ranking.md)
+- [Live update discovery](updates.md#build-144-and-preview-25-discovery)
 - [Vault-wide selection, filtering and stacks](library-organization.md)
 - [Source, release and artifact verification](../../working.md)
 
