@@ -52,6 +52,8 @@ run_fixture() {
 }
 run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
 "$work/command_bar_fixtures"
+run_fixture launch_at_login_fixture "$src/LaunchAtLogin.swift"
+"$work/launch_at_login_fixture"
 run_fixture ai_provider_fixtures "$src/AIProvider.swift"
 "$work/ai_provider_fixtures"
 run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
@@ -96,6 +98,8 @@ run_fixture screenshot_permission_fixture "$src/ScreenshotPermission.swift"
 run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/ScreenshotSource.swift"
 "$work/screenshot_source_fixture"
 
+run_fixture capture_tutorial_fixture "${sources[@]}"
+SCROLLABLE_VAULT="$work/tutorial-vault" "$work/capture_tutorial_fixture"
 run_fixture duplicate_space_native_fixture "${sources[@]}"
 "$work/duplicate_space_native_fixture"
 run_fixture global_capture_fixture "${sources[@]}"

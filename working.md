@@ -289,3 +289,9 @@ Build 144 promoted a named stack using its exact name and allowed two separate S
 **36/52 fixed build-144 checks pass (69%).** Sharing a synthetic PDF from Apple Preview created a Library capture in both products. Resurf saved directly. Published Scrollable Preview 5 required confirming a draft. In both cases, the saved PDF matched the source bytes. The fixed host-sharing result covers the saved PDF. The confirmation behavior differs. [Host results](docs/qa/share-host.md)
 
 Source merge `f827618` includes native Space selection (`69ac366`), transfer (`12d01d9`) and Rust storage, CLI, sync and MCP (`70429d2`). Schema 16 preserves two distinct Spaces named **New space** and their ordered memberships. Data from a schema 15 replica round-tripped on this Mac. The older peer displayed a suffix to distinguish the two labels. A schema 16 database requires a newer helper. [Storage and sync regression](tests/duplicate_spaces.rs) · [Transfer regression](tests/space_transfer.rs)
+
+## Live screen region comparison
+
+**37/52 fixed build-144 checks pass (71%).** With screen recording access available, Resurf 2.16.0 and signed Scrollable Preview 12 both reviewed and saved the same synthetic region after Command-Shift-2. Both PNGs measured 1202 × 202 pixels and contained the expected two labels and colors. Their encoded files differed. The reference Library returned to zero and the candidate used a disposable vault. [Saved-region checks](docs/qa/capture-region.md)
+
+Source for the next preview adds a direct single-PDF Share handoff with replay-safe storage receipts (`472b565`), MCP original file MIME, bounded checksums and byte counts (`6b5fe5d`), and an interactive onboarding tutorial with Try it and optional launch at login (`189617f`, `6d63001`). The synthetic checks leave system login settings untouched. [PDF Share](docs/qa/share-host.md) · [Attachment fields](docs/qa/mcp-attachment-metadata.md) · [Capture tutorial](docs/qa/capture-tutorial.md)
