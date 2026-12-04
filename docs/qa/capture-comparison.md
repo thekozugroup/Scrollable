@@ -1,6 +1,6 @@
 # Capture comparison: menu bar, screenshot and voice
 
-Reference target: Resurf 2.16.0 build 144. The publisher guides below describe current behavior and are not version-pinned. They supply comparison targets, not proof that build 144 or Scrollable passes them. This review used retained QA and public guides; no new reference session or binary analysis was performed.
+Reference target: Resurf 2.16.0 build 144. The publisher guides below describe current behavior and are not version-pinned. They supply comparison targets, not proof that build 144 or Scrollable passes them. This review uses retained QA and public guides.
 
 ## Fixed acceptance sample
 

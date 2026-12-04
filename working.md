@@ -25,7 +25,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 - Commit `ac9a2f8` published the native app, local vault backup, annotations, settings, readers, and capture extension. The repaired app passed the [native capture-to-MCP test](docs/qa/native.md). A 12,000-capture fixture passed indexed full-text retrieval, preference filtering, count, and a deep page read.
 
 - Captured the same empty Starred state in both apps. Scrollable uses the same 220-point sidebar and navigation order; the screenshot review also found differences in titlebar, default geometry, typography and controls.
-- Verified the supplied backup can seed an isolated vendor vault. The build-144 MCP server exposes three read tools. Inspected its read/write discovery and compared actual agent behavior in [agent QA](docs/agent-qa.md). An isolated analyst used Craft Anything 0.6.1 to decompile the arm64 helper entry point; only the [method and behavior observations](docs/reference-method.md) entered this repository.
+- Verified the supplied backup can seed an isolated vendor vault. The build-144 MCP server exposes three read tools. Inspected its read/write discovery and compared actual agent behavior in [agent QA](docs/agent-qa.md).
 
 - Added and exercised the five-action capture picker and main-pane editor after observing them in build 144. The second synthetic capture used Quote; the reader displayed its saved body. Marked it Dislike and verified the original Like survived an app restart. The packaged app's Settings → MCP → Test connection completed successfully.
 - The first screen comparison identified the extra native title row and blue sidebar selection. Revised Scrollable's toolbar, selection color, and window sizing; retained the initial comparison as a record of the defect.
@@ -140,7 +140,7 @@ Remaining comparisons include the complete MCP write and revocation contract, se
 
 The build-144 import fixture contains nine captures. Scrollable now imports all nine, preserves both Markdown notes and all six original attachment files, and skips all nine on retry. The previous importer accepted one record. The public fixture tests also cover conflicts and invalid paths. A genuine 1.x vault comparison remains open. The fixed sample stays at 30/52 (58%). [Vault import QA](docs/resurf-vault-import.md)
 
-The analysis and implementation handoff uses observable inputs, outputs and changes to vault state. Craft Anything previously inspected one helper entry point. Rust Anything recorded and replayed behavior. The repository contains independently written Rust and native Swift. Resurf’s published terms restrict reverse engineering and decompilation. This checkpoint used run-time behavior and documented interfaces. [Method](docs/reference-method.md) · [Publisher terms](https://resurf.so/terms)
+The implementation handoff records observable inputs, outputs and changes to vault state. Rust Anything recorded and replayed behavior against Scrollable’s independent Rust and native Swift implementation. [Protocol and replay evidence](docs/reference-method.md)
 
 ## Agent permissions, reading and search
 

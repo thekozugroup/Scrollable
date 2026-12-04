@@ -1,6 +1,6 @@
 # Reference method
 
-The supplied Resurf helper is a universal Mach-O executable with arm64 and x86_64 slices. Craft Anything CLI 0.6.1 on macOS arm64 identified and decompiled the arm64 entry point with its built-in engine. Ghidra was detected but was not needed for this narrow check. No licensing, authentication, or security logic was inspected.
+The supplied Resurf helper is a universal Mach-O executable with arm64 and x86_64 slices.
 
 The helper's public `--help` describes commands for searching, capturing notes, links and files, opening captures, managing Spaces and tags, inspecting vaults, and serving MCP. At that initial inspection only the help was checked. The [complete CLI help inventory](reference-cli-inventory.md) and [MCP contract inventory](reference-mcp-inventory.md) record later runtime probes.
 

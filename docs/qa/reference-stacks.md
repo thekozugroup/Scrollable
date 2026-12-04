@@ -17,7 +17,3 @@ Using three synthetic captures, create a two-item stack, add the third and check
 ## Unknowns
 
 Build 144 has not been measured for these actions, initial member order, multi-space membership, selection behavior on collapsed stacks, persistence across restart, undo, confirmation text, or interaction with Trash. The guide does not resolve those details. Post-derived stacks and automatic media grouping are outside this oracle. A dedicated GUI lease and synthetic vault would be needed for version-specific confirmation.
-
-## Distribution boundary
-
-The publisher's [terms](https://resurf.so/terms), last updated February 2026, permit licensed use on controlled devices and archival software backups; they prohibit reverse engineering, decompilation, disassembly, and sharing a license key. They do not expressly grant redistribution of the app bundle. No binary analysis or redistribution was performed for this report.

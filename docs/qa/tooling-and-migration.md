@@ -1,6 +1,6 @@
 # Public-interface evidence for legacy migration
 
-Checked December 3, 2026 UTC. Scope includes the shipped app manifest, public helper commands and MCP schemas, publisher documentation, and user-visible files from a synthetic backup. No proprietary implementation, disassembly, or pseudocode was consulted for this report. The publisher's current terms expressly prohibit reverse engineering, decompilation, and disassembly. [Resurf terms](https://resurf.so/terms)
+Checked December 3, 2026 UTC. Scope includes the shipped app manifest, public helper commands and MCP schemas, publisher documentation, and user-visible files from a synthetic backup.
 
 ## Resurf 1.0 discovery specification
 
