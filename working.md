@@ -429,3 +429,11 @@ The re-downloaded application replaced the canonical Preview 20 app. The Preview
 ### Semantic ranking follow-up
 
 On the recovered six-note corpus, the unwanted `bike` result scored 0.343158 and the desired `woodland` result scored 0.128517. A single cutoff cannot preserve the desired result while removing the unwanted one. The probe used the candidate ranker and an isolated cache. Both were removed after the measurement. [Corpus scores](docs/qa/semantic-corpus.md#preview-21-score-inspection)
+
+### CLI replay
+
+Rust Anything 5.1.1 compared the downloaded Preview 21 helper with build 144. The four expanded Find, List and Get projections matched. All four raw responses differed, and build 144 matched its own raw recording in two cases. The run used disposable synthetic vaults. [CLI replay](docs/qa/cli.md#preview-21-replay)
+
+## CLI note creation
+
+Build 144 and the Scrollable source build accepted the same multiline Markdown through `capture create --stdin`. They agreed on the derived heading, description, source app and URL, tag, existing Space, Inbox state, and original Markdown returned by Get. Both rejected an unknown Space with exit 3 and `not_found`. The Rust CLI now shares the MCP note validation and write transaction. The complete Rust suite passed 157 tests, and strict Clippy passed. The fixed sample remains **38/52 (73%)**. [CLI creation QA](docs/qa/cli.md#markdown-note-creation)

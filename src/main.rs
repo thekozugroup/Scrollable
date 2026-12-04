@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -237,6 +237,7 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
             ("link.read", 1)
         }
         ("file", _) => ("capture.create", 1),
+        ("capture", Some("create")) => ("capture.note", 2),
         ("capture", Some("find")) => ("capture.find", 2),
         ("capture", Some("list")) | ("list", _) => {
             ("capture.list", if first == "list" { 1 } else { 2 })
@@ -280,6 +281,7 @@ fn compatibility_usage(command: &str) -> &str {
     match command {
         "link.read" => "read LINK [--md | --format pretty|md|json]",
         "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces]",
+        "capture.note" => "capture create [--title TITLE] (--body TEXT | --stdin) [--description TEXT] [--source-url URL] [--source-app NAME] [--tag TAG]... [--space NAME]...",
         "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
         "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
         "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact]",
@@ -346,6 +348,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let mut request_id = None;
     let started = std::time::Instant::now();
     let groups = matches!(command, "capture.list" | "capture.find");
+    let creates_note = command == "capture.note";
     let mut explicit_json = false;
     let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
@@ -398,6 +401,11 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--no-enrich" if command == "capture.create" => continue,
+            "--stdin" if creates_note => "stdin",
+            "--body" if creates_note => "markdown",
+            "--description" if creates_note => "description",
+            "--source-app" if creates_note => "source_app",
+            "--source-url" if creates_note => "source_url",
             "--create-spaces" if command == "capture.create" => "create_spaces",
             "--compact" if groups || command == "capture.get" => "compact",
             "--compact" => continue,
@@ -439,7 +447,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--tag" | "--space" | "--type"
-                if groups || command == "capture.create" && arg != "--type" =>
+                if groups || (command == "capture.create" || creates_note) && arg != "--type" =>
             {
                 let key = match arg.as_str() {
                     "--tag" => "tags",
@@ -462,7 +470,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--color" | "--icon" if command == "space.create" => &arg[2..],
-            "--title" if matches!(command, "capture.create" | "capture.update") => "title",
+            "--title" if creates_note || matches!(command, "capture.create" | "capture.update") => {
+                "title"
+            }
             "--source-url" if command == "capture.update" => "url",
             "--text" if command == "comment.add" => "text",
             "--include" if matches!(command, "capture.get" | "capture.find") => "include",
@@ -479,7 +489,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             }
         };
         let value = match key {
-            "create_spaces" | "compact" | "paths" | "require_all" | "words_only" => json!(true),
+            "create_spaces" | "compact" | "paths" | "require_all" | "words_only" | "stdin" => {
+                json!(true)
+            }
             "limit" | "offset" => json!(value(&mut args)?
                 .parse::<u64>()
                 .context("expected nonnegative integer")?),
@@ -571,7 +583,8 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         return Ok(());
     }
     let failure_exit = match error.as_ref().and_then(|error| error["code"].as_str()) {
-        Some("not_found") if pin_alias || explicit_json && json_read(command) => 3,
+        Some("not_found") if creates_note || pin_alias || explicit_json && json_read(command) => 3,
+        Some("invalid_usage" | "invalid_field") if creates_note => 2,
         Some("invalid_input") if explicit_json && json_read(command) => 2,
         Some("partial_failure") if command == "capture.get" && compatible_json_status => 6,
         _ => 1,
@@ -591,7 +604,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         meta["requestId"] = json!(id);
     }
     let mut envelope = json!({
-        "schemaVersion": "scrollable.cli/v1", "command": command, "ok": !failed,
+        "schemaVersion": "scrollable.cli/v1", "command": if creates_note { "capture.create" } else { command }, "ok": !failed,
         "data": data, "page": page, "meta": meta, "warnings": []
     });
     if explicit_json && json_read(command) {
@@ -666,6 +679,48 @@ fn execute_compat(
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
     let data = match command {
+        "capture.note" => {
+            let failure = |code: &str, message: &str| {
+                Ok((
+                    Value::Null,
+                    Value::Null,
+                    Some(json!({"code":code,"message":message,"retryable":false})),
+                ))
+            };
+            let stdin = options.remove("stdin").is_some();
+            if stdin == options.contains_key("markdown") {
+                return failure("invalid_usage", "Supply exactly one of --body or --stdin.");
+            }
+            if stdin {
+                let mut input = String::new();
+                io::stdin().read_to_string(&mut input)?;
+                options.insert("markdown".into(), json!(input));
+            }
+            if !options.contains_key("title") {
+                if let Some(title) = options["markdown"].as_str().and_then(|body| {
+                    body.lines()
+                        .map(|line| line.trim().trim_start_matches('#').trim())
+                        .find(|line| !line.is_empty())
+                }) {
+                    let title: String = title.chars().take(120).collect();
+                    options.insert("title".into(), json!(title));
+                }
+            }
+            let fields = match mcp::write_contract::map("scrollable_create", options) {
+                Ok(fields) => fields,
+                Err(error) => return failure("invalid_field", &error.to_string()),
+            };
+            let capture = match store.call("agent_create", &fields) {
+                Ok(capture) => capture,
+                Err(error) if error.to_string().contains("does not exist") => {
+                    return failure("not_found", &error.to_string());
+                }
+                Err(error) => return Err(error),
+            };
+            let dates = cli_find::SourceDates::open(&vault)?;
+            let capture = cli_find::detail(&store, &dates, capture, None, compact)?;
+            json!({"capture":capture,"outcome":"created"})
+        }
         "capture.create" => {
             let path = Path::new(&positional[0]);
             ensure!(

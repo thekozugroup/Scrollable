@@ -62,7 +62,7 @@ fn valid_url(url: &str) -> bool {
         })
 }
 
-pub(super) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
+pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
     if name == "scrollable_trash" {
         let id = fields["id"].as_str().context("id must be text")?;
         ensure!(

@@ -4,7 +4,7 @@ mod images;
 pub(super) mod meaning;
 
 #[path = "mcp_write.rs"]
-mod write_contract;
+pub(super) mod write_contract;
 
 use anyhow::{ensure, Result};
 use scrollable::Store;

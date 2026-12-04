@@ -29,6 +29,85 @@ fn success(vault: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn capture_create_reads_markdown_and_persists_its_source_metadata() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let space = success(vault, &["space", "create", "Research"]);
+    let body = "# First line\n\nSecond line.\n";
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args([
+            "capture",
+            "create",
+            "--stdin",
+            "--description",
+            "Separate description",
+            "--source-url",
+            "https://example.invalid/note",
+            "--source-app",
+            "Synthetic agent",
+            "--space",
+            "Research",
+            "--tag",
+            "qa",
+            "--format",
+            "json",
+            "--vault",
+        ])
+        .arg(vault)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let envelope = json_output(&output);
+    assert_eq!(envelope["command"], "capture.create");
+    assert_eq!(envelope["data"]["outcome"], "created");
+    let capture = &envelope["data"]["capture"];
+    assert_eq!(capture["title"], "First line");
+    assert_eq!(capture["type"], "note");
+    assert_eq!(capture["description"], "Separate description");
+    assert_eq!(capture["source"]["app"], "Synthetic agent");
+    assert_eq!(capture["source"]["url"], "https://example.invalid/note");
+    assert_eq!(capture["tags"], serde_json::json!(["qa"]));
+    assert_eq!(capture["spaceIds"][0], space["data"]["space"]["id"]);
+    let persisted = success(vault, &["read", capture["id"].as_str().unwrap()]);
+    assert_eq!(persisted["body"], body);
+
+    for (flags, status, code) in [
+        (&["--title", "Missing body"][..], 2, "invalid_usage"),
+        (&["--body", "Some text", "--stdin"], 2, "invalid_usage"),
+        (
+            &["--body", " ", "--source-url", "ftp://example.invalid"],
+            2,
+            "invalid_field",
+        ),
+        (
+            &["--body", "Some text", "--space", "Missing"],
+            3,
+            "not_found",
+        ),
+    ] {
+        let mut args = vec!["capture", "create", "--json"];
+        args.extend_from_slice(flags);
+        let output = run(vault, &args);
+        assert_eq!(output.status.code(), Some(status));
+        assert_eq!(json_output(&output)["error"]["code"], code);
+    }
+    let list = success(vault, &["capture", "list", "--json"]);
+    assert_eq!(list["data"]["captures"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn public_space_ids_match_capture_summaries_after_rename_and_reopen() {
     use serde_json::json;
     let root = tempfile::tempdir().unwrap();
@@ -528,9 +607,10 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 23);
+    assert_eq!(commands.len(), 24);
     for (path, access) in [
         ("capabilities", "none"),
+        ("capture create", "vault.write"),
         ("capture pin", "vault.write"),
         ("capture submit", "vault.write"),
         ("capture unpin", "vault.write"),

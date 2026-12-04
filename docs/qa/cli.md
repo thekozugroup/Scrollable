@@ -22,7 +22,11 @@ Used the bundled helper from Resurf 2.16.0 (144), which reported CLI 2.0.0. The 
 
 The new grouped commands and aliases use the `scrollable.cli/v1` JSON envelope. The reference helper used `resurf.cli/v1`. Capture IDs, cursor tokens, local paths, and detailed metadata are native to each app. Existing `find`, `read`, `note`, `link`, `rpc`, and MCP output and permissions keep their prior contracts.
 
-The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Unsupported options such as Markdown output, updated/opened sorting, sync-version checks, description, source application, attribution, and Space color or icon fail explicitly. The helper's search ranking, text sidecars, and vendor URIs have no equivalent in this CLI. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages.
+The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Markdown output for grouped reads, updated/opened sorting, sync-version checks, attribution, and source metadata on `capture update` remain open. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages.
+
+### Markdown note creation
+
+`capture create` accepts `--body TEXT` or `--stdin`, an optional title and description, source URL and application, repeatable tags, and existing Spaces. It uses the shared Rust note transaction. With the same synthetic multiline Markdown, build 144 and the Scrollable source build returned the same fallback heading, description, note type, source app and URL, tag, Inbox state, and one Space. Get returned the same Markdown bytes. Both rejected an unknown Space with `not_found` and exit 3. IDs, the raw response and default source attribution remain product-specific. The existing `file` and `note` commands retain their outputs.
 
 ## Verification
 
@@ -57,6 +61,10 @@ The four cases are a known find, an empty find, a one-item list, and get by ID. 
 Explicit JSON reports case-insensitive tag and space name resolution, validates unavailable and ambiguous selectors, and computes find refinements across all matches before paging. Build 144's list accepts any of the specified spaces. Find defaults to any space and all tags, with explicit any/all overrides. Find and list accept compact; get keeps explicitly requested note/context in compact output. Imported capture creation times retain source precision from the import receipt. A separately labeled `sourceUpdatedAt` represents the recorded import source, independent of subsequent local changes.
 
 Remaining raw differences include Scrollable's schema and URIs, vendor IDs and provenance, local source metadata, note sidecar file counts, and update/open timestamps for which there is no live local field. Scrollable exposes its own attachment IDs and author IDs. Search ranking and snippets derive from local data, and localized meaning diagnostics differ. The observed lexical cases supplied no confidence values. Semantic confidence and updated/opened sorting remain unavailable.
+
+### Preview 21 replay
+
+Rust Anything 5.1.1 ran the four cases against a disposable single-note build 144 vault and its import in the downloaded Preview 21. The find queries were `synthetic` and `zzqa-unmatched-144`. All four expanded projections matched. The raw comparison matched 0/4, and build 144's self-replay matched 2/4. The tool archive was verified against its published SHA-256. The vaults, executable and recordings were removed after the check.
 
 ## Capabilities and pin aliases
 

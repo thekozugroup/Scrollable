@@ -66,6 +66,12 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             "vault.write",
         ),
         (
+            "capture create",
+            compatibility_usage("capture.note"),
+            &["json"][..],
+            "vault.write",
+        ),
+        (
             "capture submit",
             super::cli_submit::USAGE,
             &["json"][..],
