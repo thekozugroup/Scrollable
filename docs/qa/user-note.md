@@ -7,3 +7,5 @@ CSV exports use the public `user_note` column and keep body in the existing note
 `tests/user_note.rs` checks a version conflict, separation from the body and an existing comment, agent Get and Markdown, CSV export/import, backup restore, two local replicas and note clearing. Stack migration coverage checks the version 17 upgrade. No native UI or real cloud account was used.
 
 The build 144 native backup and public Get response each place the receipt note in a top-level `userNote` string. The directory importer maps that field into `user_note`, and explicit CLI Get returns `userNote` separately from original `content.note`. A synthetic import verifies the original Markdown body, comment, description and dedicated note survive independently. [Build 144 export mapping](reference-receipt.md)
+
+Keyword and optional semantic search include the dedicated note. The schema 17 migration rebuilds the existing capture FTS index with its extra field. The fixture checks separate body and note hits and index removal after the note is cleared and replicated. Build 144 rejected text search in Trash, so active-search parity for its dedicated note remains open.

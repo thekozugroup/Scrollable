@@ -21,6 +21,18 @@ fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> 
     )?;
     assert_eq!(saved["user_note"], "Personal note\nsecond line");
     assert_eq!(saved["body"], "Original body");
+    assert_eq!(
+        a.call("list_ids", &json!({"query":"Personal second"}))?,
+        json!([id])
+    );
+    assert_eq!(
+        a.call("list_ids", &json!({"query":"Original"}))?,
+        json!([id])
+    );
+    assert!(a.call("semantic_documents", &json!({}))?[0]["body"]
+        .as_str()
+        .unwrap()
+        .starts_with("Personal note\nsecond line\n\nOriginal body"));
     assert!(a
         .call(
             "receipt_update",
@@ -93,5 +105,13 @@ fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> 
     a.call("sync", &json!({"path":shared}))?;
     peer.call("sync", &json!({"path":shared}))?;
     assert!(peer.call("read", &json!({"id":id}))?["user_note"].is_null());
+    assert_eq!(
+        peer.call("list_ids", &json!({"query":"Personal"}))?,
+        json!([])
+    );
+    assert_eq!(
+        peer.call("list_ids", &json!({"query":"Original"}))?,
+        json!([id])
+    );
     Ok(())
 }

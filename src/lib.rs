@@ -699,7 +699,7 @@ impl Store {
         let order = self.capture_order(args, &mut values)?;
         values.extend([SqlValue::from(limit), SqlValue::from(offset)]);
         let sql = format!(
-            "SELECT c.id, substr(c.title,1,480), substr(c.body,1,3840),
+            "SELECT c.id, substr(c.title,1,480), substr(coalesce(c.user_note || char(10) || char(10), '') || c.body,1,3840),
                     substr(a.text,1,3840), c.tags, c.preference,
                     (SELECT json_group_array(space) FROM
                         (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position))
