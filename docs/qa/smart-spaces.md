@@ -26,4 +26,10 @@ Preview 78 uses a separate native color suggestion list and stores applied names
 
 The packaged Preview 77 offered no named action for `yel`. Preview 78 accepted Return, showed the single yellow PNG, retained the chip through Escape, and restored all four captures when cleared. Clicking Gray from `grey` selected the gray PNG. The quoted query returned the text note, and compound and abbreviated hex input offered no named or hex action. Clicking a full hex action selected the yellow PNG. The Rust regression also checked named-color Smart Space persistence and Select All.
 
+## Submitted Library text search
+
+Build 144 leaves the Library on its existing results while the user types. Return on the **Search for** row applies a text criterion and closes the panel. Reopening shows an empty field with **Add another filter…** while the earlier criterion remains active. Entering a second text search combines the criteria and shows the first followed by **+1**. Escape clears a nonempty draft and closes the panel on the next press. It keeps applied criteria. Clicking the applied text chip clears the text criteria while leaving the Yellow color chip in place. Switching to Inbox and returning to Library clears the unsaved text criteria.
+
+Native Preview 78 filtered as the user typed. Preview 79 separates draft and applied text, adds a clickable **Search for** action, and keeps canonical color suggestions above that row and aliases below it. Smart Spaces preserve multiple submitted criteria. Existing saved queries still open as one criterion. This comparison covers text and color rows. Full command and source ordering remain open.
+
 The signed Preview 34 UI used the same two synthetic PNGs. Return applied the coral hex suggestion, Escape left the chip visible, and clearing it restored both images. Filters → Color applied navy. Saving that filter as a Smart Space reopened the navy-only result with the same chip. The downloaded build's MCP Find returned just Coral for the coral hex on the same fixture.

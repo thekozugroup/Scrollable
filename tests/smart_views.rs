@@ -41,7 +41,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     assert_eq!(store.call("count", &filters)?, 1);
     assert_eq!(store.call("smart_views", &empty)?, json!([]));
 
-    let filters = json!({"scope":"all","query":"probe","like_this":capture["id"],"kind":"note","space":"missing-space",
+    let filters = json!({"scope":"all","query":"probe title","text_criteria":["probe","title"],"like_this":capture["id"],"kind":"note","space":"missing-space",
         "tag":"test","area":"Research","preference":"like","source":"youtube","pinned":false,
         "created_today":true,"created_days":7,"created_since":100,"created_before":200,
         "untagged":false,"unopened":true,"has_note":true,"has_comments":true,"has_reminder":false});
@@ -113,6 +113,9 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"tag":null}),
         json!({"query":"\0"}),
         json!({"query":"x".repeat(4097)}),
+        json!({"query":"original text","text_criteria":["original","other"]}),
+        json!({"query":"original","text_criteria":["original",""]}),
+        json!({"query":"original","text_criteria":[]}),
         json!({"created_today":"true"}),
         json!({"created_days":0}),
         json!({"created_days":1.5}),

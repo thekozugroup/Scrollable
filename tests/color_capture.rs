@@ -185,20 +185,17 @@ fn native_named_color_options_and_saved_filters_share_search_behavior() -> Resul
     let gold = save("#EAB308")?;
     let navy = save("#000080")?;
     let page = |args| store.call("library_page", &args);
-    let suggestions = page(json!({"query":"yel"}))?;
-    assert_eq!(suggestions["search_color_options"][0]["name"], "yellow");
-    assert_eq!(suggestions["search_color_options"][0]["is_prefix"], true);
-    let alias = page(json!({"query":"grey"}))?;
-    assert_eq!(alias["search_color_options"][0]["name"], "gray");
-    assert_eq!(alias["search_color_options"][0]["is_prefix"], false);
+    let options = |query| store.call("library_color_options", &json!({"query":query}));
+    let suggestions = options("yel")?;
+    assert_eq!(suggestions[0]["name"], "yellow");
+    assert_eq!(suggestions[0]["is_prefix"], true);
+    let alias = options("grey")?;
+    assert_eq!(alias[0]["name"], "gray");
+    assert_eq!(alias[0]["is_prefix"], false);
     for query in ["yellow swatch", "\"yellow\"", "#fd0"] {
-        assert_eq!(
-            page(json!({"query":query}))?["search_color_options"],
-            json!([])
-        );
+        assert_eq!(options(query)?, json!([]));
     }
-    let options = store.call("library_color_options", &json!({"query":"#ffdd00"}))?;
-    assert_eq!(options[0]["hex"], "#FFDD00");
+    assert_eq!(options("#ffdd00")?[0]["hex"], "#FFDD00");
     let view = store.call(
         "add_smart_view",
         &json!({"name":"Yellow Study","filters":{"named_color":"yellow"}}),

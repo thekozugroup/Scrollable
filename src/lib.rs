@@ -1059,8 +1059,7 @@ impl Store {
         let page = serde_json::json!({"items":items, "total":total,
         "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
         "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
-        "search_kinds":kinds, "search_counts":search_counts,
-        "search_color_options":color_search::library_options(optional(args, "query")?.unwrap_or_default()),
+            "search_kinds":kinds, "search_counts":search_counts,
         });
         tx.commit()?;
         Ok(page)

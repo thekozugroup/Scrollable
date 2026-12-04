@@ -207,7 +207,6 @@ final class LibraryModel: ObservableObject {
         didSet {
             guard oldValue != query else { return }
             searchCounts = nil
-            searchColorOptions = []
             if color == nil, namedColor == nil, Self.hasTextQuery(oldValue) != Self.hasTextQuery(query) { resetSearchSort() }
             if resultSource == .all { scheduleRefresh() }
             else { resultSource = .all }
@@ -240,7 +239,6 @@ final class LibraryModel: ObservableObject {
             scheduleRefresh()
         }
     }
-    @Published private(set) var searchColorOptions: [LibraryColorOption] = []
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
@@ -554,7 +552,6 @@ final class LibraryModel: ObservableObject {
                 searchCounts = page.search_counts
                 scopeCounts = page.counts
                 searchKinds = page.search_kinds ?? []
-                searchColorOptions = page.search_color_options ?? []
                 tags = page.tags
                 areas = page.areas
                 spaceRows = page.spaces
@@ -862,7 +859,6 @@ final class LibraryModel: ObservableObject {
         let spaces: [SpaceAppearance]
         let smart_views: [SmartSpace]?
         let search_kinds: [String]?
-        let search_color_options: [LibraryColorOption]?
         let tags: [String]
         let areas: [String]
         let counts: [String: Int]

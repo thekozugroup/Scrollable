@@ -5,6 +5,7 @@ const MAX_QUERY_BYTES: usize = 4096;
 const FILTERS: &[&str] = &[
     "scope",
     "query",
+    "text_criteria",
     "like_this",
     "kind",
     "color",
@@ -99,6 +100,23 @@ impl Store {
                     ensure!(value.is_i64(), "{key} must be an integer")
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
+                "text_criteria" => {
+                    let criteria = value.as_array().context("text_criteria must be an array")?;
+                    let terms = criteria
+                        .iter()
+                        .map(|value| {
+                            value
+                                .as_str()
+                                .filter(|term| !term.trim().is_empty())
+                                .context("text criteria must be nonempty strings")
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    ensure!(
+                        !terms.is_empty()
+                            && Some(terms.join(" ").as_str()) == optional(filters, "query")?,
+                        "text criteria must reproduce the saved query"
+                    );
+                }
                 "created_days" => ensure!(
                     value
                         .as_i64()
