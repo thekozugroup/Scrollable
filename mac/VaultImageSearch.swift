@@ -31,7 +31,8 @@ actor VaultImageSearch {
                 let file = URL(fileURLWithPath: path)
                 guard let feature = try? featurePrint(for: file, id: capture.id, cache: cache, mode: mode),
                       let distance = try? source.distance(to: feature) else { continue }
-                let hit = ReaderImageInsights.ImageReference(id: capture.id, title: capture.title, file: file)
+                let hit = ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
+                                                             file: file, createdAt: capture.created_at)
                 ranked.insert(hit, id: capture.id, distance: distance)
             }
             guard page.count == LocalSearchPages.pageSize else { break }

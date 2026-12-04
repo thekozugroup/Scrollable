@@ -2888,7 +2888,7 @@ struct LibraryView: View {
             Divider()
             if showsSimilar {
                 SimilarCaptureInspector(
-                    item: item, vault: model.vault, threshold: model.meaningThreshold,
+                    item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
                     openCapture: { id in
                         if model.items.contains(where: { $0.id == id }) { selectOnly(id) }
                         model.incomingID = id

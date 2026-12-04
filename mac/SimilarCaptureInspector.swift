@@ -6,6 +6,7 @@ struct SimilarCaptureInspector: View {
     let item: Capture
     let vault: URL
     let threshold: Double
+    let dateRevision: Int
     let openCapture: (String) -> Void
     let showInLibrary: (ImageSimilarityMode, Bool) -> Void
     @State private var mode: ImageSimilarityMode = .visual
@@ -14,11 +15,13 @@ struct SimilarCaptureInspector: View {
     @State private var error: String?
     @State private var cancelled = false
     @State private var retry = 0
+    @Environment(\.calendar) private var calendar
 
     private struct Request: Equatable {
         let item: Capture
         let vault: URL
         let threshold: Double
+        let dateRevision: Int
         let mode: ImageSimilarityMode
         let enabled: Bool
         let cancelled: Bool
@@ -58,7 +61,8 @@ struct SimilarCaptureInspector: View {
             notice = nil
             error = nil
         }
-        .task(id: Request(item: item, vault: vault, threshold: threshold, mode: mode, enabled: enabled,
+        .task(id: Request(item: item, vault: vault, threshold: threshold, dateRevision: dateRevision,
+                          mode: mode, enabled: enabled,
                           cancelled: cancelled, retry: retry)) {
             guard enabled, !cancelled else { return }
             await compare(mode: mode)
@@ -79,7 +83,8 @@ struct SimilarCaptureInspector: View {
             }
             ForEach(matches) { match in
                 Button { openCapture(match.id) } label: {
-                    SimilarCaptureRow(title: match.title, file: match.image)
+                    SimilarCaptureRow(title: match.title, file: match.image,
+                                      sameDay: match.wasSavedSameDay(as: item.created_at, calendar: calendar))
                 }
                 .buttonStyle(.plain)
             }
@@ -118,6 +123,13 @@ enum SimilarCaptureSearch {
         let id: String
         let title: String
         let image: URL?
+        let createdAt: Int?
+
+        func wasSavedSameDay(as anchor: Int, calendar: Calendar) -> Bool {
+            guard let createdAt else { return false }
+            return calendar.isDate(Date(timeIntervalSince1970: Double(createdAt)),
+                                   inSameDayAs: Date(timeIntervalSince1970: Double(anchor)))
+        }
     }
 
     static func matches(for item: Capture, vault: URL, threshold: Double,
@@ -126,7 +138,7 @@ enum SimilarCaptureSearch {
         if item.kind == "image", let path = item.file {
             let images = try await VaultImageSearch.shared.search(itemID: item.id,
                 file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5)
-            return (images.map { Match(id: $0.id, title: $0.title, image: $0.file) }, nil)
+            return (images.map { Match(id: $0.id, title: $0.title, image: $0.file, createdAt: $0.createdAt) }, nil)
         }
         let query = [String(item.title.prefix(100)), item.user_note, item.body, item.reader_article?.text]
             .compactMap { $0 }.map { $0.prefix(512) }.joined(separator: " ")
@@ -135,13 +147,14 @@ enum SimilarCaptureSearch {
         let result = try await SemanticTextSearch.shared.search(
             query: String(query.prefix(512)), vault: vault, threshold: threshold, excluding: item.id)
         guard result.notice == nil else { return ([], "A local text comparison is unavailable for this capture.") }
-        return (result.results.map { Match(id: $0.id, title: $0.title, image: nil) }, nil)
+        return (result.results.map { Match(id: $0.id, title: $0.title, image: nil, createdAt: $0.createdAt) }, nil)
     }
 }
 
 private struct SimilarCaptureRow: View {
     let title: String
     let file: URL?
+    let sameDay: Bool
     @State private var thumbnail: CGImage?
 
     var body: some View {
@@ -157,7 +170,12 @@ private struct SimilarCaptureRow: View {
             .frame(width: 34, height: 30)
             .clipped()
             .accessibilityHidden(true)
-            Text(title.isEmpty ? "Untitled" : title).lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.isEmpty ? "Untitled" : title).lineLimit(2)
+                if sameDay {
+                    Text("Saved the same day").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())

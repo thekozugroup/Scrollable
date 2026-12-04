@@ -20,16 +20,18 @@ struct SemanticDocument: Decodable {
     let body: String
     let article: String?
     let preference: String?
+    let created_at: Int?
     let tags: [String]
     let spaces: [String]
 
-    init(id: String, title: String, body: String, article: String? = nil, preference: String? = nil,
+    init(id: String, title: String, body: String, article: String? = nil, preference: String? = nil, created_at: Int? = nil,
          tags: [String], spaces: [String]) {
         self.id = id
         self.title = title
         self.body = body
         self.article = article
         self.preference = preference
+        self.created_at = created_at
         self.tags = tags
         self.spaces = spaces
     }

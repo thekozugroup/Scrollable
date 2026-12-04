@@ -359,6 +359,7 @@ final class LibraryModel: ObservableObject {
     private var nextOffset = 0
     private var pageDateRange = CaptureDateRange()
     private(set) var generation = 0
+    @Published private(set) var captureDateRevision = 0
     private var meaningIDs: [String] = []
     private var reminderTimer: Timer?
 
@@ -788,7 +789,9 @@ final class LibraryModel: ObservableObject {
 
     func setCaptureDate(_ item: Capture, to date: Date) {
         change("set_capture_date", ["id": item.id, "created_at": Int(date.timeIntervalSince1970),
-                                    "if_created_at": item.created_at])
+                                    "if_created_at": item.created_at]) {
+            self.captureDateRevision += 1
+        }
     }
 
     func changeLinkCover(_ item: Capture, selection: LinkCoverSource? = nil, useDefault: Bool = false,

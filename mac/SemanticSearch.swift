@@ -140,12 +140,14 @@ actor SemanticTextSearch {
         let title: String
         let snippet: String
         let preference: String
+        let createdAt: Int?
 
         init(_ document: SemanticDocument) {
             id = document.id
             title = document.title
             snippet = String(document.body.prefix(240))
             preference = document.preference ?? "neutral"
+            createdAt = document.created_at
         }
 
         init(_ capture: Capture) {
@@ -153,6 +155,7 @@ actor SemanticTextSearch {
             title = capture.title
             snippet = String(capture.body.prefix(240))
             preference = capture.preference
+            createdAt = capture.created_at
         }
     }
 

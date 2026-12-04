@@ -969,7 +969,7 @@ impl Store {
         values.extend([SqlValue::from(limit), SqlValue::from(offset)]);
         let sql = format!(
             "SELECT c.id, substr(c.title,1,480), substr(coalesce(c.user_note || char(10) || char(10), '') || c.body,1,3840),
-                    substr(a.text,1,3840), c.tags, c.preference,
+                    substr(a.text,1,3840), c.tags, c.preference, c.created_at,
                     (SELECT json_group_array(space) FROM
                         (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position))
              FROM captures c
@@ -982,7 +982,7 @@ impl Store {
                 "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
                 "body": row.get::<_, String>(2)?, "article": row.get::<_, Option<String>>(3)?,
                 "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
-                "spaces": json_strings(row, 6)?
+                "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?
             }))
         })?;
         Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))

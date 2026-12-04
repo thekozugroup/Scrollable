@@ -64,6 +64,20 @@ struct ImageSimilarityStyleFixture {
         precondition(![inspectorVisual, inspectorComposition].flatMap { $0 }.contains {
             $0.id == anchor.capture.id || $0.id == duplicate.id
         })
+        let firstMatch = inspectorVisual[0]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let originalDay = calendar.startOfDay(for: Date(timeIntervalSince1970: Double(anchor.capture.created_at)))
+        let firstDay = Int(originalDay.timeIntervalSince1970)
+        _ = try await VaultRPC.call("set_capture_date", ["id": firstMatch.id, "created_at": firstDay,
+                                                        "if_created_at": firstMatch.createdAt!], vault: vault)
+        let sameDay = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75).items
+        precondition(sameDay.first?.wasSavedSameDay(as: anchor.capture.created_at, calendar: calendar) == true)
+        _ = try await VaultRPC.call("set_capture_date", ["id": firstMatch.id, "created_at": firstDay - 86_400,
+                                                        "if_created_at": firstDay], vault: vault)
+        let differentDay = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75).items
+        precondition(differentDay.first?.wasSavedSameDay(as: anchor.capture.created_at, calendar: calendar) == false)
+        precondition(differentDay.map(\.id) == inspectorVisual.map(\.id))
         let legacy = try JSONDecoder().decode(SmartSpace.Filters.self,
             from: JSONSerialization.data(withJSONObject: ["like_this": anchor.capture.id]))
         precondition(legacy.relatedCaptureFilter?.mode == .visual)
