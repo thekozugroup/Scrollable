@@ -7,7 +7,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | First launch | PASS — open an 820 × 580 welcome window | Complete capture tutorial using the shortcut | PASS — skip AI setup without credentials | Compared — final onboarding differs in layout and actions |
 | Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | PASS — navigate back and forward using both keyboard shortcuts |
 | Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | PASS — save a link with redirected source and offline content | Save multiple files as one post |
-| Menu bar and voice | Invoke a global capture shortcut from another app | Save a selected screen region | Save a recording after microphone approval | Recover after microphone denial |
+| Menu bar and voice | PASS — invoke global capture with ⌘⇧C from TextEdit | Save a selected screen region | Save a recording after microphone approval | Recover after microphone denial |
 | Organization | PASS — file one capture into two spaces in the native interface | PASS — Later offers the same four weekday presets and custom date | PASS — a deleted capture appears in Trash and leaves Inbox | PASS — restore the same capture in both apps and confirm memberships |
 | Library presentation | PASS — Masonry is the initial library layout | PASS — Display offers Grid, Masonry, Justified and List | PASS — Display exposes tile size, names, file type and gap | PASS — compare filled image grids at two window sizes |
 | Retrieval | PASS — exact text search returns the known synthetic note | PASS — the CLI can filter a synthetic note by tag and space | PASS — compare ordering for a partial word with three known results | Compare semantic search using a fixed corpus |
@@ -19,6 +19,8 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | Share from a real host app on macOS | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
 
 ## Evidence
+
+- [Global capture from TextEdit and picker dismissal](capture-comparison.md)
 
 - [Build 144 redirected link and offline reader](web-reader-redirect.md) and [downloaded Preview 7 reader](redirect-release7.md)
 - [Two-file native capture and grouped-post comparison](posts.md)

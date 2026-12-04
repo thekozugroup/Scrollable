@@ -33,3 +33,9 @@ A CUA Command-Shift-C sent to a focused blank TextEdit document did not produce 
 The packaged 0.1.0 build 9 ran from a disposable copy with an empty synthetic vault and a separate preferences home. Command-Shift-C sent by CUA to blank TextEdit did not expose a picker in the Scrollable accessibility tree. System-wide delivery was unverified.
 
 Clicking **Create Capture** opened a popover with the same five buttons, in the same order and with the same letter shortcuts as Build 144 (Note N, Quote Q, Link L, Media M, Record R). The picker was still in the accessibility tree immediately after CUA sent Escape. The Library showed 0 captures, and the app was closed without saving.
+
+## Signed Preview 10 and build 144 session-key check
+
+With blank TextEdit confirmed as the frontmost app, a session-level Core Graphics Command-Shift-C key-down/up opened capture in both builds. Each app ran alone for its check. Build 144 opened a separate system dialog with Note, Quote, Link, Media, Voice, Screenshot, Search, and Open App. Closing it returned to the unchanged Library (0 items, 14 in Trash). Scrollable 0.1.0 build 10 opened its Library window with the capture popover (Note, Quote, Link, Media, Record). Escape dismissed it and left 0 captures. The candidate Library close was attempted before the shortcut, but its closed state was unconfirmed.
+
+Separately, clicking **Create Capture** in the signed universal build 10 opened the five-action Library popover. Escape removed it from the accessibility tree on the first check and it stayed absent on a later, settled check. This matches the build 144 Library popover dismissal. Neither test saved a capture or started a recording.
