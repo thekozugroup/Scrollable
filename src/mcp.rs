@@ -756,6 +756,9 @@ fn find_captures(
         .map(str::trim)
         .filter(|query| !query.is_empty())
         .map(str::to_owned);
+    if query.is_some() {
+        super::cli_find::validate_query_state(&options)?;
+    }
     let has_query = query.is_some();
     let default_sort =
         if (has_query || options.contains_key("color")) && state != "all" && order == "desc" {

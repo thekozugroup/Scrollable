@@ -6,12 +6,12 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 84 | Next verification |
+| Area | Preview 85 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
-| CLI command availability | 31/31 · 100% | Resolve remaining lifecycle and ranking differences |
+| CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and measure image style ranking on held-out references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -1152,3 +1152,9 @@ The native image relevance fixture uses the Preview 83 Rust helper and nine synt
 Rust passed 216 tests with three ignored. Strict Clippy, packaged agent and local replica checks passed. The broader style relevance comparison and successful reference-created MCP handoff remain open. [Image similarity QA](docs/qa/similar-inspector.md#cli-and-mcp-image-similarity-in-preview-84)
 
 The independent 13,606,271-byte GitHub download matched SHA-256 `610363f897e0e729f3a1e6a7f30a857e1685bee7da3d96fd8e9b50721858abb1`. All seven universal executables passed strict signature and architecture verification. The downloaded app passed agent, image relevance and local replica smoke checks. The canonical Preview 84 app occupies 45,724 KiB and all three extensions registered there. CleanOS verified removal of the disposable vaults, builds, scripts, archives and superseded bundle. Available space increased by 2,384,944 KiB between the cleanup checks.
+
+## Preview 85 Find lifecycle parity
+
+Build 144 and Scrollable reject nonblank Find queries for deleted and all-state captures. Empty text still allows browsing. Paired checks on disposable vaults matched 14 CLI and nine MCP projections. This does not add a new row to the fixed sample, which remains **39/52 (75%)**. [CLI evidence](docs/qa/cli.md#find-lifecycle-in-preview-85) · [MCP evidence](docs/reference-mcp-inventory.md#resurf_find)
+
+The candidate's rebuilt meaning helper replayed both saved corpora after checking all 12 input hashes. It matched 11/11 recorded complete-note counts and 5/6 truncated-note counts. `bike` still returns one extra truncated note. The existing ranker remains in place. [Semantic replay](docs/qa/semantic-corpus.md#preview-85-replay)

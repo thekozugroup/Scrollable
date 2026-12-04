@@ -44,6 +44,12 @@ The paired three-note fixture covered browsing, creation ordering, lexical searc
 
 Build 144 and Preview 82 return a count and up to three ranked samples when the first filtered page has no matches and the query has results before those filters. The primary page stays empty. Ten paired JSON cases used eight imported synthetic notes and exercised type, pin, tag and Space filters, requested context, sort order, ordinary hits, empty queries, and lifecycle scope. Text samples matched capture ID, order, match field, excerpt, tags and Space names. Browse-only matched the count and sample size. Browse sample order and the active-only text-search restriction remain open. [MCP observations](../reference-mcp-inventory.md#resurf_find)
 
+### Find lifecycle in Preview 85
+
+Build 144 and Scrollable reject a nonblank Find query with `--deleted` or `--all-states`. This includes punctuation, a named color or a hex query passed as text. Structured CLI output returns `invalid_usage` with exit 2 and a hint to omit the query or drop the state filter. Markdown, path output, and the grouped command without an output flag put the diagnostic and hint on stderr. Omitting the query or passing only whitespace allows browsing. Active-state text matches continue to work. The legacy local `find --scope trash` command and internal store queries still support Trash text search.
+
+The paired CLI check matched exit codes and error details, or compared the seeded result and the total for successful requests. It covered 14 cases, including an out-of-range limit, an invalid cursor with a deleted query, explicit creation order, and all three human-facing output paths. The MCP comparison checked nine corresponding projections. [MCP Find evidence](../reference-mcp-inventory.md#resurf_find)
+
 ### Versioned capture updates
 
 `capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. In the paired test, both helpers saved the same description, source app, pin and tag on an imported synthetic note and returned the same preserved body. Stale revisions failed with `conflict`, exit 5, and the expected and current version values. The rejected change left the saved description intact. Build 144 stayed at version 1 after the write. Scrollable advanced from 2 to 3. Build 144 accepted a cleared title. Scrollable requires a nonblank title.

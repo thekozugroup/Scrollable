@@ -29,6 +29,75 @@ fn success(vault: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn find_text_requires_active_captures_and_trash_browse_remains_available() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let saved = store
+        .call("save", &json!({"title":"Navy sample","body":"Palette"}))
+        .unwrap();
+    store
+        .call("update", &json!({"id":saved["id"],"trashed":true}))
+        .unwrap();
+    drop(store);
+
+    for state in ["--deleted", "--all-states"] {
+        for (base, format) in [
+            (&["capture", "find"][..], Some("--json")),
+            (&["find"][..], Some("--md")),
+            (&["find"][..], Some("--paths")),
+            (&["find"][..], None),
+        ] {
+            let mut args = base.to_vec();
+            args.extend(["Navy", state, "--cursor", "wrong-cursor"]);
+            args.extend(format);
+            let output = run(vault, &args);
+            assert_eq!(output.status.code(), Some(2), "{args:?}");
+            if format == Some("--json") {
+                assert!(output.stderr.is_empty());
+                let error = &json_output(&output)["error"];
+                assert_eq!(error["code"], "invalid_usage");
+                assert_eq!(
+                    error["message"],
+                    "Text search currently supports live captures only."
+                );
+                assert!(error["suggestions"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("omit the query"));
+            } else {
+                assert!(output.stdout.is_empty());
+                assert!(String::from_utf8_lossy(&output.stderr)
+                    .contains("hint: Text search covers active captures only"));
+            }
+        }
+    }
+    let browse = success(vault, &["capture", "find", "  ", "--deleted", "--json"]);
+    assert_eq!(browse["data"]["items"][0]["capture"]["id"], saved["id"]);
+    let legacy = success(vault, &["find", "Navy", "--scope", "trash"]);
+    assert_eq!(legacy[0]["id"], saved["id"]);
+    let invalid_limit = run(
+        vault,
+        &[
+            "capture",
+            "find",
+            "Navy",
+            "--deleted",
+            "--limit",
+            "201",
+            "--json",
+        ],
+    );
+    assert_eq!(invalid_limit.status.code(), Some(2));
+    assert_eq!(
+        json_output(&invalid_limit)["error"]["code"],
+        "invalid_input"
+    );
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 

@@ -57,7 +57,18 @@ fn run() -> Result<()> {
             .iter()
             .skip(1)
             .take_while(|arg| arg.as_str() != "--")
-            .any(|arg| matches!(arg.as_str(), "--json" | "--md" | "--format"))
+            .any(|arg| {
+                matches!(
+                    arg.as_str(),
+                    "--json"
+                        | "--md"
+                        | "--format"
+                        | "--paths"
+                        | "--deleted"
+                        | "--all-states"
+                        | "--not-deleted"
+                )
+            })
     {
         return run_compat(("capture.find", 1), &argv);
     }
@@ -718,16 +729,25 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             (Value::Null, Value::Null, Some(failure))
         }
     };
-    if markdown {
-        let output = match command {
-            "capture.get" => data["items"]
-                .as_array()
-                .map(|items| cli_markdown::capture_get(items)),
-            "capture.list" if error.is_none() => Some(cli_markdown::capture_list(&data, &page)),
-            "capture.find" if error.is_none() => {
-                Some(cli_markdown::capture_find(&data, &page, &warnings))
+    let find_usage_error = command == "capture.find"
+        && !explicit_json
+        && error
+            .as_ref()
+            .is_some_and(|error| error["code"] == "invalid_usage");
+    if markdown || find_usage_error {
+        let output = if find_usage_error {
+            None
+        } else {
+            match command {
+                "capture.get" => data["items"]
+                    .as_array()
+                    .map(|items| cli_markdown::capture_get(items)),
+                "capture.list" if error.is_none() => Some(cli_markdown::capture_list(&data, &page)),
+                "capture.find" if error.is_none() => {
+                    Some(cli_markdown::capture_find(&data, &page, &warnings))
+                }
+                _ => None,
             }
-            _ => None,
         };
         if let Some(output) = output {
             print!("{output}");
@@ -741,7 +761,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         }
         if let Some(error) = error {
             std::process::exit(match error["code"].as_str() {
-                Some("invalid_input") => 2,
+                Some("invalid_input" | "invalid_usage") => 2,
                 Some("not_found" | "ambiguous_selector") => 3,
                 Some("conflict") => 5,
                 Some("partial_failure") => 6,
@@ -829,6 +849,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             3
         }
         Some("invalid_usage" | "invalid_field") if creates_note || public_update => 2,
+        Some("invalid_usage") if command == "capture.find" => 2,
         Some("invalid_input") if public_update => 2,
         Some("conflict")
             if matches!(

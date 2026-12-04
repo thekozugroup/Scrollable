@@ -37,6 +37,8 @@ An isolated Build 144 replay produced a nonempty `alternatives.withoutFilters` r
 
 Preview 82 returns `alternatives.withoutFilters` in structured CLI and MCP Find. A first page with zero filtered hits can return the count and up to three samples after relaxing the type, tag, Space, triage, and pin filters. The selected vault, preference, lifecycle and query remain in effect. The original empty result, total, refinements, and cursor remain authoritative. Brief samples stay flat. Summary and context samples return capture metadata without the optional full context section. Markdown uses the same alternative count.
 
+Preview 85 matches Build 144's `invalid_usage` response for nonblank text in the `deleted` or `all` states. Whitespace-only input is a browse request. Nine paired projections covered active text, deleted and all-state errors, named color and punctuation queries, sorting and cursor precedence, and browsing. All-state browsing verified the new capture's membership because the two disposable vaults contained different controls. [CLI lifecycle checks](qa/cli.md#find-lifecycle-in-preview-85)
+
 Nine paired MCP cases and ten paired CLI cases matched their projections. Text cases checked capture ID, rank, match field, snippet, tags, Space labels, and sample shape. Browse-only cases checked count and sample size. Build 144 returned a stable filesystem enumeration order in the tested browse-only fixture. Scrollable uses creation order. Full envelopes, semantic alternatives, and the reference restriction on text search outside active captures remain open. [CLI QA](qa/cli.md#ranked-find-alternatives)
 
 ### `resurf_get`

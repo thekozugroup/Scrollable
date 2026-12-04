@@ -20,6 +20,44 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn find_rejects_text_in_deleted_or_all_states_but_can_browse_trash() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let saved = store
+        .call("save", &json!({"title":"Navy sample","body":"Palette"}))
+        .unwrap();
+    store
+        .call("update", &json!({"id":saved["id"],"trashed":true}))
+        .unwrap();
+    drop(store);
+    let find = |arguments: Value| {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":arguments
+        }});
+        let output = run(&["mcp", "serve", "--vault", path], &request.to_string());
+        assert!(output.status.success());
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        response["result"]["structuredContent"].clone()
+    };
+    for state in ["deleted", "all"] {
+        for query in ["Navy", "!!!", "#113355"] {
+            let rejected = find(json!({"query":query,"state":state,"cursor":"wrong-cursor"}));
+            assert_eq!(rejected["ok"], false);
+            assert_eq!(rejected["error"]["code"], "invalid_usage");
+            assert_eq!(
+                rejected["error"]["suggestions"].as_array().unwrap().len(),
+                1
+            );
+        }
+    }
+    let browse = find(json!({"query":"  ","state":"deleted"}));
+    assert_eq!(browse["data"]["items"][0]["id"], saved["id"]);
+    let invalid_limit = find(json!({"query":"Navy","state":"deleted","limit":201}));
+    assert_eq!(invalid_limit["error"]["code"], "invalid_input");
+}
+
+#[test]
 fn find_explains_metadata_matches_and_quotes_saved_context() {
     let vault = tempfile::tempdir().unwrap();
     let store = scrollable::Store::open(vault.path()).unwrap();

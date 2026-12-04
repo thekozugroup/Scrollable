@@ -130,9 +130,7 @@ fn history_records_changes_and_native_opens_but_not_reads_or_duplicate_updates()
         )["result"]["structuredContent"]
             .clone()
     };
-    let all = request(
-        json!({"query":"sortprobe","state":"all","sort":"updated","order":"desc","limit":1}),
-    );
+    let all = request(json!({"state":"all","sort":"updated","order":"desc","limit":1}));
     assert_eq!(all["data"]["items"][0]["id"], *bid);
     assert_eq!(all["page"]["total"], 2);
     let active = request(json!({"query":"sortprobe","sort":"opened","order":"asc","limit":1}));
@@ -228,10 +226,7 @@ fn grouped_history_sorts_nulls_and_ties_before_paging() {
         })
         .collect();
     ties.sort();
-    for command in [
-        vec!["capture", "list"],
-        vec!["capture", "find", "historyprobe"],
-    ] {
+    for command in [vec!["capture", "list"], vec!["capture", "find"]] {
         for sort in ["opened", "updated"] {
             for order in ["asc", "desc"] {
                 let mut args = command.clone();

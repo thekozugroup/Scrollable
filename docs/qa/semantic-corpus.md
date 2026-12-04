@@ -181,3 +181,7 @@ Scrollable's native Library and Search by Meaning window use the setting to adju
 ### Preview 79 isolated replay
 
 The Preview 79 meaning helper source, built with its fixture cache path, replayed all 17 queries with both corpora's body hashes verified. All candidate hit identities matched the stored expectations. Counts agreed with the recorded Build 144 runs for 11/11 complete-note queries and 5/6 truncated-note queries. For `bike`, the truncated Careful repair note remained a candidate hit and Build 144's recorded result was empty. CleanOS verified removal of the fixture caches and helper build.
+
+### Preview 85 replay
+
+The current helper source reproduced the same ordered Scrollable hits after all 12 bodies passed SHA-256 verification. The complete corpus still matches all 11 recorded counts. The truncated corpus still matches five of six, with a single additional `bike` result. Prior score comparisons found that a common cutoff also removes expected hits. The ranker stays in use pending evidence for a broader fix.

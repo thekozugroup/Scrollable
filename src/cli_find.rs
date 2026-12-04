@@ -16,9 +16,6 @@ pub(super) fn execute(
     warnings: &mut Vec<Value>,
 ) -> Result<(Value, Value, Option<Value>)> {
     let query = query.map(str::trim).filter(|query| !query.is_empty());
-    if let Some(query) = query {
-        scrollable::apply_query_colors(&mut options, query);
-    }
     options.entry("limit").or_insert(json!(20));
     options.entry("tag_match").or_insert(json!("all"));
     options.entry("space_match").or_insert(json!("any"));
@@ -27,10 +24,6 @@ pub(super) fn execute(
             matches!(options[key].as_str(), Some("all" | "any")),
             "invalid {key}: use all or any"
         );
-    }
-    let space_ids = store.space_labels()?;
-    if let Some(error) = resolve_filters(store, &mut options)? {
-        return Ok((Value::Null, Value::Null, Some(error)));
     }
     let paths = options.remove("paths").is_some();
     let words_only = options.remove("words_only").is_some();
@@ -42,6 +35,14 @@ pub(super) fn execute(
     let context = include.is_some();
     let limit = options["limit"].as_u64().unwrap_or_default();
     validate_limit(limit, if context { 50 } else { 200 })?;
+    if let Some(query) = query {
+        validate_query_state(&options)?;
+        scrollable::apply_query_colors(&mut options, query);
+    }
+    let space_ids = store.space_labels()?;
+    if let Some(error) = resolve_filters(store, &mut options)? {
+        return Ok((Value::Null, Value::Null, Some(error)));
+    }
     let terms = reported_terms(query);
     let mut interpretation = json!({
         "contextIncluded":context,
@@ -991,6 +992,16 @@ impl std::fmt::Display for InputError {
     }
 }
 impl std::error::Error for InputError {}
+
+pub(super) fn validate_query_state(options: &Map<String, Value>) -> Result<()> {
+    if options.contains_key("all_states")
+        || options.get("scope").is_some_and(|scope| scope == "trash")
+    {
+        return Err(InputError(json!({"code":"invalid_usage","message":"Text search currently supports live captures only.",
+            "retryable":false,"suggestions":["Text search covers active captures only; drop the state filter, or omit the query to browse trashed captures."]})).into());
+    }
+    Ok(())
+}
 
 pub(super) fn validate_limit(limit: u64, max: u64) -> Result<()> {
     if (1..=max).contains(&limit) {
