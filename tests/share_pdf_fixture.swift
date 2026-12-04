@@ -44,7 +44,9 @@ enum SharePDFFixture {
         let items = try await list(vault)
         let wrong = try await list(other)
         precondition(items.count == 1 && wrong.isEmpty)
-        precondition((one ?? two)?.id == items[0].id && (one ?? two)?.vault.path == vault.path)
+        let result = (one ?? two)!
+        precondition(result.id == items[0].id)
+        precondition(result.vault.resolvingSymlinksInPath().path == vault.resolvingSymlinksInPath().path)
         precondition(items[0].title == "Synthetic.pdf" && items[0].kind == "pdf")
         let managed = try Data(contentsOf: URL(fileURLWithPath: items[0].file!))
         let original = try Data(contentsOf: file)

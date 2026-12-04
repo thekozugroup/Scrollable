@@ -197,7 +197,7 @@ struct ScrollableApp: App {
             for attachment in pending {
                 do {
                     guard let saved = try await attachment.savePDF(to: target),
-                          saved.vault.path == target.standardizedFileURL.path else { continue }
+                          saved.vault.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path else { continue }
                     if let data = try? await VaultRPC.call("read", ["id": saved.id], vault: target) {
                         model.didCapture(data, in: target, library: library, reused: saved.reused)
                     } else if model.vault == target {
