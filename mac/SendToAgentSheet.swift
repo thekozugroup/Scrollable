@@ -6,6 +6,7 @@ struct SendToAgentSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var ids: [String]?
     @State private var question = ""
+    @State private var useHandoff = false
     @State private var installedRecipients: [AgentDraftRecipient] = []
     @State private var busy = false
     @State private var message: String?
@@ -23,7 +24,12 @@ struct SendToAgentSheet: View {
             TextField("Question (optional)", text: $question, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(2...5)
-            Text("MCP links can be read by agents connected to this library. For other clients, copy and paste the Markdown.")
+            Picker("Include in draft", selection: $useHandoff) {
+                Text("Capture text").tag(false)
+                Text("MCP link").tag(true).disabled((ids?.count ?? 0) > 1000)
+            }
+            .pickerStyle(.segmented)
+            Text(useHandoff ? "The recipient needs an MCP connection to this library." : "Include the selected captures as Markdown.")
                 .font(.callout).foregroundStyle(.secondary)
             if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
             if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
@@ -31,7 +37,7 @@ struct SendToAgentSheet: View {
                 Group {
                     Button("Copy as Markdown") { compose(.copy) }
                     if !installedRecipients.isEmpty {
-                        Menu("Open Draft In") {
+                        Menu("Open In…") {
                             ForEach(installedRecipients, id: \.self) { recipient in
                                 Button(recipient.rawValue) { compose(.open(recipient)) }
                             }
@@ -39,10 +45,9 @@ struct SendToAgentSheet: View {
                         .fixedSize()
                     }
                     Button("Copy MCP Link") {
-                        let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let question = question
                         perform { ids in
-                            let link = try await selection.handoff(ids)
-                            try copy(question.isEmpty ? link : "\(question)\n\n\(link)")
+                            try copy(try await selection.handoffPrompt(ids, question: question))
                             return "Link copied. It works with this library’s MCP connection for 30 days."
                         }
                     }
@@ -59,7 +64,7 @@ struct SendToAgentSheet: View {
         .frame(width: 565)
         .interactiveDismissDisabled(busy)
         .task {
-            installedRecipients = AgentDraftRecipient.allCases.filter { applicationURL(for: $0) != nil }
+            installedRecipients = AgentDraftRecipient.allCases.filter { $0 == .chatGPTBrowser || applicationURL(for: $0) != nil }
             do {
                 ids = try await selection.captureIDs()
                 if ids?.isEmpty == true { message = "This selection contains no captures." }
@@ -83,27 +88,42 @@ struct SendToAgentSheet: View {
     private func compose(_ action: AgentDraftAction) {
         let question = question
         perform { ids in
-            let prompt = try await selection.markdown(ids, question: question)
+            let prompt: String
+            if case .open = action, useHandoff {
+                prompt = try await selection.handoffPrompt(ids, question: question)
+            } else {
+                prompt = try await selection.markdown(ids, question: question)
+            }
             return try await action.perform(prompt, copy: copy, open: openDraft)
         }
     }
 
     private func applicationURL(for recipient: AgentDraftRecipient) -> URL? {
         let workspace = NSWorkspace.shared
-        guard let route = URL(string: recipient.route),
-              let application = workspace.urlForApplication(withBundleIdentifier: recipient.bundleIdentifier),
+        guard let id = recipient.bundleIdentifier,
+              let application = workspace.urlForApplication(withBundleIdentifier: id) else { return nil }
+        guard let promptRoute = recipient.promptRoute else { return application }
+        guard let route = URL(string: promptRoute.base),
               workspace.urlsForApplications(toOpen: route).contains(where: {
                   $0.resolvingSymlinksInPath() == application.resolvingSymlinksInPath()
               }) else { return nil }
         return application
     }
 
-    private func openDraft(_ recipient: AgentDraftRecipient, _ draft: URL) async throws {
+    private func openDraft(_ recipient: AgentDraftRecipient, _ draft: URL?) async throws {
+        if recipient == .chatGPTBrowser {
+            guard let draft, NSWorkspace.shared.open(draft) else { throw LibraryFailure("Could not open the browser.") }
+            return
+        }
         guard let application = applicationURL(for: recipient) else {
             throw LibraryFailure("The draft recipient is unavailable.")
         }
-        _ = try await NSWorkspace.shared.open([draft], withApplicationAt: application,
-                                               configuration: NSWorkspace.OpenConfiguration())
+        let configuration = NSWorkspace.OpenConfiguration()
+        if let draft {
+            _ = try await NSWorkspace.shared.open([draft], withApplicationAt: application, configuration: configuration)
+        } else {
+            _ = try await NSWorkspace.shared.openApplication(at: application, configuration: configuration)
+        }
     }
 
     private func copy(_ text: String) throws {

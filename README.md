@@ -46,6 +46,8 @@ In **Settings → MCP**, enable local meaning search to find related concepts an
 
 For visual inspiration, call `scrollable_get` with capture IDs and `include_images: true`. It returns a preview alongside each available image or PDF and its saved context. Read a returned file URI with `size: 0` for the managed original. The bundled helper also supports `mcp skill --body` and `read LINK --md` for agents running shell commands. [Agent guide](docs/agent-guide.md) · [Image and PDF behavior](docs/qa/image-context.md)
 
+Select captures and choose **Send to Agent…**. Choose capture text or a vault-scoped MCP link, then choose **Open In…**. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT in Browser copy the selection for pasting. Browser mode opens the ChatGPT home page with an empty URL query. The optional question follows the selected captures in Markdown. [Native comparison](docs/qa/reference-handoff.md)
+
 ## Test
 
 Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. The [reference matrix](docs/parity.md) lists the evidence for each comparison.

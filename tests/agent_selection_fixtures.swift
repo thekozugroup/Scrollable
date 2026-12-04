@@ -35,6 +35,7 @@ enum AgentSelectionFixtures {
         _ = try await VaultRPC.call("update", ["id": note.id, "trashed": false], vault: vault)
         let question = "What do these captures show?"
         let markdown = try await selection.markdown(ids, question: question)
+        precondition(markdown.hasSuffix("## Question\n\n" + question))
         for value in [question, post.id, note.id, "Note body 🧪", "Post body é", "Preference: dislike",
                       "Preference: like", "Tags: media, fixture", "Spaces: Research, Archive"] {
             precondition(markdown.contains(value), "\(value) is missing from Markdown")
@@ -58,6 +59,8 @@ enum AgentSelectionFixtures {
         precondition(!exportedMarkdown.contains(vault.path))
 
         let link = try await selection.handoff(ids)
+        let draft = try await selection.handoffPrompt(ids, question: "  Why these?  ")
+        precondition(draft.hasPrefix("Why these?\n\nscrollable://handoff/") && !draft.contains(vault.path))
         let uri = URL(string: link)!
         precondition(uri.host == "handoff")
         let resolved = try await VaultRPC.call("read_handoff", ["id": uri.lastPathComponent], vault: vault)
@@ -118,31 +121,49 @@ enum AgentSelectionFixtures {
     private static func checkDraftActions() async throws {
         let prompt = "Review é 🧪 + & # ? % /\nSecond line = keep"
         var copied: [String] = []
-        var opened: [URL] = []
+        var opened: [AgentDraftRecipient] = []
         let copy: (String) -> Void = { copied.append($0) }
-        let open: (AgentDraftRecipient, URL) async throws -> Void = { recipient, url in
-            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-            precondition(parts.queryItems == [URLQueryItem(name: recipient == .claude ? "q" : "prompt", value: prompt)])
-            precondition(url.absoluteString.hasPrefix(recipient.route + "?"))
-            precondition(url.absoluteString.contains("%2B") && parts.fragment == nil)
-            opened.append(url)
+        let open: (AgentDraftRecipient, URL?) async throws -> Void = { recipient, url in
+            switch recipient {
+            case .codex:
+                precondition(copied.last == prompt && url == nil)
+            case .chatGPTBrowser:
+                precondition(copied.last == prompt && url?.absoluteString == "https://chatgpt.com/")
+            case .claude, .cursor, .vsCode:
+                let route = recipient.promptRoute!
+                let parts = URLComponents(url: url!, resolvingAgainstBaseURL: false)!
+                precondition(parts.queryItems == [URLQueryItem(name: route.key, value: prompt)])
+                precondition(url!.absoluteString.hasPrefix(route.base + "?"))
+                precondition(url!.absoluteString.contains("%2B") && parts.fragment == nil)
+            }
+            opened.append(recipient)
         }
         _ = try await AgentDraftAction.copy.perform(prompt, copy: copy, open: open)
         precondition(copied == [prompt] && opened.isEmpty)
         for recipient in AgentDraftRecipient.allCases {
             _ = try await AgentDraftAction.open(recipient).perform(prompt, copy: copy, open: open)
         }
-        precondition(opened.count == 2 && copied == [prompt])
+        precondition(opened == AgentDraftRecipient.allCases && copied == [prompt, prompt, prompt])
         precondition(AgentDraftRecipient(rawValue: "https://example.invalid") == nil)
-        precondition(AgentDraftRecipient(rawValue: "ChatGPT") == nil)
         precondition(AgentDraftRecipient.claude.draftURL(prompt: " ") == nil)
+        precondition(AgentDraftRecipient.cursor.draftURL(prompt: String(repeating: "🐋", count: 950)) == nil)
         let oversized = String(repeating: "x", count: 14_001)
         _ = try await AgentDraftAction.open(.claude).perform(oversized, copy: copy, open: open)
-        precondition(copied.last == oversized && opened.count == 2)
-        _ = try await AgentDraftAction.open(.vsCode).perform(prompt, copy: copy) { _, _ in
+        precondition(copied.last == oversized && opened == AgentDraftRecipient.allCases)
+        let failure: (AgentDraftRecipient, URL?) async throws -> Void = { _, _ in
             throw LibraryFailure("Synthetic unavailable recipient")
         }
-        precondition(copied.last == prompt && opened.count == 2)
+        for recipient in [AgentDraftRecipient.vsCode, .codex, .chatGPTBrowser] {
+            let before = copied.count
+            _ = try await AgentDraftAction.open(recipient).perform(prompt, copy: copy, open: failure)
+            precondition(copied.count == before + 1 && copied.last == prompt)
+        }
+        do {
+            _ = try await AgentDraftAction.open(.chatGPTBrowser).perform(prompt, copy: { _ in
+                throw LibraryFailure("Clipboard unavailable")
+            }, open: { _, _ in preconditionFailure("Copy failed; browser must stay closed") })
+            preconditionFailure("Expected clipboard failure")
+        } catch is LibraryFailure {}
     }
 
     private static func save(_ fields: [String: Any], vault: URL) async throws -> Capture {

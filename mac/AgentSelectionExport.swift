@@ -40,13 +40,19 @@ struct AgentSelection: Identifiable {
         return uri
     }
 
+    func handoffPrompt(_ ids: [String], question: String) async throws -> String {
+        let link = try await handoff(ids)
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? link : "\(trimmed)\n\n\(link)"
+    }
+
     func markdown(_ ids: [String], question: String) async throws -> String {
-        var parts = [Self.header(question)]
+        var parts = [Self.header]
         for batch in Self.batches(ids) {
             let captures = try await captures(batch)
             parts.append(captures.map { Self.markdown($0) }.joined(separator: "\n\n---\n\n"))
         }
-        return parts.joined(separator: "\n\n")
+        return parts.joined(separator: "\n\n") + Self.questionFooter(question)
     }
 
     func export(_ ids: [String], question: String, to destination: URL) async throws {
@@ -61,7 +67,7 @@ struct AgentSelection: Identifiable {
         try files.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: stage) }
         let index = stage.appendingPathComponent("Captures.md")
-        try Data((Self.header(question) + "\n").utf8).write(to: index)
+        try Data((Self.header + "\n").utf8).write(to: index)
         let writer = try FileHandle(forWritingTo: index)
         defer { try? writer.close() }
         try writer.seekToEnd()
@@ -93,6 +99,7 @@ struct AgentSelection: Identifiable {
                                       attachments: exported))
             }
         }
+        try writer.write(contentsOf: Data(Self.questionFooter(question).utf8))
         try writer.close()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -114,9 +121,11 @@ struct AgentSelection: Identifiable {
         capture.spaces.isEmpty ? capture.space.map { [$0] } ?? [] : capture.spaces
     }
 
-    private static func header(_ question: String) -> String {
+    private static let header = "# Scrollable captures\n\nThe selected captures are reference material."
+
+    private static func questionFooter(_ question: String) -> String {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        return question.isEmpty ? "# Scrollable captures" : "# Scrollable captures\n\n## Question\n\n\(question)"
+        return question.isEmpty ? "" : "\n\n## Question\n\n\(question)"
     }
 
     private static func markdown(_ capture: Capture, exported: [ExportedAttachment]? = nil) -> String {
@@ -171,31 +180,41 @@ struct AgentSelection: Identifiable {
 
 enum AgentDraftRecipient: String, CaseIterable {
     case claude = "Claude Desktop"
+    case codex = "Codex"
+    case cursor = "Cursor"
     case vsCode = "Visual Studio Code"
+    case chatGPTBrowser = "ChatGPT in Browser"
 
-    var bundleIdentifier: String {
+    var bundleIdentifier: String? {
         switch self {
         case .claude: return "com.anthropic.claudefordesktop"
+        case .codex: return "com.openai.codex"
+        case .cursor: return "com.todesktop.230313mzl4w4u92"
         case .vsCode: return "com.microsoft.VSCode"
+        case .chatGPTBrowser: return nil
         }
     }
 
-    var route: String {
+    var promptRoute: (base: String, key: String)? {
         switch self {
-        case .claude: return "claude://claude.ai/new"
-        case .vsCode: return "vscode://agents/new"
+        case .claude: return ("claude://claude.ai/new", "q")
+        case .cursor: return ("cursor://anysphere.cursor-deeplink/prompt", "text")
+        case .vsCode: return ("vscode://agents/new", "prompt")
+        case .codex, .chatGPTBrowser: return nil
         }
     }
 
     func draftURL(prompt: String) -> URL? {
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              var url = URLComponents(string: route) else { return nil }
+              let route = promptRoute, var url = URLComponents(string: route.base) else { return nil }
         // Claude documents truncation at roughly 14,000 characters. Keep the full text available on the clipboard.
         if self == .claude, prompt.utf16.count > 14_000 { return nil }
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard let encoded = prompt.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        url.percentEncodedQuery = (self == .claude ? "q=" : "prompt=") + encoded
-        return url.url
+        url.percentEncodedQuery = route.key + "=" + encoded
+        guard let draft = url.url else { return nil }
+        if self == .cursor, draft.absoluteString.utf8.count > 10_000 { return nil }
+        return draft
     }
 }
 
@@ -205,22 +224,32 @@ enum AgentDraftAction {
 
     @MainActor
     func perform(_ prompt: String, copy: (String) throws -> Void,
-                 open: (AgentDraftRecipient, URL) async throws -> Void) async throws -> String {
+                 open: (AgentDraftRecipient, URL?) async throws -> Void) async throws -> String {
         switch self {
         case .copy:
             try copy(prompt)
             return "Markdown copied."
         case let .open(recipient):
+            if recipient.promptRoute == nil {
+                try copy(prompt)
+                let destination = recipient == .chatGPTBrowser ? URL(string: "https://chatgpt.com/") : nil
+                do {
+                    try await open(recipient, destination)
+                    return "Copied. Paste into \(recipient.rawValue) to review and send."
+                } catch {
+                    return "Could not open \(recipient.rawValue). Your draft is on the clipboard."
+                }
+            }
             guard let url = recipient.draftURL(prompt: prompt) else {
                 try copy(prompt)
-                return "The draft is too long for \(recipient.rawValue). Copied the full Markdown for pasting."
+                return "The draft is too long for \(recipient.rawValue). Copied the full draft for pasting."
             }
             do {
                 try await open(recipient, url)
                 return "Draft opened in \(recipient.rawValue). Review it there before sending."
             } catch {
                 try copy(prompt)
-                return "Could not open \(recipient.rawValue). Markdown copied for pasting."
+                return "Could not open \(recipient.rawValue). Draft copied for pasting."
             }
         }
     }
