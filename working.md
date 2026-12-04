@@ -437,3 +437,11 @@ Rust Anything 5.1.1 compared the downloaded Preview 21 helper with build 144. Th
 ## CLI note creation
 
 Build 144 and the Scrollable source build accepted the same multiline Markdown through `capture create --stdin`. They agreed on the derived heading, description, source app and URL, tag, existing Space, Inbox state, and original Markdown returned by Get. Both rejected an unknown Space with exit 3 and `not_found`. The Rust CLI now shares the MCP note validation and write transaction. The complete Rust suite passed 157 tests, and strict Clippy passed. The fixed sample remains **38/52 (73%)**. [CLI creation QA](docs/qa/cli.md#markdown-note-creation)
+
+## Preview 22 release
+
+[Download Preview 22](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.22). The tag points to `d33e357` and includes CLI creation commit `22f59a0`. The production updater found the release from Preview 21 and reported Preview 22 current. The 11,019,502-byte download matched the upload and the published SHA-256 `ad98db20f1f04ca8d8c1974e51b2414cae0a8fb6aad7d68dde42cf723ccca607`. All seven universal executables passed strict signature validation. The downloaded app passed CLI note creation, packaged MCP and local replica tests. Signing is ad hoc.
+
+The complete native fixture suite also passed with the downloaded Preview 21 helper, including all six local folder phases, simulated voice permission and save, WidgetKit snapshots, onboarding, and browser reader recovery. The suite emitted the existing Share enumeration deprecation warning. These fixtures exercise local behavior. The fixed build-144 sample remains **38/52 (73%)**. [Fixed sample](docs/qa/acceptance.md) · [Remaining gaps](docs/coverage.md)
+
+The verified Preview 22 bundle replaced the canonical Preview 21 bundle and occupies 35,796 KiB. The 1,874,160 KiB release scratch, including the old bundle, compiler outputs and disposable vaults, was removed. The prior Preview 21 native QA scratch was also removed. The active Babysitter state and private QA evidence remain.
