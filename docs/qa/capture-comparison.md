@@ -51,3 +51,7 @@ With the task-owned blank TextEdit document frontmost, a session-level Command-S
 A second session shortcut opened the panel again. The accessibility button click returned an error, so N opened the separate **New Note** window. Clicking **Cancel** closed it and left the Library at 0 captures. Library Command-N still opened the five-action popover with Note, Quote, Link, Media, and Record.
 
 The Note control exposed AXButton and AXPress. A native AXPress returned AX error -25200, although the New Note draft opened. A session-level mouse click on the tile also opened a draft. Both were cancelled and the synthetic database contained zero captures. Accessibility clients can observe an error after a successful action.
+
+## Signed Preview 12 Note accessibility action
+
+The global panel's Note control reported role **AXButton**. Listing actions returned 0 with **AXPress**. Performing that native action returned 0 and opened a separate **New Note** window. Clicking **Cancel** closed it. The disposable vault contained zero capture rows at shutdown.

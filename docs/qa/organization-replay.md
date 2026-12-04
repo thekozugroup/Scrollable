@@ -42,3 +42,9 @@ The checked-in organization runner exited 0 against live build 144 and the signe
 The checked-in pin lifecycle runner exited 0. Rust Anything 5.1.1 scored both live build 144 self-replay and the signed Preview 11 candidate 1/1. Fresh Get and pinned-list checks agreed on `false, true, true, false, false`. The projection resolved Space IDs to matching names and confirmed that unrelated capture fields stayed stable.
 
 In a separate disposable vault, MCP Get emitted the Space ID before rename. After the rename, MCP Find accepted that same ID, and MCP Update assigned two archived captures to the renamed Space using `create_spaces: false` for one and `true` for the other. Each readback showed the original Space ID, the renamed membership, and archived triage. Neither update created a Space named after the ID. The original capture retained its ordered memberships and primary Space ID. [Preview 11 read replay](cli.md#preview-11-signed-candidate-replay)
+
+## Preview 12 signed candidate
+
+Rust Anything 5.1.1 ran the checked-in pin lifecycle replay against build 144 and the signed Preview 12 helper from supplied release source `4931e1336fa396a7311569592a7d94f6353f09df`. The reference helper SHA-256 was `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`; the candidate helper SHA-256 was `e5d603c2f12ab075b69d76ee18dd0d5657fd9791bd2284a97b469092413f619d`. Build 144 self-replay and candidate replay each passed 1/1; the runner exited 0.
+
+The projected Get and pinned-list states matched at every step: `false, true, true, false, false`. The selected ID, title, type, note, tag, Space name and active state also matched and stayed stable. The replay used isolated copies of the synthetic vault and its candidate import; it does not establish raw response equality or timestamp equivalence. [Preview 12 read replay](cli.md#preview-12-signed-candidate-replay)

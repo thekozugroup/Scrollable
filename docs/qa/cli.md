@@ -128,3 +128,14 @@ The candidate from source `7ca6a37` reported bundle build 11 and passed strict d
 | Expanded | 4/4 | 4/4 |
 
 The raw reference self-replay also differed in one case. The expanded results establish agreement on the projected behavior. A separate MCP check on the same bundled helper confirmed that an emitted Space ID still selects the intended Space after rename. Archived captures returned `triage: "archived"`, and both `archive` and `archived` accepted as find filters produced the same three matches. [Preview 11 membership and pin checks](organization-replay.md#preview-11-signed-candidate)
+
+## Preview 12 signed-candidate replay
+
+On December 3, 2026, the checked-in read runner used Rust Anything 5.1.1 against build 144 and the signed Preview 12 helper. The supplied release source identifier was `4931e1336fa396a7311569592a7d94f6353f09df`; the candidate app reported bundle build 12 and passed `codesign --verify --deep --strict`. Reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Candidate helper SHA-256: `e5d603c2f12ab075b69d76ee18dd0d5657fd9791bd2284a97b469092413f619d`. The runner used explicit disposable vault copies; the candidate fixture was imported from the synthetic reference copy.
+
+| Replay | Build 144 self-replay | Preview 12 |
+| --- | ---: | ---: |
+| Raw | 4/4 | 0/4 |
+| Expanded | 4/4 | 4/4 |
+
+All four projected digests matched the Preview 9 table: matching find, empty find, one-item list, and get. The runner exited 0. This comparison covers the projected fields only; raw envelopes differ. [Preview 12 pin lifecycle](organization-replay.md#preview-12-signed-candidate)

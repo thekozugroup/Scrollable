@@ -64,3 +64,11 @@ The reference includes trial, purchase, license, and legal controls. Scrollable 
 - Candidate PNG, 1640 × 1160 pixels: `2f9ebae087b674eb81a02ac0ac7bdbde4b5716e7a2390c58616111f140c01525`. The hash records this run and can change with the fixture path or display scale.
 
 The production source is `mac/WelcomeView.swift`. The [fixture](../tests/onboarding_final_fixture.swift) runs after display-sort checks in `scripts/test-preview-mac.sh /absolute/path/to/scrollable`. It verifies the candidate's finish and folder-action positions, visible vault path, and successful and unsuccessful opens. Set `SCROLLABLE_REFERENCE_ONBOARDING_PNG` to a private 820 × 580-point reference PNG to additionally compare finish-action centers. The public runner requires no reference image.
+
+### Signed Preview 12 session shortcut
+
+From a clean preferences home, **Get started** opened **Capture from anywhere**. A session-level Command-Shift-C opened the standalone **Quick Capture** panel. Escape dismissed it, and the lesson showed **Shortcut received**. **Next** advanced to **Set up screen capture**, which reported access off. Continuing without access, skipping AI setup, and confirming the disposable vault opened an empty Library.
+
+### Build 144 tutorial evidence limit
+
+The preserved **Capture from anywhere** screenshot shows the Shift–Command–C lesson, **Try it**, and **Next**. It does not show a shortcut invocation, dismissal, or acknowledgment. The following screen was also preserved, but the evidence does not establish that it was reached after invoking the shortcut. The mounted app has already completed onboarding, and no supported disposable onboarding profile was verified. The paired shortcut check remains open. The signed Preview 12 result above covers invocation, dismissal, acknowledgment, and progression in Scrollable.

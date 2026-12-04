@@ -17,3 +17,19 @@ Using three synthetic captures, create a two-item stack, add the third and check
 ## Unknowns
 
 Build 144 has not been measured for these actions, initial member order, multi-space membership, selection behavior on collapsed stacks, persistence across restart, undo, confirmation text, or interaction with Trash. The guide does not resolve those details. Post-derived stacks and automatic media grouping are outside this oracle. A dedicated GUI lease and synthetic vault would be needed for version-specific confirmation.
+
+## Build 144 native promotion
+
+Starting from 0 active captures, 14 synthetic Trash entries, and no Spaces, two short test notes were saved through the native Note editor. Selecting both with Command-A exposed **Create stack** under **Actions for 2 selected captures**. It immediately created an **Untitled stack** containing both notes, without a naming sheet.
+
+The stack context menu exposed **Rename stack**, **Add to space**, **Promote to space**, **Delete stack (keep items)**, and **Delete stack & items**. **Promote to space** immediately created **New space** and showed “Promoted to space New space.” There was no naming sheet. The stack disappeared from Library and its captures appeared as individual items. Opening **New space** showed both captures and **Sort. Newest first**. Named-stack promotion was not tested.
+
+Only the two newly created captures were moved to recoverable Trash. The empty **New space** deletion prompt said captures would stay in the Library. The prompt was canceled, leaving the empty test Space.
+
+### Named promotion and duplicate default name
+
+In a follow-up build 144 run, **Rename stack** opened an inline **Stack name…** field with **Cancel** and **Save**. Return saved **QA Garnet Opal Stack 144**. **Promote to space** immediately created a Space with that exact name and both captures. Library still had two individual items and the stack disappeared.
+
+Regrouping those same two captures and promoting the unnamed stack while the first empty **New space** still existed created a **second Space also named New space**. The sidebar simultaneously showed the original empty Space, the named Space with two captures, and the new duplicate with two captures. The Library total stayed at two. This preserved membership in the named Space.
+
+The two follow-up notes moved to recoverable Trash. All three empty task-created Spaces, including the original from the prior run, were removed through native confirmation. Final UI showed **No spaces yet**, Library **0 items**, and Trash **18**.
