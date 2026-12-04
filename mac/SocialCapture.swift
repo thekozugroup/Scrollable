@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import SwiftUI
 
 struct SocialCapture: Identifiable {
@@ -94,6 +95,10 @@ struct SocialCapture: Identifiable {
             }
             guard count > 0 else { throw LibraryFailure("A photo was empty.") }
             try output.write(contentsOf: data)
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(source) > 0,
+                  CGImageSourceGetStatus(source) == .statusComplete else {
+                throw LibraryFailure("A downloaded photo could not be read.")
+            }
             bytesLeft -= count
             files.append(["path": file.path, "kind": "image"])
         }
@@ -147,6 +152,15 @@ struct SocialCaptureReview: View {
                 if result.reused > 0 && result.added > 0 { Text("\(result.reused) already saved.") }
             } else {
                 Text("\(capture.photos.count) \(capture.photos.count == 1 ? "photo" : "photos") available.")
+                DisclosureGroup("Photo URLs") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(capture.photos, id: \.self) { photo in
+                                Text(photo.absoluteString).lineLimit(2).textSelection(.enabled)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: 140)
+                }
             }
             if operation != nil { ProgressView().controlSize(.small) }
             if let error { Text(error).foregroundStyle(.red) }

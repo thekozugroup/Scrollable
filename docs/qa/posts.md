@@ -52,3 +52,9 @@ The result is `{post_id, stack_id, capture_ids, added, reused}`. `post_id` is a 
 An immediate SQLite transaction commits identity, captures and stack membership together. The files are synced before the transaction and staged files are cleaned on handled failure. A hard process termination before commit can leave unreferenced managed files, as with other single-file saves. Retry remains safe at the database level.
 
 The private tables are provisioned atomically on first use and do not consume a `user_version` migration slot. A database backup preserves both the index and stack. Replica and CSV transport the captures through their existing pathways, but neither transports stack membership or the social identity index. Recapturing a copied post in those vaults may therefore create duplicates. Cross-device stack and post identity reconciliation is outside this local RPC.
+
+## Chromium to macOS review
+
+The Chromium popup can inspect the active, user-selected X permalink and offer a separate photo review. The native sheet takes the canonical post and an ordered list of allowed CDN photo URLs. It offers **Save Link** and **Save Photos** and makes a CDN request only after Save Photos. Downloading uses an ephemeral session without cookies or redirects. The app limits each file to 32 MiB, the entire post to 128 MiB, and hands the Rust helper a batch of files in one private task directory. Normal link capture is always available.
+
+Synthetic fixtures cover browser discovery, dispatch and encoding, native route validation, and the Rust batch's ordered storage, replay, rollback, local backup recovery and filesystem boundaries. Live Chromium handoff, authentic X markup and CDN downloads, site video, Safari social inspection and the original grouped social flow remain open.
