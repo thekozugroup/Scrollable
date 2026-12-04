@@ -34,6 +34,16 @@ impl Record {
         for field in ["name", "area", "color", "icon"] {
             ensure!(self.fields.contains_key(field), "incomplete Space record");
         }
+        if let Some(area_id) = self.fields.get("area_id") {
+            ensure!(
+                area_id.clock == self.fields["area"].clock,
+                "Area assignment clocks differ"
+            );
+            ensure!(
+                area_id.value.is_some() == self.fields["area"].value.is_some(),
+                "incomplete Area assignment"
+            );
+        }
         for (key, property) in &self.fields {
             ensure!(
                 (1..=9_007_199_254_740_991).contains(&property.clock),
@@ -48,7 +58,8 @@ impl Record {
                     v.len() <= 128 && !v.chars().any(char::is_control),
                     "invalid Space appearance"
                 ),
-                ("area" | "color" | "icon", None) | ("deleted", Some("1")) => (),
+                ("area_id", Some(v)) => ensure!(valid_id(v), "invalid Area identity"),
+                ("area" | "area_id" | "color" | "icon", None) | ("deleted", Some("1")) => (),
                 _ => anyhow::bail!("invalid Space property"),
             }
         }
@@ -56,7 +67,17 @@ impl Record {
     }
 }
 
-fn merge(fields: &mut Fields, other: Fields) {
+fn merge(fields: &mut Fields, mut other: Fields) {
+    if let (Some(area), Some(area_id)) = (other.remove("area"), other.remove("area_id")) {
+        let replace = fields
+            .get("area")
+            .zip(fields.get("area_id"))
+            .is_none_or(|(old_area, old_id)| (&area, &area_id) > (old_area, old_id));
+        if replace {
+            fields.insert("area".into(), area);
+            fields.insert("area_id".into(), area_id);
+        }
+    }
     for (key, property) in other {
         fields
             .entry(key)
@@ -91,8 +112,18 @@ fn read_remote(folder: &Path, counts: &mut Counts) -> Result<Catalog> {
                 bytes.len() as u64 <= MAX_SPACE_RECORD && digest(&bytes) == hash,
                 "invalid Space record bytes"
             );
-            let record: Record = serde_json::from_slice(&bytes)?;
+            let mut record: Record = serde_json::from_slice(&bytes)?;
             record.validate()?;
+            if !record.fields.contains_key("area_id") {
+                let area = &record.fields["area"];
+                record.fields.insert(
+                    "area_id".into(),
+                    Property {
+                        clock: area.clock,
+                        value: area.value.as_ref().map(|name| digest(name.as_bytes())),
+                    },
+                );
+            }
             Ok(record)
         };
         match read() {
@@ -167,7 +198,30 @@ fn display_spaces(catalog: &Catalog) -> BTreeMap<&str, DisplaySpace> {
 }
 
 fn materialize(tx: &Transaction<'_>, catalog: &Catalog) -> Result<()> {
-    let wanted = display_spaces(catalog);
+    let mut wanted = display_spaces(catalog);
+    for (id, space) in &mut wanted {
+        let fields = &catalog[*id];
+        let area_id = fields
+            .get("area_id")
+            .and_then(|p| p.value.clone())
+            .or_else(|| {
+                if fields.contains_key("area_id") {
+                    None
+                } else {
+                    space.area.as_ref().map(|name| digest(name.as_bytes()))
+                }
+            });
+        space.area = match area_id {
+            Some(id) => tx
+                .query_row(
+                    "SELECT name FROM area_replica_lifetimes WHERE id=? AND deleted=0",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?,
+            None => None,
+        };
+    }
     let current = {
         let mut query = tx.prepare("SELECT sync_id,name,area,color,icon FROM spaces")?;
         let rows = query.query_map([], |r| {
@@ -206,9 +260,6 @@ fn materialize(tx: &Transaction<'_>, catalog: &Catalog) -> Result<()> {
         if current.get(id) == Some(&space) {
             continue;
         }
-        if let Some(area) = &space.area {
-            tx.execute("INSERT OR IGNORE INTO areas(name) VALUES (?)", [area])?;
-        }
         if current.contains_key(id) {
             tx.execute(
                 "UPDATE spaces SET name=?,area=?,color=?,icon=? WHERE sync_id=?",
@@ -240,12 +291,48 @@ pub(super) fn sync(db: &Connection, root: &Path, channel: &str, counts: &mut Cou
 
     let remote = read_remote(&folder, counts)?;
     let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    for fields in remote.values() {
+        if let (Some(area), Some(area_id)) = (
+            fields.get("area").and_then(|p| p.value.as_deref()),
+            fields.get("area_id").and_then(|p| p.value.as_deref()),
+        ) {
+            if area_id == digest(area.as_bytes()) {
+                tx.execute(
+                    "INSERT OR IGNORE INTO area_replica_lifetimes(id,name) VALUES (?,?)",
+                    params![area_id, area],
+                )?;
+                tx.execute(
+                    "UPDATE space_replica_control SET applying=1 WHERE singleton=1",
+                    [],
+                )?;
+                tx.execute("INSERT OR IGNORE INTO areas(name) SELECT name FROM area_replica_lifetimes WHERE id=? AND deleted=0", [area_id])?;
+                tx.execute(
+                    "UPDATE space_replica_control SET applying=0 WHERE singleton=1",
+                    [],
+                )?;
+            }
+        }
+    }
     let mut local = read_local(&tx)?;
     for (id, fields) in &remote {
         let row = local.entry(id.clone()).or_default();
         let mut changed = false;
+        let area_wins =
+            fields
+                .get("area")
+                .zip(fields.get("area_id"))
+                .is_some_and(|(area, area_id)| {
+                    row.get("area")
+                        .zip(row.get("area_id"))
+                        .is_none_or(|(old_area, old_id)| (area, area_id) > (old_area, old_id))
+                });
         for (key, value) in fields {
-            if row.get(key).is_none_or(|old| value > old) {
+            let replace = if key == "area" || key == "area_id" {
+                area_wins
+            } else {
+                row.get(key).is_none_or(|old| value > old)
+            };
+            if replace {
                 tx.execute(
                     "INSERT INTO space_replica_properties(id,field,clock,value) VALUES (?,?,?,?)
                     ON CONFLICT(id,field) DO UPDATE SET clock=excluded.clock,value=excluded.value",
