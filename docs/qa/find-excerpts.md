@@ -36,3 +36,7 @@ The CLI ran ten queries with and without context. MCP ran the same queries at al
 | MCP Find | 3/30 | 30/30 |
 
 A vault written by the released Preview 74 helper upgraded from schema 24 and returned its previously unindexed highlight text and quotation. Deleting the highlight cleared its match while preserving the title match. The fixed sample is unchanged. Build 144 also found an internal substring in a highlight quotation. Scrollable still uses word-prefix matching, and the comparison did not establish parity for full annotation detail objects.
+
+### Follow-up on internal substrings
+
+In a separate synthetic vault, Build 144 found an internal substring of a title and a different capture body. It also matched across a period and preserved accents in lexical matching. After adding six solid-color PNGs, unquoted `yellow` returned two yellow-toned images labeled Color. Quoted `"yellow"` returned four notes containing that word in their title or body, including within a larger word. The exact hash-prefixed hex query returned one image, while the same hex digits without the hash returned zero. Named colors `red`, `blue`, `navy`, `gray`, and `grey` also returned color matches. Adding `fixture-3` to `yellow` narrowed the result to the one image with that filename. Rebuilding the reference index preserved the earlier lexical observations. The complete named-color vocabulary, color distance thresholds, and handling of multiple color terms need further comparison.

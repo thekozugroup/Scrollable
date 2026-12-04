@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 74 | Next verification |
+| Area | Preview 75 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1062,3 +1062,11 @@ The 13,364,596-byte release matched a separate GitHub download and published SHA
 The independent GitHub download matched the uploaded 13,375,637-byte universal ZIP and published SHA-256 `0b169b43cf2368d738c56540a7a73c6c5e40634e0cdd515408f310896c6912b0`. All seven universal executables passed strict verification. Rust passed 209 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,868 KiB and has three registered extensions. CleanOS verified removal of the synthetic vaults, build outputs, test scripts, duplicate downloads, and superseded bundle. Available space increased by 2,015,420 KiB between the checks immediately before and after removal.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Comment search is outside the fixed sample. Spherical e-means remains queued after Build 144 parity. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 75 saved highlights in search
+
+[Download Preview 75](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.75). Commit `132013b` indexes highlight quotations and attached notes for the Library, CLI and MCP. The packaged helper matched 20/20 CLI and 30/30 MCP Find projections against Build 144. A synthetic vault written by Preview 74 kept the original annotation and found it by quotation after migration. Deleting the highlight removed its match. Median warm MCP highlight search took 0.634 ms in Preview 75 and 5.023 ms in Build 144. [Find QA](docs/qa/find-excerpts.md#saved-highlights-in-preview-75) · [Performance](docs/qa/performance.md#saved-highlight-find-in-preview-75)
+
+The independent GitHub download matched the uploaded 13,376,012-byte ZIP and published SHA-256 `803b486bf3897be338a893d2720e21aa1afbf6c99ef6a6d841f46a8aaaabefe4`. All seven universal executables passed strict verification. Rust passed 209 tests with three ignored. Strict Clippy, packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,868 KiB and has three registered extensions. CleanOS verified removal of the test vaults, build outputs, release copies and superseded bundle. Available space increased by 2,270,848 KiB between the checks immediately before and after cleanup.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Highlight search is outside the fixed sample. The follow-up verified that Build 144 treats an unquoted named color as an image filter even when combined with a filename term. Its quoted form searches literal text. Internal-substring matching and the exact color behavior remain open. The publisher's legacy endpoints still returned HTTP 429. [Query comparison](docs/qa/find-excerpts.md#follow-up-on-internal-substrings) · [Legacy fixtures](docs/qa/tooling-and-migration.md#legacy-fixture-availability) · [Acceptance sample](docs/qa/acceptance.md)

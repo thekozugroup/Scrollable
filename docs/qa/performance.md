@@ -138,3 +138,14 @@ Each packaged helper used a separate, equivalent one-note vault and a persistent
 | Comment term, one result in Build 144 and Preview 74 | 4.482 / 4.802 | 0.114 / 0.129 (zero results) | 0.600 / 0.686 |
 
 The body query measures the effect of returning comment text in an ordinary Find excerpt. These values describe warm one-result queries. [Projection evidence](find-excerpts.md#saved-comments-in-preview-74)
+
+## Saved highlight Find in Preview 75
+
+Each helper used its own copy of a one-note vault with two ordinary comments and two highlights. The test kept the MCP process open and timed serialization through response parsing for 51 context requests per term, after ten warm-ups. Values report median / 95th percentile in milliseconds.
+
+| Query | Build 144 | Preview 74 | Preview 75 |
+| --- | ---: | ---: | ---: |
+| Ordinary comment term, one result | 4.920 / 5.234 | 0.657 / 0.819 | 0.635 / 0.773 |
+| Highlight quote term | 5.023 / 5.428 | 0.121 / 0.138 (zero results) | 0.634 / 0.720 |
+
+These are warm one-capture workloads. [Projection evidence](find-excerpts.md#saved-highlights-in-preview-75)
