@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 82 | Next verification |
+| Area | Preview 83 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1130,3 +1130,11 @@ The independent 13,508,777-byte release download matched SHA-256 `2199a00c2f3d52
 The 13,522,267-byte GitHub download matched SHA-256 `b11a096127ebba7c4816d6e19f7c10f466fbc5dfa2b54be38d2906154d6dbcf8`. Seven universal executables passed strict ad-hoc verification. Rust passed 215 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app occupies 45,452 KiB and its three extensions registered. CleanOS verified removal of the disposable builds, vaults, scripts, release files, and superseded local app. Available space increased by 2,046,220 KiB between cleanup checks.
 
 **Fixed sample 39/52 (75%).** The new Find cases fall outside that sample. Prioritize native first-run, capture, and agent handoff implementation and paired verification. Defer broad performance testing until the bulk of feature work is complete. Live widget, signed updater, and physical iCloud checks still need the required signing or devices. E-Means remains scheduled after parity. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 83 native Copy Hint placement
+
+[Download Preview 83](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.83). Commit `f1b09b9` adds Notch and Floating popup placements. Accepted Copy Hint files and images go to Inbox with a Space selected. The fixture exercised the borderless Notch panel, placement geometry, clipboard eligibility, and a file save through the downloaded Rust helper. It verified the exact managed bytes and Inbox placement. The fixture directly invoked the accept action. [Copy Hint QA](docs/qa/copy-hint.md#preview-83-placement-and-inbox-routing)
+
+Build 144 showed a 419 × 32 point notch hint for a synthetic text copy. The reference vault backup confirmed the saved Inbox note and its full text. The clipboard and Notch preference were restored, and the synthetic note was moved to recoverable Trash. The Library returned to zero active items. Floating popup bounds, same-payload live shortcut comparison, and Drop to Capture remain open.
+
+The 13,537,819-byte public archive matched the independent download and SHA-256 `bba6b6f7a6769659ea3a3b7648cbe7a55bf1d74d1bac2f6b27620874daae285f`. Seven universal executables passed strict ad-hoc verification. Packaged MCP and local replica smoke checks passed. All three extensions registered at the 45,520 KiB canonical app. CleanOS removed the temporary harnesses, builds, backup, vaults, archives, and superseded app. Available space increased by 1,563,892 KiB between cleanup checks. **Fixed sample 39/52 (75%).** This Copy Hint check is outside the sample. [Acceptance sample](docs/qa/acceptance.md)
