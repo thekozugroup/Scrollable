@@ -3,7 +3,21 @@ import Foundation
 
 @main
 struct AIProviderFixtures {
-    static func main() throws {
+    static func main() async throws {
+        precondition(AIProvider.anthropic.displayName == "Claude")
+        var saved: [(AIProvider, String)] = []
+        for provider in AIProvider.allCases {
+            try await provider.connect(model: "fixture-model", credential: " fixture-key ", verify: { actual, model, key in
+                precondition(actual == provider && model == "fixture-model" && key == "fixture-key")
+            }, save: { saved.append(($0, $1)) })
+        }
+        precondition(saved.count == 4 && saved.allSatisfy { $0.0.requiresKey && $0.1 == "fixture-key" })
+        do {
+            try await AIProvider.openAI.connect(model: "fixture-model", credential: "fixture-key", verify: { _, _, _ in
+                throw AIError("synthetic failure")
+            }, save: { _, _ in preconditionFailure("must not save after failed verification") })
+            preconditionFailure("failed verification must fail")
+        } catch {}
         let fixture = CaptureAIRequest(id: "hidden-capture-id", title: "Synthetic title", body: "Synthetic body",
                                        spaces: ["Inbox", "Research"])
         let reply = #"{"title":"Revised","summary":"Short summary","tags":["fixture"],"space":"Research"}"#

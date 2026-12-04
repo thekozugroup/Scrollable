@@ -10,6 +10,33 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var requiresKey: Bool { self != .ollama }
+    var displayName: String { self == .anthropic ? "Claude" : rawValue }
+
+    func connect(model: String, credential: String,
+                 verify: (AIProvider, String, String) async throws -> Void,
+                 save: (AIProvider, String) throws -> Void) async throws {
+        let key = credential.trimmingCharacters(in: .whitespacesAndNewlines)
+        if requiresKey && (key.isEmpty || !key.utf8.allSatisfy({ $0 >= 33 && $0 <= 126 })) {
+            throw AIError("Enter an API key without spaces or line breaks.")
+        }
+        try await verify(self, model, key)
+        if requiresKey { try save(self, key) }
+    }
+
+    func verifyConnection(model: String, credential: String) async throws {
+        if self == .ollama {
+            _ = try await send(model: model, question: "Reply OK.", sources: [])
+            return
+        }
+        let request = try request(model: model, key: credential, question: "Reply OK.", sources: [])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForResource = 90
+        let session = URLSession(configuration: configuration, delegate: AIRequestDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        _ = try answer(await fetch(request, via: session))
+    }
 
     var destination: String {
         switch self {

@@ -62,7 +62,7 @@ struct ScrollableSettings: View {
                         AIActionSettings()
                         CaptureWritingSettings()
                     }.formStyle(.grouped)
-                case "providers": AISettings(includeActions: false)
+                case "providers": ProviderSettings()
                 case "capture":
                     Form {
                         CopyHintSettings()
@@ -142,6 +142,114 @@ struct AIActionSettings: View {
         Toggle("Enable Capture AI Actions", isOn: $captureAIEnabled)
         Text("Review the selected capture and provider before each request. Apply only the suggestions you select.")
             .foregroundStyle(.secondary)
+    }
+}
+
+private struct ProviderSettings: View {
+    @AppStorage("assistant.provider") private var active = AIProvider.openAI
+    @AppStorage("assistant.model") private var activeModel = ""
+    @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
+    @State private var selected: AIProvider?
+
+    private var configurations: [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: configurationData)) ?? [:]
+    }
+
+    var body: some View {
+        Form {
+            Picker("Active provider", selection: Binding(get: { active }, set: { provider in
+                guard provider != active else { return }
+                active = provider
+                activeModel = configurations[provider.rawValue] ?? ""
+            })) {
+                ForEach(AIProvider.allCases) { Text($0.displayName).tag($0) }
+            }
+            TextField("Active model ID", text: $activeModel)
+            ForEach(AIProvider.allCases) { provider in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(provider.displayName)
+                        Text(provider.requiresKey ? "Uses an API key" : "Runs models on this Mac")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if configurations[provider.rawValue] != nil { Text("Previously connected").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Button("Connect…") { selected = provider }
+                }
+            }
+            Text("Sent content goes to the provider. Keys stay in your Keychain.")
+                .foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+        .sheet(item: $selected) { provider in
+            ProviderConnectionSheet(provider: provider,
+                initialModel: configurations[provider.rawValue] ?? (provider == active ? activeModel : ""),
+                connected: { model in
+                    var updated = configurations
+                    updated[provider.rawValue] = model
+                    configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData
+                    if provider == active { activeModel = model }
+                }, removed: {
+                    var updated = configurations
+                    updated.removeValue(forKey: provider.rawValue)
+                    configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData
+                })
+        }
+    }
+}
+
+private struct ProviderConnectionSheet: View {
+    let provider: AIProvider
+    let connected: (String) -> Void
+    let removed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: String
+    @State private var key = ""
+    @State private var status: String?
+    @State private var connecting = false
+
+    init(provider: AIProvider, initialModel: String, connected: @escaping (String) -> Void, removed: @escaping () -> Void) {
+        self.provider = provider
+        self.connected = connected
+        self.removed = removed
+        _model = State(initialValue: initialModel)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Connect \(provider.displayName)").font(.title2.bold())
+            Text(provider.requiresKey ? "Connect sends a test request before saving your key." : "Connect tests a local model at localhost:11434.")
+            TextField("Model ID", text: $model)
+            if provider.requiresKey {
+                SecureField("API key", text: $key)
+                Button("Remove Saved Key") {
+                    do { try provider.removeKey(); removed(); status = "Saved key removed." }
+                    catch { status = "Could not remove the saved key." }
+                }.disabled(connecting)
+            }
+            if let status { Text(status).foregroundStyle(.secondary) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.disabled(connecting)
+                Button(connecting ? "Connecting…" : "Connect") {
+                    connecting = true
+                    Task {
+                        do {
+                            try await provider.connect(model: model, credential: key,
+                                verify: { try await $0.verifyConnection(model: $1, credential: $2) },
+                                save: { try $0.saveKey($1) })
+                            key = ""
+                            connected(model)
+                            status = "Connected."
+                        } catch {
+                            status = "Could not connect. Check the model, credential, and connection."
+                        }
+                        connecting = false
+                    }
+                }.disabled(connecting || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (provider.requiresKey && key.isEmpty))
+            }
+        }
+        .padding(24).frame(width: 440)
     }
 }
 
