@@ -4,7 +4,7 @@ A local inspiration library for macOS. Save references, group them into spaces, 
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
-[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.7). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
+[Download the universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.8). The app is ad-hoc signed. Apple notarization and complete Resurf parity are pending.
 
 ## Build and open
 
@@ -19,7 +19,7 @@ The script builds for the current Mac architecture, bundles the Rust helper, and
 
 For an existing Resurf 2.x vault, choose **Settings → Data → Resurf 2.x vault** and preview the extracted folder. Review [supported records and import limits](docs/resurf-vault-import.md).
 
-On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 7 upgrades the vault schema and writes a new timestamp field in replica records.
+On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 8 upgrades the vault to schema 13. A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. Standalone empty Areas stay local. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
 
 ## Give an agent context
 

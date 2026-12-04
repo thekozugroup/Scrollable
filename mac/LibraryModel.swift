@@ -80,16 +80,47 @@ enum VaultRPC {
     }
 }
 
+enum LibrarySort: String, CaseIterable {
+    case relevance, newest, oldest, updated, oldestUpdated = "updated_asc"
+    case opened, oldestOpened = "opened_asc", title, titleDescending = "title_desc", shuffle
+
+    var label: String {
+        switch self {
+        case .relevance: "Best Match"
+        case .newest: "Newest First"
+        case .oldest: "Oldest First"
+        case .updated: "Recently Updated"
+        case .oldestUpdated: "Least Recently Updated"
+        case .opened: "Recently Opened"
+        case .oldestOpened: "Least Recently Opened"
+        case .title: "Title (A–Z)"
+        case .titleDescending: "Title (Z–A)"
+        case .shuffle: "Random"
+        }
+    }
+}
+
 @MainActor
 final class LibraryModel: ObservableObject {
     @Published var items: [Capture] = []
     @Published var spaces: [String] = []
+    private(set) var spaceDragLibrary = UUID()
     @Published private(set) var spaceCounts: [String: Int] = [:]
     @Published var tags: [String] = []
     @Published var areas: [String] = []
     @Published var spaceAreas: [String: String] = [:]
     @Published var spaceAppearance: [String: SpaceAppearance] = [:]
-    @Published var query = "" { didSet { if oldValue != query { scheduleRefresh() } } }
+    @Published var query = "" {
+        didSet {
+            guard oldValue != query else { return }
+            if Self.isSearching(oldValue) != Self.isSearching(query) {
+                searchSort = nil
+                searchSortBeforeShuffle = nil
+                searchShuffleSeed = nil
+            }
+            scheduleRefresh()
+        }
+    }
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
@@ -98,8 +129,72 @@ final class LibraryModel: ObservableObject {
     @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
     @Published var createdSince: Int? { didSet { if oldValue != createdSince { scheduleRefresh() } } }
-    @Published var sort = "relevance" { didSet { if oldValue != sort { scheduleRefresh() } } }
-    @Published var shuffleSeed = 0 { didSet { if oldValue != shuffleSeed { scheduleRefresh() } } }
+    @Published private var browseSort: LibrarySort = .newest
+    @Published private var searchSort: LibrarySort?
+    @Published private var browseShuffleSeed = 0
+    @Published private var searchShuffleSeed: Int?
+    var shuffleSeed: Int { Self.isSearching(query) ? searchShuffleSeed ?? browseShuffleSeed : browseShuffleSeed }
+    private var browseSortBeforeShuffle: LibrarySort?
+    private var searchSortBeforeShuffle: LibrarySort?
+
+    private static func isSearching(_ query: String) -> Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var sort: LibrarySort {
+        get { Self.isSearching(query) ? searchSort ?? .relevance : browseSort }
+        set {
+            guard newValue != sort else { return }
+            if Self.isSearching(query) {
+                searchSort = newValue
+            } else {
+                browseSort = newValue
+            }
+            scheduleRefresh()
+        }
+    }
+
+    var availableSorts: [LibrarySort] {
+        LibrarySort.allCases.filter { $0 != .relevance || Self.isSearching(query) }
+    }
+
+    func shuffleCaptures() {
+        let previousSort = sort
+        if previousSort != .shuffle {
+            if Self.isSearching(query) {
+                searchSortBeforeShuffle = previousSort
+            } else {
+                browseSortBeforeShuffle = previousSort
+            }
+        }
+        let seed = Int.random(in: 1...Int(Int32.max))
+        let nextSeed = seed == shuffleSeed ? seed % Int(Int32.max) + 1 : seed
+        if Self.isSearching(query) {
+            searchShuffleSeed = nextSeed
+        } else {
+            browseShuffleSeed = nextSeed
+        }
+        if previousSort == .shuffle { scheduleRefresh() } else { sort = .shuffle }
+    }
+
+    func undoShuffle() {
+        guard sort == .shuffle else { return }
+        if Self.isSearching(query) {
+            sort = searchSortBeforeShuffle ?? .relevance
+            searchSortBeforeShuffle = nil
+        } else {
+            sort = browseSortBeforeShuffle ?? .newest
+            browseSortBeforeShuffle = nil
+        }
+    }
+    func resetSortForNavigation() {
+        browseSort = .newest
+        searchSort = Self.isSearching(query) ? .newest : nil
+        browseSortBeforeShuffle = nil
+        searchSortBeforeShuffle = nil
+        scheduleRefresh()
+    }
+
     @Published private(set) var scopeCounts: [String: Int] = [:]
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
@@ -141,6 +236,8 @@ final class LibraryModel: ObservableObject {
             catch { throw LibraryFailure("Could not clear widget data: \(error.localizedDescription)") }
             incomingID = nil
         }
+        if vault != url { resetSortForNavigation() }
+        spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
@@ -153,7 +250,7 @@ final class LibraryModel: ObservableObject {
         let target = vault
         do {
             _ = try await VaultRPC.call("record_open", ["id": id], vault: target)
-            if vault == target && ["opened", "opened_asc"].contains(sort) { refresh() }
+            if vault == target && [.opened, .oldestOpened].contains(sort) { refresh() }
         } catch {
             if vault == target && !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -185,7 +282,7 @@ final class LibraryModel: ObservableObject {
     }
 
     var captureFilter: [String: String] {
-        var filter = ["scope": scope, "sort": sort, "seed": String(shuffleSeed)]
+        var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
         filter["space"] = space
         filter["tag"] = tag
@@ -274,6 +371,7 @@ final class LibraryModel: ObservableObject {
     }
 
     struct SpaceAppearance: Decodable {
+        let id: String?
         let name: String
         let color: String?
         let icon: String?
@@ -303,8 +401,20 @@ final class LibraryModel: ObservableObject {
     }
 
     func addArea(_ name: String) { change("add_area", ["name": name]) }
-    func setSpaceArea(_ space: String, _ area: String?) {
-        change("add_space", ["name": space, "area": area as Any? ?? NSNull()])
+    func moveSpace(id: String, to area: String?) {
+        let target = vault
+        let library = spaceDragLibrary
+        Task {
+            do {
+                _ = try await VaultRPC.call("move_space", ["id": id, "area": area as Any? ?? NSNull()], vault: target)
+                if library == spaceDragLibrary { refresh() }
+            } catch {
+                if library == spaceDragLibrary {
+                    self.error = error.localizedDescription
+                    refresh()
+                }
+            }
+        }
     }
     func renameSpace(_ old: String, _ new: String) {
         let wasSelected = space == old

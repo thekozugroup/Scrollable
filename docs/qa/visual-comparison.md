@@ -17,9 +17,27 @@ The prior native QA documented an empty Library at 1280 × 800 points with a 220
 
 ## Captures needed from the parent
 
-- Capture both apps at the same 1280 × 800-point window size, 2× scale and appearance, in empty Starred with inspector closed. Record build and zoom settings. This separates responsive effects from actual geometry differences.
+- Empty Starred was compared at matching dimensions in the follow-up below. A live candidate capture would add native window chrome evidence.
 - Capture both empty Library views under the same conditions, with no selection and the same inspector visibility, to check the documented empty-library action and layout.
 - Capture both with a comparable synthetic note selected, inspector open, matching window dimensions and comparable space/tag state. Include the complete inspector at the top and a second capture after scrolling to the bottom if necessary.
 - Capture the Display popover in each app from the same library state if comparing layout options and control spacing.
 
 The publisher's [Mac navigation guide](https://resurf.so/guides/mac-navigation) describes the three-pane structure and sidebar destinations; its [layout guide](https://resurf.so/guides/layouts) describes the bottom Display control. These current public guides are supplementary and are not evidence of build-144 pixel geometry.
+
+## Empty Starred at matched dimensions
+
+The follow-up compares the retained build 144 window with production `LibraryView` mounted in an unordered, nonactivating panel. Both images are 2560 × 1600 pixels at 2× (1280 × 800 points). Scrollable uses light appearance, an empty synthetic vault, isolated defaults and a closed inspector. Its render excludes native titlebar and window chrome. The reference has one unstarred capture, so sidebar counts differ.
+
+| Visible geometry in points | Build 144 | Scrollable |
+| --- | --- | --- |
+| Sidebar outer edge | x = 224 | x = 224, including 4-point resize strip |
+| Toolbar divider | y = 52 | y = 52 |
+| Toolbar title and count, OCR bounds | x ≈ 716, y ≈ 19, 69 × 19 | x ≈ 714, y ≈ 20, 74 × 13 |
+| Empty icon and text, combined visible bounds | x ≈ 633, y ≈ 357, 238 × 94 | x ≈ 663, y ≈ 356, 178 × 95 |
+| Empty block center | x ≈ 752, y ≈ 404 | x ≈ 752, y ≈ 403 |
+
+The empty-state width reflects different copy and icon artwork. The heading is about three points higher in Scrollable, and the helper text starts at the same height. The reference groups more actions at top right. Both footers now show separate Sort and Display icons. Scrollable uses the Sort menu for ordering and the Display popover for layout. The retained evidence shows the closed controls. It does not establish the reference popover contents. The earlier extra toolbar row and missing explanation are absent in the current candidate.
+
+The retained populated Grid evidence at 1280 × 800 and 1728 × 1009 already places the first cover at x = 256, y = 84.5 in both apps. The new empty-state comparison supports retaining the shared sidebar, header, and content insets. No geometry correction was indicated.
+
+The reference-independent `tests/starred_render_fixture.swift` compiles with the same production source list as the Settings fixture, excluding the app entry point. Run its executable with an output PNG argument and `SCROLLABLE_VAULT` set to a disposable path. It checks the unordered panel dimensions and visible empty-state heading and guidance. The optional image arguments print comparison measurements. The side-by-side image is retained privately.

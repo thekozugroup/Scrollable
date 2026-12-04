@@ -76,6 +76,9 @@ SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight"
 
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
 
+run_fixture display_sort_fixtures "${sources[@]}"
+SCROLLABLE_VAULT="$work/sort-vault" "$work/display_sort_fixtures"
+
 run_fixture copy_hint_fixtures "${sources[@]}"
 "$work/copy_hint_fixtures"
 "${swift[@]}" "$root/mac-preview/PreviewMain.swift" -o "$work/scrollable-preview"

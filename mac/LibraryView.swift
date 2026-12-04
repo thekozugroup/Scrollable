@@ -29,6 +29,7 @@ struct LibraryView: View {
     @State private var directory: Directory?
     @State private var showingTagBrowser = false
     @State private var collapsedAreas: Set<String> = []
+    @State private var targetedSpaceArea: String?
     @State private var peeking = false
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
@@ -46,7 +47,7 @@ struct LibraryView: View {
     @State private var dateFilter: Int?
     @State private var aiCapture: Capture?
     @State private var inboxPreviewVisible = true
-    @State private var inspectorVisible = true
+    @State private var inspectorVisible: Bool
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
     @State private var dragStart: Double?
@@ -57,6 +58,11 @@ struct LibraryView: View {
     @State private var spaceName = ""
     @State private var spaceColor = ""
     @State private var spaceIcon = ""
+
+    init(model: LibraryModel, inspectorVisible: Bool = true) {
+        self.model = model
+        _inspectorVisible = State(initialValue: inspectorVisible)
+    }
 
     private struct Destination: Equatable {
         var scope = "all"
@@ -447,7 +453,7 @@ struct LibraryView: View {
                     .padding(.top, 32)
                 }
                 ForEach(model.spaces.filter { model.spaceAreas[$0] == nil }, id: \.self) { space in
-                    spaceRow(space)
+                    spaceRow(space, sidebar: true)
                 }
                 ForEach(model.areas, id: \.self) { area in
                     DisclosureGroup(isExpanded: Binding(
@@ -458,10 +464,30 @@ struct LibraryView: View {
                         }
                     )) {
                         ForEach(model.spaces.filter { model.spaceAreas[$0] == area }, id: \.self) { space in
-                            spaceRow(space)
+                            spaceRow(space, sidebar: true)
                         }
                     } label: {
-                        Text(area).font(.subheadline.weight(.medium))
+                        Text(area)
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                            .background(targetedSpaceArea == area ? Color.accentColor.opacity(0.15) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 5))
+                            .onDrop(of: [LibrarySpaceDrag.type], isTargeted: Binding(
+                                get: { targetedSpaceArea == area },
+                                set: { targeted in
+                                    if targeted { targetedSpaceArea = area }
+                                    else if targetedSpaceArea == area { targetedSpaceArea = nil }
+                                }
+                            )) { providers in
+                                guard providers.count == 1, let provider = providers.first else { return false }
+                                provider.loadDataRepresentation(forTypeIdentifier: LibrarySpaceDrag.type.identifier) { data, _ in
+                                    guard let data else { return }
+                                    Task { @MainActor in _ = LibrarySpaceDrag.move(data, area: area, model: model) }
+                                }
+                                return true
+                            }
                     }
                     .padding(.horizontal, 8)
                 }
@@ -513,8 +539,10 @@ struct LibraryView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func spaceRow(_ space: String) -> some View {
-        destination(space, icon: model.spaceAppearance[space]?.icon ?? "folder", active: model.space == space, count: model.spaceCounts[space], iconColor: spaceTint(model.spaceAppearance[space]?.color)) { navigate("all", space: space) }
+    private func spaceRow(_ space: String, sidebar: Bool = false) -> some View {
+        let id = model.spaceAppearance[space]?.id
+        let library = model.spaceDragLibrary
+        let row = destination(space, icon: model.spaceAppearance[space]?.icon ?? "folder", active: model.space == space, count: model.spaceCounts[space], iconColor: spaceTint(model.spaceAppearance[space]?.color)) { navigate("all", space: space) }
             .contextMenu {
                 Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
@@ -533,15 +561,26 @@ struct LibraryView: View {
                 }
                 Menu("Move to Area") {
                     ForEach(model.areas, id: \.self) { area in
-                        Button(area) { model.setSpaceArea(space, area) }
+                        Button(area) {
+                            if let id, model.spaceDragLibrary == library { model.moveSpace(id: id, to: area) }
+                        }
                     }
                     if model.spaceAreas[space] != nil {
-                        Button("Remove from Area") { model.setSpaceArea(space, nil) }
+                        Button("Remove from Area") {
+                            if let id, model.spaceDragLibrary == library { model.moveSpace(id: id, to: nil) }
+                        }
                     }
                 }
-                .disabled(model.areas.isEmpty && model.spaceAreas[space] == nil)
+                .disabled(id == nil || (model.areas.isEmpty && model.spaceAreas[space] == nil))
                 Button("Delete Space…", role: .destructive) { spaceToDelete = space }
             }
+        return Group {
+            if sidebar, let id {
+                row.onDrag { LibrarySpaceDrag.provider(spaceID: id, library: library) }
+            } else {
+                row
+            }
+        }
     }
 
     private func spaceTint(_ color: String?) -> Color {
@@ -650,6 +689,7 @@ struct LibraryView: View {
     }
 
     private func show(_ next: Destination) {
+        if next != destination { model.resetSortForNavigation() }
         selectOnly(nil)
         peeking = false
         inboxPreviewVisible = true
@@ -915,14 +955,14 @@ struct LibraryView: View {
         ZStack {
             HStack(spacing: 0) {
                 Menu {
-                    Picker("Sort", selection: $model.sort) {
-                        Text("Relevance").tag("relevance")
-                        Text("Newest First").tag("newest")
-                        Text("Oldest First").tag("oldest")
-                        Text("Recently Updated").tag("updated")
-                        Text("Recently Opened").tag("opened")
-                        Text("Title").tag("title")
-                        Text("Shuffle").tag("shuffle")
+                    Picker("Sort", selection: Binding(get: { model.sort }, set: { choice in
+                        if choice == .shuffle && model.sort != .shuffle {
+                            model.shuffleCaptures()
+                        } else {
+                            model.sort = choice
+                        }
+                    })) {
+                        ForEach(model.availableSorts, id: \.self) { Text($0.label).tag($0) }
                     }
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
@@ -941,6 +981,7 @@ struct LibraryView: View {
                     Label("Display", systemImage: layout.wrappedValue.icon)
                 }
                 .buttonStyle(.borderless)
+                .keyboardShortcut("l", modifiers: .command)
                 .accessibilityLabel("Display")
                 .help("Display")
                 .frame(width: 34, height: 34)
@@ -952,8 +993,7 @@ struct LibraryView: View {
             .overlay(Capsule().strokeBorder(.quaternary))
             HStack {
                 Button {
-                    model.shuffleSeed = Int.random(in: 1...Int(Int32.max))
-                    model.sort = "shuffle"
+                    model.shuffleCaptures()
                     selectOnly(nil)
                 } label: {
                     Label("Shuffle Captures", systemImage: "shuffle").labelStyle(.iconOnly)
@@ -963,7 +1003,17 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .background(.quaternary.opacity(0.4), in: Circle())
                 .overlay(Circle().strokeBorder(.quaternary))
+                .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model.totalCount < 2)
+                if model.sort == .shuffle {
+                    Button {
+                        model.undoShuffle()
+                    } label: {
+                        Label("Undo Shuffle", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Undo Shuffle")
+                }
                 Spacer()
             }
         }
