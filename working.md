@@ -6,11 +6,11 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 65 | Next verification |
+| Area | Preview 66 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Compare source origin fields, nonempty Find alternatives, and remaining handoff details |
+| MCP | 4/4 · 100% | Verify successful reference handoffs, nonempty Find alternatives, and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Verify remaining output and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -979,3 +979,13 @@ The Build 144 comparison matched 17 projected results across CLI and MCP. The 14
 The 12,897,846-byte release ZIP matched an independent download and GitHub SHA-256 `917cfc4c98ca0cab02a655e49257bd072e3fff3515d9a356cc1e5d37367e9909`. All seven universal executables passed strict verification. Packaged MCP and local replicas passed. Rust passed 206 tests with three ignored. Formatting and strict Clippy passed. CleanOS verified removal of the checkpoint’s test vaults, build scratch and superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,496 KiB and registers all three extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The offscreen finish action remained within one point of the preserved Build 144 control. The production folder route passed the valid, invalid and changed-vault checks. First-run interaction, finish-screen differences and semantic rank remain open. [Onboarding](docs/onboarding.md#preview-65-offscreen-check) · [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 66 imported source provenance
+
+[Download Preview 66](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.66). Commit `b9d408b` preserves the origin and other source metadata from supported Resurf 2.x backups. CLI and MCP Find and Get return those historical fields alongside the current source URL, domain and app. A matching re-import backfills a missing historical snapshot without replacing local fields or advancing the capture revision. Full backups preserve the receipt. Native Scrollable captures and replica or CSV destinations have separate provenance gaps. [Import behavior](docs/resurf-vault-import.md#resurf-2x-folder)
+
+The packaged comparison matched 80 Build 144 CLI and MCP projections across five URL forms and four edit states. Six imported file snapshots and four further CLI updates matched their measured source objects. Rust Anything 5.1.1 matched 4/4 expanded read projections and 0/4 raw results. The packaged single-result MCP Find median was 0.70 ms for both Preview 65 and Preview 66 and 4.77 ms for Build 144. A separate probe measured Build 144 errors for malformed and missing handoff IDs. [MCP comparison](docs/reference-mcp-inventory.md#resurf_find) · [Performance](docs/qa/performance.md#find-source-provenance-in-preview-66) · [Handoff probe](docs/qa/reference-handoff.md#missing-link-behavior)
+
+The 12,905,932-byte archive matched the independent download and GitHub SHA-256 `efc57d12de60ad7befa15fc58382d2526b27d698154d35b3f1fc8237566c4037`. Seven universal executables, 206 Rust tests, strict Clippy, and packaged MCP and local replica checks passed. Three tests were ignored. CleanOS verified removal of scratch, the replay runner and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,512 KiB and registers all three extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Live onboarding and voice, meaning ranking, authentic handoff contents, signed platform checks, legacy import and two-Mac iCloud remain open. [Acceptance sample](docs/qa/acceptance.md)

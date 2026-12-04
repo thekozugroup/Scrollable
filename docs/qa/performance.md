@@ -75,3 +75,15 @@ The same disposable nine-capture vault included one PDF with 200,000 bytes of ex
 | Preview 65 | 1.82 ms | 2.23 ms |
 
 Build 144 and Preview 65 both returned a 33,334-byte excerpt and a separate resource URI. Preview 64 returned the imported 200,000-byte search body, so its request had a larger response. [Find context QA](mcp-attachment-metadata.md#find-context-in-preview-65)
+
+## Find source provenance in Preview 66
+
+A disposable vault contained notes submitted by the public Build 144 helper. The persistent MCP Find used one known lexical query, returned one summary, and measured the complete JSON-RPC exchange. Five warm-ups preceded 30 timed requests. Preview 66 and Build 144 returned the preserved source provenance. Preview 65 returned the older, smaller source object.
+
+| Helper | Median | p95 |
+| --- | ---: | ---: |
+| Build 144 | 4.77 ms | 5.28 ms |
+| Preview 65 | 0.70 ms | 0.86 ms |
+| Preview 66 | 0.70 ms | 0.79 ms |
+
+This run measures one result from a small vault. It does not establish native interaction or large-library rendering performance.
