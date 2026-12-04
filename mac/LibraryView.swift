@@ -244,7 +244,11 @@ struct LibraryView: View {
                     if let attachment = draft.attachment {
                         fields["file"] = try SharedAttachment.resolve(attachment.id).file.path
                     }
+                    if draft.captureID == nil {
+                        return try await model.saveNewCapture(fields)
+                    }
                     try await model.persistDraft(fields, id: draft.captureID)
+                    return true
                 }
                 .id(draft.id)
             } else {
@@ -1749,6 +1753,7 @@ struct LibraryView: View {
     private func dropCaptures(_ providers: [NSItemProvider]) -> Bool {
         let vault = model.vault
         let space = model.space
+        let singleItem = providers.count == 1
         var accepted = false
         for provider in providers {
             if provider.canLoadObject(ofClass: NSURL.self) {
@@ -1757,7 +1762,7 @@ struct LibraryView: View {
                     if let url = url as? NSURL {
                         Task { @MainActor in
                             guard model.vault == vault, model.space == space else { return }
-                            _ = captureURLs([url as URL])
+                            _ = captureURLs([url as URL], detectSocial: singleItem)
                         }
                     }
                 }
@@ -1767,7 +1772,7 @@ struct LibraryView: View {
                     if let text = text as? NSString {
                         Task { @MainActor in
                             guard model.vault == vault, model.space == space else { return }
-                            _ = captureText(text as String)
+                            _ = captureText(text as String, detectSocial: singleItem)
                         }
                     }
                 }
@@ -1781,31 +1786,32 @@ struct LibraryView: View {
         if let urls = clipboard.readObjects(forClasses: [NSURL.self]) as? [URL], captureURLs(urls) {
             return true
         }
-        return clipboard.string(forType: .string).map(captureText) ?? false
+        return clipboard.string(forType: .string).map { captureText($0) } ?? false
     }
 
-    private func captureURLs(_ urls: [URL]) -> Bool {
+    private func captureURLs(_ urls: [URL], detectSocial: Bool = true) -> Bool {
         let files = urls.filter(\.isFileURL)
         let links = urls.filter(ContentExtraction.isWebURL)
         if !files.isEmpty { model.importFiles(files) }
-        for url in links { savePastedCapture(url.absoluteString, url: url) }
+        let singleLink = detectSocial && urls.count == 1
+        for url in links { savePastedCapture(url.absoluteString, url: url, detectSocial: singleLink) }
         return !files.isEmpty || !links.isEmpty
     }
 
-    private func captureText(_ value: String) -> Bool {
+    private func captureText(_ value: String, detectSocial: Bool = true) -> Bool {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        savePastedCapture(value, url: LibraryClipboard.webURL(value))
+        savePastedCapture(value, url: LibraryClipboard.webURL(value), detectSocial: detectSocial)
         return true
     }
 
-    private func savePastedCapture(_ value: String, url: URL?) {
+    private func savePastedCapture(_ value: String, url: URL?, detectSocial: Bool = true) {
         let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = url?.absoluteString ?? String(text.prefix(100).prefix { !$0.isNewline })
         var fields: [String: Any] = ["title": title, "kind": url == nil ? "note" : "link",
                                      "body": url == nil ? value : ""]
         fields["url"] = url?.absoluteString
         fields["space"] = model.space
-        model.save(fields)
+        model.save(fields, detectSocial: detectSocial)
     }
 
     private func handleLibraryKey(_ key: KeyEquivalent, extending: Bool) -> KeyPress.Result {
@@ -2378,7 +2384,7 @@ struct CaptureEditor: View {
     @State var draft: CaptureDraft
     let spaces: [LibraryModel.SpaceAppearance]
     let close: () -> Void
-    let save: ([String: Any]) async throws -> Void
+    let save: ([String: Any]) async throws -> Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -2408,7 +2414,7 @@ struct CaptureEditor: View {
                     Task {
                         defer { saving = false }
                         do {
-                            try await save(draft.fields)
+                            guard try await save(draft.fields) else { return }
                             saved = true
                             close()
                         } catch { failure = error.localizedDescription }

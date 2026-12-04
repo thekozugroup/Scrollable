@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import ImageIO
 import SwiftUI
@@ -16,18 +17,27 @@ struct SocialCapture: Identifiable {
               let fields = route.queryItems, fields.allSatisfy({ ["url", "image"].contains($0.name) }),
               fields.filter({ $0.name == "url" }).count == 1,
               let value = fields.first(where: { $0.name == "url" })?.value,
-              let source = URLComponents(string: value), source.scheme == "https",
-              source.host == "x.com", source.port == nil, source.user == nil, source.password == nil,
-              source.query == nil, source.fragment == nil, source.percentEncodedPath == source.path,
-              source.path.range(of: #"^/[A-Za-z0-9_]{1,15}/status/[0-9]{1,30}$"#, options: .regularExpression) != nil,
-              let url = source.url, let handle = source.path.split(separator: "/").first else { return nil }
+              let url = URL(string: value),
+              Self.permalink(value)?.absoluteString == value else { return nil }
         let images = fields.filter { $0.name == "image" }
-        guard (1...16).contains(images.count) else { return nil }
-        let photos = images.compactMap { field in field.value.flatMap(Self.photo) }
-        guard photos.count == images.count, Set(photos).count == photos.count else { return nil }
+        let links = images.compactMap(\.value)
+        guard links.count == images.count else { return nil }
+        self.init(permalink: url, photos: links)
+    }
+
+    static func permalink(_ raw: String) -> URL? {
+        guard raw.utf8.count <= 2048, let url = URL(string: raw) else { return nil }
+        return SocialPostDiscovery.normalizedPermalink(url)
+    }
+
+    init?(permalink: URL, photos: [String]) {
+        guard let url = Self.permalink(permalink.absoluteString),
+              let handle = url.path.split(separator: "/").first, (1...16).contains(photos.count) else { return nil }
+        let urls = photos.compactMap(Self.photo)
+        guard urls.count == photos.count, Set(urls).count == urls.count else { return nil }
         self.url = url
         self.handle = "@" + handle
-        self.photos = photos
+        self.photos = urls
     }
 
     private static func photo(_ raw: String) -> URL? {
@@ -51,7 +61,7 @@ struct SocialCapture: Identifiable {
         return url.url
     }
 
-    func saveMedia(to vault: URL) async throws -> SaveResult {
+    func saveMedia(to vault: URL, metadata: [String: Any] = [:]) async throws -> SaveResult {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Scrollable-Social-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -103,9 +113,9 @@ struct SocialCapture: Identifiable {
             files.append(["path": file.path, "kind": "image"])
         }
         try Task.checkCancellation()
-        let result = try await VaultRPC.call("save_social_post", [
-            "source_url": url.absoluteString, "handle": handle, "assets": files
-        ], vault: vault)
+        var arguments: [String: Any] = ["source_url": url.absoluteString, "handle": handle, "assets": files]
+        if !metadata.isEmpty { arguments["metadata"] = metadata }
+        let result = try await VaultRPC.call("save_social_post", arguments, vault: vault)
         return try JSONDecoder().decode(SaveResult.self, from: result)
     }
 
@@ -122,6 +132,33 @@ struct SocialCapture: Identifiable {
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
         }
+    }
+}
+
+enum SocialLinkPreference: String {
+    static let key = "capture.socialLinkChoice"
+    case ask, photos, link
+}
+
+@MainActor
+func chooseSocialLink(_ capture: SocialCapture) -> (SocialLinkPreference, remember: Bool)? {
+    let alert = NSAlert()
+    alert.messageText = "Save photos or link?"
+    let count = capture.photos.count
+    alert.informativeText = "\(capture.handle) · \(count) \(count == 1 ? "photo" : "photos")"
+    alert.showsSuppressionButton = true
+    alert.suppressionButton?.title = "Remember my choice"
+    alert.addButton(withTitle: "Save Photos").keyEquivalent = "\r"
+    let link = alert.addButton(withTitle: "Save Link")
+    link.keyEquivalent = "l"
+    link.keyEquivalentModifierMask = [.command]
+    alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+    NSApp.activate(ignoringOtherApps: true)
+    let remember = { alert.suppressionButton?.state == .on }
+    switch alert.runModal() {
+    case .alertFirstButtonReturn: return (.photos, remember())
+    case .alertSecondButtonReturn: return (.link, remember())
+    default: return nil
     }
 }
 

@@ -19,6 +19,7 @@ struct MediaCaptureFixtures {
         try writePDF(pdf)
         try writePNG(png)
         try checkSocialDraft()
+        try await checkSocialLinkChoice(directory)
 
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
 
@@ -109,6 +110,64 @@ struct MediaCaptureFixtures {
     private static func requireSocialDraft(_ draft: SocialCapture?) throws -> SocialCapture {
         guard let draft else { throw LibraryFailure("The synthetic social capture draft was rejected.") }
         return draft
+    }
+
+    @MainActor
+    private static func checkSocialLinkChoice(_ directory: URL) async throws {
+        let model = LibraryModel()
+        let vault = directory.appendingPathComponent("Social Link Choice Vault")
+        let otherVault = directory.appendingPathComponent("Switched Social Vault")
+        try model.switchVault(vault)
+        let suite = "Scrollable.SocialFixture.\(UUID())"
+        let preferences = UserDefaults(suiteName: suite)!
+        defer { preferences.removePersistentDomain(forName: suite) }
+
+        let canonical = URL(string: "https://x.com/qa/status/144")!
+        let url = "https://www.twitter.com/qa/status/144/?tracking=1"
+        let fields: [String: Any] = ["url": url, "kind": "link", "title": url, "body": "Keep this text",
+                                           "tags": ["test"], "space": "Research", "triage": "archive"]
+        func discover(_ source: URL) async -> [String] {
+            precondition(source == canonical)
+            return ["https://pbs.twimg.com/media/social-fixture.jpg?name=orig"]
+        }
+        let canceled = try await model.saveNewCapture(
+            fields, preferences: preferences, discover: discover, choose: { _ in nil }
+        )
+        precondition(!canceled && preferences.string(forKey: SocialLinkPreference.key) == nil)
+        let afterCancel = try await VaultRPC.call("count", [:], vault: vault)
+        let count = try JSONDecoder().decode(Int.self, from: afterCancel)
+        precondition(count == 0)
+
+        do {
+            _ = try await model.saveNewCapture(fields, preferences: preferences, discover: { source in
+                try model.switchVault(otherVault)
+                return await discover(source)
+            }, choose: { _ in preconditionFailure("Stale review was presented") })
+            preconditionFailure("A vault switch should invalidate discovery")
+        } catch let error as LibraryFailure {
+            precondition(error.localizedDescription.contains("library changed"))
+        }
+        try model.switchVault(vault)
+
+        let simulatedSave = { (capture: SocialCapture, destination: URL, metadata: [String: Any]) async throws -> SocialCapture.SaveResult in
+            precondition(capture.url == canonical && destination == vault)
+            precondition(metadata["title"] == nil && metadata["body"] as? String == "Keep this text")
+            precondition(metadata["tags"] as? [String] == ["test"])
+            precondition(metadata["spaces"] as? [String] == ["Research"])
+            precondition(metadata["triage"] as? String == "archive")
+            return SocialCapture.SaveResult(capture_ids: [], added: 0, reused: 0)
+        }
+        let accepted = try await model.saveNewCapture(
+            fields, preferences: preferences, discover: discover,
+            choose: { _ in (.photos, true) }, savePhotos: simulatedSave
+        )
+        precondition(accepted && preferences.string(forKey: SocialLinkPreference.key) == SocialLinkPreference.photos.rawValue)
+        let remembered = try await model.saveNewCapture(
+            fields, preferences: preferences, discover: discover,
+            choose: { _ in preconditionFailure("Remembered photo choice should skip the prompt") }, savePhotos: simulatedSave
+        )
+        precondition(remembered)
+        print("Native social capture choice passed: cancel, vault change, draft metadata and remembered photos.")
     }
 
     @MainActor

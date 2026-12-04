@@ -10,6 +10,7 @@ struct ScrollableSettings: View {
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("capture.groupFiles") private var groupFiles = false
+    @AppStorage(SocialLinkPreference.key) private var socialLinks = SocialLinkPreference.ask
     @AppStorage("voice.locale") private var voiceLocale = ""
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
@@ -114,6 +115,11 @@ struct ScrollableSettings: View {
                     Form {
                         LaunchAtLoginControl()
                         LaterNotificationSettings()
+                        Picker("Social link capture", selection: $socialLinks) {
+                            Text("Ask each time").tag(SocialLinkPreference.ask)
+                            Text("Save photos").tag(SocialLinkPreference.photos)
+                            Text("Save link").tag(SocialLinkPreference.link)
+                        }
                         Toggle("Share captures with Resurface widget", isOn: Binding(
                             get: { widgetEnabled },
                             set: { enabled in

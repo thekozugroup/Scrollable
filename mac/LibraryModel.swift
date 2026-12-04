@@ -394,11 +394,74 @@ final class LibraryModel: ObservableObject {
         if generation == number { loading = false }
     }
 
-    func save(_ fields: [String: Any]) {
+    func save(_ fields: [String: Any], detectSocial: Bool = true) {
         Task {
-            do { try await persistDraft(fields, id: nil) }
+            do {
+                if detectSocial { _ = try await saveNewCapture(fields) }
+                else { try await persistDraft(fields, id: nil) }
+            }
             catch { self.error = error.localizedDescription }
         }
+    }
+
+    // False means the user canceled the media choice. Keep the editor and its draft.
+    func saveNewCapture(
+        _ fields: [String: Any], keepReceipt: Bool = false,
+        preferences: UserDefaults = .standard,
+        discover: (URL) async throws -> [String] = SocialPostDiscovery.find,
+        choose: (@MainActor (SocialCapture) -> (SocialLinkPreference, remember: Bool)?)? = nil,
+        savePhotos: (SocialCapture, URL, [String: Any]) async throws -> SocialCapture.SaveResult = {
+            try await $0.saveMedia(to: $1, metadata: $2)
+        }
+    ) async throws -> Bool {
+        let target = vault, identity = spaceDragLibrary
+        let preference = preferences.string(forKey: SocialLinkPreference.key)
+            .flatMap(SocialLinkPreference.init(rawValue:)) ?? .ask
+        guard preference != .link, fields["file"] == nil, fields["attachments"] == nil,
+              (fields["kind"] as? String ?? "link") == "link",
+              let raw = fields["url"] as? String, let url = SocialCapture.permalink(raw) else {
+            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
+            return true
+        }
+
+        let photos = try? await discover(url)
+        try Task.checkCancellation()
+        guard vault == target, spaceDragLibrary == identity else {
+            throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
+        }
+        guard let photos, let capture = SocialCapture(permalink: url, photos: photos) else {
+            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
+            return true
+        }
+
+        let selection: (SocialLinkPreference, remember: Bool)
+        if preference == .ask {
+            let selected = (choose ?? chooseSocialLink)(capture)
+            guard let selected else { return false }
+            selection = selected
+        } else {
+            selection = (.photos, false)
+        }
+        guard vault == target, spaceDragLibrary == identity else {
+            throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
+        }
+        if selection.0 == .photos {
+            var metadata = fields.filter { ["title", "body", "tags", "spaces", "triage"].contains($0.key) }
+            if metadata["title"] as? String == raw { metadata["title"] = nil }
+            if let space = fields["space"] as? String, metadata["spaces"] == nil { metadata["spaces"] = [space] }
+            let result = try await savePhotos(capture, target, metadata)
+            if vault == target, spaceDragLibrary == identity {
+                refreshStacks()
+                if let id = result.capture_ids.first,
+                   let data = try? await VaultRPC.call("read", ["id": id], vault: target) {
+                    didCapture(data, in: target, library: identity, persistent: keepReceipt, reused: result.added == 0)
+                }
+            }
+        } else {
+            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
+        }
+        if selection.remember { preferences.set(selection.0.rawValue, forKey: SocialLinkPreference.key) }
+        return true
     }
 
     func persistDraft(_ fields: [String: Any], id: String?, keepReceipt: Bool = false) async throws {

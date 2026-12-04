@@ -80,6 +80,8 @@ run_fixture() {
 }
 run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
 "$work/command_bar_fixtures"
+run_fixture social_post_discovery_fixture "$src/ContentExtraction.swift" "$src/SocialPostDiscovery.swift"
+"$work/social_post_discovery_fixture"
 run_fixture launch_at_login_fixture "$src/LaunchAtLogin.swift"
 "$work/launch_at_login_fixture"
 run_fixture ai_provider_fixtures "$src/AIProvider.swift"
