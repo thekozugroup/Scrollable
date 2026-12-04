@@ -363,6 +363,7 @@ impl Store {
             "submit_once" => self.submit_once(args),
             "save_social_post" => self.save_social_post(args),
             "save_or_organize_link" => self.save_or_organize_link(args),
+            "save_sampled_color" => self.save_sampled_color(args),
             "save_voice" => {
                 let capture = self.write("save", args)?;
                 let version = capture.version;
@@ -929,6 +930,37 @@ impl Store {
             params![updated_at, id],
         )?;
         Ok(())
+    }
+
+    fn save_sampled_color(&self, args: &Map<String, Value>) -> Result<Value> {
+        let color = required(args, "color")?;
+        ensure!(
+            color.strip_prefix('#').is_some_and(|hex| {
+                hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }),
+            "expected a color in #RRGGBB format"
+        );
+        let color = color.to_ascii_uppercase();
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM captures WHERE kind = 'color' AND trashed = 0
+             AND body = ? COLLATE NOCASE ORDER BY seq LIMIT 1",
+                [&color],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let (outcome, capture) = if let Some(id) = existing {
+            ("reused", self.read(&tx, &id)?)
+        } else {
+            let fields = serde_json::json!({"kind":"color","title":color,"body":color});
+            (
+                "saved",
+                self.write_capture(&tx, "save", fields.as_object().unwrap(), None, None)?,
+            )
+        };
+        tx.commit()?;
+        Ok(serde_json::json!({"outcome":outcome,"capture":capture}))
     }
 
     fn write_capture(

@@ -205,6 +205,14 @@ struct MediaCaptureFixtures {
         model.presentCaptureReceipt = { published.append($0) }
         let root = directory.appendingPathComponent("Receipt Library")
         try model.switchVault(root)
+        let library = model.spaceDragLibrary
+        await model.saveSampledColor("#B46E42", in: root, library: library)
+        let firstColor = published.last.flatMap { $0 }!
+        precondition(firstColor.title == "#B46E42" && !firstColor.reused)
+        await model.saveSampledColor("#b46e42", in: root, library: library)
+        let repeatedColor = published.last.flatMap { $0 }!
+        precondition(repeatedColor.captureID == firstColor.captureID && repeatedColor.reused)
+        precondition(repeatedColor.savedMessage(destination: nil) == "Already saved")
         try await model.persistDraft(["title": "Receipt note", "body": "Original body"], id: nil, keepReceipt: true)
         let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
@@ -286,6 +294,9 @@ struct MediaCaptureFixtures {
         success = await session.apply(.pin)
         precondition(!success)
         try model.switchVault(directory.appendingPathComponent("Other Receipt Library"))
+        await model.saveSampledColor("#FEDCBA", in: root, library: library)
+        let colors = try await VaultRPC.call("count", ["kind": "color"], vault: root)
+        precondition(String(decoding: colors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "1")
         success = await replacement.apply(.pin)
         saved = try await current()
         precondition(!success && !saved.favorite && (published.last ?? nil) == nil)

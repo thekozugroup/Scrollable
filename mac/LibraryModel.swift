@@ -437,6 +437,19 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    func saveSampledColor(_ color: String, in target: URL, library: UUID) async {
+        guard target == vault, library == spaceDragLibrary else { return }
+        do {
+            struct Result: Decodable { let outcome: String; let capture: Capture }
+            let data = try await VaultRPC.call("save_sampled_color", ["color": color], vault: target)
+            let result = try JSONDecoder().decode(Result.self, from: data)
+            didCapture(result.capture, in: target, library: library, persistent: false,
+                       reused: result.outcome == "reused", batchIDs: [])
+        } catch {
+            if target == vault, library == spaceDragLibrary { self.error = error.localizedDescription }
+        }
+    }
+
     // False keeps the editor open. A discarded media choice closes it without writing.
     func saveNewCapture(
         _ fields: [String: Any], keepReceipt: Bool = false,
