@@ -20,6 +20,8 @@ Public `capture get` exposed the same top-level `userNote`, plus `tags`, `pinned
 
 Both `find annotation --words-only --deleted` and the `--all-states` variant exited 2 with `invalid_usage` and “Text search currently supports live captures only.” The body-term control `standalone` gave the same error for both flags. These results establish the Trash text-search restriction. Whether active search indexes `userNote` remains unverified. The live note stayed in Trash throughout.
 
-## Preview 21 fixture
+## Preview 21
 
 The candidate note receipt includes the note type and a word count. The controls expose **Open**, **Dismiss**, **Space, note or tag**, **Pin**, and **Remind…**. The native fixture confirms the summary for a saved two-word note and exercises tags, a distinct capture note, Space filing, pinning and undo, reminders and Trash against the Rust store. Exact geometry and inline suggestion behavior remain open.
+
+The downloaded build, launched with a disposable vault, showed **Saved to Inbox** and **Note · 3 words** after saving the same synthetic body as the build 144 standalone receipt. Accessibility exposed the expected controls. The Library receipt dismissed before the tag interaction. The bundled helper found one Inbox note containing the original body and no tag. This check covers the downloaded Library save and visible controls. The paired standalone interaction remains open.

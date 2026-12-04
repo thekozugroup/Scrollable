@@ -409,3 +409,19 @@ The Chromium discovery code returned all three original-rendition URLs in numeri
 The source passed 155 regular Rust tests, strict Clippy, the complete macOS preview fixture suite, the anonymous HTML replay, and the four browser fixtures. The Share fixture emitted its existing API deprecation warning. The production updater also downloaded the archive from Preview 19 and verified its digest. The grouped-photo save uses the existing Rust transaction and preserves metadata from the Link draft. Advanced receipt behavior and media discovery beyond public X photos remain open. [Capture storage and QA](docs/qa/posts.md) · [Updater](docs/qa/updates.md)
 
 A second paired run compared the media-choice screens. Build 144 showed a roughly 380 × 172-point standalone Link panel. Preview 20 used a native macOS alert and returned to the draft on Cancel. Both ran with an unchecked Remember my choice box and saved nothing. The candidate alert's pixel capture was blank. Its control accessibility and cancellation were verified. [Screen comparison](docs/qa/reference-social.md#media-choice-screen-comparison)
+
+## Preview 21 release
+
+[Download Preview 21](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.21). The tag points to `bb80110`. The 11,010,502-byte archive matched the upload and GitHub SHA-256 `0f4cbd30f7d87615408d2194dbdfc6543de99d3b3d1cd70ac872ccfb7b012f5d`. The production updater downloaded and verified it from Preview 20. All seven universal executables passed strict signature verification. The downloaded bundle passed packaged agent and local replica checks. Distribution still uses ad-hoc signing.
+
+### Capture receipts
+
+Commit `96a804b` adds the note word count and points a mixed reused/new photo receipt at the first new capture. The downloaded app's Library receipt showed **Note · 3 words** and the expected controls for the synthetic reference body. Its timeout elapsed before the tag interaction. The native fixture covered receipt writes, undo and mixed photo selection. Live standalone receipt editing, advanced suggestions and exact geometry remain open. [Receipt QA](docs/qa/reference-receipt.md) · [Photo QA](docs/qa/posts.md)
+
+### MCP and checkpoint
+
+Commit `1b7af31` makes plain MCP Get requests with 0 or 51 IDs return the same structured `invalid_input` status observed in build 144. Both accepted 50 repeated IDs. Source passed 156 regular Rust tests, strict Clippy, the native capture and agent fixtures, and the four browser fixtures. The fixed build-144 sample remains **38/52 (73%)**. The latest widget retry reached extension registration only. Both official legacy installer links continued to return HTTP 429. Physical iCloud, live microphone, signed updater installation, onboarding, semantic ranking and provider gaps remain in the ledger. [MCP QA](docs/qa/reference-image-context.md#get-item-count-without-previews) · [Widget QA](docs/qa/widget-gallery.md) · [Fixed sample](docs/qa/acceptance.md) · [Coverage](docs/coverage.md)
+
+### Local artifacts
+
+The re-downloaded application replaced the canonical Preview 20 app. The Preview 21 QA app exited. Its temporary extension registrations, synthetic vaults, archive copies, superseded app and build caches were removed. The local build and QA scratch measured 2,017,504 KiB before removal. The canonical Preview 21 app uses 35,780 KiB and private QA evidence uses 3,360 KiB. The existing orchestration run remains open for parity work.

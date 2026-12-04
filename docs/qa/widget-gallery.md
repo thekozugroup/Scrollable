@@ -1,5 +1,11 @@
 # WidgetKit gallery check
 
+## Preview 20
+
+PluginKit reported the Scrollable and Resurf widget extensions. Finder exposed the desktop but returned `noWindowsAvailable` when asked to Control-click the wallpaper from its screenshot. The Notification Center target timed out. Gallery search, timeline and link opening remain open. Widget and Sharing settings stayed unchanged. [Apple widget gallery instructions](https://support.apple.com/guide/mac-help/add-and-customize-widgets-mchl52be5da5/mac)
+
+## Earlier previews
+
 On macOS 27.2, PluginKit listed the Resurf 2.16.0 widget from the mounted app and the Scrollable Preview 14 widget from the earlier candidate copy. Registering the embedded widget in the retained Preview 14 bundle produced a second Scrollable registration at the expected path. The task removed that registration and confirmed both pre-existing entries remained.
 
 The normal gallery could not be opened through the available native controls. The Finder desktop was visible, but its desktop container rejected an accessibility right-click, and the coordinate action returned `noWindowsAvailable`. Finder’s desktop Edit and View menus had no widget command. The Notification Center and Control Center targets timed out. This check therefore established registration only. Gallery search, preview rendering, live timeline population and deep-link opening remain unverified for both apps.
