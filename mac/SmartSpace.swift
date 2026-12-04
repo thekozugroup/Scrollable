@@ -120,7 +120,7 @@ struct SmartSpaceEditor: View {
                 Button("Remove Like This Filter") { draft.filters.like_this = nil }
             }
             if let name = draft.filters.named_color {
-                Button("Remove Color Filter (name.capitalized)") { draft.filters.named_color = nil }
+                Button("Remove Color Filter \(name.capitalized)") { draft.filters.named_color = nil }
             }
             TextField("Search", text: Binding(get: { draft.filters.query ?? "" }, set: { draft.filters.query = $0.isEmpty ? nil : $0 }))
             TextField("Color", text: Binding(
