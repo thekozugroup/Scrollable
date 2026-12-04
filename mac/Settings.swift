@@ -26,6 +26,7 @@ struct ScrollableSettings: View {
     @AppStorage("voice.locale") private var voiceLocale = ""
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
+    @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var query = ""
 
 
@@ -114,6 +115,9 @@ struct ScrollableSettings: View {
                         }
                         .help("Adjusts meaning matches. Exact word matches stay available.")
                         Button("Open Search by Meaning…") { openWindow(id: "semantic-search") }
+                        Section("Similar captures") {
+                            Toggle("Show beside Info", isOn: $showSimilarInspector)
+                        }
                     }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model).formStyle(.grouped)
                 case "backup": BackupSettings(model: model).formStyle(.grouped)

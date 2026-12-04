@@ -203,6 +203,15 @@ final class LibraryModel: ObservableObject {
             else { resultSource = .all }
         }
     }
+    @Published var relatedIDs: [String]? {
+        didSet {
+            guard oldValue != relatedIDs else { return }
+            if (oldValue == nil) != (relatedIDs == nil), !Self.hasTextQuery(query), color == nil {
+                resetSearchSort()
+            }
+            scheduleRefresh()
+        }
+    }
     @Published var color: String? {
         didSet {
             guard oldValue != color else { return }
@@ -233,7 +242,7 @@ final class LibraryModel: ObservableObject {
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private var isSearching: Bool { color != nil || Self.hasTextQuery(query) }
+    private var isSearching: Bool { relatedIDs != nil || color != nil || Self.hasTextQuery(query) }
 
     private func resetSearchSort() {
         searchSort = nil
@@ -414,6 +423,7 @@ final class LibraryModel: ObservableObject {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
+        filter["like_this"] = relatedIDs.map { $0.joined(separator: ",") }
         filter["color"] = color
         filter["space"] = space
         filter["area"] = area
@@ -432,6 +442,8 @@ final class LibraryModel: ObservableObject {
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
         args.removeValue(forKey: "library_meaning")
+        args.removeValue(forKey: "like_this")
+        if let relatedIDs { args["related_ids"] = relatedIDs }
         args.removeValue(forKey: "created_days")
         args.removeValue(forKey: "created_today")
         if useMeaningInLibrary && Self.hasTextQuery(query) {

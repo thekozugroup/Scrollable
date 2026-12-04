@@ -611,6 +611,10 @@ impl Store {
         };
         let mut sql = format!("WHERE {scope_sql}");
         let mut values = Vec::new();
+        if let Some(ids) = library_related_ids(args)? {
+            sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
+            values.push(ids.into());
+        }
         if let Some(color) = color_search::filter(args)? {
             sql.push_str(" AND ");
             sql.push_str(color_search::distance_sql!());
@@ -773,6 +777,7 @@ impl Store {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
         let query = optional(args, "query")?.filter(|q| q.split_whitespace().next().is_some());
         let color = color_search::filter(args)?;
+        let related = library_related_ids(args)?;
         let default_sort = if query.is_some() || color.is_some() {
             "relevance"
         } else {
@@ -782,6 +787,10 @@ impl Store {
             "relevance" if color.is_some() => {
                 values.push(color.unwrap().into());
                 concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
+            }
+            "relevance" if related.is_some() => {
+                values.push(related.unwrap().into());
+                "(SELECT key FROM json_each(?) WHERE value=c.id), c.seq ASC"
             }
             "relevance" if query.is_some() => {
                 let terms = query.unwrap().split_whitespace().map(|term| format!("\"{}\"*", term.replace('"', "\"\""))).collect::<Vec<_>>().join(" AND ");
@@ -1711,18 +1720,28 @@ fn is_youtube(url: String) -> bool {
 }
 
 fn library_meaning_ids(args: &Map<String, Value>) -> Result<Option<String>> {
-    let Some(value) = args.get("meaning_ids") else {
+    Ok(library_capture_ids(args, "meaning_ids")?.filter(|ids| ids != "[]"))
+}
+
+fn library_related_ids(args: &Map<String, Value>) -> Result<Option<String>> {
+    library_capture_ids(args, "related_ids")
+}
+
+fn library_capture_ids(args: &Map<String, Value>, key: &str) -> Result<Option<String>> {
+    let Some(value) = args.get(key) else {
         return Ok(None);
     };
-    let ids = value.as_array().context("meaning_ids must be an array")?;
+    let ids = value
+        .as_array()
+        .with_context(|| format!("{key} must be an array"))?;
     ensure!(
         ids.len() <= 200
             && ids.iter().all(|id| id
                 .as_str()
                 .is_some_and(|id| !id.is_empty() && id.len() <= 256)),
-        "invalid Library meaning IDs"
+        "invalid Library capture IDs in {key}"
     );
-    Ok((!ids.is_empty()).then(|| value.to_string()))
+    Ok(Some(value.to_string()))
 }
 
 fn widget_cover_name(name: &str) -> bool {

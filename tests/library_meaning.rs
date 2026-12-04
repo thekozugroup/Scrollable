@@ -3,6 +3,30 @@ use scrollable::Store;
 use serde_json::{json, Value};
 
 #[test]
+fn related_results_keep_rank_order_and_active_filters() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let save = |title, trashed| {
+        store.call(
+            "save",
+            &json!({"title":title,"kind":"note","trashed":trashed}),
+        )
+    };
+    let first = save("First", false)?;
+    let second = save("Second", false)?;
+    let trashed = save("Trashed", true)?;
+    save("Unrelated", false)?;
+    let args = json!({"related_ids":[second["id"],trashed["id"],first["id"]],
+                      "sort":"relevance","limit":1,"offset":1});
+    let page = store.call("list", &args)?;
+    assert_eq!(page[0]["id"], first["id"]);
+    assert_eq!(store.call("count", &args)?, json!(2));
+    assert_eq!(store.call("count", &json!({"related_ids":[]}))?, json!(0));
+    assert!(store.call("list", &json!({"related_ids":[false]})).is_err());
+    Ok(())
+}
+
+#[test]
 fn meaning_ids_expand_word_results_with_strict_shared_filters_and_paging() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path())?;

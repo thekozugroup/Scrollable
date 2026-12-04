@@ -98,6 +98,10 @@ struct LibraryView: View {
     @State private var showingAISetup = false
     @State private var inboxPreviewVisible = true
     @State private var inspectorVisible: Bool
+    @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
+    @State private var similarInspectorSelected = false
+    @State private var relatedSourceTitle: String?
+    @State private var selectRelatedResults = false
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
     @State private var dragStart: Double?
@@ -577,11 +581,20 @@ struct LibraryView: View {
             if model.incomingReceipt == nil { selectOnly(nil) }
         }
         .onChange(of: model.loading) { _, loading in
+            if !loading && selectRelatedResults {
+                selectRelatedResults = false
+                let ids = visibleCaptures.map(\.id)
+                selectOnly(ids.first)
+                selectedIDs = Set(ids)
+                stackSelectionOrder = ids
+                resultsFocused = true
+            }
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
             selectOnly(first.id)
             resultsFocused = true
         }
         .onChange(of: model.vault) { _, _ in
+            clearRelatedResults()
             areaToDelete = nil
             spaceToDelete = nil
             stacks = [:]
@@ -942,6 +955,7 @@ struct LibraryView: View {
     }
 
     private func show(_ next: Destination, saved: SmartSpace? = nil) {
+        clearRelatedResults()
         if next != destination {
             openStack = nil
             model.resetSortForNavigation()
@@ -1026,7 +1040,15 @@ struct LibraryView: View {
         var forward: (() -> Void)?
         if !backStack.isEmpty { back = { goBack() } }
         if !forwardStack.isEmpty { forward = { goForward() } }
-        return LibraryGoActions(open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture)
+        let canShowInspector = directory == nil && !isInbox && openStack == nil
+        return LibraryGoActions(
+            open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture,
+            toggleInspector: canShowInspector ? { inspectorVisible.toggle() } : nil,
+            toggleSimilar: canShowInspector && showSimilarInspector && selected != nil ? {
+                inspectorVisible = !(inspectorVisible && similarInspectorSelected)
+                similarInspectorSelected = true
+            } : nil
+        )
     }
 
     private func deferCommand(_ action: LibraryCommand) {
@@ -1131,6 +1153,18 @@ struct LibraryView: View {
                     colorFilterChip(swatch)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if let relatedSourceTitle {
+                    HStack {
+                        Text("Like this: \(relatedSourceTitle)").lineLimit(1)
+                        Button("Clear Like This Filter", systemImage: "xmark.circle.fill") { clearRelatedResults() }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary, in: Capsule())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 smartSpaceActions
             }
         }
@@ -1178,7 +1212,8 @@ struct LibraryView: View {
                 }
                 .padding(.bottom, 6)
             }
-        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+        } else if model.relatedIDs == nil,
+                  hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
             HStack {
                 Spacer()
                 Button("Save as Smart Space…") {
@@ -1452,20 +1487,13 @@ struct LibraryView: View {
             }
             if hasCaptureFilters {
                 Button("Clear Filters") {
-                    model.kind = nil
-                    model.color = nil
-                    model.area = nil
-                    model.preference = nil
-                    model.createdDays = nil
-                    model.createdToday = false
-                    model.absoluteDateRange = nil
-                    model.source = nil
-                    model.statusFilters = []
+                    clearCaptureFilters()
                 }
             }
             if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
                 Button("Edit Smart Space…") { editSmartSpace(view) }
-            } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+            } else if model.relatedIDs == nil,
+                      hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
                 Button("Save as Smart Space…") { editSmartSpace() }
             }
         } label: {
@@ -1481,6 +1509,36 @@ struct LibraryView: View {
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
+            || model.relatedIDs != nil
+    }
+
+    private func clearCaptureFilters() {
+        clearRelatedResults()
+        model.kind = nil
+        model.color = nil
+        model.area = nil
+        model.preference = nil
+        model.createdDays = nil
+        model.createdToday = false
+        model.absoluteDateRange = nil
+        model.source = nil
+        model.statusFilters = []
+    }
+
+    private func clearRelatedResults() {
+        model.relatedIDs = nil
+        relatedSourceTitle = nil
+        selectRelatedResults = false
+    }
+
+    private func showRelatedResults(_ ids: [String], from item: Capture, select: Bool) {
+        navigate("all")
+        closeSearch()
+        clearCaptureFilters()
+        relatedSourceTitle = item.title.isEmpty ? "Untitled" : item.title
+        model.relatedIDs = ids
+        model.sort = .relevance
+        selectRelatedResults = select
     }
 
     private func statusToggle(_ filter: CaptureStatusFilter) -> some View {
@@ -2605,9 +2663,19 @@ struct LibraryView: View {
     }
 
     private func inspector(_ item: Capture) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let showsSimilar = showSimilarInspector && similarInspectorSelected
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Details").font(.headline)
+                if showSimilarInspector {
+                    Picker("Inspector tab", selection: $similarInspectorSelected) {
+                        Text("Info").tag(false)
+                        Text("Similar").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } else {
+                    Text("Details").font(.headline)
+                }
                 Spacer()
                 Menu { itemActions(item) } label: {
                     Label("Capture Actions", systemImage: "ellipsis.circle")
@@ -2618,6 +2686,24 @@ struct LibraryView: View {
             }
             .padding(14)
             Divider()
+            if showsSimilar {
+                SimilarCaptureInspector(
+                    item: item, vault: model.vault, threshold: model.meaningThreshold,
+                    openCapture: { id in
+                        if model.items.contains(where: { $0.id == id }) { selectOnly(id) }
+                        model.incomingID = id
+                    },
+                    showInLibrary: { showRelatedResults($0, from: item, select: $1) }
+                )
+                .id(model.vault.appendingPathComponent(item.id))
+            } else {
+                captureInfo(item)
+            }
+        }
+        .background(Color(nsColor: .underPageBackgroundColor))
+    }
+
+    private func captureInfo(_ item: Capture) -> some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     if let source = activeLinkSource(item) {
@@ -2710,8 +2796,6 @@ struct LibraryView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-        .background(Color(nsColor: .underPageBackgroundColor))
     }
 
     private func preferenceButton(_ value: String, symbol: String, item: Capture) -> some View {

@@ -171,15 +171,15 @@ actor SemanticTextSearch {
     }
 
     func search(query: String, vault: URL, preference: String? = nil, meaning: Bool = true,
-                threshold: Double = MeaningThreshold.standard) async throws -> Response {
+                threshold: Double = MeaningThreshold.standard, excluding excludedID: String? = nil) async throws -> Response {
         try Task.checkCancellation()
         let filters: [String: Any] = preference.map { ["preference": $0] } ?? [:]
         guard meaning else {
-            return try await keywords(query, vault: vault, filters: filters, notice: "Search by meaning is off.")
+            return try await keywords(query, vault: vault, filters: filters, excluding: excludedID, notice: "Search by meaning is off.")
         }
         guard let ranker = SemanticRanker(query: query, vault: vault, cacheRoot: cacheRoot, threshold: threshold,
                                           embeddingForLanguage: embeddingForLanguage) else {
-            return try await keywords(query, vault: vault, filters: filters,
+            return try await keywords(query, vault: vault, filters: filters, excluding: excludedID,
                                       notice: "A local sentence embedding is unavailable for this query.")
         }
         let count = try await VaultRPC.call("count", filters, vault: vault)
@@ -200,7 +200,7 @@ actor SemanticTextSearch {
             args["sort"] = "oldest"
             let data = try await VaultRPC.call("semantic_documents", args, vault: vault)
             let page = try JSONDecoder().decode([SemanticDocument].self, from: data)
-            for document in page {
+            for document in page where document.id != excludedID {
                 try Task.checkCancellation()
                 let hit = Hit(document)
                 if shortlist { candidates.add(document, value: hit, using: ranker) }
@@ -215,18 +215,19 @@ actor SemanticTextSearch {
         }
         try Task.checkCancellation()
         if !hasFeatures {
-            return try await keywords(query, vault: vault, filters: filters,
+            return try await keywords(query, vault: vault, filters: filters, excluding: excludedID,
                                       notice: "No usable embeddings were found for these captures.")
         }
         return Response(results: ranked.values, notice: nil)
     }
 
-    private func keywords(_ query: String, vault: URL, filters: [String: Any], notice: String) async throws -> Response {
+    private func keywords(_ query: String, vault: URL, filters: [String: Any], excluding excludedID: String?,
+                          notice: String) async throws -> Response {
         var args = filters
         args["query"] = query
         args["sort"] = "relevance"
         let matches = try await LocalSearchPages.page(vault: vault, offset: 0, filters: args)
-        return Response(results: matches.map(Hit.init), notice: notice + " Showing keyword results.")
+        return Response(results: matches.filter { $0.id != excludedID }.map(Hit.init), notice: notice + " Showing keyword results.")
     }
 
 }

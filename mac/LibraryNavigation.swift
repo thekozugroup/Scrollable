@@ -6,6 +6,8 @@ struct LibraryGoActions {
     let back: (() -> Void)?
     let forward: (() -> Void)?
     let step: (Int) -> Void
+    let toggleInspector: (() -> Void)?
+    let toggleSimilar: (() -> Void)?
 }
 
 private struct GoActionsKey: FocusedValueKey {
@@ -37,6 +39,12 @@ struct LibraryNavigation: Commands {
             Divider()
             Button("Next Capture") { actions?.step(1) }.disabled(actions == nil)
             Button("Previous Capture") { actions?.step(-1) }.disabled(actions == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Toggle Inspector") { actions?.toggleInspector?() }
+                .keyboardShortcut("\\").disabled(actions?.toggleInspector == nil)
+            Button("Toggle Similar") { actions?.toggleSimilar?() }
+                .keyboardShortcut("\\", modifiers: [.command, .shift]).disabled(actions?.toggleSimilar == nil)
         }
     }
 }
