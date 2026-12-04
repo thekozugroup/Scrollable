@@ -4,12 +4,22 @@ import SwiftUI
 struct CaptureReceipt: Equatable {
     let captureID: String
     let title: String
+    let detail: String?
     let destination: String?
     let vault: URL
     let library: UUID
     let persistent: Bool
     let reused: Bool
     let pinned: Bool
+
+    static func detail(for capture: Capture) -> String? {
+        guard capture.kind == "note" else { return nil }
+        var words = 0
+        capture.body.enumerateSubstrings(in: capture.body.startIndex..<capture.body.endIndex, options: [.byWords, .substringNotRequired]) { _, _, _, _ in
+            words += 1
+        }
+        return words == 1 ? "Note · 1 word" : "Note · \(words) words"
+    }
 }
 
 @MainActor
@@ -232,18 +242,23 @@ private struct CaptureReceiptView: View {
                     Label("Saved to " + (session.destination ?? "Inbox"), systemImage: "checkmark.circle")
                 }
                 Spacer()
-                Button("Open Capture", systemImage: "arrow.up.right", action: open)
-                    .labelStyle(.iconOnly)
+                Button("Open", systemImage: "arrow.up.right", action: open)
+                    .labelStyle(.titleAndIcon)
                     .keyboardShortcut("o")
                     .disabled(session.inTrash)
-                Button("Close", systemImage: "xmark", action: close)
+                Button("Dismiss", systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly)
                     .keyboardShortcut(.cancelAction)
             }
             .font(.headline)
-            Text(session.receipt.title).lineLimit(1).foregroundStyle(.secondary)
+            HStack {
+                Text(session.receipt.title).lineLimit(1)
+                Spacer(minLength: 8)
+                if let detail = session.receipt.detail { Text(detail).fixedSize() }
+            }
+            .foregroundStyle(.secondary)
             if !session.inTrash {
-                TextField(newSpace ? "New Space name" : "Add a note, #tag, Space, or reminder", text: $input)
+                TextField(newSpace ? "New Space name" : "Space, note or tag", text: $input)
                     .focused($inputFocused)
                     .onChange(of: input) { _, _ in inputError = nil }
                     .onSubmit(submit)
@@ -255,7 +270,7 @@ private struct CaptureReceiptView: View {
                         }
                     }
                     Button(session.isPinned ? "Unpin" : "Pin", systemImage: session.isPinned ? "bookmark.fill" : "bookmark") { apply(.pin) }
-                    Menu("Remind", systemImage: "clock") {
+                    Menu("Remind…", systemImage: "clock") {
                         ForEach(LaterPreset.choices(), id: \.key) { later in
                             Button(later.title) { apply(.reminder(later.date)) }
                         }

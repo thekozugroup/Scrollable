@@ -149,19 +149,28 @@ struct MediaCaptureFixtures {
         }
         try model.switchVault(vault)
 
+        func seedPhoto(_ title: String) async throws -> String {
+            let data = try await VaultRPC.call("save", ["title": title, "kind": "image"], vault: vault)
+            return try JSONDecoder().decode(Capture.self, from: data).id
+        }
+        let reusedID = try await seedPhoto("Existing photo")
+        let newID = try await seedPhoto("New photo")
+        var receipt: CaptureReceipt?
+        model.presentCaptureReceipt = { receipt = $0 }
         let simulatedSave = { (capture: SocialCapture, destination: URL, metadata: [String: Any]) async throws -> SocialCapture.SaveResult in
             precondition(capture.url == canonical && destination == vault)
             precondition(metadata["title"] == nil && metadata["body"] as? String == "Keep this text")
             precondition(metadata["tags"] as? [String] == ["test"])
             precondition(metadata["spaces"] as? [String] == ["Research"])
             precondition(metadata["triage"] as? String == "archive")
-            return SocialCapture.SaveResult(capture_ids: [], added: 0, reused: 0)
+            return SocialCapture.SaveResult(capture_ids: [reusedID, newID], added: 1, reused: 1, first_added_id: newID)
         }
         let accepted = try await model.saveNewCapture(
             fields, preferences: preferences, discover: discover,
             choose: { _ in (.photos, true) }, savePhotos: simulatedSave
         )
         precondition(accepted && preferences.string(forKey: SocialLinkPreference.key) == SocialLinkPreference.photos.rawValue)
+        precondition(receipt?.captureID == newID && receipt?.reused == false)
         let remembered = try await model.saveNewCapture(
             fields, preferences: preferences, discover: discover,
             choose: { _ in preconditionFailure("Remembered photo choice should skip the prompt") }, savePhotos: simulatedSave
@@ -180,6 +189,7 @@ struct MediaCaptureFixtures {
         try await model.persistDraft(["title": "Receipt note", "body": "Original body"], id: nil, keepReceipt: true)
         let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
+        precondition(receipt.detail == "Note · 2 words")
         let session = CaptureReceiptSession(receipt, model: model)
         let id = receipt.captureID
         func current() async throws -> Capture {

@@ -123,6 +123,7 @@ struct SocialCapture: Identifiable {
         let capture_ids: [String]
         let added: Int
         let reused: Int
+        let first_added_id: String?
     }
 
     private static let imageFormat = ["image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"]

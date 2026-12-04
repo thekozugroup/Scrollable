@@ -452,7 +452,7 @@ final class LibraryModel: ObservableObject {
             let result = try await savePhotos(capture, target, metadata)
             if vault == target, spaceDragLibrary == identity {
                 refreshStacks()
-                if let id = result.capture_ids.first,
+                if let id = result.first_added_id ?? result.capture_ids.first,
                    let data = try? await VaultRPC.call("read", ["id": id], vault: target) {
                     didCapture(data, in: target, library: identity, persistent: keepReceipt, reused: result.added == 0)
                 }
@@ -505,7 +505,8 @@ final class LibraryModel: ObservableObject {
         refresh()
         guard !capture.trashed else { return }
         presentCaptureReceipt?(CaptureReceipt(
-            captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
+            captureID: capture.id, title: capture.title, detail: CaptureReceipt.detail(for: capture),
+            destination: capture.triage == "later" ? "Later" : capture.space,
             vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite
         ))
     }
