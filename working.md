@@ -327,3 +327,11 @@ For PNG, JPEG and PDF originals, the signed helper matched build 144 on bytes, M
 The native backup yielded the six synthetic notes used for the build 144 model test. Each original Markdown file matched its recorded SHA-256. The signed Preview 14 ranking helper returned the same ordered result for five of six queries. For `bike`, build 144 returned nothing and Preview 14 returned Careful repair and Railway commute. Library stayed empty and all 27 reference Trash items stayed recoverable. The fixed sample remains **37/52 (71%)**. [Exact corpus replay](docs/qa/semantic-corpus.md)
 
 In Apple Preview, the macOS Sharing editor showed Scrollable switched off. Safari accepted the embedded extension registration but omitted Save to Scrollable from Settings. The Safari and single-PDF fixtures pass. A live Safari save and the Preview 14 direct PDF handoff remain open. [Safari host](browser/QA.md) · [Apple Preview](docs/qa/share-host.md)
+
+## Library search and agent handoffs
+
+Build 144 copied two selected synthetic notes in their displayed order and appended the optional question. Its MCP client was disconnected, so the composer offered Markdown and file export. Capture-level MCP reads and both original Markdown files worked against its native backup. A successful reference multi-capture MCP link remains open. [Reference handoff](docs/qa/reference-handoff.md)
+
+Commits `2f77ffa`, `71ceb33`, `a84e5e7` and `e3b3131` add ordered highlights, comments and anchors to MCP and exported Markdown, managed file links in MCP, and a choice of Markdown or an MCP link in client drafts. The packaged candidate preserved selection order and two original-file links. Copied and exported Markdown place the question after the selected material. Clipboard and client launch behavior were tested through injected recipients. [Agent results](docs/qa/agent-handoffs.md)
+
+Commits `7bb9a20` and `f89de4d` add opt-in semantic results to the main Library. Word hits retain their order in Best Match. Ranked semantic-only hits follow under the same filters. A 12,000-note measurement took 2.48 s for a cold search and 0.91 s warm. Page two and Select All together took 17 ms after ranking. The exact six-note corpus still differs on `bike`. [Library benchmark and cancellation QA](docs/qa/library-meaning.md)
