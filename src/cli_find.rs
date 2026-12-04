@@ -417,8 +417,17 @@ fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
             if scrollable::is_derived_attachment(kind) {
                 file.as_object_mut().unwrap().remove("path");
                 file["kind"] = json!(super::mcp::attachment_role(kind));
-                if matches!(kind, scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND) {
-                    file["mimeType"] = json!("text/plain");
+                let mime = match kind {
+                    scrollable::IMAGE_OCR_KIND
+                    | scrollable::PDF_TEXT_KIND
+                    | scrollable::READER_TEXT_KIND => Some("text/plain"),
+                    scrollable::READER_HTML_KIND => Some("text/html"),
+                    scrollable::READER_MARKDOWN_KIND => Some("text/markdown"),
+                    scrollable::READER_METADATA_KIND => Some("application/json"),
+                    _ => None,
+                };
+                if let Some(mime) = mime {
+                    file["mimeType"] = json!(mime);
                 }
             }
             if let Some(path) = item["path"].as_str() {

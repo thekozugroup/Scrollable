@@ -505,6 +505,18 @@ fn imported_offline_reader_text_survives_trash_restore_and_replica() -> Result<(
         replica.call("list", &json!({"query":"lupine"}))?[0]["id"],
         "cap_Link"
     );
+    let restored = replica.call("read", &id)?;
+    assert!(restored["file"].is_null());
+    let sidecars = restored["attachments"].as_array().unwrap();
+    assert_eq!(sidecars.len(), 2);
+    assert_eq!(
+        fs::read(sidecars[0]["path"].as_str().unwrap())?,
+        text.as_bytes()
+    );
+    assert_eq!(
+        fs::read(sidecars[1]["path"].as_str().unwrap())?,
+        html.as_bytes()
+    );
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
     let altered = text.replace("lupine", "orchid");
     assert_eq!(altered.len(), text.len());

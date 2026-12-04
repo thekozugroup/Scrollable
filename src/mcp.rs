@@ -278,6 +278,10 @@ pub(super) fn attachment_role(kind: &str) -> &str {
         scrollable::PDF_TEXT_KIND => "extractedText",
         scrollable::VIDEO_PREVIEW_STRIP_KIND => "previewStrip",
         scrollable::VIDEO_PREVIEW_METADATA_KIND => "previewStripMeta",
+        scrollable::READER_HTML_KIND => "readerHtml",
+        scrollable::READER_MARKDOWN_KIND => "readerMarkdown",
+        scrollable::READER_TEXT_KIND => "readerText",
+        scrollable::READER_METADATA_KIND => "readerMeta",
         scrollable::LINK_FAVICON_KIND => "favicon",
         "link_cover_page" => "ogImage",
         "link_cover_screenshot" => "heroImage",
@@ -303,9 +307,17 @@ fn attachment_metadata(
     let mime = if matches!(
         kind,
         scrollable::IMAGE_COLORS_KIND | scrollable::VIDEO_PREVIEW_METADATA_KIND
-    ) {
+    ) || kind == scrollable::READER_METADATA_KIND
+    {
         "application/json"
-    } else if matches!(kind, scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND) {
+    } else if kind == scrollable::READER_HTML_KIND {
+        "text/html"
+    } else if kind == scrollable::READER_MARKDOWN_KIND {
+        "text/markdown"
+    } else if matches!(
+        kind,
+        scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND | scrollable::READER_TEXT_KIND
+    ) {
         "text/plain"
     } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
@@ -453,6 +465,24 @@ fn read_attachment(
         bytes.len() as u64 <= LIMIT,
         "Attachment exceeds 1 MiB inline limit"
     );
+    encode_attachment(
+        &bytes,
+        path,
+        capture["attachments"][index]["kind"]
+            .as_str()
+            .unwrap_or_default(),
+        uri,
+        resource,
+    )
+}
+
+fn encode_attachment(
+    bytes: &[u8],
+    path: &Path,
+    kind: &str,
+    uri: &str,
+    resource: bool,
+) -> Result<Value> {
     let mime = match path
         .extension()
         .and_then(|x| x.to_str())
@@ -472,24 +502,33 @@ fn read_attachment(
         "xml" => "application/xml",
         "json"
             if matches!(
-                capture["attachments"][index]["kind"].as_str(),
-                Some(scrollable::IMAGE_COLORS_KIND | scrollable::VIDEO_PREVIEW_METADATA_KIND)
+                kind,
+                scrollable::IMAGE_COLORS_KIND
+                    | scrollable::VIDEO_PREVIEW_METADATA_KIND
+                    | scrollable::READER_METADATA_KIND
             ) =>
         {
             "application/json"
         }
-        _ => "application/octet-stream",
+        "html" if kind == scrollable::READER_HTML_KIND => "text/html",
+        "md" if kind == scrollable::READER_MARKDOWN_KIND => "text/markdown",
+        _ => images::signature(bytes).unwrap_or("application/octet-stream"),
     };
-    if mime == "application/octet-stream" && !bytes.contains(&0) {
-        if let Ok(text) = std::str::from_utf8(&bytes) {
-            return Ok(if resource {
-                json!({"uri":uri,"mimeType":"text/plain","text":text})
-            } else {
-                json!({"type":"text","text":text})
-            });
+    if mime.starts_with("text/") || mime == "application/octet-stream" && !bytes.contains(&0) {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            return Ok(text_attachment(
+                text,
+                if mime.starts_with("text/") {
+                    mime
+                } else {
+                    "text/plain"
+                },
+                uri,
+                resource,
+            ));
         }
     }
-    let data = base64(&bytes);
+    let data = base64(bytes);
     Ok(if resource {
         json!({"uri":uri,"mimeType":mime,"blob":data})
     } else if mime.starts_with("image/") {
@@ -499,6 +538,108 @@ fn read_attachment(
     } else {
         json!({"type":"resource","resource":{"uri":uri,"mimeType":mime,"blob":data}})
     })
+}
+
+fn text_attachment(text: &str, mime: &str, uri: &str, resource: bool) -> Value {
+    if resource {
+        json!({"uri":uri,"mimeType":mime,"text":text})
+    } else {
+        json!({"type":"text","text":text})
+    }
+}
+
+const RESURF_FILE_PREFIX: &str = "resurf://file/";
+
+fn resurf_file_uri(uri: &str) -> Option<(&str, &str)> {
+    let (capture, file) = uri.strip_prefix(RESURF_FILE_PREFIX)?.split_once('/')?;
+    (capture.starts_with("cap_")
+        && scrollable::valid_resurf_file_id(capture)
+        && scrollable::valid_resurf_file_id(file))
+    .then_some((capture, file))
+}
+
+fn read_resurf_file(
+    store: &Store,
+    vault: &Path,
+    uri: &str,
+    capture_id: &str,
+    file_id: &str,
+    size: Option<u64>,
+    resource: bool,
+) -> Result<Value> {
+    use anyhow::Context;
+    let receipt = SourceDates::open(vault)?.for_capture(capture_id)?;
+    let alias = receipt
+        .as_ref()
+        .and_then(|value| value["fileAliases"].get(file_id))
+        .context("The file is not registered on this capture.")?;
+    let kind = alias["kind"]
+        .as_str()
+        .context("Invalid imported file kind")?;
+    let expected = alias["sha256"]
+        .as_str()
+        .context("Invalid imported file checksum")?;
+    let capture = store.call("read", &json!({"id":capture_id}))?;
+    if kind == "note" {
+        let body = capture["body"]
+            .as_str()
+            .context("The saved note is unavailable.")?;
+        ensure!(
+            body.len() <= NOTE_LIMIT,
+            "Note original exceeds 1 MiB inline limit."
+        );
+        ensure!(
+            format!("{:x}", Sha256::digest(body.as_bytes())) == expected,
+            "The imported note has changed."
+        );
+        return Ok(text_attachment(body, "text/markdown", uri, resource));
+    }
+    for attachment in capture["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["kind"] == kind)
+    {
+        let Some(path) = attachment["path"].as_str().map(Path::new) else {
+            continue;
+        };
+        let Ok(mut file) = open_attachment(vault, path) else {
+            continue;
+        };
+        // Verify bytes from the live capture's managed file before serving any part.
+        let mut bytes = Vec::new();
+        (&mut file)
+            .take(images::BYTE_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > images::BYTE_LIMIT || format!("{:x}", Sha256::digest(&bytes)) != expected {
+            continue;
+        }
+        let image = images::signature(&bytes);
+        if !resource && image.is_some() {
+            let size = size.unwrap_or(2048);
+            ensure!(
+                size == 0 || (128..=4096).contains(&size),
+                "Image size must be 0 or between 128 and 4096 pixels."
+            );
+            if size > 0 && images::helper().is_some() {
+                return images::render_verified(
+                    &bytes,
+                    size,
+                    kind == scrollable::PDF_THUMBNAIL_KIND
+                        || kind == scrollable::VIDEO_THUMBNAIL_KIND
+                        || kind == scrollable::LINK_FAVICON_KIND
+                        || scrollable::is_link_cover(kind),
+                );
+            }
+            return Ok(json!({"type":"image","mimeType":image,"data":base64(&bytes)}));
+        }
+        ensure!(
+            image.is_some() || bytes.len() <= NOTE_LIMIT,
+            "Attachment exceeds 1 MiB inline limit"
+        );
+        return encode_attachment(&bytes, path, kind, uri, resource);
+    }
+    anyhow::bail!("The original imported file is unavailable or has changed.")
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -1050,7 +1191,7 @@ fn handle(
             json!({"resources":[{"uri":"scrollable://skill","name":"skill","title":"How to use Scrollable","mimeType":"text/markdown","description":"Usage guidance for this local MCP server."}]})
         }
         "resources/templates/list" => {
-            json!({"resourceTemplates":[{"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},{"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},{"uriTemplate":"scrollable://file/{id}/note","name":"note_original","title":"Saved Markdown note","mimeType":"text/markdown","description":"The current saved note body, up to 1 MiB."},{"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."}]})
+            json!({"resourceTemplates":[{"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},{"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},{"uriTemplate":"scrollable://file/{id}/note","name":"note_original","title":"Saved Markdown note","mimeType":"text/markdown","description":"The current saved note body, up to 1 MiB."},{"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."},{"uriTemplate":"resurf://file/{captureId}/{fileId}","name":"imported_attachment","title":"Imported Resurf file","description":"An original file verified against its import receipt."}]})
         }
         "resources/read" => {
             let Some(uri) = params.get("uri").and_then(Value::as_str) else {
@@ -1063,6 +1204,23 @@ fn handle(
                     }
                     Err(err) => error(id, -32002, &format!("{err:#}")),
                 });
+            }
+            if uri.starts_with(RESURF_FILE_PREFIX) {
+                let Some((capture, file)) = resurf_file_uri(uri) else {
+                    return Some(error(
+                        id,
+                        -32602,
+                        "Expected resurf://file/<captureId>/<fileId>.",
+                    ));
+                };
+                return Some(
+                    match read_resurf_file(store, vault, uri, capture, file, None, true) {
+                        Ok(content) => {
+                            json!({"jsonrpc":"2.0","id":id,"result":{"contents":[content]}})
+                        }
+                        Err(err) => error(id, -32002, &format!("{err:#}")),
+                    },
+                );
             }
             if uri.starts_with("scrollable://file/") {
                 if let Some(original) = uri.strip_suffix("/preview") {
@@ -1449,6 +1607,22 @@ fn handle(
                             }
                             Err(err) => images::read_error(id, &format!("{err:#}")),
                         });
+                    }
+                    if uri.starts_with(RESURF_FILE_PREFIX) {
+                        let Some((capture, file)) = resurf_file_uri(uri) else {
+                            return Some(images::read_error(
+                                id,
+                                "Expected resurf://file/<captureId>/<fileId>.",
+                            ));
+                        };
+                        return Some(
+                            match read_resurf_file(store, vault, uri, capture, file, size, false) {
+                                Ok(content) => {
+                                    json!({"jsonrpc":"2.0","id":id,"result":{"content":[content],"isError":false}})
+                                }
+                                Err(err) => images::read_error(id, &format!("{err:#}")),
+                            },
+                        );
                     }
                     if uri.starts_with("scrollable://file/") {
                         let preview_uri = uri.strip_suffix("/preview");

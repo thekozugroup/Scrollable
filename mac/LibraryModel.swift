@@ -7,7 +7,7 @@ struct PostAttachment: Codable, Equatable {
     var original_filename: String?
 
     var isOriginal: Bool {
-        !kind.hasPrefix("link_cover_") && !["link_favicon", "pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
+        !kind.hasPrefix("link_cover_") && !kind.hasPrefix("resurf_reader_") && !["link_favicon", "pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
           "video_thumbnail", "video_preview_strip", "video_preview_metadata"].contains(kind)
     }
 

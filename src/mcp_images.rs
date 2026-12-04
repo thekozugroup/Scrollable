@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const BYTE_LIMIT: usize = 8 * 1024 * 1024;
+pub(super) const BYTE_LIMIT: usize = 8 * 1024 * 1024;
 const SOURCE_LIMIT: u64 = 64 * 1024 * 1024;
 pub(super) const CAPTURE_LIMIT: usize = 20;
 
@@ -65,7 +65,7 @@ pub(super) fn helper() -> Option<PathBuf> {
     helper.is_file().then_some(helper)
 }
 
-fn signature(bytes: &[u8]) -> Option<&'static str> {
+pub(super) fn signature(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
     } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -139,6 +139,15 @@ fn render(file: File, size: u64, limit: usize, png: bool) -> Result<(Value, usiz
         json!({"type":"image","mimeType":mime,"data":base64(&bytes)}),
         bytes.len(),
     ))
+}
+
+pub(super) fn render_verified(bytes: &[u8], size: u64, png: bool) -> Result<Value> {
+    use std::io::{Seek, Write};
+
+    let mut snapshot = tempfile::tempfile()?;
+    snapshot.write_all(bytes)?;
+    snapshot.rewind()?;
+    Ok(render(snapshot, size, BYTE_LIMIT, png)?.0)
 }
 
 pub(super) fn read_visual(

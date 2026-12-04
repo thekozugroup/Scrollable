@@ -62,7 +62,10 @@ impl Store {
             }
         }
         let primary_file = files.iter().find(|(kind, _, _)| {
-            kind != note_inline_image::KIND && !is_link_cover(kind) && kind != LINK_FAVICON_KIND
+            kind != note_inline_image::KIND
+                && !is_link_cover(kind)
+                && !is_reader_sidecar(kind)
+                && kind != LINK_FAVICON_KIND
         });
         let primary = primary_file
             .and_then(|(_, file, _)| file.path().file_name())

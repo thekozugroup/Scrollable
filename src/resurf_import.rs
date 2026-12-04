@@ -30,6 +30,7 @@ struct Record {
     text: Option<(Vec<u8>, String)>,
     video_sidecars: Vec<VideoSidecar>,
     reader_article: Option<ReaderArticle>,
+    reader_files: Vec<VideoSidecar>,
     link_images: Vec<(&'static str, Vec<u8>, String, Option<String>)>,
     cover_mode: Option<&'static str>,
     fingerprint_before_link_images: String,
@@ -92,9 +93,9 @@ impl Store {
                 ensure!(paths.len() == 1, "duplicate capture identity in source");
                 let directory = confined(&library, paths[0].strip_prefix(&library)?, true)?;
                 let record = parse_record(&directory, &id, &spaces)?;
-                if let Some(missing_snapshot) = check_identity(&self.db, vault_id, &record)? {
-                    if !preview && missing_snapshot {
-                        backfill_source_snapshot(&self.db, vault_id, &record)?;
+                if let Some(missing_receipt_fields) = check_identity(&self.db, vault_id, &record)? {
+                    if !preview && missing_receipt_fields {
+                        backfill_source_receipt(&self.db, vault_id, &record)?;
                     }
                     return Ok(None);
                 }
@@ -166,6 +167,7 @@ impl Store {
                 record
                     .video_sidecars
                     .iter()
+                    .chain(&record.reader_files)
                     .map(|(role, suffix, name, bytes, _)| {
                         (*role, *suffix, *name, bytes.as_slice())
                     }),
@@ -203,9 +205,9 @@ impl Store {
             files.push((role.to_owned(), file, original_name));
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        if let Some(missing_snapshot) = check_identity(&tx, vault, &record)? {
-            if missing_snapshot {
-                backfill_source_snapshot(&tx, vault, &record)?;
+        if let Some(missing_receipt_fields) = check_identity(&tx, vault, &record)? {
+            if missing_receipt_fields {
+                backfill_source_receipt(&tx, vault, &record)?;
             }
             tx.commit()?;
             return Ok(false);
@@ -282,6 +284,7 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
     let previous: Option<(String, bool)> = db
         .query_row(
             "SELECT fingerprint, json_type(source_dates, '$.sourceSnapshot') IS NULL
+                OR json_type(source_dates, '$.fileAliases') IS NULL
              FROM resurf_imports WHERE vault_id = ? AND source_id = ?",
             params![vault, record.id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -306,15 +309,20 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
     Ok(None)
 }
 
-fn backfill_source_snapshot(db: &Connection, vault: &str, record: &Record) -> Result<()> {
+fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Result<()> {
     db.execute(
         "UPDATE resurf_imports
-         SET source_dates = json_set(source_dates, '$.sourceSnapshot', json(?1))
+         SET source_dates = json_set(source_dates,
+             '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
+             '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases')))
          WHERE vault_id = ?2 AND source_id = ?3
-           AND json_type(source_dates, '$.sourceSnapshot') IS NULL
+           AND (json_type(source_dates, '$.sourceSnapshot') IS NULL
+                OR json_type(source_dates, '$.fileAliases') IS NULL)
            AND fingerprint IN (?4, ?5, ?6, ?7)",
         params![
-            record.source_receipt["sourceSnapshot"].to_string(),
+            json!({"sourceSnapshot":record.source_receipt["sourceSnapshot"],
+                "fileAliases":record.source_receipt["fileAliases"]})
+            .to_string(),
             vault,
             record.id,
             record.fingerprint,
@@ -477,6 +485,8 @@ fn parse_record(
     let mut video_sidecars = Vec::new();
     let mut reader_text = None;
     let mut reader_hashes = Vec::new();
+    let mut reader_files = Vec::new();
+    let mut file_aliases = Fields::new();
     let mut link_images = Vec::new();
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
@@ -484,7 +494,7 @@ fn parse_record(
         let path = record["path"].as_str().context("missing file path")?;
         let resolved = confined(directory, Path::new(path), false)?;
         ensure!(listed.insert(resolved.clone()), "duplicate file path");
-        if role == "note" {
+        let (stored_kind, expected_hash) = if role == "note" {
             ensure!(
                 note_path == Some(path) && note_hash.is_none(),
                 "ambiguous note file"
@@ -493,7 +503,8 @@ fn parse_record(
             let hash = format!("{:x}", Sha256::digest(&bytes));
             verify_file(record, &resolved, &hash)?;
             body = String::from_utf8(bytes).context("note must be UTF-8")?;
-            note_hash = Some(hash);
+            note_hash = Some(hash.clone());
+            ("note", hash)
         } else if (kind, role, path) == ("pdf", "thumbnail", "files/thumb.png") {
             let bytes = thumbnail_bytes(&resolved)?;
             let hash = format!("{:x}", Sha256::digest(&bytes));
@@ -504,13 +515,15 @@ fn parse_record(
             if !record["checksum"].is_null() {
                 verify_file(record, &resolved, &hash)?;
             }
-            thumbnail = Some((bytes, hash));
+            thumbnail = Some((bytes, hash.clone()));
+            (PDF_THUMBNAIL_KIND, hash)
         } else if (kind, role, path) == ("image", "colors", "files/colors.json") {
             let (bytes, hash) = derived_file(record, &resolved, MAX_COLORS)?;
             let value: Value =
                 serde_json::from_slice(&bytes).context("invalid image colors JSON")?;
             ensure!(value.is_array(), "image colors must be an array");
-            colors = Some((bytes, hash));
+            colors = Some((bytes, hash.clone()));
+            (IMAGE_COLORS_KIND, hash)
         } else if matches!(
             (kind, role, path),
             ("image", "ocr", "files/ocr.txt")
@@ -519,7 +532,15 @@ fn parse_record(
             let (bytes, hash) = derived_file(record, &resolved, MAX_NOTE)?;
             let value = std::str::from_utf8(&bytes).context("extracted text must be UTF-8")?;
             ensure!(!value.contains('\0'), "extracted text contains NUL");
-            text = Some((bytes, hash));
+            text = Some((bytes, hash.clone()));
+            (
+                if kind == "image" {
+                    IMAGE_OCR_KIND
+                } else {
+                    PDF_TEXT_KIND
+                },
+                hash,
+            )
         } else if kind == "link"
             && ((role == "heroImage"
                 && record["id"] == "file_page_snapshot"
@@ -575,9 +596,12 @@ fn parse_record(
             let name =
                 super::attachments::validate_display_name(optional(record, "originalFilename")?)?
                     .map(str::to_owned);
-            link_images.push((image_kind, bytes, hash, name));
+            link_images.push((image_kind, bytes, hash.clone(), name));
+            (image_kind, hash)
         } else if let Some(sidecar) = video_sidecar(kind, role, path, record, &resolved)? {
+            let binding = (sidecar.0, sidecar.4.clone());
             video_sidecars.push(sidecar);
+            binding
         } else if matches!(
             (kind, role, path),
             ("link", "readerText", "files/reader.txt")
@@ -594,16 +618,25 @@ fn parse_record(
                     MAX_NOTE
                 },
             )?;
-            let value = String::from_utf8(bytes).context("reader file must be UTF-8")?;
+            let value = std::str::from_utf8(&bytes).context("reader file must be UTF-8")?;
             ensure!(!value.contains('\0'), "reader file contains NUL");
-            if role == "readerText" {
-                reader_text = Some(value);
-            } else if role == "readerMeta" {
-                let value: Value =
-                    serde_json::from_str(&value).context("invalid reader metadata JSON")?;
-                object(&value, "reader metadata")?;
-            }
-            reader_hashes.push((path, hash));
+            let (stored, suffix, name) = match role {
+                "readerText" => {
+                    reader_text = Some(value.to_owned());
+                    (READER_TEXT_KIND, ".txt", "reader.txt")
+                }
+                "readerHtml" => (READER_HTML_KIND, ".html", "reader.html"),
+                "readerMarkdown" => (READER_MARKDOWN_KIND, ".md", "reader.md"),
+                _ => {
+                    let value: Value =
+                        serde_json::from_str(value).context("invalid reader metadata JSON")?;
+                    object(&value, "reader metadata")?;
+                    (READER_METADATA_KIND, ".json", "reader-meta.json")
+                }
+            };
+            reader_hashes.push((path, hash.clone()));
+            reader_files.push((stored, suffix, name, bytes, hash.clone()));
+            (stored, hash)
         } else {
             ensure!(
                 role == "original" && is_file && primary.is_none(),
@@ -614,7 +647,21 @@ fn parse_record(
             original_filename =
                 super::attachments::display_name(optional(record, "originalFilename")?, &resolved)?;
             primary = Some(resolved);
-            asset_hash = Some(hash);
+            asset_hash = Some(hash.clone());
+            (kind, hash)
+        };
+        if let Some(id) = record["id"].as_str().filter(|id| valid_resurf_file_id(id)) {
+            ensure!(
+                file_aliases
+                    .insert(
+                        id.to_owned(),
+                        json!({
+                            "kind":stored_kind,"sha256":expected_hash
+                        })
+                    )
+                    .is_none(),
+                "duplicate source file ID"
+            );
         }
     }
     let mut pending = vec![directory.to_owned()];
@@ -846,7 +893,7 @@ fn parse_record(
         );
     }
     let source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
-        "state":data["state"],"sourceSnapshot":source_snapshot(&data)});
+        "state":data["state"],"sourceSnapshot":source_snapshot(&data),"fileAliases":file_aliases});
     Ok(Record {
         id: id.to_owned(),
         created: created.timestamp(),
@@ -863,6 +910,7 @@ fn parse_record(
         text,
         video_sidecars,
         reader_article,
+        reader_files,
         cover_mode: (data["content"]["coverSource"] == "screenshot").then_some("screenshot"),
         link_images,
         fingerprint_before_link_images,
@@ -1004,6 +1052,15 @@ fn video_sidecar(
         }
     }
     Ok(Some((role, suffix, name, bytes, hash)))
+}
+
+pub fn valid_resurf_file_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !matches!(id, "." | "..")
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
 }
 
 fn derived_file(record: &Value, path: &Path, maximum: u64) -> Result<(Vec<u8>, String)> {

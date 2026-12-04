@@ -319,10 +319,10 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             "schemaVersion":1,"id":"cap_Colors","type":"image","title":"Copper image",
             "createdAt":"2026-12-03T20:50:37.585Z","state":{},"organization":{},"content":{},
             "files":[
-                {"kind":"original","path":"files/original.png","sizeBytes":PNG.len(),
+                {"id":"file_original","kind":"original","path":"files/original.png","sizeBytes":PNG.len(),
                  "checksum":format!("sha256:{:x}", Sha256::digest(PNG))},
-                {"kind":"colors","path":"files/colors.json","sizeBytes":palette.len()},
-                {"kind":"ocr","path":"files/ocr.txt","sizeBytes":ocr.len()}
+                {"id":"file_colors","kind":"colors","path":"files/colors.json","sizeBytes":palette.len()},
+                {"id":"file_ocr","kind":"ocr","path":"files/ocr.txt","sizeBytes":ocr.len()}
             ]
         }))?,
     )?;
@@ -402,6 +402,38 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
         );
     }
 
+    let legacy_read = |vault: &Path, id: &str| {
+        call(
+            helper,
+            vault,
+            "scrollable_read",
+            json!({"uri":format!("resurf://file/cap_Colors/{id}"),"size":0}),
+        )
+    };
+    assert_eq!(
+        legacy_read(&vault, "file_original")?["result"]["content"][0]["mimeType"],
+        "image/png"
+    );
+    assert_eq!(
+        legacy_read(&backup, "file_ocr")?["result"]["content"][0]["text"],
+        ocr
+    );
+    assert_eq!(
+        legacy_read(&replica, "file_ocr")?["result"]["isError"],
+        true
+    );
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    db.execute(
+        "UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.fileAliases')",
+        [],
+    )?;
+    assert_eq!(store.call("resurf_preview", &args)?["skipped"], 1);
+    assert_eq!(legacy_read(&vault, "file_ocr")?["result"]["isError"], true);
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(
+        legacy_read(&vault, "file_ocr")?["result"]["content"][0]["text"],
+        ocr
+    );
     let capture = store.call("read", &json!({"id":"cap_Colors"}))?;
     let file = Path::new(capture["attachments"][2]["path"].as_str().unwrap());
     let outside = root.path().join("outside.txt");
@@ -421,7 +453,12 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
     assert_eq!(unavailable["available"], false);
     assert!(unavailable.get("text").is_none());
     assert!(!find.to_string().contains("private sentinel"));
+    let refused = legacy_read(&vault, "file_ocr")?;
+    assert_eq!(refused["result"]["isError"], true);
+    assert!(!refused.to_string().contains("private sentinel"));
     fs::remove_file(file)?;
+    fs::write(file, "A different local revision")?;
+    assert_eq!(legacy_read(&vault, "file_ocr")?["result"]["isError"], true);
     fs::write(file, ocr)?;
 
     let csv = root.path().join("csv");

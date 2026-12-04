@@ -47,8 +47,21 @@ pub const VIDEO_THUMBNAIL_KIND: &str = "video_thumbnail";
 pub const VIDEO_PREVIEW_STRIP_KIND: &str = "video_preview_strip";
 pub const VIDEO_PREVIEW_METADATA_KIND: &str = "video_preview_metadata";
 
+pub const READER_HTML_KIND: &str = "resurf_reader_html";
+pub const READER_MARKDOWN_KIND: &str = "resurf_reader_markdown";
+pub const READER_TEXT_KIND: &str = "resurf_reader_text";
+pub const READER_METADATA_KIND: &str = "resurf_reader_metadata";
+
+pub fn is_reader_sidecar(kind: &str) -> bool {
+    matches!(
+        kind,
+        READER_HTML_KIND | READER_MARKDOWN_KIND | READER_TEXT_KIND | READER_METADATA_KIND
+    )
+}
+
 pub fn is_derived_attachment(kind: &str) -> bool {
     is_link_cover(kind)
+        || is_reader_sidecar(kind)
         || kind == LINK_FAVICON_KIND
         || matches!(
             kind,
@@ -77,6 +90,7 @@ mod organization;
 mod reader_articles;
 mod replica;
 mod resurf_import;
+pub use resurf_import::valid_resurf_file_id;
 mod smart_views;
 mod social_post;
 mod stacks;
@@ -529,6 +543,7 @@ impl Store {
             if attachments.iter().all(|item| {
                 item.kind == note_inline_image::KIND
                     || is_link_cover(&item.kind)
+                    || is_reader_sidecar(&item.kind)
                     || item.kind == LINK_FAVICON_KIND
             }) {
                 attachments.insert(

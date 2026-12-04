@@ -34,3 +34,9 @@ The build 144 helper and the GitHub-downloaded Preview 25 helper returned the sa
 ### Missing link behavior
 
 The installed Build 144 helper handled synthetic invalid and absent links in a disposable vault. Resource reads rejected malformed IDs with JSON-RPC error -32602 and require 32 lowercase hex characters. A valid-shaped, absent ID returned -32002 and suggested that the link belongs to another library or has expired after 30 days. The equivalent tool call returned an MCP tool error with the same recovery text. A genuine reference-created handoff remains necessary to verify successful content and ordering.
+
+### Imported attachment links in Preview 67
+
+Two disposable Build 144 backups supplied 32 saved file links. The mixed-media and link-cover fixtures covered notes, PDFs, image originals, thumbnails, palettes, OCR, extracted text, link artwork and four offline reader files. Through MCP resource reads, all 32 pairs matched MIME and bytes. Through the tool, all 32 matched the text, image or embedded resource payload. Build 144's extra image status text was outside the comparison.
+
+Both servers rejected malformed resource URIs with -32602 and valid-shaped unknown file IDs with -32002. Build 144's standalone CLI rejected file URIs with invalid_input. Scrollable's MCP resolves file IDs through the explicitly selected vault's import receipt. Tests verify that a symlink or changed bytes cannot retarget an imported file link. An unchanged re-import recovers an older receipt without overwriting attachment files. A fresh local replica has its own Scrollable attachment links. Successful vendor-created handoff contents still need a genuine link.
