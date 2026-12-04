@@ -52,3 +52,7 @@ The projected Get and pinned-list states matched at every step: `false, true, tr
 ## Preview 13 signed candidate
 
 The checked-in Rust Anything 5.1.1 pin lifecycle replay exited 0 using live build 144 and the signed Preview 13 helper. Reference self-replay and candidate replay each passed 1/1; the projected states matched `false, true, true, false, false`, including pinned-list membership and the retained selected capture fields. The reference helper SHA-256 was `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`, and the candidate helper SHA-256 was `abad088d81aca7de250397a2ba8bdd75222f30e5b0df7df1241b92aa3d719fc8`. The test used separate disposable synthetic vaults. It compares projected fields, not raw envelopes or timestamps. [Read replay](cli.md#preview-13-signed-candidate-replay)
+
+## Preview 14 signed candidate
+
+The checked-in Rust Anything 5.1.1 pin lifecycle replay exited 0 against build 144 and signed Preview 14 using disposable synthetic vault copies. Reference self-replay and candidate replay each passed 1/1; projected pinned and pinned-list states matched `false, true, true, false, false`, with the other projected capture fields retained. Candidate helper SHA-256: `af5f30b56fd4a3f708b732aecf54ded2f6ea4113cfd359e7d2e1a07348622dba`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Raw response and timestamp equality were outside the projection. [Read replay](cli.md#preview-14-signed-candidate-replay)
