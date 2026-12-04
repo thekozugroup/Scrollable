@@ -26,3 +26,20 @@ On December 3, 2026 the supplied reference opened from a read-only mount and sho
 Two later attempts used normal macOS launch, first from the read-only image and then from a signature-verified local copy. macOS translocated the application. Accessibility requests timed out before the download controls could be reached again. The model, library and experiment settings stayed at their initial values. The local copy and its Launch Services registration were removed.
 
 An additional native launch and an explicit-vault CLI preflight also timed out. All task-started reference app and helper processes from these attempts exited. macOS system policy held the read-only image during ordinary eject attempts. The earlier table remains the measured lexical and disabled-state baseline. The enabled semantic comparison is open.
+
+## Preview 13 enabled ranks and build 144 preflight
+
+The reference launched from the existing read-only image. Library showed 0 active captures and the known synthetic Trash count of 20. Experiments identified **EmbeddingGemma 2**, **440M parameters · 388 MB** for **Text + images**, **Download**, **Captures read 0**, and **Use in library search** disabled and off. The similarity threshold was 0.75. Advanced exposed **Remove active model**. Neither Data settings nor the workspace menu provided a verified way to direct GUI indexing to the disposable CLI vault. No model was downloaded, and no search or provider setting was changed.
+
+Signed Scrollable Preview 13 ran with only the six fixture notes in a disposable vault. Settings showed **Search by meaning** on. The dedicated **Search by Meaning** window used **All** preferences:
+
+| Query | Preview 13 CLI Find, in order | Preview 13 enabled native results, in order |
+| --- | --- | --- |
+| ocean | Harbor crossing | Harbor crossing |
+| bicycle | Careful repair | Careful repair |
+| sea | None | Harbor crossing |
+| bike | None | Careful repair; Railway commute |
+| woodland | None | Forest paths |
+| volcano | None | None |
+
+The related query `bike` therefore had one additional candidate hit. Enabled reference ranks remain open. A valid paired rerun needs a verified temporary GUI library before downloading and indexing with the reference experiment. The alternate AI suggestion acceptance check was unavailable because the loopback Ollama endpoint at port 11434 refused connection and no runnable Ollama binary was found in the standard locations checked. No acceptance credit was added.
