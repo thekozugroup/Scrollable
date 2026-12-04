@@ -660,3 +660,11 @@ The Rust importer now keeps the build 144 MP4 and three registered video preview
 ## Imported annotations and offline links
 
 The Rust importer now retains note and PDF highlight text and PDF page numbers. The native readers resolved the exact imported Unicode note passage and page 71 PDF passage. Ambiguous quotes remain visible without a jump target. The native vault importer also retained the link's exact 1,123-byte offline article after restoring the capture from Trash. Preview and import accepted all 54 records in this synthetic backup. A retry skipped all 54. The fixed acceptance sample remains **38/52 (73%)**. [Import behavior and limits](docs/resurf-vault-import.md#resurf-2x-folder)
+
+## Preview 37 release
+
+[Download Preview 37](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.37). Tag `041a4ec` contains the annotation and offline link importer (`eb13489`). The 11,844,659-byte ZIP matched the upload, GitHub digest and production updater download. SHA-256 is `211006529f9b33ab6efb74d6310f8987ec4ebec8329d26aa5cae87d4e4db0fe3`. The downloaded app passed strict signatures for all seven universal executables and packaged MCP and local replica checks. Its helper previewed and imported all 54 synthetic records, skipped all 54 on retry and returned the original offline text through MCP. Rust passed 179 tests with three opt-in cases ignored. Strict Clippy, the focused native PDF and note regressions, and native resolution of both imported highlights passed.
+
+CleanOS verified removal of the release and QA scratch. The canonical Preview 37 app occupies 39,076 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`, and all three extensions registered. A 2,428 KiB private fixture containing the four original import cases remains at `/Users/michaelwong/Developer/Scrollable/qa-private/fixtures/build144-reader-import-cases.zip`. The earlier 68 KiB Babysitter journal remains active. Two older 8 KiB scratch directories remain mapped by Preview and Notification Center, as recorded above.
+
+The fixed **38/52 (73%)** sample still has open onboarding, meaning search, microphone, provider, legacy import, widget, updater restart and physical iCloud checks. Local replica tests cover the single-Mac path. The downloadable app remains an ad-hoc signed preview.
