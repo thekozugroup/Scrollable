@@ -200,7 +200,7 @@ final class LibraryModel: ObservableObject {
         guard threshold != meaningThreshold else { return }
         meaningThreshold = threshold
         UserDefaults.standard.set(threshold, forKey: MeaningThreshold.preference)
-        if relatedAnchorID != nil || (useMeaningInLibrary && Self.hasTextQuery(query)) { scheduleRefresh() }
+        if relatedCaptureFilter != nil || (useMeaningInLibrary && Self.hasTextQuery(query)) { scheduleRefresh() }
     }
 
     @Published var query = "" {
@@ -212,12 +212,17 @@ final class LibraryModel: ObservableObject {
             else { resultSource = .all }
         }
     }
-    @Published var relatedAnchorID: String? {
+    struct RelatedCaptureFilter: Equatable {
+        let id: String
+        let mode: ImageSimilarityMode
+    }
+
+    @Published var relatedCaptureFilter: RelatedCaptureFilter? {
         didSet {
-            guard oldValue != relatedAnchorID else { return }
+            guard oldValue != relatedCaptureFilter else { return }
             rankedRelatedIDs = []
             relatedAnchorTitle = nil
-            if (oldValue == nil) != (relatedAnchorID == nil), !Self.hasTextQuery(query), color == nil, namedColor == nil {
+            if (oldValue == nil) != (relatedCaptureFilter == nil), !Self.hasTextQuery(query), color == nil, namedColor == nil {
                 resetSearchSort()
             }
             scheduleRefresh()
@@ -262,7 +267,7 @@ final class LibraryModel: ObservableObject {
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private var isSearching: Bool { relatedAnchorID != nil || color != nil || namedColor != nil || Self.hasTextQuery(query) }
+    private var isSearching: Bool { relatedCaptureFilter != nil || color != nil || namedColor != nil || Self.hasTextQuery(query) }
 
     private func resetSearchSort() {
         searchSort = nil
@@ -395,7 +400,7 @@ final class LibraryModel: ObservableObject {
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
-        relatedAnchorID = nil
+        relatedCaptureFilter = nil
         scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
@@ -444,7 +449,8 @@ final class LibraryModel: ObservableObject {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
-        filter["like_this"] = relatedAnchorID
+        filter["like_this"] = relatedCaptureFilter?.id
+        filter["like_this_mode"] = relatedCaptureFilter?.mode == .composition ? "composition" : nil
         filter["color"] = color
         filter["named_color"] = namedColor
         filter["space"] = space
@@ -465,7 +471,8 @@ final class LibraryModel: ObservableObject {
         var args: [String: Any] = captureFilter
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "like_this")
-        if relatedAnchorID != nil { args["related_ids"] = rankedRelatedIDs }
+        args.removeValue(forKey: "like_this_mode")
+        if relatedCaptureFilter != nil { args["related_ids"] = rankedRelatedIDs }
         args.removeValue(forKey: "created_days")
         args.removeValue(forKey: "created_today")
         if useMeaningInLibrary && Self.hasTextQuery(query) {
@@ -501,13 +508,13 @@ final class LibraryModel: ObservableObject {
         args["offset"] = append ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
-            if !append, let anchor = relatedAnchorID {
-                let item = try await relatedCapture(anchor, vault: target)
+            if !append, let relatedCaptureFilter {
+                let item = try await relatedCapture(relatedCaptureFilter.id, vault: target)
                 let matches: [String]
                 if let item {
                     do {
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
-                                                                        threshold: meaningThreshold).items.map(\.id)
+                                                                        threshold: meaningThreshold, mode: relatedCaptureFilter.mode).items.map(\.id)
                     } catch is CancellationError {
                         return
                     } catch {

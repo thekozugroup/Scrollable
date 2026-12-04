@@ -61,18 +61,24 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let renamed = store.call("update_smart_view", &json!({"id":id,"name":"Renamed"}))?;
     assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
     store.call("update", &json!({"id":capture["id"],"trashed":false}))?;
+    let composition_filters = json!({"like_this":capture["id"],"like_this_mode":"composition"});
+    let composition = store.call(
+        "add_smart_view",
+        &json!({"name":"Composition","filters":composition_filters}),
+    )?;
+    assert_eq!(composition["filters"], composition_filters);
     drop(store);
 
     let store = Store::open(&vault)?;
     assert_eq!(
         store.call("library_page", &json!({"query":"no matches"}))?["smart_views"],
-        json!([renamed])
+        json!([composition, renamed])
     );
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     assert_eq!(
         Store::open(&backup)?.call("smart_views", &empty)?,
-        json!([renamed])
+        json!([composition, renamed])
     );
     let shared = root.path().join("shared");
     std::fs::create_dir(&shared)?;
@@ -84,6 +90,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let cleared = store.call("update_smart_view", &json!({"id":id,"filters":{}}))?;
     assert_eq!(cleared, json!({"id":id,"name":"Renamed","filters":{}}));
     assert_eq!(store.call("delete_smart_view", &json!({"id":id}))?, cleared);
+    store.call("delete_smart_view", &json!({"id":composition["id"]}))?;
     assert_eq!(store.call("smart_views", &empty)?, json!([]));
     Ok(())
 }
@@ -108,6 +115,11 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"like_this":null}),
         json!({"like_this":" \n "}),
         json!({"like_this":"x".repeat(257)}),
+        json!({"like_this_mode":"composition"}),
+        json!({"like_this":null,"like_this_mode":"composition"}),
+        json!({"like_this":"id\n","like_this_mode":"composition"}),
+        json!({"like_this":"anchor","like_this_mode":"visual"}),
+        json!({"like_this":"anchor","like_this_mode":null}),
         json!({"related_ids":[]}),
         json!({"pinned":"yes"}),
         json!({"tag":null}),

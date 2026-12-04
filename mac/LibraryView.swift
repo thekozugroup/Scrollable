@@ -996,7 +996,8 @@ struct LibraryView: View {
     private var smartFilters: SmartSpace.Filters {
         SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
                            text_criteria: textCriteria.count > 1 ? textCriteria : nil,
-                           like_this: model.relatedAnchorID,
+                           like_this: model.relatedCaptureFilter?.id,
+                           like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
                            color: model.color, named_color: model.namedColor,
                            kind: model.kind, space: model.space, tag: model.tag, area: model.area,
                            preference: model.preference, source: model.source,
@@ -1014,7 +1015,7 @@ struct LibraryView: View {
         model.space = filters.space
         model.tag = filters.tag
         setTextCriteria(filters.text_criteria ?? filters.query.map { [$0] } ?? [])
-        model.relatedAnchorID = filters.like_this
+        model.relatedCaptureFilter = filters.relatedCaptureFilter
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
         model.namedColor = filters.named_color
         model.kind = filters.kind
@@ -1175,9 +1176,10 @@ struct LibraryView: View {
                     colorFilterChip(name.capitalized, swatch: nil) { model.namedColor = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if model.relatedAnchorID != nil {
+                if let filter = model.relatedCaptureFilter {
                     HStack {
-                        Text("Like this: \(model.relatedAnchorTitle ?? "a capture")").lineLimit(1)
+                        let label = filter.mode == .composition ? "Similar composition to" : "Like this"
+                        Text("\(label): \(model.relatedAnchorTitle ?? "a capture")").lineLimit(1)
                         Button("Clear Like This Filter", systemImage: "xmark.circle.fill") { clearRelatedResults() }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -1631,7 +1633,7 @@ struct LibraryView: View {
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
-            || model.relatedAnchorID != nil || model.namedColor != nil || !textCriteria.isEmpty
+            || model.relatedCaptureFilter != nil || model.namedColor != nil || !textCriteria.isEmpty
     }
 
     private func clearCaptureFilters() {
@@ -1650,15 +1652,15 @@ struct LibraryView: View {
     }
 
     private func clearRelatedResults() {
-        model.relatedAnchorID = nil
+        model.relatedCaptureFilter = nil
         selectRelatedResults = false
     }
 
-    private func showRelatedResults(from item: Capture, select: Bool) {
+    private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode, select: Bool) {
         navigate("all")
         closeSearch()
         clearCaptureFilters()
-        model.relatedAnchorID = item.id
+        model.relatedCaptureFilter = .init(id: item.id, mode: mode)
         model.sort = .relevance
         selectRelatedResults = select
     }
@@ -2867,7 +2869,7 @@ struct LibraryView: View {
                         if model.items.contains(where: { $0.id == id }) { selectOnly(id) }
                         model.incomingID = id
                     },
-                    showInLibrary: { showRelatedResults(from: item, select: $0) }
+                    showInLibrary: { mode, select in showRelatedResults(from: item, mode: mode, select: select) }
                 )
                 .id(model.vault.appendingPathComponent(item.id))
             } else {

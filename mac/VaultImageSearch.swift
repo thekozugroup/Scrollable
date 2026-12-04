@@ -1,7 +1,13 @@
 import Foundation
 
 actor VaultImageSearch {
+    #if SCROLLABLE_FIXTURE
+    static let shared = VaultImageSearch(
+        cacheRoot: FileManager.default.temporaryDirectory.appendingPathComponent("NativeImageRankCache")
+    )
+    #else
     static let shared = VaultImageSearch()
+    #endif
     private let cacheRoot: URL
 
     init(cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures")) {

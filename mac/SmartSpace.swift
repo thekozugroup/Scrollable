@@ -32,6 +32,7 @@ struct SmartSpace: Decodable, Identifiable {
         var query: String?
         var text_criteria: [String]?
         var like_this: String?
+        var like_this_mode: String?
         var color: String?
         var named_color: String?
         var kind: String?
@@ -51,9 +52,14 @@ struct SmartSpace: Decodable, Identifiable {
         var created_since: Int?
         var created_before: Int?
 
+        var relatedCaptureFilter: LibraryModel.RelatedCaptureFilter? {
+            like_this.map { .init(id: $0, mode: like_this_mode == "composition" ? .composition : .visual) }
+        }
+
         var normalized: Self {
             var result = self
             result.color = result.color.flatMap { CaptureSwatch(hex: $0)?.hex }
+            if result.like_this == nil { result.like_this_mode = nil }
             if result.scope == "all" { result.scope = nil }
             if let query = result.query, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.query = nil }
             if result.pinned == false { result.pinned = nil }
@@ -118,7 +124,10 @@ struct SmartSpaceEditor: View {
     private var criteria: some View {
         Group {
             if draft.filters.like_this != nil {
-                Button("Remove Like This Filter") { draft.filters.like_this = nil }
+                Button("Remove Like This Filter") {
+                    draft.filters.like_this = nil
+                    draft.filters.like_this_mode = nil
+                }
             }
             if let name = draft.filters.named_color {
                 Button("Remove Color Filter \(name.capitalized)") { draft.filters.named_color = nil }

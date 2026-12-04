@@ -13,7 +13,7 @@ struct ImageSimilarityStyleFixture {
         case outline, poster, print
     }
 
-    static func main() async throws {
+    @MainActor static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let vault = root.appendingPathComponent("Library")
@@ -53,12 +53,42 @@ struct ImageSimilarityStyleFixture {
         let afterTrash = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
         precondition(afterTrash.count == 3 && !afterTrash.contains { $0.id == duplicate.id })
 
+        let composition = try await search.search(itemID: anchor.capture.id, file: file, vault: vault, mode: .composition)
+        let legacy = try JSONDecoder().decode(SmartSpace.Filters.self,
+            from: JSONSerialization.data(withJSONObject: ["like_this": anchor.capture.id]))
+        precondition(legacy.relatedCaptureFilter?.mode == .visual)
+        _ = try await VaultRPC.call("add_smart_view", [
+            "name": "Composition references",
+            "filters": ["like_this": anchor.capture.id, "like_this_mode": "composition"]
+        ], vault: vault)
+        let stored = try await VaultRPC.call("smart_views", [:], vault: vault)
+        let views = try JSONDecoder().decode([SmartSpace].self, from: stored)
+        guard let filter = views.first?.filters.relatedCaptureFilter else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        precondition(filter.id == anchor.capture.id && filter.mode == .composition)
+        let library = LibraryModel(vault: vault)
+        library.relatedCaptureFilter = filter
+        try await waitForRanks(library, expected: composition.map(\.id))
+        precondition(library.captureFilter["like_this_mode"] == "composition")
+        library.relatedCaptureFilter = legacy.relatedCaptureFilter
+        try await waitForRanks(library, expected: afterTrash.map(\.id))
+        precondition(library.captureFilter["like_this_mode"] == nil)
+        print("Saved Composition uses the same Library ranks as direct comparison. Legacy filters use Visual.")
+
         if CommandLine.arguments.count == 3 {
             let helper = URL(fileURLWithPath: CommandLine.arguments[2])
-            let composition = try await search.search(itemID: anchor.capture.id, file: file, vault: vault, mode: .composition)
             try await checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
                                   expected: afterTrash.map(\.id), composition: composition.map(\.id))
         }
+    }
+
+    @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {
+        for _ in 0..<200 {
+            if !library.loading, library.items.map(\.id) == expected { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw LibraryFailure("Library similarity ranks did not match: \(library.items.map(\.id))")
     }
 
     private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String], composition: [String]) async throws {

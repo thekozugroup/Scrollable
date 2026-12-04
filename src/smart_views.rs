@@ -7,6 +7,7 @@ const FILTERS: &[&str] = &[
     "query",
     "text_criteria",
     "like_this",
+    "like_this_mode",
     "kind",
     "color",
     "named_color",
@@ -129,6 +130,16 @@ impl Store {
                         && !id.chars().any(char::is_control)),
                     "like_this must be a valid capture ID"
                 ),
+                "like_this_mode" => {
+                    ensure!(
+                        value.as_str() == Some("composition"),
+                        "like_this_mode must be composition"
+                    );
+                    ensure!(
+                        filters.contains_key("like_this"),
+                        "like_this_mode requires like_this"
+                    );
+                }
                 _ => ensure!(value.is_string(), "{key} must be a string"),
             }
         }

@@ -64,7 +64,7 @@ For visual inspiration, call `scrollable_get` with capture IDs and `include_imag
 
 To compare a saved image with the active library, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Results include a capture URI and Apple Vision distance. Lower distances indicate closer matches. [Image similarity QA](docs/qa/similar-inspector.md)
 
-For layout references, choose **Composition** from the image reader's similar-image menu or pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
+For layout references, choose **Composition** in the Library's Similar inspector or the image reader. Save the Library result as a Smart Space to reopen it with the same comparison. Agents can pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
 
 Select captures and choose **Send to Agent…**. Choose capture text or a vault-scoped MCP link, then choose **Open In…**. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT in Browser copy the selection for pasting. Browser mode opens the ChatGPT home page with an empty URL query. The optional question follows the selected captures in Markdown. [Native comparison](docs/qa/reference-handoff.md)
 
