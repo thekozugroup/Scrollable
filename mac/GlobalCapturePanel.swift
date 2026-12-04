@@ -163,7 +163,7 @@ final class GlobalCaptureController {
                     guard model.vault == target else {
                         throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
                     }
-                    try await model.persistDraft(fields, id: nil)
+                    try await model.persistDraft(fields, id: nil, keepReceipt: true)
                 }
             ))
             draftWindows[kind] = window

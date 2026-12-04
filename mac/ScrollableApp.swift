@@ -13,6 +13,7 @@ struct ScrollableApp: App {
     @State private var sharedPDFFailure: String?
     @State private var shortcuts: CaptureShortcuts?
     @State private var globalCapture: GlobalCaptureController?
+    @State private var receipt = CaptureReceiptController()
 
     var body: some Scene {
         Window("Scrollable", id: "library") {
@@ -51,6 +52,10 @@ struct ScrollableApp: App {
                     }
                     NSApp.servicesProvider = captureService
                 }
+            }
+            .onChange(of: model.captureReceipt) { _, saved in
+                if let saved { receipt.show(saved, model: model) { showLibrary(nil) } }
+                else { receipt.dismiss() }
             }
             .onChange(of: finishedWelcome) { _, finished in if finished { recoverSharedPDFs() } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -180,14 +185,19 @@ struct ScrollableApp: App {
 
     private func recoverSharedPDFs() {
         guard finishedWelcome else { return }
-        let target = model.vault
+        let target = model.vault, library = model.spaceDragLibrary
         let pending = SharedAttachment.pending().filter(\.directPDF)
         guard !pending.isEmpty else { return }
         Task {
             for attachment in pending {
                 do {
-                    try await attachment.savePDF(to: target)
-                    if model.vault == target { model.refresh() }
+                    guard let saved = try await attachment.savePDF(to: target),
+                          saved.vault.path == target.standardizedFileURL.path else { continue }
+                    if let data = try? await VaultRPC.call("read", ["id": saved.id], vault: target) {
+                        model.didCapture(data, in: target, library: library, reused: saved.reused)
+                    } else if model.vault == target {
+                        model.refresh()
+                    }
                 } catch {
                     openWindow(id: "library")
                     sharedPDFFailure = "Could not save \(attachment.file.lastPathComponent). \(error.localizedDescription)"

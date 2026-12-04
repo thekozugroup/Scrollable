@@ -25,6 +25,7 @@ struct Capture: Codable, Identifiable, Equatable {
     }
     var reader_article: ReaderArticle?
     var annotations: [ReaderAnnotation]?
+    var version: Int?
     var description: String?
     var source_app: String?
     var attribution: String?
@@ -240,6 +241,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
     @Published var incomingDraft: [String: String]?
+    @Published var captureReceipt: CaptureReceipt?
     @Published var error: String?
     @Published private(set) var loading = false
     @Published private(set) var hasMore = false
@@ -279,6 +281,7 @@ final class LibraryModel: ObservableObject {
             incomingID = nil
         }
         if vault != url { resetSortForNavigation() }
+        captureReceipt = nil
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -396,8 +399,8 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func persistDraft(_ fields: [String: Any], id: String?) async throws {
-        let target = vault
+    func persistDraft(_ fields: [String: Any], id: String?, keepReceipt: Bool = false) async throws {
+        let target = vault, library = spaceDragLibrary
         var values = fields
         if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
            ContentExtraction.isWebURL(url),
@@ -409,8 +412,17 @@ final class LibraryModel: ObservableObject {
             if title.isEmpty || title == raw { values["title"] = article.title }
         }
         values["id"] = id
-        _ = try await VaultRPC.call(id == nil ? "save" : "update", values, vault: target)
-        if target == vault { refresh() }
+        let data = try await VaultRPC.call(id == nil ? "save" : "update", values, vault: target)
+        if id == nil { didCapture(data, in: target, library: library, persistent: keepReceipt) }
+        else if target == vault { refresh() }
+    }
+
+    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false) {
+        guard target == vault, library == spaceDragLibrary else { return }
+        refresh()
+        guard let capture = try? JSONDecoder().decode(Capture.self, from: data), !capture.trashed else { return }
+        captureReceipt = CaptureReceipt(captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
+                                        vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite)
     }
 
     func update(_ id: String, _ fields: [String: Any]) {
@@ -507,17 +519,18 @@ final class LibraryModel: ObservableObject {
     }
 
     func importFiles(_ urls: [URL]) {
-        let target = vault, destination = space
+        let target = vault, destination = space, library = spaceDragLibrary
         Task {
             var failures: [String] = []
             for url in urls {
                 do {
                     var fields = try await ContentExtraction.fields(for: url)
                     fields["space"] = destination
-                    _ = try await VaultRPC.call("save", fields, vault: target)
+                    let data = try await VaultRPC.call("save", fields, vault: target)
+                    if urls.count == 1 { didCapture(data, in: target, library: library) }
                 } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
             }
-            if target == vault { refresh() }
+            if target == vault, urls.count > 1 { refresh() }
             if !failures.isEmpty { error = failures.joined(separator: "\n") }
         }
     }
@@ -533,9 +546,10 @@ extension LibraryModel {
 
     // The caller owns the file and may retry this fixed destination after a failure.
     func importTemporary(_ url: URL, at target: URL, space destination: String?) async throws {
+        let library = spaceDragLibrary
         var fields = try await ContentExtraction.fields(for: url)
         fields["space"] = destination
-        _ = try await VaultRPC.call("save", fields, vault: target)
-        if target == vault { refresh() }
+        let data = try await VaultRPC.call("save", fields, vault: target)
+        didCapture(data, in: target, library: library, persistent: true)
     }
 }

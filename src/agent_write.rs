@@ -83,7 +83,12 @@ impl Store {
                 );
             }
         }
-        let result = serde_json::to_value(self.read(&tx, id)?)?;
+        let saved = self.read(&tx, id)?;
+        let version = saved.version;
+        let mut result = serde_json::to_value(saved)?;
+        if op == "receipt_update" {
+            result["version"] = version.into();
+        }
         tx.commit()?;
         Ok(result)
     }

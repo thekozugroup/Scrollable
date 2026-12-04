@@ -15,7 +15,7 @@ extension PostAttachment {
 
 extension LibraryModel {
     func reviewMediaCapture() {
-        reviewMediaCapture(MediaCaptureReview(vault: vault, destination: space))
+        reviewMediaCapture(MediaCaptureReview(vault: vault, destination: space, persistentReceipt: true))
     }
 
     func reviewMediaCapture(screenshot: URL, source: URL?, vault: URL, space: String?) {
@@ -27,6 +27,7 @@ extension LibraryModel {
                             styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "Capture Media"
         panel.isReleasedWhenClosed = false
+        let library = spaceDragLibrary
         panel.contentView = NSHostingView(rootView: MediaCaptureReviewView(
             draft: draft,
             close: {
@@ -34,7 +35,14 @@ extension LibraryModel {
                 panel.contentView = nil
                 draft.cancel()
             },
-            didSave: { if draft.vault == self.vault { self.refresh() } }
+            didSave: {
+                guard draft.vault == self.vault, library == self.spaceDragLibrary else { return }
+                if let capture = draft.savedCapture {
+                    self.didCapture(capture, in: draft.vault, library: library, persistent: draft.persistentReceipt)
+                } else {
+                    self.refresh()
+                }
+            }
         ))
         panel.center()
         panel.makeKeyAndOrderFront(nil)
@@ -49,6 +57,8 @@ final class MediaCaptureReview: ObservableObject {
     @Published private(set) var saving = false
     let vault: URL
     let destination: String?
+    let persistentReceipt: Bool
+    private(set) var savedCapture: Data?
     @Published var takingScreenshot = false
     @Published var sourceText = ""
     var hasScreenshots: Bool { !temporaryFiles.isEmpty }
@@ -57,9 +67,10 @@ final class MediaCaptureReview: ObservableObject {
     private var temporaryFiles: Set<URL> = []
     private var active = true
 
-    init(vault: URL, destination: String?, screenshot: URL? = nil, source: URL? = nil) {
+    init(vault: URL, destination: String?, screenshot: URL? = nil, source: URL? = nil, persistentReceipt: Bool = false) {
         self.vault = vault
         self.destination = destination
+        self.persistentReceipt = persistentReceipt
         grouped = screenshot == nil && UserDefaults.standard.bool(forKey: "capture.groupFiles")
         if let screenshot {
             sourceText = source?.absoluteString ?? ""
@@ -84,16 +95,18 @@ final class MediaCaptureReview: ObservableObject {
                                         title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                                         destination: destination, vault: vault,
                                         screenshots: temporaryFiles, source: source)
+        savedCapture = result.capture
         for file in result.saved { remove(file) }
         if !result.errors.isEmpty { message = result.errors.joined(separator: "\n") }
         return result.errors.isEmpty
     }
 
     static func persist(files: [URL], grouped: Bool, title: String, destination: String?, vault: URL,
-                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String]) {
-        guard !files.isEmpty else { return ([], []) }
+                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?) {
+        guard !files.isEmpty else { return ([], [], nil) }
         var saved: [URL] = []
         var failures: [String] = []
+        var receipt: Data?
         if grouped {
             do {
                 let attachments = try PostAttachment.ordered(files)
@@ -104,7 +117,7 @@ final class MediaCaptureReview: ObservableObject {
                 ]
                 if let destination { args["spaces"] = [destination] }
                 if files.contains(where: screenshots.contains) { args["url"] = source?.absoluteString }
-                _ = try await VaultRPC.call("save", args, vault: vault)
+                receipt = try await VaultRPC.call("save", args, vault: vault)
                 saved = files
             } catch { failures.append(error.localizedDescription) }
         } else {
@@ -113,12 +126,13 @@ final class MediaCaptureReview: ObservableObject {
                     var fields = try await ContentExtraction.fields(for: file)
                     fields["space"] = destination
                     if screenshots.contains(file) { fields["url"] = source?.absoluteString }
-                    _ = try await VaultRPC.call("save", fields, vault: vault)
+                    let data = try await VaultRPC.call("save", fields, vault: vault)
+                    if files.count == 1 { receipt = data }
                     saved.append(file)
                 } catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
             }
         }
-        return (saved, failures)
+        return (saved, failures, receipt)
     }
 
     func add(_ urls: [URL]) {

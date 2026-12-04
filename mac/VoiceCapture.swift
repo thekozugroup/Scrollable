@@ -62,6 +62,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
     convenience init(url: URL, model: LibraryModel) {
         let vault = model.vault
         let space = model.space
+        let library = model.spaceDragLibrary
         self.init(url: url) { url in
             var fields = try await ContentExtraction.fields(for: url)
             fields["space"] = space
@@ -73,7 +74,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
             let auto = UserDefaults.standard.bool(forKey: VoiceTranscription.preference)
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let version = object?["version"] as? Int
-            if vault == model.vault { model.refresh() }
+            model.didCapture(data, in: vault, library: library, persistent: true)
             guard auto else { return }
             guard let version, let file = saved.file else {
                 model.error = "Voice recording saved, but automatic transcription could not start."

@@ -3,15 +3,18 @@ import Darwin
 import PDFKit
 
 extension SharedAttachment {
+    struct SaveResult { let id: String; let vault: URL; let reused: Bool }
+
     /// The app owns routing and the helper owns the receipt. The extension stages bytes only.
-    func savePDF(to activeVault: URL, helper: URL = VaultRPC.helper) async throws {
+    @discardableResult
+    func savePDF(to activeVault: URL, helper: URL = VaultRPC.helper) async throws -> SaveResult? {
         try await Task.detached(priority: .userInitiated) {
             let lock = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            if lock < 0 && errno == ENOENT { return }
+            if lock < 0 && errno == ENOENT { return nil }
             guard lock >= 0 else { throw LibraryFailure("Could not open the pending PDF.") }
             defer { close(lock) }
             guard flock(lock, LOCK_EX) == 0 else { throw LibraryFailure("Could not lock the pending PDF.") }
-            guard FileManager.default.fileExists(atPath: directory.path) else { return }
+            guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
             let staged = try Self.resolve(id, in: directory.deletingLastPathComponent())
             guard staged.directPDF, Self.isPDF(staged.file),
                   let pdf = PDFDocument(url: staged.file), pdf.pageCount > 0 || pdf.isLocked else {
@@ -56,11 +59,13 @@ extension SharedAttachment {
                 try Data(String(attempt + 1).utf8).write(to: retry, options: .atomic)
             }
             guard process.terminationStatus == 0, let item = receipt?.data?.items.first,
-                  item.captureID != nil, ["saved", "reused"].contains(item.state) else {
+                  let captureID = item.captureID, ["saved", "reused"].contains(item.state) else {
                 throw LibraryFailure(receipt?.data?.items.first?.failure?.message
                     ?? receipt?.error?.message ?? "Could not save the shared PDF. Open Scrollable to retry.")
             }
             try discard()
+            return SaveResult(id: captureID, vault: URL(fileURLWithPath: target).standardizedFileURL,
+                              reused: item.state == "reused")
         }.value
     }
 }

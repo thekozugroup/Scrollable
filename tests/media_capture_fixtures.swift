@@ -12,6 +12,7 @@ struct MediaCaptureFixtures {
         precondition(CaptureShortcuts.action(for: 99) == nil)
         NSApplication.shared.setActivationPolicy(.prohibited)
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        try await checkReceipt(directory)
         let pdf = directory.appendingPathComponent("fixture.pdf")
         let png = directory.appendingPathComponent("fixture.png")
         let text = directory.appendingPathComponent("fixture.txt")
@@ -72,6 +73,60 @@ struct MediaCaptureFixtures {
         print("Media capture fixtures passed: six default captures and one ordered PNG/text/PDF post.")
         try await screenshotReview(in: directory, png: png)
         try await AgentSelectionFixtures.run(in: directory)
+    }
+
+    @MainActor
+    private static func checkReceipt(_ directory: URL) async throws {
+        let model = LibraryModel()
+        let root = directory.appendingPathComponent("Receipt Library")
+        try model.switchVault(root)
+        try await model.persistDraft(["title": "Receipt note", "body": "Original body"], id: nil, keepReceipt: true)
+        let receipt = model.captureReceipt!
+        precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
+        let session = CaptureReceiptSession(receipt, model: model)
+        let id = receipt.captureID
+        func current() async throws -> Capture {
+            let data = try await VaultRPC.call("agent_read", ["id": id], vault: root)
+            return try JSONDecoder().decode(Capture.self, from: data)
+        }
+        let tags = CaptureReceiptSession.Input.parse(" #pencil #paper ", spaces: [])
+        precondition(tags == .tags(["pencil", "paper"]))
+        let clock = Date()
+        let relativeDay = Calendar.current.date(byAdding: .weekOfYear, value: 2, to: clock)!
+        precondition(CaptureReceiptSession.Input.parse("in 2 weeks", spaces: [], now: clock) == .reminder(relativeDay))
+        var success = await session.apply(tags!)
+        precondition(success)
+        success = await session.apply(.newSpace("Inspiration"))
+        precondition(success && session.destination == "Inspiration")
+        var saved = try await current()
+        precondition(saved.tags == ["pencil", "paper"] && saved.triage == "archive")
+
+        success = await session.apply(.pin)
+        precondition(success && session.isPinned && session.canUndo)
+        success = await session.undo()
+        precondition(success && !session.isPinned)
+        let reminder = Date().addingTimeInterval(3600)
+        success = await session.apply(.reminder(reminder))
+        saved = try await current()
+        precondition(success && saved.triage == "later" && saved.due_at == Int(reminder.timeIntervalSince1970))
+        _ = try await VaultRPC.call("update", ["id": id, "body": "Concurrent edit"], vault: root)
+        success = await session.undo()
+        saved = try await current()
+        precondition(!success && saved.body == "Concurrent edit" && saved.triage == "later")
+
+        success = await session.apply(.note("Context for my agent"))
+        saved = try await current()
+        precondition(success && saved.body == "Concurrent edit" && saved.annotations?.last?.text == "Context for my agent")
+        success = await session.trash()
+        precondition(success && session.inTrash && session.canUndo)
+        success = await session.undo()
+        saved = try await current()
+        precondition(success && !saved.trashed)
+        try model.switchVault(directory.appendingPathComponent("Other Receipt Library"))
+        success = await session.apply(.pin)
+        saved = try await current()
+        precondition(!success && !saved.favorite)
+        print("Capture receipt passed: same-vault actions, versioned undo, tags, Spaces, reminder, context and Trash.")
     }
 
     @MainActor

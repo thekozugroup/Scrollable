@@ -310,7 +310,7 @@ impl Store {
             "authors" | "capture_authors" | "add_author" | "link_author" | "unlink_author" => {
                 self.author_operation(op, args)
             }
-            "agent_create" | "agent_update" => self.agent_write(op, args),
+            "agent_create" | "agent_update" | "receipt_update" => self.agent_write(op, args),
             "reader_article" => Ok(serde_json::to_value(
                 self.article(&self.db, required(args, "id")?)?,
             )?),

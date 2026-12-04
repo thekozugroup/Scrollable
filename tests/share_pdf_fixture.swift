@@ -37,12 +37,14 @@ enum SharePDFFixture {
         }
         try FileManager.default.removeItem(at: vault)
 
-        async let first: Void = dispatched.savePDF(to: other)
-        async let duplicate: Void = dispatched.savePDF(to: other)
-        _ = try await (first, duplicate)
+        async let first: SharedAttachment.SaveResult? = dispatched.savePDF(to: other)
+        async let duplicate: SharedAttachment.SaveResult? = dispatched.savePDF(to: other)
+        let (one, two) = try await (first, duplicate)
+        precondition((one == nil) != (two == nil))
         let items = try await list(vault)
         let wrong = try await list(other)
         precondition(items.count == 1 && wrong.isEmpty)
+        precondition((one ?? two)?.id == items[0].id && (one ?? two)?.vault.path == vault.path)
         precondition(items[0].title == "Synthetic.pdf" && items[0].kind == "pdf")
         let managed = try Data(contentsOf: URL(fileURLWithPath: items[0].file!))
         let original = try Data(contentsOf: file)
