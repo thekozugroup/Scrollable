@@ -677,9 +677,6 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     if markdown && command == "capture.get" {
         options.entry("include").or_insert_with(|| json!("content"));
     }
-    if markdown && command == "capture.find" {
-        options.insert("markdown_output".into(), json!(true));
-    }
     let mut warnings = Vec::new();
     let (data, page, error) = match execute_compat(
         command,
@@ -1445,6 +1442,7 @@ struct CaptureListPage {
     options_hash: String,
     result_hash: String,
     refinements: Value,
+    alternatives: Option<scrollable::FindAlternatives>,
 }
 
 impl CaptureListPage {
@@ -1570,6 +1568,7 @@ fn list_rows(
         options_hash,
         result_hash: snapshot.fingerprint,
         refinements,
+        alternatives: snapshot.alternatives,
         page: json!({"returned":next - offset,"total":snapshot.total,"hasMore":next < snapshot.total}),
     };
     result.page["nextCursor"] = if next < snapshot.total {

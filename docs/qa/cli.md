@@ -40,6 +40,10 @@ Seven paired runs used two synthetic Build 144 notes imported into a disposable 
 
 The paired three-note fixture covered browsing, creation ordering, lexical search, text context, filtered and unfiltered empty pages, errors and two cursor continuations. The 16 projections compare Markdown after normalizing local cursor values, resource schemes, file paths, and Space identifiers in detailed sections. Each helper reports its supported search fields and meaning availability. The test checks exit codes and output stream for errors. It leaves structured Find alternatives and exact diagnostic wording open.
 
+### Ranked Find alternatives
+
+Build 144 and Preview 82 return a count and up to three ranked samples when the first filtered page has no matches and the query has results before those filters. The primary page stays empty. Ten paired JSON cases used eight imported synthetic notes and exercised type, pin, tag and Space filters, requested context, sort order, ordinary hits, empty queries, and lifecycle scope. Text samples matched capture ID, order, match field, excerpt, tags and Space names. Browse-only matched the count and sample size. Browse sample order and the active-only text-search restriction remain open. [MCP observations](../reference-mcp-inventory.md#resurf_find)
+
 ### Versioned capture updates
 
 `capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. In the paired test, both helpers saved the same description, source app, pin and tag on an imported synthetic note and returned the same preserved body. Stale revisions failed with `conflict`, exit 5, and the expected and current version values. The rejected change left the saved description intact. Build 144 stayed at version 1 after the write. Scrollable advanced from 2 to 3. Build 144 accepted a cleared title. Scrollable requires a nonblank title.

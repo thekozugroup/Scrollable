@@ -160,6 +160,101 @@ fn grouped_created_sort_preserves_imported_subsecond_dates() {
 }
 
 #[test]
+fn ranked_find_alternatives_keep_vault_scope_and_omit_context() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let id = |row: &Value| row["id"].as_str().unwrap().to_owned();
+    let mut active = Vec::new();
+    for n in 0..5 {
+        let item = store
+            .call(
+                "save",
+                &json!({
+                    "title":format!("Linen {n}"),"body":"Saved swatch context","kind":"note",
+                    "preference": if n == 4 {"dislike"} else {"like"}
+                }),
+            )
+            .unwrap();
+        active.push(id(&item));
+    }
+    let deleted = store
+        .call("save", &json!({"title":"Linen deleted","kind":"note"}))
+        .unwrap();
+    store
+        .call("update", &json!({"id":id(&deleted),"trashed":true}))
+        .unwrap();
+
+    let cli = success(
+        vault,
+        &[
+            "find",
+            "Linen",
+            "--json",
+            "--type",
+            "image",
+            "--limit",
+            "1",
+            "--sort",
+            "created",
+            "--order",
+            "asc",
+            "--include",
+            "context",
+        ],
+    );
+    assert_eq!(cli["page"]["total"], 0);
+    let alternative = &cli["data"]["alternatives"]["withoutFilters"];
+    assert_eq!(alternative["count"], 5);
+    assert_eq!(alternative["samples"].as_array().unwrap().len(), 3);
+    assert_eq!(alternative["samples"][0]["capture"]["id"], active[4]);
+    assert!(alternative["samples"][0].get("detail").is_none());
+    assert_eq!(
+        success(
+            vault,
+            &["find", "Linen", "--json", "--type", "note", "--limit", "1"]
+        )["data"]["alternatives"],
+        json!({})
+    );
+    assert_eq!(
+        success(vault, &["find", "missing", "--json", "--type", "image"])["data"]["alternatives"],
+        json!({})
+    );
+
+    for mode in ["brief", "summary", "context"] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":{"query":"Linen","types":["image"],"include":mode,"preference":"like","limit":1}
+        }});
+        let mut process = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["mcp", "serve", "--vault"])
+            .arg(vault)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        writeln!(process.stdin.take().unwrap(), "{request}").unwrap();
+        let response = json_output(&process.wait_with_output().unwrap());
+        let alternative =
+            &response["result"]["structuredContent"]["data"]["alternatives"]["withoutFilters"];
+        assert_eq!(alternative["count"], 4);
+        let samples = alternative["samples"].as_array().unwrap();
+        assert_eq!(samples.len(), 3);
+        assert_eq!(samples[0]["rank"], 1);
+        assert_eq!(samples[0]["matchedField"], "Title");
+        assert!(samples[0].get("detail").is_none());
+        if mode == "brief" {
+            assert_eq!(samples[0]["id"], active[3]);
+            assert!(samples[0].get("capture").is_none());
+        } else {
+            assert_eq!(samples[0]["capture"]["id"], active[3]);
+        }
+    }
+}
+
+#[test]
 fn grouped_get_markdown_keeps_order_context_and_batch_exit_codes() {
     use serde_json::json;
 

@@ -33,7 +33,6 @@ pub(super) fn execute(
         return Ok((Value::Null, Value::Null, Some(error)));
     }
     let paths = options.remove("paths").is_some();
-    let markdown = options.remove("markdown_output").is_some();
     let words_only = options.remove("words_only").is_some();
     let include = options.remove("include");
     ensure!(
@@ -82,23 +81,6 @@ pub(super) fn execute(
         "ascending relevance is unavailable; use --sort created --order asc"
     );
     let color_match = options.contains_key("query_colors");
-    // The Markdown summary reports a count. Structured alternatives also need ranked samples.
-    let before_filters = if markdown && !options.contains_key("cursor") {
-        let mut unfiltered = options.clone();
-        for key in ["kinds", "tags", "spaces", "triage", "favorite"] {
-            unfiltered.remove(key);
-        }
-        if unfiltered != options {
-            if unfiltered.remove("all_states").is_some() {
-                unfiltered.insert("scope".into(), json!("any_state"));
-            }
-            Some(unfiltered)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
     let mut list = list_rows(store, options, !paths, true)?;
     if paths {
         return Ok((json!(super::primary_paths(&list.rows)?), Value::Null, None));
@@ -127,14 +109,50 @@ pub(super) fn execute(
         list.page["nextCursor"] = list.cli_cursor(items.len());
         warnings.push(warning);
     }
-    let mut data = json!({"items":items,"alternatives":{},"interpretation":interpretation,
+    let alternatives = render_alternatives(
+        list.alternatives,
+        query,
+        color_match,
+        |mut item, capture| {
+            item["spaces"] = json!(linked_spaces(capture));
+            item["capture"] = find_summary(store, dates, capture)?;
+            Ok(item)
+        },
+    )?;
+    let data = json!({"items":items,"alternatives":alternatives,"interpretation":interpretation,
         "refinements":list.refinements});
-    if list.page["total"] == 0 {
-        if let Some(options) = before_filters {
-            data["beforeFilters"] = store.call("count", &Value::Object(options))?;
+    Ok((data, list.page, None))
+}
+
+pub(super) fn render_alternatives(
+    alternative: Option<scrollable::FindAlternatives>,
+    query: Option<&str>,
+    color_match: bool,
+    render: impl Fn(Value, &Value) -> Result<Value>,
+) -> Result<Value> {
+    let Some(alternative) = alternative else {
+        return Ok(json!({}));
+    };
+    let mut samples = Vec::new();
+    let mut budget = FindPageBudget::new(alternative.rows.len());
+    for (index, capture) in alternative.rows.iter().enumerate() {
+        let comments = capture["id"]
+            .as_str()
+            .and_then(|id| alternative.comments.get(id));
+        let item = find_match(
+            capture,
+            comments.map(String::as_str),
+            query,
+            color_match,
+            index as u64 + 1,
+        );
+        if !budget.push(&mut samples, render(item, capture)?)? {
+            break;
         }
     }
-    Ok((data, list.page, None))
+    Ok(
+        json!({"withoutFilters":{"count":alternative.total,"label":"Matches before filters","samples":samples}}),
+    )
 }
 
 pub(super) struct FindRefinements {

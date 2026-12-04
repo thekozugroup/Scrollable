@@ -35,6 +35,10 @@ Preview 73 matched the rank, match mode, match field, and excerpt projections of
 
 An isolated Build 144 replay produced a nonempty `alternatives.withoutFilters` response. Eight synthetic notes matched `swatches` and the image type filter excluded all eight. The alternative returned count 8 and three ranked samples, even with the primary page limited to one. Brief samples used flat fields. Summary and context samples nested capture metadata. None carried the context detail. An explicit ascending creation sort applied to the primary query did not change the alternative sample order. The alternatives object stayed empty when the filter admitted matches or the unfiltered query returned zero. Preview 81 renders the filtered-empty count in CLI Markdown. Structured CLI and MCP samples still require implementation and replay.
 
+Preview 82 returns `alternatives.withoutFilters` in structured CLI and MCP Find. A first page with zero filtered hits can return the count and up to three samples after relaxing the type, tag, Space, triage, and pin filters. The selected vault, preference, lifecycle and query remain in effect. The original empty result, total, refinements, and cursor remain authoritative. Brief samples stay flat. Summary and context samples return capture metadata without the optional full context section. Markdown uses the same alternative count.
+
+Nine paired MCP cases and ten paired CLI cases matched their projections. Text cases checked capture ID, rank, match field, snippet, tags, Space labels, and sample shape. Browse-only cases checked count and sample size. Build 144 returned a stable filesystem enumeration order in the tested browse-only fixture. Scrollable uses creation order. Full envelopes, semantic alternatives, and the reference restriction on text search outside active captures remain open. [CLI QA](qa/cli.md#ranked-find-alternatives)
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.

@@ -7,8 +7,8 @@ pub(super) mod meaning;
 pub(super) mod write_contract;
 
 use super::cli_find::{
-    context_detail, find_match, find_summary, linked_spaces, resolve_filters, FindPageBudget,
-    InputError, SourceDates,
+    context_detail, find_match, find_summary, linked_spaces, render_alternatives, resolve_filters,
+    FindPageBudget, InputError, SourceDates,
 };
 use anyhow::{ensure, Result};
 use scrollable::Store;
@@ -858,7 +858,7 @@ fn find_captures(
     super::cli_find::validate_cursor_result(expected_result, &list.result_hash)?;
     let mut page = list.page;
     let rows = list.rows;
-    let dates = (include != "brief" && !rows.is_empty())
+    let dates = (include != "brief" && (!rows.is_empty() || list.alternatives.is_some()))
         .then(|| SourceDates::open(vault))
         .transpose()?;
     let mut items = Vec::with_capacity(rows.len());
@@ -872,54 +872,20 @@ fn find_captures(
             color_match,
             offset + index as u64 + 1,
         );
-        if let Some(dates) = &dates {
-            let mut capture_summary = find_summary(store, dates, &capture)?;
-            for key in [
-                "attachments",
-                "authors",
-                "user_note",
-                "reader_text",
-                "primaryPath",
-            ] {
-                capture_summary.as_object_mut().unwrap().remove(key);
+        item = find_result(store, dates.as_ref(), item, &capture)?;
+        if context && dates.is_some() {
+            item["detail"] = context_detail(store, vault, &capture)?;
+            if let Some(note) = capture["user_note"]
+                .as_str()
+                .filter(|note| !note.is_empty())
+            {
+                item["detail"]["userNote"] = json!(note);
             }
-            item["spaces"] = json!(linked_spaces(&capture));
-            item["capture"] = capture_summary;
-            if context {
-                item["detail"] = context_detail(store, vault, &capture)?;
-                if let Some(note) = capture["user_note"]
-                    .as_str()
-                    .filter(|note| !note.is_empty())
-                {
-                    item["detail"]["userNote"] = json!(note);
-                }
+        }
+        if dates.is_none() && !has_query {
+            if let Some(excerpt) = super::cli_find::browse_excerpt(&capture) {
+                item["snippet"] = json!(excerpt);
             }
-        } else {
-            item["type"] = capture["kind"].clone();
-            item["pinned"] = capture["favorite"].clone();
-            if !has_query {
-                if let Some(excerpt) = super::cli_find::browse_excerpt(&capture) {
-                    item["snippet"] = json!(excerpt);
-                }
-            }
-            item["uri"] = json!(format!(
-                "scrollable://open/{}",
-                capture["id"].as_str().unwrap()
-            ));
-            for key in [
-                "id",
-                "title",
-                "tags",
-                "url",
-                "preference",
-                "triage",
-                "trashed",
-            ] {
-                if let Some(value) = capture.get(key).filter(|value| !value.is_null()) {
-                    item[key] = value.clone();
-                }
-            }
-            super::public_triage(item.as_object_mut().unwrap());
         }
         if !budget.push(&mut items, item)? {
             break;
@@ -935,6 +901,22 @@ fn find_captures(
     } else {
         Value::Null
     };
+    let alternatives = render_alternatives(
+        list.alternatives,
+        query.as_deref(),
+        color_match,
+        |item, capture| {
+            let mut item = find_result(store, dates.as_ref(), item, capture)?;
+            if dates.is_none()
+                && capture["spaces"]
+                    .as_array()
+                    .is_some_and(|spaces| !spaces.is_empty())
+            {
+                item["spaces"] = capture["spaces"].clone();
+            }
+            Ok(item)
+        },
+    )?;
     let mut interpretation = json!({"include":include,"contextIncluded":context,
         "sort":sort,"order":order,"wordsOnly":words_only,"filters":filters,
         "terms":super::cli_find::reported_terms(query.as_deref()),
@@ -946,13 +928,57 @@ fn find_captures(
     }
     let mut response = envelope(
         "capture.find",
-        json!({"items":items,"interpretation":interpretation,"refinements":list.refinements,"alternatives":{}}),
+        json!({"items":items,"interpretation":interpretation,"refinements":list.refinements,"alternatives":alternatives}),
         page,
     );
     if let Some(warning) = warning {
         response["warnings"] = json!([warning]);
     }
     Ok(response)
+}
+
+fn find_result(
+    store: &Store,
+    dates: Option<&SourceDates>,
+    mut item: Value,
+    capture: &Value,
+) -> Result<Value> {
+    if let Some(dates) = dates {
+        let mut capture_summary = find_summary(store, dates, capture)?;
+        for key in [
+            "attachments",
+            "authors",
+            "user_note",
+            "reader_text",
+            "primaryPath",
+        ] {
+            capture_summary.as_object_mut().unwrap().remove(key);
+        }
+        item["spaces"] = json!(linked_spaces(capture));
+        item["capture"] = capture_summary;
+    } else {
+        item["type"] = capture["kind"].clone();
+        item["pinned"] = capture["favorite"].clone();
+        item["uri"] = json!(format!(
+            "scrollable://open/{}",
+            capture["id"].as_str().unwrap()
+        ));
+        for key in [
+            "id",
+            "title",
+            "tags",
+            "url",
+            "preference",
+            "triage",
+            "trashed",
+        ] {
+            if let Some(value) = capture.get(key).filter(|value| !value.is_null()) {
+                item[key] = value.clone();
+            }
+        }
+        super::public_triage(item.as_object_mut().unwrap());
+    }
+    Ok(item)
 }
 
 fn open_uri_id(value: &str) -> Option<&str> {

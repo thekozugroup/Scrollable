@@ -142,13 +142,22 @@ pub struct Store {
 }
 
 type FindRefinementCounts = [std::collections::HashMap<String, usize>; 3];
+type FindComments = std::collections::HashMap<String, String>;
+const IMPORTED_CREATION: &str = "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at)";
 
 pub struct FindPage {
     pub rows: Vec<Value>,
-    pub comments: std::collections::HashMap<String, String>,
+    pub comments: FindComments,
     pub total: u64,
     pub fingerprint: String,
     pub refinements: Option<FindRefinementCounts>,
+    pub alternatives: Option<FindAlternatives>,
+}
+
+pub struct FindAlternatives {
+    pub total: i64,
+    pub rows: Vec<Value>,
+    pub comments: FindComments,
 }
 
 #[derive(Serialize)]
@@ -817,7 +826,12 @@ impl Store {
                     values.push(ids.into());
                     order.push_str(&format!("CASE WHEN ({words}) THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END, "));
                 }
-                order.push_str("c.created_at DESC, c.seq DESC");
+                order.push_str("c.created_at DESC, ");
+                if args.get("find_sample") == Some(&Value::Bool(true)) {
+                    order.push_str(IMPORTED_CREATION);
+                    order.push_str(" DESC, ");
+                }
+                order.push_str("c.seq DESC");
                 return Ok(order.into());
             }
         }
@@ -855,10 +869,10 @@ impl Store {
                 match (ascending, has_imports) {
                     (false, false) => "c.created_at DESC, c.seq DESC",
                     (true, false) => "c.created_at ASC, c.seq ASC",
-                    (false, true) => concat!("c.created_at DESC, ",
-                        "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) DESC, c.seq DESC"),
-                    (true, true) => concat!("c.created_at ASC, ",
-                        "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) ASC, c.seq ASC"),
+                    (_, true) => {
+                        let direction = if ascending { "ASC" } else { "DESC" };
+                        return Ok(format!("c.created_at {direction}, {IMPORTED_CREATION} {direction}, c.seq {direction}").into());
+                    }
                 }
             }
             "oldest" => "c.created_at ASC, c.seq ASC",
@@ -1110,10 +1124,55 @@ impl Store {
         } else {
             self.list(args)?
         };
+        let (rows, comments) = self.find_rows(args, captures)?;
+        let alternatives = if total == 0 && include_refinements {
+            self.find_alternatives(args)?
+        } else {
+            None
+        };
+        tx.commit()?;
+        Ok(FindPage {
+            rows,
+            comments,
+            total,
+            fingerprint,
+            refinements,
+            alternatives,
+        })
+    }
+
+    fn find_alternatives(&self, args: &Map<String, Value>) -> Result<Option<FindAlternatives>> {
+        let mut unfiltered = args.clone();
+        for key in ["kinds", "tags", "spaces", "triage", "favorite"] {
+            unfiltered.remove(key);
+        }
+        if unfiltered == *args {
+            return Ok(None);
+        }
+        let total = self.filtered_count(&unfiltered)?;
+        if total == 0 {
+            return Ok(None);
+        }
+        unfiltered.insert("limit".into(), Value::from(3));
+        unfiltered.remove("sort");
+        unfiltered.insert("find_sample".into(), Value::Bool(true));
+        let (rows, comments) = self.find_rows(&unfiltered, self.list(&unfiltered)?)?;
+        Ok(Some(FindAlternatives {
+            total,
+            rows,
+            comments,
+        }))
+    }
+
+    fn find_rows(
+        &self,
+        args: &Map<String, Value>,
+        captures: Vec<Capture>,
+    ) -> Result<(Vec<Value>, FindComments)> {
         let mut comments = std::collections::HashMap::new();
         if !captures.is_empty() && optional(args, "query")?.is_some() {
             let ids: Vec<_> = captures.iter().map(|capture| &capture.id).collect();
-            let mut query = tx.prepare_cached(
+            let mut query = self.db.prepare_cached(
                 "SELECT c.id, f.comments FROM json_each(?) j
                  JOIN captures c ON c.id = j.value JOIN capture_search_fields f ON f.seq = c.seq
                  WHERE f.comments IS NOT NULL",
@@ -1133,14 +1192,7 @@ impl Store {
                 Ok(row)
             })
             .collect::<Result<_>>()?;
-        tx.commit()?;
-        Ok(FindPage {
-            rows,
-            comments,
-            total,
-            fingerprint,
-            refinements,
-        })
+        Ok((rows, comments))
     }
 
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {

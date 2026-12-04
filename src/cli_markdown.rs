@@ -213,7 +213,7 @@ pub(super) fn capture_find(data: &Value, page: &Value, warnings: &[Value]) -> St
     if let Some(note) = interpretation["meaning"]["note"].as_str() {
         writeln!(output, "{note}").unwrap();
     }
-    if let Some(count) = data["beforeFilters"].as_u64().filter(|count| *count > 0) {
+    if let Some(count) = data["alternatives"]["withoutFilters"]["count"].as_u64() {
         writeln!(output, "Alternative: {count} matches before filters.").unwrap();
     }
     for (label, key, value, prefix) in [
