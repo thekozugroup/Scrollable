@@ -167,8 +167,24 @@ fn attachment_uri(uri: &str) -> Option<(&str, usize)> {
 const NOTE_LIMIT: usize = 1024 * 1024;
 
 fn note_uri(uri: &str) -> Option<&str> {
-    let (id, suffix) = uri.strip_prefix("scrollable://file/")?.split_once('/')?;
-    (suffix == "note" && capture_id(id) == Some(id)).then_some(id)
+    let id = if let Some(path) = uri.strip_prefix("scrollable://file/") {
+        path.strip_suffix("/note")?
+    } else {
+        let id = uri
+            .strip_prefix("resurf://file/")?
+            .strip_suffix("/file_note")?;
+        let key = id.strip_prefix("cap_")?;
+        if key.is_empty()
+            || id.len() > 128
+            || !key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return None;
+        }
+        id
+    };
+    valid_capture_id(id).then_some(id)
 }
 
 fn note_body(capture: &Value) -> Option<&str> {
@@ -627,18 +643,20 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
     ))
 }
 
-fn capture_id(value: &str) -> Option<&str> {
-    let id = value
+fn open_uri_id(value: &str) -> Option<&str> {
+    value
         .strip_prefix("scrollable://open/")
         .or_else(|| value.strip_prefix("resurf://open/"))
         .or_else(|| value.strip_prefix("https://resurf.so/open#"))
-        .unwrap_or(value);
-    (!id.is_empty()
-        && !id.contains('/')
-        && !id.contains('?')
-        && !id.contains('#')
-        && !id.contains(':'))
-    .then_some(id)
+        .filter(|id| valid_capture_id(id))
+}
+
+fn valid_capture_id(id: &str) -> bool {
+    !id.is_empty() && !id.contains(['/', '?', '#', ':']) && !id.chars().any(char::is_control)
+}
+
+fn capture_id(value: &str) -> Option<&str> {
+    open_uri_id(value).or_else(|| valid_capture_id(value).then_some(value))
 }
 
 fn error(id: Value, code: i64, message: &str) -> Value {
@@ -803,16 +821,7 @@ pub(super) fn read_link(
             )
         });
     }
-    if let Some(id) = [
-        "scrollable://open/",
-        "resurf://open/",
-        "https://resurf.so/open#",
-    ]
-    .iter()
-    .find_map(|prefix| uri.strip_prefix(prefix))
-    .filter(|id| {
-        !id.is_empty() && !id.contains(['/', '#', '?', ':']) && !id.chars().any(char::is_control)
-    }) {
+    if let Some(id) = open_uri_id(uri) {
         return capture_markdown(store, id).map_err(|err| {
             if matches!(
                 err.downcast_ref::<rusqlite::Error>(),
@@ -933,10 +942,7 @@ fn handle(
                     Ok(text) => text,
                     Err((code, message)) => return Some(error(id, code, &message)),
                 }
-            } else if let Some(capture) = uri
-                .strip_prefix("scrollable://open/")
-                .filter(|s| !s.is_empty() && !s.contains('/'))
-            {
+            } else if let Some(capture) = open_uri_id(uri) {
                 match capture_markdown(store, capture) {
                     Ok(text) => text,
                     Err(_) => {
@@ -1290,13 +1296,7 @@ fn handle(
                             }
                         });
                     }
-                    if !(uri.starts_with("scrollable://open/")
-                        || uri.starts_with("resurf://open/")
-                        || uri.starts_with("https://resurf.so/open#"))
-                    {
-                        return Some(error(id, -32602, "Expected an open URI"));
-                    }
-                    let Some(capture_id) = capture_id(uri) else {
+                    let Some(capture_id) = open_uri_id(uri) else {
                         return Some(error(id, -32602, "Invalid capture URI"));
                     };
                     return Some(match capture_markdown(store, capture_id) {

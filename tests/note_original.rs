@@ -130,3 +130,78 @@ fn actual_markdown_attachment_keeps_its_existing_resolution() -> Result<()> {
     assert_eq!(result["result"]["contents"][0]["text"], "Original\n");
     Ok(())
 }
+
+#[test]
+fn imported_note_link_reads_original_markdown_with_both_mcp_routes() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let backup = root.path().join("Resurf Library");
+    let capture = backup.join("Library/2026/12/cap_A");
+    let system = backup.join("System/shared");
+    std::fs::create_dir_all(&capture)?;
+    std::fs::create_dir_all(&system)?;
+    std::fs::write(
+        system.join("vault.json"),
+        r#"{"schemaVersion":1,"vaultId":"vault_fixture","app":{"minimumSupportedVersion":"2.0.0"}}"#,
+    )?;
+    let body = "Note from a backup 🌊\r\n\r\n";
+    std::fs::write(capture.join("note.md"), body)?;
+    std::fs::write(
+        capture.join("capture.json"),
+        serde_json::to_vec(&json!({
+            "schemaVersion":1,"id":"cap_A","type":"note","title":"Imported note",
+            "createdAt":"2026-12-03T20:50:37.585Z", "content":{"notePath":"note.md"},
+            "state":{}, "organization":{}, "files":[{
+                "kind":"note", "path":"note.md", "sizeBytes":body.len(),
+                "checksum":format!("sha256:{:x}", Sha256::digest(body))
+            }]
+        }))?,
+    )?;
+    let store = Store::open(&vault)?;
+    assert_eq!(
+        store.call("resurf_import", &json!({"path":backup}))?["imported"],
+        1
+    );
+
+    let uri = "resurf://file/cap_A/file_note";
+    let resource = mcp(&vault, "resources/read", json!({"uri":uri}))?;
+    assert_eq!(
+        resource["result"]["contents"][0],
+        json!({"uri":uri,"mimeType":"text/markdown","text":body})
+    );
+    let tool = mcp(
+        &vault,
+        "tools/call",
+        json!({"name":"scrollable_read","arguments":{"uri":uri}}),
+    )?;
+    assert_eq!(tool["result"]["content"][0]["text"], body);
+    let native = mcp(
+        &vault,
+        "resources/read",
+        json!({"uri":"scrollable://open/cap_A"}),
+    )?;
+    let markdown = &native["result"]["contents"][0]["text"];
+    assert!(markdown.as_str().unwrap().contains(body.trim_end()));
+    for uri in ["resurf://open/cap_A", "https://resurf.so/open#cap_A"] {
+        let result = mcp(&vault, "resources/read", json!({"uri":uri}))?;
+        assert_eq!(result["result"]["contents"][0]["text"], *markdown);
+    }
+    assert_eq!(
+        mcp(
+            &vault,
+            "resources/read",
+            json!({"uri":"resurf://file/cap_missing/file_note"})
+        )?["error"]["code"],
+        -32002
+    );
+    for uri in [
+        "resurf://file/cap_A/file_note/preview",
+        "resurf://file/cap_A/../file_note",
+    ] {
+        assert_eq!(
+            mcp(&vault, "resources/read", json!({"uri":uri}))?["error"]["code"],
+            -32602
+        );
+    }
+    Ok(())
+}
