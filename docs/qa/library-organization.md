@@ -38,6 +38,8 @@ Build 144 showed two note thumbnails, titles, relative saved ages and an action 
 
 Scrollable List uses the measured row heights and preview sizes, visible saved ages, row actions, and the existing library selection and reader actions. The List-specific controls hide grid-only settings. Scrollable retains its own row typography, selection style and preview rendering. The Grid, Masonry and Justified visual comparison remains a separate check.
 
+The native candidate rendered two note rows 152 pixels apart in Comfortable and 88 in Compact on the same 2× display. Its row action menu exposed reader, agent, favorite and Trash commands. Clicking the row opened the expected saved note. The independent Preview 87 download also exposed the new row actions and density settings and restored the Compact setting on launch. The measurement covers note previews. Populated List comparison for every capture type and the full window layout remain open.
+
 ## Inbox layout
 
 Build 144 displayed **Layout · List** in Inbox, Later, and Archive. The Inbox popover offered only List and Masonry. The reference test did not change the layout.
