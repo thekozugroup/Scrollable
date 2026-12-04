@@ -85,6 +85,16 @@ SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_dra
 "${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
 SCROLLABLE_VAULT="$work/assign-vault" "$fixture_app/Contents/MacOS/capture_space_drop_fixture" "$work/assign-vault"
 
+"${swift[@]}" "${sources[@]}" "$tests/voice_capture_fixture.swift" -o "$fixture_app/Contents/MacOS/voice_capture_fixture"
+mkdir "$work/voice"
+SCROLLABLE_VAULT="$work/voice/vault" "$fixture_app/Contents/MacOS/voice_capture_fixture" "$work/voice"
+
+"${swift[@]}" "${sources[@]}" "$tests/sync_folder_fixture.swift" -o "$fixture_app/Contents/MacOS/sync_folder_fixture"
+mkdir "$work/folder-check"
+for phase in configure replace retry reselect; do
+    SCROLLABLE_VAULT="$work/folder-check/vault" "$fixture_app/Contents/MacOS/sync_folder_fixture" "$work/folder-check" "$phase"
+done
+
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
 
 run_fixture display_sort_fixtures "${sources[@]}"

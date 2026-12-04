@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 @MainActor
@@ -19,6 +20,38 @@ final class SyncCoordinator: ObservableObject {
     @Published private(set) var working = false
     @Published private(set) var status = "Sync is off."
     private var configuredVault: URL
+    private var folderIdentity: String?
+
+    private static func identity(of folder: URL) throws -> String {
+        // Read a fresh URL so Foundation does not reuse cached volume properties.
+        let url = URL(fileURLWithPath: folder.path, isDirectory: true)
+        var info = stat()
+        guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              let volume = try url.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString else {
+            throw LibraryFailure("The sync folder is unavailable or its identity could not be verified.")
+        }
+        let birth = info.st_birthtimespec
+        return "\(volume):\(info.st_ino):\(birth.tv_sec):\(birth.tv_nsec)"
+    }
+
+    private func checkFolder(_ folder: URL) throws {
+        guard let folderIdentity else {
+            throw LibraryFailure("Choose the sync folder again to confirm where this library can sync.")
+        }
+        guard try Self.identity(of: folder) == folderIdentity else {
+            throw LibraryFailure("The sync folder has changed. Choose it again to confirm where this library can sync.")
+        }
+    }
+
+    private func updateStatus() {
+        guard enabled, let folder else { status = "Sync is off."; return }
+        do {
+            try checkFolder(folder)
+            status = "Ready to sync."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
 
     private init(model: LibraryModel) {
         self.model = model
@@ -32,12 +65,15 @@ final class SyncCoordinator: ObservableObject {
         let settings = all[configuredVault.standardizedFileURL.path] ?? [:]
         folder = (settings["folder"] as? String).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         enabled = (settings["enabled"] as? Bool ?? false) && folder != nil
-        status = enabled ? "Ready to sync." : "Sync is off."
+        folderIdentity = settings["folderIdentity"] as? String
+        updateStatus()
     }
 
     private func saveSettings() {
         var all = UserDefaults.standard.dictionary(forKey: preferencesKey) as? [String: [String: Any]] ?? [:]
-        all[configuredVault.standardizedFileURL.path] = ["enabled": enabled, "folder": folder?.path ?? ""]
+        var settings: [String: Any] = ["enabled": enabled, "folder": folder?.path ?? ""]
+        settings["folderIdentity"] = folderIdentity
+        all[configuredVault.standardizedFileURL.path] = settings
         UserDefaults.standard.set(all, forKey: preferencesKey)
     }
 
@@ -49,9 +85,23 @@ final class SyncCoordinator: ObservableObject {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let selected = panel.url else { return }
+        do {
+            try selectFolder(selected)
+            if enabled { Task { await syncNow() } }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func selectFolder(_ selected: URL) throws {
+        guard !working, configuredVault == model.vault else {
+            throw LibraryFailure("The sync settings changed. Choose the folder again.")
+        }
+        let identity = try Self.identity(of: selected)
         folder = selected
+        folderIdentity = identity
         saveSettings()
-        if enabled { Task { await syncNow() } }
+        updateStatus()
     }
 
     func setEnabled(_ value: Bool) {
@@ -59,12 +109,18 @@ final class SyncCoordinator: ObservableObject {
         guard !value || folder != nil else { return }
         enabled = value
         saveSettings()
-        status = value ? "Ready to sync." : "Sync is off."
+        updateStatus()
         if value { Task { await syncNow() } }
     }
 
     func syncNow() async {
         guard enabled, let folder, !working, configuredVault == model.vault else { return }
+        do {
+            try checkFolder(folder)
+        } catch {
+            status = error.localizedDescription
+            return
+        }
         let vault = configuredVault
         working = true
         status = "Syncing…"

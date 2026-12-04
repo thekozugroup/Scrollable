@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Carbon
 import SwiftUI
 
@@ -85,37 +84,7 @@ struct QuickCaptureMenu: View {
     }
 
     static func recordVoice(model: LibraryModel) {
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            Task { @MainActor in
-                guard granted else { model.error = "Microphone access is required to record voice."; return }
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrollable-\(UUID().uuidString).m4a")
-                do {
-                    let recorder = try AVAudioRecorder(url: url, settings: [
-                        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                        AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
-                        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-                    ])
-                    guard recorder.record() else { throw LibraryFailure("Could not start recording.") }
-                    NSApp.activate(ignoringOtherApps: true)
-                    let alert = NSAlert()
-                    alert.messageText = "Recording voice"
-                    alert.informativeText = "Choose Save to finish recording."
-                    alert.addButton(withTitle: "Save")
-                    alert.addButton(withTitle: "Cancel")
-                    let response = alert.runModal()
-                    let duration = recorder.currentTime
-                    recorder.stop()
-                    guard response == .alertFirstButtonReturn, duration > 0 else {
-                        try? FileManager.default.removeItem(at: url)
-                        return
-                    }
-                    await model.importTemporary(url)
-                } catch {
-                    try? FileManager.default.removeItem(at: url)
-                    model.error = error.localizedDescription
-                }
-            }
-        }
+        VoiceCaptureWindow.open(model: model)
     }
 
     private func color() {

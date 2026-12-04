@@ -1,0 +1,274 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+
+@MainActor
+protocol VoiceRecorder: AnyObject {
+    var currentTime: TimeInterval { get }
+    func record() -> Bool
+    func pause()
+    func stop()
+}
+
+extension AVAudioRecorder: VoiceRecorder {}
+
+@MainActor
+final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDelegate {
+    enum Phase: Equatable {
+        case preparing, denied, recording, paused, saving, saveFailed, failed, closed
+    }
+
+    @Published private(set) var phase = Phase.preparing
+    @Published private(set) var failure: String?
+    let url: URL
+    private let importFile: (URL) async throws -> Void
+    private var recorder: (any VoiceRecorder)?
+    private var pausedDuration: TimeInterval = 0
+
+    var duration: TimeInterval {
+        switch phase {
+        case .recording: return max(pausedDuration, recorder?.currentTime ?? 0)
+        case .paused, .saving, .saveFailed: return pausedDuration
+        default: return 0
+        }
+    }
+
+    init(url: URL, importFile: @escaping (URL) async throws -> Void) {
+        self.url = url
+        self.importFile = importFile
+    }
+
+    convenience init(url: URL, model: LibraryModel) {
+        let vault = model.vault
+        let space = model.space
+        self.init(url: url) { url in
+            try await model.importTemporary(url, at: vault, space: space)
+        }
+    }
+
+    func prepare() async {
+        guard phase == .preparing || phase == .denied || phase == .failed else { return }
+        phase = .preparing
+        failure = nil
+        let granted = await AVCaptureDevice.requestAccess(for: .audio)
+        guard phase == .preparing else { return }
+        guard granted else { phase = .denied; return }
+        do {
+            let live = try AVAudioRecorder(url: url, settings: [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+            ])
+            live.delegate = self
+            start(live)
+        } catch {
+            fail(error.localizedDescription)
+        }
+    }
+
+    func start(_ recorder: any VoiceRecorder) {
+        guard phase == .preparing else { return }
+        self.recorder = recorder
+        guard recorder.record() else { fail("Could not start recording."); return }
+        phase = .recording
+    }
+
+    func togglePause() {
+        guard let recorder else { return }
+        switch phase {
+        case .recording:
+            pausedDuration = duration
+            recorder.pause()
+            phase = .paused
+        case .paused:
+            guard recorder.record() else { fail("Could not resume recording."); return }
+            phase = .recording
+        default: break
+        }
+    }
+
+    func save() {
+        guard phase == .recording || phase == .paused, let recorder else { return }
+        pausedDuration = duration
+        guard pausedDuration > 0 else { return }
+        phase = .saving
+        recorder.stop()
+    }
+
+    func discard() {
+        guard phase != .saving, phase != .closed else { return }
+        phase = .closed
+        recorder?.stop()
+        recorder = nil
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func finish(successfully: Bool) {
+        guard phase == .saving else {
+            if phase == .recording || phase == .paused { fail("Recording ended before it could be saved.") }
+            return
+        }
+        guard successfully else { fail("Could not finish recording."); return }
+        guard recorder != nil else { return }
+        recorder = nil
+        importRecording()
+    }
+
+    func retrySave() {
+        guard phase == .saveFailed else { return }
+        phase = .saving
+        failure = nil
+        importRecording()
+    }
+
+    private func importRecording() {
+        Task {
+            do {
+                try await importFile(url)
+            } catch {
+                failure = "Could not save the recording. \(error.localizedDescription)"
+                phase = .saveFailed
+                return
+            }
+            try? FileManager.default.removeItem(at: url)
+            phase = .closed
+        }
+    }
+
+    private func fail(_ message: String) {
+        phase = .failed
+        failure = message
+        recorder?.stop()
+        recorder = nil
+        pausedDuration = 0
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, self.recorder === recorder else { return }
+            self.finish(successfully: flag)
+        }
+    }
+
+    nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: Error?) {
+        let message = error?.localizedDescription ?? "Could not encode the recording."
+        Task { @MainActor [weak self] in
+            guard let self, self.recorder === recorder else { return }
+            self.fail(message)
+        }
+    }
+}
+
+struct VoiceCaptureControls: View {
+    @ObservedObject var session: VoiceCaptureSession
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.headline)
+                if session.phase == .recording || session.phase == .paused || session.phase == .saveFailed {
+                    let seconds = Int(session.duration)
+                    Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                        .font(.system(size: 28, design: .monospaced))
+                        .accessibilityLabel("Recorded duration")
+                }
+                if let failure = session.failure { Text(failure).foregroundStyle(.secondary) }
+                if session.phase == .denied {
+                    Text("Allow Scrollable in System Settings → Privacy & Security → Microphone, then retry.")
+                        .foregroundStyle(.secondary)
+                    Link("Open Microphone Settings", destination: URL(string:
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+                }
+                HStack {
+                    Button("Discard", systemImage: "xmark") { session.discard() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(session.phase == .saving)
+                    Spacer()
+                    if session.phase == .saveFailed {
+                        Button("Retry Save", systemImage: "checkmark") { session.retrySave() }
+                            .keyboardShortcut(.return, modifiers: .command)
+                    } else if session.phase == .denied || session.phase == .failed {
+                        Button("Retry") { Task { await session.prepare() } }
+                    } else {
+                        Button(session.phase == .paused ? "Resume" : "Pause",
+                               systemImage: session.phase == .paused ? "play" : "pause") {
+                            session.togglePause()
+                        }
+                        .disabled(session.phase != .recording && session.phase != .paused)
+                        Button("Save", systemImage: "checkmark") { session.save() }
+                            .keyboardShortcut(.return, modifiers: .command)
+                            .disabled((session.phase != .recording && session.phase != .paused) || session.duration <= 0)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 365)
+    }
+
+    private var title: String {
+        switch session.phase {
+        case .preparing: return "Preparing microphone…"
+        case .denied: return "Microphone access is off"
+        case .recording: return "Recording voice"
+        case .paused: return "Recording paused"
+        case .saving: return "Saving recording…"
+        case .saveFailed: return "Recording not saved"
+        case .failed: return "Recording failed"
+        case .closed: return "Voice capture"
+        }
+    }
+}
+
+@MainActor
+final class VoiceCaptureWindow: NSObject, NSWindowDelegate {
+    private static var active: VoiceCaptureWindow?
+    private let panel: NSPanel
+    private let session: VoiceCaptureSession
+    private var observation: Task<Void, Never>?
+
+    static func open(model: LibraryModel) {
+        if let active { active.show(); return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("scrollable-\(UUID().uuidString).m4a")
+        let session = VoiceCaptureSession(url: url, model: model)
+        let controller = VoiceCaptureWindow(session: session)
+        active = controller
+        controller.show()
+        Task { await session.prepare() }
+    }
+
+    private init(session: VoiceCaptureSession) {
+        self.session = session
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 365, height: 150),
+                        styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.title = "Voice Capture"
+        panel.delegate = self
+        panel.contentView = NSHostingView(rootView: VoiceCaptureControls(session: session))
+        panel.center()
+        observation = Task { [weak self] in
+            for await phase in session.$phase.values where phase == .closed {
+                await Task.yield()
+                self?.panel.close()
+                break
+            }
+        }
+    }
+
+    private func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { session.phase != .saving }
+
+    func windowWillClose(_ notification: Notification) {
+        session.discard()
+        observation?.cancel()
+        Self.active = nil
+    }
+}

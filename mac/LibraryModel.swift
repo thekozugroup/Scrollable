@@ -470,14 +470,17 @@ final class LibraryModel: ObservableObject {
 
 extension LibraryModel {
     func importTemporary(_ url: URL) async {
-        // Only the capture menu supplies its own temporary files here.
+        // Existing quick captures own disposable files and report failures through the model.
         defer { try? FileManager.default.removeItem(at: url) }
-        let target = vault
-        do {
-            var fields = try await ContentExtraction.fields(for: url)
-            fields["space"] = space
-            _ = try await VaultRPC.call("save", fields, vault: target)
-            if target == vault { refresh() }
-        } catch { self.error = error.localizedDescription }
+        do { try await importTemporary(url, at: vault, space: space) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    // The caller owns the file and may retry this fixed destination after a failure.
+    func importTemporary(_ url: URL, at target: URL, space destination: String?) async throws {
+        var fields = try await ContentExtraction.fields(for: url)
+        fields["space"] = destination
+        _ = try await VaultRPC.call("save", fields, vault: target)
+        if target == vault { refresh() }
     }
 }
