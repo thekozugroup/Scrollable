@@ -7,7 +7,9 @@ struct MarkdownEditor: View {
     var inlineImage: Data?
     var pendingImage: Data?
     var onImage: ((Data?) -> Void)?
-    @State private var editor: NSTextView?
+    @State private var editor: InlineMarkdownTextView?
+    @State private var slashQuery: NoteSlashQuery?
+    @State private var slashSelection = 0
     @State private var preview = false
     @State private var imageNotice: String?
 
@@ -23,17 +25,7 @@ struct MarkdownEditor: View {
                 ForEach(formats, id: \.0) { item in
                     Button {
                         guard let editor, editor.string == text else { return }
-                        let range = editor.selectedRange()
-                        let source = editor.string as NSString
-                        guard NSMaxRange(range) <= source.length else { return }
-                        let selection = source.substring(with: range)
-                        let replacement = item.2 + selection + item.3
-                        if editor.shouldChangeText(in: range, replacementString: replacement) {
-                            editor.textStorage?.replaceCharacters(in: range, with: replacement)
-                            editor.didChangeText()
-                            editor.setSelectedRange(NSRange(location: range.location + item.2.utf16.count, length: range.length))
-                            editor.window?.makeFirstResponder(editor)
-                        }
+                        editor.format(editor.selectedRange(), prefix: item.2, suffix: item.3)
                     } label: {
                         Image(systemName: item.1).frame(width: 24, height: 24)
                     }
@@ -55,9 +47,32 @@ struct MarkdownEditor: View {
             }
             .padding(6)
             Divider()
+            if !preview, let query = slashQuery, !query.commands.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(query.commands.enumerated()), id: \.offset) { index, command in
+                        Button {
+                            apply(command, query: query)
+                        } label: {
+                            Label(command.title, systemImage: command.symbol)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(slashSelection == index ? Color.accentColor.opacity(0.2) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(slashSelection == index ? .isSelected : [])
+                    }
+                }
+                .padding(6)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Note commands")
+                Divider()
+            }
             ZStack {
                 MarkdownField(text: $text, editor: $editor, onImage: inlineImageAllowed ? onImage : nil,
-                              pendingImage: pendingImage, imageRejected: { imageNotice = $0 })
+                              pendingImage: pendingImage, imageRejected: { imageNotice = $0 },
+                              slashChanged: inlineImageAllowed ? updateSlash : nil, slashKey: handleSlashKey)
                     .opacity(preview ? 0 : 1)
                     .allowsHitTesting(!preview)
                     .accessibilityHidden(preview)
@@ -78,8 +93,41 @@ struct MarkdownEditor: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
         .onChange(of: text) { _, _ in imageNotice = nil }
         .onChange(of: preview) { _, active in
-            if active, editor?.window?.firstResponder === editor { editor?.window?.makeFirstResponder(nil) }
+            if active {
+                slashQuery = nil
+                if editor?.window?.firstResponder === editor { editor?.window?.makeFirstResponder(nil) }
+            }
         }
+    }
+
+    private func updateSlash(_ query: NoteSlashQuery?) {
+        guard !preview, slashQuery != query else { return }
+        slashQuery = query
+        slashSelection = 0
+    }
+
+    private func apply(_ command: NoteBlockCommand, query: NoteSlashQuery) {
+        guard let editor, editor.string == text,
+              NoteSlashQuery(source: editor.string, selection: editor.selectedRange()) == query else { return }
+        slashQuery = nil
+        editor.format(query.range, prefix: command.prefix, suffix: command.suffix, keepSelection: false)
+    }
+
+    private func handleSlashKey(_ action: Selector) -> Bool {
+        guard !preview, let query = slashQuery, !query.commands.isEmpty else { return false }
+        switch action {
+        case #selector(NSResponder.moveDown(_:)):
+            slashSelection = (slashSelection + 1) % query.commands.count
+        case #selector(NSResponder.moveUp(_:)):
+            slashSelection = (slashSelection + query.commands.count - 1) % query.commands.count
+        case #selector(NSResponder.insertNewline(_:)):
+            apply(query.commands[slashSelection], query: query)
+        case #selector(NSResponder.cancelOperation(_:)):
+            slashQuery = nil
+        default:
+            return false
+        }
+        return true
     }
 
     private func changeImageWidth(_ width: InlineNoteImage.Width) {
@@ -107,10 +155,12 @@ struct MarkdownEditor: View {
 
 private struct MarkdownField: NSViewRepresentable {
     @Binding var text: String
-    @Binding var editor: NSTextView?
+    @Binding var editor: InlineMarkdownTextView?
     let onImage: ((Data?) -> Void)?
     let pendingImage: Data?
     let imageRejected: (String) -> Void
+    let slashChanged: ((NoteSlashQuery?) -> Void)?
+    let slashKey: (Selector) -> Bool
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownField
@@ -118,6 +168,20 @@ private struct MarkdownField: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             parent.text = view.string
+            updateSlash(view)
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            if let view = notification.object as? NSTextView { updateSlash(view) }
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            parent.slashKey(commandSelector)
+        }
+
+        private func updateSlash(_ view: NSTextView) {
+            let query = NoteSlashQuery(source: view.string, selection: view.selectedRange())
+            parent.slashChanged?(query)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -156,6 +220,19 @@ final class InlineMarkdownTextView: NSTextView {
     var imagePaste: ((Data?) -> Void)?
     var imageRejected: ((String) -> Void)?
     var pendingImage: Data?
+
+    func format(_ range: NSRange, prefix: String, suffix: String, keepSelection: Bool = true) {
+        let source = string as NSString
+        guard range.location != NSNotFound, range.location <= source.length,
+              range.length <= source.length - range.location else { return }
+        let selection = keepSelection ? source.substring(with: range) : ""
+        let replacement = prefix + selection + suffix
+        guard shouldChangeText(in: range, replacementString: replacement) else { return }
+        textStorage?.replaceCharacters(in: range, with: replacement)
+        setSelectedRange(NSRange(location: range.location + prefix.utf16.count, length: selection.utf16.count))
+        didChangeText()
+        window?.makeFirstResponder(self)
+    }
 
     override func paste(_ sender: Any?) {
         if !insertImage(from: .general, selection: selectedRange()) { super.paste(sender) }

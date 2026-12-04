@@ -24,6 +24,18 @@ struct TextHighlightFixture {
         let noteEditor = InlineMarkdownTextView()
         noteEditor.allowsUndo = true
         editorWindow.contentView = noteEditor
+        let input = "Café 🌊\n/heading 3"
+        let caret = NSRange(location: input.utf16.count, length: 0)
+        let commandQuery = NoteSlashQuery(source: input, selection: caret)!
+        precondition(commandQuery.commands.map(\.title) == ["Heading 3"])
+        precondition(NoteSlashQuery(source: "https://example.invalid", selection: NSRange(location: 7, length: 0)) == nil)
+        precondition(NoteSlashQuery(source: "/no command", selection: NSRange(location: 11, length: 0))?.commands.isEmpty == true)
+        noteEditor.string = input
+        let command = commandQuery.commands[0]
+        noteEditor.format(commandQuery.range, prefix: command.prefix, suffix: command.suffix, keepSelection: false)
+        precondition(noteEditor.string == "Café 🌊\n### ")
+        precondition(noteEditor.selectedRange().location == noteEditor.string.utf16.count)
+        noteEditor.undoManager?.removeAllActions()
         noteEditor.string = "Café 🌊\nAfter image"
         var pasted: Data?
         noteEditor.imagePaste = { pasted = $0 }

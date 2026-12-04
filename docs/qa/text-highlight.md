@@ -5,3 +5,9 @@ The running Resurf reference began with an empty Inbox and 13 items in Trash. Th
 After saving and opening the note, selecting `café é and 🐈` exposed a formatting toolbar with Highlight. Choosing it created an Info → Comments entry containing that passage. A new paragraph was inserted before the original content without editing the selected passage. After returning to Inbox and reopening the note, the same visible passage was still highlighted in yellow. This is a GUI observation; it does not establish the reference's internal anchor representation or behavior for duplicate quotes.
 
 The task-created note was moved to recoverable Trash. Inbox returned to 0; Trash increased from 13 to 14. Existing Trash contents were not changed. Candidate production-reader fixture coverage is reported separately by the parent.
+
+## Note slash commands
+
+In Build 144, typing a slash at the start of an empty note opened Text, three headings, bullet, numbered and task lists, Quote, Code block and Divider. Choosing Heading 3 replaced the slash and typing the synthetic sentence created a level-three heading in the editor. The draft was discarded.
+
+Scrollable's native editor filters the same ten block actions. The AppKit fixture checks a command after a UTF-16 emoji offset, filtering, the replacement and caret position, and ordinary slash text outside the command position. The same fixture rechecks inline image paste, undo, and saved highlight recovery. Scrollable edits Markdown source and renders it in Preview and the reader.
