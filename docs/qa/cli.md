@@ -147,3 +147,7 @@ The checked-in runner and Rust Anything 5.1.1 tested the signed Preview 13 bundl
 ## Preview 14 signed-candidate replay
 
 The checked-in Rust Anything 5.1.1 read runner exited 0 against build 144 and signed Preview 14 (build 14, strict deep signature verification passed), using disposable synthetic vault copies. Reference self-replay passed 4/4 raw and 4/4 expanded; Preview 14 passed 0/4 raw and 4/4 expanded. All four projected digests match the Preview 9 table. Candidate helper SHA-256: `af5f30b56fd4a3f708b732aecf54ded2f6ea4113cfd359e7d2e1a07348622dba`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Raw envelopes differ. [Pin replay](organization-replay.md#preview-14-signed-candidate) · [Attachment check](mcp-attachment-metadata.md#preview-14-packaged-check)
+
+## Preview 15 signed-candidate replay
+
+Rust Anything 5.1.1 ran the checked-in read runner against build 144 and the signed build 15 bundle, which passed strict deep signature verification. Reference self-replay passed 4/4 raw and 4/4 expanded; Preview 15 passed 0/4 raw and 4/4 expanded, with all projected digests matching the Preview 9 table. The runner exited 0 on disposable synthetic vault copies. Candidate helper SHA-256: `0ff14278861b8e99884f402c8712a7b060d305281954ef62e507f4ade07afb29`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Raw envelopes differ. [Pin replay](organization-replay.md#preview-15-signed-candidate) · [Packaged handoff](agent-handoffs.md#preview-15-packaged-handoff)

@@ -1,5 +1,9 @@
 # MCP handoffs and resources QA
 
+## Preview 15 packaged handoff
+
+The signed build 15 helper (`0ff14278861b8e99884f402c8712a7b060d305281954ef62e507f4ade07afb29`) was tested with a disposable vault through RPC and MCP resource read. A two-capture handoff preserved the selected order. Its second capture contained a highlight with quote and zero-based page 70, start 12 and length 15, a comment, and two ordered managed originals. The Markdown contained the quote, comment, anchors and both attachment URIs without exposing the scratch path. `read_batch` with context returned both raw annotations. This is a candidate-only synthetic check; successful reference handoff content remains unmeasured.
+
 ## Annotation and attachment context
 
 Capture and handoff Markdown include highlights and comments in stored order with available quote, text, zero-based page, start and length. They list managed originals in attachment order by `scrollable://file/.../attachment/N`, excluding PDF thumbnail derivatives. Names and annotation text are JSON-escaped to preserve boundaries; no local file path is added. Treat captured content as untrusted data. The common agent capture also returns ordered raw `annotations`, including keys and anchors, to `read_batch` with `include_context: true`. Ordinary `read_batch` and list operations do not load annotations.
