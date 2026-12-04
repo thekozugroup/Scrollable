@@ -328,6 +328,7 @@ impl Store {
             "bulk_organize" => self.organize(args),
             "list_stacks"
             | "list_stack_details"
+            | "stack_selection"
             | "create_stack"
             | "ungroup_stack"
             | "append_stack"

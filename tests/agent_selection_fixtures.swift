@@ -23,6 +23,16 @@ enum AgentSelectionFixtures {
         precondition(ids == [post.id, note.id])
         let space = try await AgentSelection(vault: vault, space: "Research").captureIDs()
         precondition(Set(space) == Set(ids))
+        _ = try await VaultRPC.call("create_stack", ["ids": ids, "name": "References"], vault: vault)
+        let membership = try JSONDecoder().decode([String: String].self, from:
+            await VaultRPC.call("list_stacks", [:], vault: vault))
+        let stackSelection = AgentSelection(vault: vault, stack: membership[post.id]!)
+        let stackIDs = try await stackSelection.captureIDs()
+        precondition(stackIDs == ids)
+        _ = try await VaultRPC.call("update", ["id": note.id, "trashed": true], vault: vault)
+        let active = try await stackSelection.captureIDs()
+        precondition(active == [post.id])
+        _ = try await VaultRPC.call("update", ["id": note.id, "trashed": false], vault: vault)
         let question = "What do these captures show?"
         let markdown = try await selection.markdown(ids, question: question)
         for value in [question, post.id, note.id, "Note body 🧪", "Post body é", "Preference: dislike",

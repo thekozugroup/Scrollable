@@ -1509,6 +1509,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func stackManagementActions(_ stack: StackDetail) -> some View {
+        Button("Send Stack to Agent…") { sendStackToAgent(stack) }
         Button("Rename Stack…") {
             stackName = stack.name ?? ""
             stackNaming = .rename(stack)
@@ -1530,6 +1531,9 @@ struct LibraryView: View {
                 Text(stack.title).font(.headline)
                 Text("\(stack.members.count) captures").foregroundStyle(.secondary)
                 Spacer()
+                Button("Send Stack to Agent", systemImage: "paperplane") { sendStackToAgent(stack) }
+                    .labelStyle(.iconOnly)
+                    .help("Send Stack to Agent")
                 Button("Paste Captures") { _ = pasteStackCaptures(into: stack.id) }
                 Button("Done") { openStack = nil }.keyboardShortcut(.cancelAction)
             }
@@ -1711,6 +1715,10 @@ struct LibraryView: View {
     private func sendToAgent(_ ids: [String] = [], space: String? = nil) {
         guard !ids.isEmpty || space != nil else { return }
         agentSelection = AgentSelection(vault: model.vault, ids: ids, space: space)
+    }
+
+    private func sendStackToAgent(_ stack: StackDetail) {
+        agentSelection = AgentSelection(vault: model.vault, stack: stack.id)
     }
 
     private func copyForAgent(_ ids: [String]) {

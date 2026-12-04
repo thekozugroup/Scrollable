@@ -186,6 +186,24 @@ def smoke(helper, scratch):
             "MCP Find did not resolve the original Space identity after rename")
     print("PASS MCP Space identity survives rename across server processes")
 
+    rpc("create_stack", ids=selection, name="Stack handoff")
+    stack = rpc("list_stacks")[selection[0]]
+    require(rpc("stack_selection", stack=stack) == selection,
+            "Stack selection lost the original member order")
+    rpc("update", id=liked["id"], trashed=True)
+    require(rpc("stack_selection", stack=stack) == [disliked["id"]],
+            "Stack handoff included a trashed capture")
+    rpc("update", id=liked["id"], trashed=False)
+    promoted = rpc("promote_stack", stack=stack, name="Promoted Space")
+    require(promoted["ids"] == selection and not rpc("list_stacks"),
+            "Promotion lost a member or retained the old stack")
+    positive, negative = mcp(tool("find", spaces=[promoted["id"]], preference="like"),
+                             tool("find", spaces=[promoted["id"]], preference="dislike"))
+    for result, expected_id in ((positive, liked["id"]), (negative, disliked["id"])):
+        require([item["id"] for item in data(result)["items"]] == [expected_id],
+                "MCP preference filter missed a promoted stack member")
+    print("PASS ordered stack selection, promoted Space and per-preference MCP retrieval")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

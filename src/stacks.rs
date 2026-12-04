@@ -34,6 +34,17 @@ impl Store {
 
     pub(super) fn stacks(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
         match op {
+            "stack_selection" => {
+                let stack = required(args, "stack")?;
+                let mut query = self.db.prepare(
+                    "SELECT c.id FROM library_stack_members m JOIN captures c ON c.id=m.capture_id
+                     WHERE m.stack=? AND c.trashed=0 ORDER BY m.position",
+                )?;
+                let ids = query
+                    .query_map([stack], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                return Ok(serde_json::to_value(ids)?);
+            }
             "list_stack_details" => return Ok(serde_json::to_value(self.stack_details()?)?),
             "list_stacks" => {
                 let mut membership = Map::new();

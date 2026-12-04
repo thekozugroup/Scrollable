@@ -5,8 +5,13 @@ struct AgentSelection: Identifiable {
     let vault: URL
     var ids: [String] = []
     var space: String?
+    var stack: String?
 
     func captureIDs() async throws -> [String] {
+        if let stack {
+            let data = try await VaultRPC.call("stack_selection", ["stack": stack], vault: vault)
+            return try JSONDecoder().decode([String].self, from: data)
+        }
         guard let space else { return ids }
         let data = try await VaultRPC.call("list_ids", ["space": space], vault: vault)
         return try JSONDecoder().decode([String].self, from: data)
