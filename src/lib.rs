@@ -871,7 +871,11 @@ impl Store {
                     (true, false) => "c.created_at ASC, c.seq ASC",
                     (_, true) => {
                         let direction = if ascending { "ASC" } else { "DESC" };
-                        return Ok(format!("c.created_at {direction}, {IMPORTED_CREATION} {direction}, c.seq {direction}").into());
+                        return Ok(format!(
+                            "c.created_at {direction}, {IMPORTED_CREATION} {direction},
+                             CASE WHEN c.id IN (SELECT capture_id FROM resurf_imports) THEN 0 ELSE c.seq END {direction},
+                             c.id ASC"
+                        ).into());
                     }
                 }
             }

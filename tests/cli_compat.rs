@@ -182,7 +182,7 @@ fn markdown_find_and_list_render_their_existing_ordered_pages() {
 }
 
 #[test]
-fn grouped_created_sort_preserves_imported_subsecond_dates() {
+fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
     use serde_json::json;
     use std::fs;
     use std::io::Write;
@@ -199,7 +199,8 @@ fn grouped_created_sort_preserves_imported_subsecond_dates() {
     )
     .unwrap();
     for (id, title, created) in [
-        ("cap_A", "Newest", "2026-12-03T20:50:37.900Z"),
+        ("cap_A", "Newest A", "2026-12-03T20:50:37.900Z"),
+        ("cap_B", "Newest B", "2026-12-03T20:50:37.900Z"),
         ("cap_Z", "Oldest", "2026-12-03T20:50:37.100Z"),
     ] {
         let folder = source.join("Library/2026/12").join(id);
@@ -212,21 +213,33 @@ fn grouped_created_sort_preserves_imported_subsecond_dates() {
         store
             .call("resurf_import", &json!({"path":source}))
             .unwrap()["imported"],
-        2
+        3
     );
-    for (order, expected) in [("asc", "cap_Z"), ("desc", "cap_A")] {
-        let listed = success(
-            &vault,
-            &[
-                "capture", "list", "--json", "--sort", "created", "--order", order,
-            ],
-        );
-        assert_eq!(listed["data"]["captures"][0]["id"], expected);
-        let found = success(
-            &vault,
-            &["find", "--json", "--sort", "created", "--order", order],
-        );
-        assert_eq!(found["data"]["items"][0]["capture"]["id"], expected);
+    for (order, expected) in [
+        ("asc", ["cap_Z", "cap_A", "cap_B"]),
+        ("desc", ["cap_A", "cap_B", "cap_Z"]),
+    ] {
+        for (base, collection) in [
+            (&["capture", "list"][..], "captures"),
+            (&["find"][..], "items"),
+        ] {
+            let mut args = base.to_vec();
+            args.extend([
+                "--json", "--sort", "created", "--order", order, "--limit", "1",
+            ]);
+            let mut cursor = None;
+            for id in expected {
+                let mut request = args.clone();
+                if let Some(cursor) = cursor.as_deref() {
+                    request.extend(["--cursor", cursor]);
+                }
+                let result = success(&vault, &request);
+                let row = &result["data"][collection][0];
+                assert_eq!(row.get("capture").unwrap_or(row)["id"], id);
+                cursor = result["page"]["nextCursor"].as_str().map(str::to_owned);
+            }
+            assert!(cursor.is_none());
+        }
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
             "name":"scrollable_find","arguments":{"state":"all","sort":"created","order":order}
         }});
@@ -241,10 +254,14 @@ fn grouped_created_sort_preserves_imported_subsecond_dates() {
         let output = child.wait_with_output().unwrap();
         assert!(output.status.success());
         let response = json_output(&output);
-        assert_eq!(
-            response["result"]["structuredContent"]["data"]["items"][0]["id"],
-            expected
-        );
+        let items = response["result"]["structuredContent"]["data"]["items"]
+            .as_array()
+            .unwrap();
+        let ids: Vec<_> = items
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected);
     }
 }
 

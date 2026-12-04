@@ -52,6 +52,12 @@ The paired CLI check matched exit codes and error details, or compared the seede
 
 A second fixture exercised populated browsing. Both CLI and MCP returned the same six deleted captures in order. Both apps returned the same nine all-state captures. One descending pair with identical creation timestamps remains in a different order. Ascending order matched for that pair.
 
+### Imported creation-time ties
+
+Build 144 sorts captures with identical creation timestamps by ascending capture ID in both directions. Preview 89 applies that tie-breaker to imported captures and keeps subsecond precision. Native captures retain their creation sequence. Restart a creation-order cursor if the update changes the ordered results.
+
+The comparison used two disposable copies of a nine-capture Build 144 backup. The first kept the original saved dates. The second assigned every capture the same creation timestamp. Both helpers matched all 36 ordered projections from CLI Find and List and MCP Find. The checks covered ascending, descending, active, deleted, and all states. The independent Rust fixture also follows one-item CLI pages through both a subsecond boundary and an exact timestamp tie.
+
 ### Versioned capture updates
 
 `capture get ID --json` includes the Scrollable vault revision. `capture update ID --if-version N` uses that revision with the shared Rust write transaction. The command can update description, source URL and app, and quote attribution along with the existing organization fields. In the paired test, both helpers saved the same description, source app, pin and tag on an imported synthetic note and returned the same preserved body. Stale revisions failed with `conflict`, exit 5, and the expected and current version values. The rejected change left the saved description intact. Build 144 stayed at version 1 after the write. Scrollable advanced from 2 to 3. Build 144 accepted a cleared title. Scrollable requires a nonblank title.
