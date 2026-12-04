@@ -29,8 +29,11 @@ struct CaptureReceipt: Equatable {
     static func detail(for capture: Capture) -> String? {
         guard capture.kind == "note" else { return nil }
         var words = 0
-        capture.body.enumerateSubstrings(in: capture.body.startIndex..<capture.body.endIndex, options: [.byWords, .substringNotRequired]) { _, _, _, _ in
-            words += 1
+        for line in capture.body.split(whereSeparator: \.isNewline) {
+            guard InlineNoteImage.width(for: String(line)) == nil else { continue }
+            line.enumerateSubstrings(in: line.startIndex..<line.endIndex, options: [.byWords, .substringNotRequired]) { _, _, _, _ in
+                words += 1
+            }
         }
         return words == 1 ? "Note · 1 word" : "Note · \(words) words"
     }

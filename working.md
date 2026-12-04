@@ -548,3 +548,11 @@ In a foreground comparison, both apps had two synthetic notes and one quote. Bui
 The live build-144 quote receipt exposed no title editor after pressing Up in the filing field. The fourth synthetic capture was moved to recoverable Trash. Build 144 ended with zero active captures and 45 Trash entries. The fixed sample remains **38/52 (73%)**. [Receipt evidence](docs/qa/reference-receipt.md#title-editing) · [Fixed checks](docs/qa/acceptance.md)
 
 The downloaded canonical bundle occupies 38,240 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`. All three extensions registered there. CleanOS verified removal of the build, fixture vault, and archive scratch tree, whose `du` reading was 881,212 KiB before cleanup.
+
+## Inline image paste in Preview 29
+
+In the foreground, copying a synthetic 480 × 240 PNG in Finder and pressing Command–V in the Scrollable Note editor inserted the image. The size menu exposed Small, Medium, and Full. After choosing Medium, Preview showed the attachment. Saving derived the title from the first text line after the image. Reopening the note showed the attachment and text. The Rust helper returned the Medium marker and managed PNG. The stored PNG retained the 480 × 240 dimensions.
+
+In build 144's Library Note editor, the same Finder file paste enabled Save but did not visibly render the image or expose size controls. The Preview selection and Copy commands yielded no paired bitmap result. Both reference drafts were cleared, and no reference capture was saved. This run verifies Scrollable's Finder paste, Medium selection, save, and reopen. Direct bitmap paste, drag-and-drop, and paired width geometry remain open. **38/52 fixed checks pass (73%)**.
+
+The released receipt reported 11 words for a four-word note with an image. Current source excludes standalone managed image markers from the word count. The native media and agent suite passed, including a real PNG with four words and a real PNG with no words. CleanOS verified removal of the isolated app state, vault and test outputs. The locally retained PNG fixture is `qa-private/fixtures/preview29-inline-qa-prism.png`, 1,654 bytes. Preview still holds a mapping to the closed document. Its SHA-256 is `83e19c1f2cb913c80e61ffff0856e314e12f0534296ef716055647c0c239e648`.

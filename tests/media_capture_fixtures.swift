@@ -12,12 +12,12 @@ struct MediaCaptureFixtures {
         precondition(CaptureShortcuts.action(for: 99) == nil)
         NSApplication.shared.setActivationPolicy(.prohibited)
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        try await checkReceipt(directory)
         let pdf = directory.appendingPathComponent("fixture.pdf")
         let png = directory.appendingPathComponent("fixture.png")
         let text = directory.appendingPathComponent("fixture.txt")
         try writePDF(pdf)
         try writePNG(png)
+        try await checkReceipt(directory, png: png)
         try checkSocialDraft()
         try await checkSocialLinkChoice(directory)
 
@@ -199,7 +199,7 @@ struct MediaCaptureFixtures {
     }
 
     @MainActor
-    private static func checkReceipt(_ directory: URL) async throws {
+    private static func checkReceipt(_ directory: URL, png: URL) async throws {
         let model = LibraryModel()
         var published: [CaptureReceipt?] = []
         model.presentCaptureReceipt = { published.append($0) }
@@ -209,6 +209,13 @@ struct MediaCaptureFixtures {
         let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
         precondition(receipt.detail == "Note · 2 words")
+        let imageAndText = "\(InlineNoteImage.Width.medium.marker)\r\nQA Prism Bitmap 1204"
+        try await model.persistDraft(["title": "Image receipt", "body": imageAndText,
+                                      InlineNoteImage.kind: png.path], id: nil, keepReceipt: true)
+        precondition(published.last.flatMap { $0 }?.detail == "Note · 4 words")
+        try await model.persistDraft(["title": "Image only", "body": InlineNoteImage.Width.full.marker,
+                                      InlineNoteImage.kind: png.path], id: nil, keepReceipt: true)
+        precondition(published.last.flatMap { $0 }?.detail == "Note · 0 words")
         precondition(receipt.savedMessage(destination: nil) == "Saved to Inbox")
         let session = CaptureReceiptSession(receipt, model: model)
         let id = receipt.captureID
