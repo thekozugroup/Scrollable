@@ -149,3 +149,15 @@ Each helper used its own copy of a one-note vault with two ordinary comments and
 | Highlight quote term | 5.023 / 5.428 | 0.121 / 0.138 (zero results) | 0.634 / 0.720 |
 
 These are warm one-capture workloads. [Projection evidence](find-excerpts.md#saved-highlights-in-preview-75)
+
+## Color Find in Preview 76
+
+Each packaged helper used a disposable vault with 19 solid-color PNGs and one text note. An open stdio MCP process handled 51 timed context requests after ten warm-ups per query. Timings include serialization and response parsing. Values report median / 95th percentile in milliseconds.
+
+| Query | Build 144 | Preview 75 | Preview 76 |
+| --- | ---: | ---: | ---: |
+| Hex plus filename, one result in Build 144 and Preview 76 | 5.241 / 5.523 | 0.127 / 0.138 (zero results) | 0.660 / 0.774 |
+| Named color plus filename, three results in Build 144 and Preview 76 | 8.848 / 9.169 | 0.618 / 0.728 (one result) | 0.795 / 0.881 |
+| Quoted text, one result | 5.142 / 5.528 | 0.620 / 0.671 | 0.627 / 0.681 |
+
+The comparison measures warm searches. It leaves cold image decoding and large-library performance open. [Projection evidence](find-excerpts.md#color-queries-in-preview-76)
