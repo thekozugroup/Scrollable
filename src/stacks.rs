@@ -48,6 +48,51 @@ impl Store {
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         match op {
+            "promote_stack" => {
+                let stack = required(args, "stack")?;
+                let name = required(args, "name")?.trim();
+                ensure!(!name.is_empty(), "Enter a Space name.");
+                let members = {
+                    let mut query = tx.prepare(
+                        "SELECT capture_id FROM library_stack_members WHERE stack = ? ORDER BY position",
+                    )?;
+                    let rows = query.query_map([stack], |row| row.get::<_, String>(0))?;
+                    rows.collect::<rusqlite::Result<Vec<_>>>()?
+                };
+                ensure!(members.len() >= 2, "The stack no longer has two captures.");
+                let exists: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM spaces WHERE name = ? COLLATE NOCASE)",
+                    [name],
+                    |row| row.get(0),
+                )?;
+                ensure!(
+                    !exists,
+                    "A Space named ‘{name}’ already exists. Choose a different name."
+                );
+                tx.execute("INSERT INTO spaces(name) VALUES (?)", [name])?;
+                let id: String =
+                    tx.query_row("SELECT sync_id FROM spaces WHERE name = ?", [name], |row| {
+                        row.get(0)
+                    })?;
+                {
+                    // Append just the new membership so existing positions and capture fields stay intact.
+                    let mut insert = tx.prepare(
+                        "INSERT INTO capture_spaces(capture, space, position)
+                         SELECT c.seq, ?1, COALESCE((SELECT MAX(position) FROM capture_spaces WHERE capture = c.seq), -1) + 1
+                         FROM captures c WHERE c.id = ?2",
+                    )?;
+                    for member in &members {
+                        ensure!(
+                            insert.execute(params![name, member])? == 1,
+                            "A stack capture is missing."
+                        );
+                    }
+                }
+                tx.execute("DELETE FROM library_stack_members WHERE stack = ?", [stack])?;
+                tx.execute("DELETE FROM library_stacks WHERE id = ?", [stack])?;
+                tx.commit()?;
+                return Ok(serde_json::json!({"id":id,"name":name,"ids":members}));
+            }
             "create_stack" => {
                 let ids = selection(args)?;
                 ensure!(ids.len() >= 2, "select at least two captures");

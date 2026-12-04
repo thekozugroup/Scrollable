@@ -334,3 +334,125 @@ fn ordered_stacks_append_remove_and_trash_atomically() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn promote_stack_creates_a_space_for_named_and_unnamed_stacks() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    for (stack_name, destination) in [(Some("Named"), "Named"), (None, "Unnamed destination")] {
+        let a = store.call(
+            "save",
+            &json!({
+                "title":"First", "body":"Saved context", "spaces":["Keep", "Also keep"],
+                "tags":["tag"], "preference":"like", "triage":"inbox"
+            }),
+        )?;
+        let b = store.call(
+            "save",
+            &json!({
+                "title":"Second", "body":"More context", "preference":"dislike"
+            }),
+        )?;
+        let ids = json!([b["id"], a["id"]]);
+        store.call("create_stack", &json!({"ids":ids,"name":stack_name}))?;
+        let stacks = store.call("list_stack_details", &json!({}))?;
+        let stack = &stacks[0]["id"];
+        let promoted = store.call(
+            "promote_stack",
+            &json!({"stack":stack,"name":format!(" {destination} ")}),
+        )?;
+        assert_eq!(promoted["name"], destination);
+        assert_eq!(promoted["ids"], ids);
+        assert_eq!(store.call("list_stack_details", &json!({}))?, json!([]));
+        let spaces = store.call("library_page", &json!({}))?;
+        assert!(spaces["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|space| space["id"] == promoted["id"] && space["name"] == destination));
+        for (original, expected) in [
+            (a, json!(["Keep", "Also keep", destination])),
+            (b, json!([destination])),
+        ] {
+            let actual = store.call("read", &json!({"id": original["id"]}))?;
+            assert_eq!(actual["spaces"], expected);
+            for field in ["title", "body", "triage", "preference", "tags", "trashed"] {
+                assert_eq!(actual[field], original[field]);
+            }
+        }
+        let selected = store.call("list_ids", &json!({"space":destination}))?;
+        assert_eq!(selected.as_array().unwrap().len(), 2);
+        let link = store.call("create_handoff", &json!({"ids":selected}))?;
+        let context = store.call("read_handoff", &json!({"id":link["id"]}))?;
+        assert_eq!(context["items"].as_array().unwrap().len(), 2);
+        assert_eq!(context["items"][0]["id"], selected[0]);
+        assert_eq!(context["items"][1]["id"], selected[1]);
+        let mut helper = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["mcp", "serve", "--vault"])
+            .arg(vault.path())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()?;
+        use std::io::Write;
+        writeln!(
+            helper.stdin.take().unwrap(),
+            "{}",
+            json!({"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":link["uri"]}})
+        )?;
+        let output = helper.wait_with_output()?;
+        assert!(output.status.success());
+        let response: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        let markdown = response["result"]["contents"][0]["text"].as_str().unwrap();
+        assert!(markdown.contains("Saved context") && markdown.contains("More context"));
+        let first = markdown.find(selected[0].as_str().unwrap()).unwrap();
+        let second = markdown.find(selected[1].as_str().unwrap()).unwrap();
+        assert!(first < second);
+    }
+    Ok(())
+}
+
+#[test]
+fn promote_stack_rolls_back_on_collision_and_mid_transfer_failure() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let a = store.call("save", &json!({"title":"First","spaces":["Keep"]}))?;
+    let b = store.call("save", &json!({"title":"Second","spaces":["Keep"]}))?;
+    store.call("create_stack", &json!({"ids":[a["id"],b["id"]]}))?;
+    let before = store.call("list_stack_details", &json!({}))?;
+    let stack = &before[0]["id"];
+    let collision = store
+        .call("promote_stack", &json!({"stack":stack,"name":" keep "}))
+        .unwrap_err();
+    assert!(collision.to_string().contains("already exists"));
+
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER fail_second_membership BEFORE INSERT ON capture_spaces
+         WHEN NEW.space = 'Destination'
+           AND EXISTS(SELECT 1 FROM capture_spaces WHERE space = 'Destination')
+         BEGIN SELECT RAISE(ABORT, 'injected second membership failure'); END;",
+    )?;
+    let failed = store
+        .call(
+            "promote_stack",
+            &json!({"stack":stack,"name":"Destination"}),
+        )
+        .unwrap_err();
+    assert!(failed
+        .to_string()
+        .contains("injected second membership failure"));
+    assert_eq!(store.call("spaces", &json!({}))?, json!(["Keep"]));
+    assert_eq!(store.call("list_stack_details", &json!({}))?, before);
+    for capture in [a, b] {
+        assert_eq!(store.call("read", &json!({"id":capture["id"]}))?, capture);
+    }
+    db.execute_batch("DROP TRIGGER fail_second_membership")?;
+    assert_eq!(
+        store.call(
+            "promote_stack",
+            &json!({"stack":stack,"name":"Destination"})
+        )?["name"],
+        "Destination"
+    );
+    Ok(())
+}

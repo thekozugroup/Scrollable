@@ -332,6 +332,7 @@ impl Store {
             | "ungroup_stack"
             | "append_stack"
             | "remove_stack_members"
+            | "promote_stack"
             | "rename_stack"
             | "delete_stack" => self.stacks(op, args),
             "spaces" | "space_details" | "add_space" | "update_space" | "rename_space"

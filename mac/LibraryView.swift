@@ -103,6 +103,12 @@ struct LibraryView: View {
     private enum StackNaming {
         case create([String])
         case rename(StackDetail)
+        case promote(StackDetail)
+
+        var isPromotion: Bool {
+            if case .promote = self { return true }
+            return false
+        }
     }
 
     private var stackCounts: [String: Int] {
@@ -310,18 +316,24 @@ struct LibraryView: View {
         .sheet(item: $agentSelection) { selection in
             SendToAgentSheet(selection: selection)
         }
-        .alert("Stack Name", isPresented: Binding(
+        .alert(stackNaming?.isPromotion == true ? "Promote to Space" : "Stack Name", isPresented: Binding(
             get: { stackNaming != nil }, set: { if !$0 { stackNaming = nil } }
         )) {
-            TextField("Optional name", text: $stackName)
-            Button("Save") {
+            TextField(stackNaming?.isPromotion == true ? "Space name" : "Optional name", text: $stackName)
+            Button(stackNaming?.isPromotion == true ? "Promote" : "Save") {
                 switch stackNaming {
                 case let .create(ids): mutate("create_stack", ["ids": ids, "name": stackName])
                 case let .rename(stack): mutate("rename_stack", ["stack": stack.id, "name": stackName])
+                case let .promote(stack): mutate("promote_stack", ["stack": stack.id, "name": stackName])
                 case nil: break
                 }
             }
+            .disabled(stackNaming?.isPromotion == true && stackName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
+        } message: {
+            if stackNaming?.isPromotion == true {
+                Text("Create a Space with these captures and remove the stack. The captures keep their other Spaces.")
+            }
         }
         .confirmationDialog("Delete Stack and Trash Its Captures?", isPresented: Binding(
             get: { stackToTrash != nil }, set: { if !$0 { stackToTrash = nil } }
@@ -1501,6 +1513,11 @@ struct LibraryView: View {
             stackName = stack.name ?? ""
             stackNaming = .rename(stack)
         }
+        Button("Promote to Space…") {
+            stackName = stack.title
+            stackNaming = .promote(stack)
+        }
+        .disabled(bulkBusy)
         Button("Delete Stack (Keep Captures)") {
             mutate("delete_stack", ["stack": stack.id, "trash_items": false])
         }
@@ -1617,6 +1634,7 @@ struct LibraryView: View {
     private func mutate(_ operation: String, _ fields: [String: Any]) {
         guard !bulkBusy else { return }
         let vault = model.vault
+        let library = model.spaceDragLibrary
         let trashedStackMembers: Set<String>
         if fields["trash_items"] as? Bool == true, let id = fields["stack"] as? String {
             trashedStackMembers = Set(stackDetails.first { $0.id == id }?.members ?? [])
@@ -1627,9 +1645,16 @@ struct LibraryView: View {
         Task {
             defer { bulkBusy = false }
             do {
-                _ = try await VaultRPC.call(operation, fields, vault: vault)
-                guard model.vault == vault else { return }
-                if operation == "bulk_organize" {
+                let data = try await VaultRPC.call(operation, fields, vault: vault)
+                guard model.vault == vault, model.spaceDragLibrary == library else { return }
+                if operation == "promote_stack" {
+                    struct PromotedSpace: Decodable { let name: String }
+                    let space = try JSONDecoder().decode(PromotedSpace.self, from: data)
+                    openStack = nil
+                    navigate("all", space: space.name)
+                    model.refresh()
+                    await loadStacks()
+                } else if operation == "bulk_organize" {
                     if let action = fields["action"] as? String, ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar"].contains(action) {
                         selectOnly(nil)
                     }
@@ -1647,7 +1672,7 @@ struct LibraryView: View {
                     await loadStacks()
                 }
             } catch {
-                if model.vault == vault { model.error = error.localizedDescription }
+                if model.vault == vault, model.spaceDragLibrary == library { model.error = error.localizedDescription }
             }
         }
     }
