@@ -1230,7 +1230,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
             .attachments
             .iter()
             .any(|item| is_link_cover(&item.kind))
-            .then(|| match capture.link_cover.as_deref() {
+            .then_some(match capture.link_cover.as_deref() {
                 Some("custom") => LinkCover::Custom,
                 Some("page") => LinkCover::Page,
                 Some("screenshot") => LinkCover::Screenshot,

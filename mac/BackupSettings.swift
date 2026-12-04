@@ -37,8 +37,11 @@ final class BackupCoordinator: ObservableObject {
     @Published private(set) var destination: URL?
     @Published private(set) var interval: TimeInterval = 86400
     @Published private(set) var lastSuccess: Date?
+    @Published private(set) var lastManualBackup: Date?
     @Published private(set) var working = false
     @Published private(set) var status = "Automatic backups are off."
+
+    var lastBackup: Date? { [lastSuccess, lastManualBackup].compactMap { $0 }.max() }
 
     private init(model: LibraryModel) {
         self.model = model
@@ -53,6 +56,7 @@ final class BackupCoordinator: ObservableObject {
         enabled = (settings["enabled"] as? Bool ?? false) && destination != nil
         interval = (settings["interval"] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 86400
         lastSuccess = settings["lastSuccess"] as? Date
+        lastManualBackup = settings["lastManualBackup"] as? Date
         status = enabled ? "Automatic backups are on while the app is open." : "Automatic backups are off."
     }
 
@@ -64,11 +68,34 @@ final class BackupCoordinator: ObservableObject {
             entry["lastSuccess"] = last
             all[path] = entry
         } else {
-            var entry: [String: Any] = ["enabled": enabled, "interval": interval, "destination": destination?.path ?? ""]
+            var entry = all[path] ?? [:]
+            entry["enabled"] = enabled
+            entry["interval"] = interval
+            entry["destination"] = destination?.path ?? ""
             entry["lastSuccess"] = lastSuccess
             all[path] = entry
         }
         UserDefaults.standard.set(all, forKey: key)
+    }
+
+    func manualBackup() async throws -> URL? {
+        guard !working else { return nil }
+        let target = model.vault
+        working = true
+        defer { working = false }
+        let panel = NSSavePanel()
+        panel.title = "Back Up Library"
+        panel.message = "Choose a new folder for the backup."
+        panel.nameFieldStringValue = "Scrollable Backup"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return nil }
+        _ = try await VaultRPC.call("backup", ["path": destination.path], vault: target)
+        let completed = Date()
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Any]] ?? [:]
+        all[target.standardizedFileURL.path, default: [:]]["lastManualBackup"] = completed
+        UserDefaults.standard.set(all, forKey: key)
+        if vault == target { lastManualBackup = completed }
+        return destination
     }
 
     func chooseDestination() {

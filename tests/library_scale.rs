@@ -4,6 +4,26 @@ use serde_json::json;
 use tempfile::tempdir;
 
 #[test]
+fn overview_file_size_uses_the_full_filtered_view() -> anyhow::Result<()> {
+    let root = tempdir()?;
+    let store = Store::open(root.path())?;
+    let source = root.path().join("fixture.png");
+    std::fs::write(&source, [37; 81])?;
+    let fields = json!({"title":"Overview fixture", "kind":"image", "file":source});
+    store.call("save", &fields)?;
+    let trashed = store.call("save", &fields)?;
+    store.call("update", &json!({"id":trashed["id"], "trashed":true}))?;
+    for (filter, expected) in [
+        (json!({"limit":0, "offset":60}), 81),
+        (json!({"query":"missing"}), 0),
+        (json!({"scope":"trash"}), 81),
+    ] {
+        assert_eq!(store.call("library_file_bytes", &filter)?, expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn search_kind_chips_count_the_scope_before_search_and_kind_filters() {
     let root = tempdir().unwrap();
     let store = Store::open(root.path()).unwrap();

@@ -88,6 +88,7 @@ struct LibraryView: View {
     @State private var newTagIDs: [String] = []
     @State private var newTag = ""
     @State private var aiCapture: Capture?
+    @State private var showingAISetup = false
     @State private var inboxPreviewVisible = true
     @State private var inspectorVisible: Bool
     @State private var sidebarVisible = true
@@ -335,10 +336,16 @@ struct LibraryView: View {
                     }
                     .frame(minWidth: 320, idealWidth: min(640, geometry.size.width - 330))
                     .ignoresSafeArea(.container, edges: .top)
-                } else if !isInbox, inspectorVisible, let selected {
-                    inspector(selected)
-                        .frame(minWidth: 235, idealWidth: 290, maxWidth: 440)
-                        .ignoresSafeArea(.container, edges: .top)
+                } else if !isInbox, inspectorVisible, directory == nil, selected != nil || selectedIDs.isEmpty {
+                    Group {
+                        if let selected {
+                            inspector(selected)
+                        } else if selectedIDs.isEmpty {
+                            LibraryOverview(model: model, title: title) { inspectorVisible = false }
+                        }
+                    }
+                    .frame(minWidth: 235, idealWidth: selected == nil ? 250 : 290, maxWidth: 440)
+                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
             }
@@ -1346,13 +1353,36 @@ struct LibraryView: View {
                 if let selected, !selected.trashed {
                     aiCapture = selected
                 } else {
-                    UserDefaults.standard.set("ai", forKey: "settingsPane")
-                    openSettings()
+                    showingAISetup.toggle()
                 }
             } label: {
                 Label("AI Actions", systemImage: "bolt")
             }
             .help("AI Actions")
+            .popover(isPresented: $showingAISetup, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("AI Actions", systemImage: "bolt.fill").font(.headline)
+                        Spacer()
+                        Button { showingAISetup = false } label: {
+                            Label("Close AI setup", systemImage: "xmark").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    Text("Review suggested titles, tags, and Spaces for saved captures.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Set Up AI") {
+                        showingAISetup = false
+                        UserDefaults.standard.set("ai", forKey: "settingsPane")
+                        openSettings()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                }
+                .padding(14)
+                .frame(width: 255)
+            }
             if directory == nil {
                 Button {
                     inspectorVisible.toggle()

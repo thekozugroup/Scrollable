@@ -37,3 +37,9 @@ Preview 41 shares card size, gap, list density, and name visibility between Appe
 Build 144 displayed **Layout · List** in Inbox, Later, and Archive. The Inbox popover offered only List and Masonry. The reference test did not change the layout.
 
 Preview 42 adds both choices to the three triage views. With no saved view or global layout, they use List. A global List or Masonry can be overridden for each view. Grid and Justified resolve to List in triage views. With three disposable captures, the packaged app changed Inbox from Masonry to List, showed the correct note in each of Later and Archive, and retained the List override when returning to Inbox. One capture remained visible in its reader during the Inbox switch. The reference popover's layout and its behavior across populated scopes remain open comparisons.
+
+## Library overview inspector
+
+Build 144 shows capture count, size, vault location and backup actions when Library has no selection. In packaged Preview 45, the inspector showed zero captures in an empty disposable vault. After adding a 93-byte synthetic PNG and refreshing, it showed one capture and 93 bytes. Selecting the image opened its Details inspector. Closing and reopening the overview from the toolbar restored the correct controls and backup timestamp.
+
+The new **Back Up…** control produced a restorable copy in a temporary folder and updated **Last backup** only after a successful write. SQLite `quick_check` returned `ok` on the copy. The Rust fixture verified that scoped file size uses all matching captures regardless of pagination and excludes Trash unless that scope is active. The size measures regular managed files once per view. The reference's exact size accounting and populated overview layout remain open.

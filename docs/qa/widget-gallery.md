@@ -19,3 +19,9 @@ PluginKit listed the widget from the verified local Preview 18 bundle and the in
 ## Preview 24 follow-up
 
 Finder exposed the desktop after F11. The wallpaper was visible, but a coordinate right-click still returned `noWindowsAvailable`. Direct access to the Notification Center process timed out. No widget was added, and the gallery, timeline and deep link remain open.
+
+## Preview 44 simulator comparison
+
+Apple's WidgetKit Simulator listed both apps. For Build 144, choosing **Medium** loaded a 17 KB timeline with 12 entries for the retained synthetic link fixture. The initial reload used Small and failed with `CHSErrorDomain` code 1100 because that family was unsupported. Calendar provided a chooser control with four named widget types.
+
+Scrollable Preview 44 appeared in the chooser, but its detail row was blank and **Open** stayed disabled. macOS launched the registered extension to query its descriptor, then reported an interrupted connection and code 4099. AMFI also recorded code −423 for its ad-hoc signature. This comparison leaves the Scrollable timeline and deep link open. No desktop widget was added or preference changed. [Apple WidgetKit debugging guide](https://developer.apple.com/documentation/widgetkit/debugging-widgets)

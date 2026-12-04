@@ -296,7 +296,13 @@ impl Store {
         let args = args.as_object().context("args must be a JSON object")?;
         if matches!(
             op,
-            "library_page" | "list" | "list_ids" | "read_batch" | "count" | "read"
+            "library_page"
+                | "library_file_bytes"
+                | "list"
+                | "list_ids"
+                | "read_batch"
+                | "count"
+                | "read"
         ) {
             self.db.execute("UPDATE captures SET triage = 'inbox', inbox = 1 WHERE triage = 'later' AND trashed = 0 AND due_at IS NOT NULL AND due_at <= unixepoch()", [])?;
         }
@@ -350,6 +356,7 @@ impl Store {
             }
             "semantic_documents" => self.semantic_documents(args),
             "count" => Ok(self.filtered_count(args)?.into()),
+            "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
             "library_page" => self.library_page(args),
             "smart_views" => self.smart_views(),
             "add_smart_view" | "update_smart_view" | "delete_smart_view" => {
@@ -829,6 +836,31 @@ impl Store {
             params_from_iter(values),
             |row| row.get(0),
         )?)
+    }
+
+    fn library_file_bytes(&self, args: &Map<String, Value>) -> Result<u64> {
+        let (filter, values) = self.capture_filter(args)?;
+        let mut statement = self.db.prepare(&format!(
+            "WITH matching AS (SELECT c.seq, c.file FROM captures c {filter})
+             SELECT file FROM matching WHERE file IS NOT NULL
+             UNION SELECT a.file FROM capture_attachments a JOIN matching m ON a.capture = m.seq"
+        ))?;
+        let files = statement.query_map(params_from_iter(values), |row| row.get::<_, String>(0))?;
+        let mut bytes = 0u64;
+        for file in files {
+            let name = file?;
+            if Path::new(&name)
+                .file_name()
+                .is_some_and(|part| part == name.as_str())
+            {
+                if let Ok(metadata) = self.files.join(name).symlink_metadata() {
+                    if metadata.is_file() {
+                        bytes = bytes.saturating_add(metadata.len());
+                    }
+                }
+            }
+        }
+        Ok(bytes)
     }
 
     fn library_page(&self, args: &Map<String, Value>) -> Result<Value> {

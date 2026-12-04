@@ -206,20 +206,13 @@ struct DataSettings: View {
     }
 
     private func backup() {
-        let panel = NSSavePanel()
-        panel.title = "Back Up Library"
-        panel.message = "Choose a new folder for the backup."
-        panel.nameFieldStringValue = "Scrollable Backup"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        let vault = model.vault
         status.working = true
-        status.message = nil
         Task {
             defer { status.working = false }
             do {
-                _ = try await VaultRPC.call("backup", ["path": destination.path], vault: vault)
-                status.message = "Backup created at \(destination.path)."
+                if let destination = try await BackupCoordinator.shared(for: model).manualBackup() {
+                    status.message = "Backup created at \(destination.path)."
+                }
             } catch {
                 status.message = "Backup failed: \(error.localizedDescription)"
             }

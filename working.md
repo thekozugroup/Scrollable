@@ -750,3 +750,11 @@ Build 144 exported two synthetic link records containing screenshot, page image,
 [Download Preview 44](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.44). Tag `344e267` includes cover import and native picker fixes. The 12,229,191-byte archive matched the upload and GitHub's SHA-256 `fce94b1a72a9f6fa77d15e7a2365a863992a956ac863066597c53522b65c6975`.
 
 The extracted download passed strict ad-hoc verification for all seven universal executables, packaged MCP and local replica checks, and import of both genuine Build 144 fixtures. The packaged foreground app saved the uploaded cover through the native picker and cleared it with **Use default**. All three extensions registered under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (40,964 KiB allocated). CleanOS verified removal of the test processes, backup copies, compiler outputs and scratch. The minimized 356 KiB private archive `qa-private/fixtures/build144-link-covers.zip` is retained for regression. Other source formats and cross-origin or script-rendered artwork remain open.
+
+## Library overview and AI setup
+
+Build 144 shows a Library overview with no selection and opens a setup panel from **AI actions**. Packaged Scrollable build 45 now offers the overview, vault location, a native backup action, and an AI setup panel. It showed one capture and 93 bytes for the single-image fixture. The manual backup passed SQLite `quick_check` and updated its timestamp. The focused AI action continued to open capture-specific review. No provider was called. The Rust suite passed 186 tests with three ignored, and strict Clippy passed. **38/52 fixed checks pass (73%)**. [Library overview](docs/qa/library-organization.md#library-overview-inspector) · [AI setup](docs/qa/local-provider.md#empty-library-control)
+
+## WidgetKit simulator
+
+Build 144 rendered 12 Medium timeline entries in Apple's WidgetKit Simulator. Scrollable Preview 44 was discoverable by app name, but its extension did not return a descriptor. macOS recorded an ad-hoc signature validation error. Available signing identities remained at zero. Gallery placement, Scrollable rendering and deep link are open. [Simulator evidence](docs/qa/widget-gallery.md#preview-44-simulator-comparison)

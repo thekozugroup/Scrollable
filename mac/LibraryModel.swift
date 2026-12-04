@@ -285,6 +285,7 @@ final class LibraryModel: ObservableObject {
     @Published var showsSearchKinds = false { didSet { if oldValue != showsSearchKinds { scheduleRefresh() } } }
     @Published private(set) var searchKinds: [String] = []
     @Published private(set) var totalCount = 0
+    @Published private(set) var overviewRevision = 0
     enum ResultSource { case all, words, meaning }
     @Published var resultSource = ResultSource.all {
         didSet { if oldValue != resultSource { scheduleRefresh() } }
@@ -423,6 +424,13 @@ final class LibraryModel: ObservableObject {
         return args
     }
 
+    func overviewFileBytes() async throws -> Int64 {
+        var args = captureArguments
+        args["created_since"] = pageDateRange.start
+        args["created_before"] = pageDateRange.end
+        return try JSONDecoder().decode(Int64.self, from: await VaultRPC.call("library_file_bytes", args, vault: vault))
+    }
+
     private func fetchPage(number: Int, append: Bool) async {
         let target = vault
         var args = captureArguments
@@ -466,6 +474,7 @@ final class LibraryModel: ObservableObject {
                 spaceRows = page.spaces
                 smartSpaces = page.smart_views ?? []
                 spaces = page.spaces.map(\.name)
+                overviewRevision += 1
             }
         } catch {
             guard generation == number else { return }
