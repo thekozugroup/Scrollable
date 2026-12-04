@@ -25,6 +25,10 @@ Preview 13 uses schema 16 and allows multiple Spaces to share a display name. Us
 
 Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Library opens the five-action picker. The global panel also offers Screenshot, Search and Open App.
 
+## Search the Library by meaning
+
+Library search matches words by default. To also find related concepts, turn on **Settings → Experiments → Use in library search**. Best Match keeps word matches first and adds up to 200 locally ranked meaning matches. The Library still applies your current filters and sort. If local embeddings are unavailable, search falls back to words. Turn the setting off to use words only. [Library search QA](docs/qa/library-meaning.md)
+
 ## Give an agent context
 
 Open **Scrollable → Connect AI Agents…** for the paths to the running app and its current vault. For a local MCP client that accepts JSON, use absolute paths:
