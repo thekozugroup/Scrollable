@@ -240,6 +240,16 @@ private final class GlobalCaptureButton: NSButton {
 
     override var isFlipped: Bool { true }
 
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, window?.isVisible == true, action != nil else { return false }
+        // The action dismisses this window. Acknowledge the AX press before replacing its target.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isEnabled, self.window?.isVisible == true else { return }
+            self.sendAction(self.action, to: self.target)
+        }
+        return true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         if isCurrent || isHighlighted {
             NSColor.controlAccentColor.withAlphaComponent(0.19).setFill()

@@ -49,6 +49,7 @@ enum GlobalCaptureFixture {
         view.insertNewline(nil)
         precondition(chosen == [.note])
         chosen = []
+        precondition(!buttons[0].accessibilityPerformPress(), "A hidden picker cannot accept an AX press")
         for button in buttons { button.performClick(nil) }
         precondition(chosen == actions)
         view.moveRight(nil)
