@@ -24,7 +24,7 @@ final class SyncCoordinator: ObservableObject {
     private var folderIdentity: String?
     private var settingsGeneration = 0
 
-    private static func identity(of folder: URL) throws -> String {
+    private static func identity(of folder: URL) throws -> (String, [String: Int64]) {
         // Read a fresh URL so Foundation does not reuse cached volume properties.
         let url = URL(fileURLWithPath: folder.path, isDirectory: true)
         var info = stat()
@@ -33,22 +33,25 @@ final class SyncCoordinator: ObservableObject {
             throw LibraryFailure("The sync folder is unavailable or its identity could not be verified.")
         }
         let birth = info.st_birthtimespec
-        return "\(volume):\(info.st_ino):\(birth.tv_sec):\(birth.tv_nsec)"
+        return ("\(volume):\(info.st_ino):\(birth.tv_sec):\(birth.tv_nsec)",
+                ["device": Int64(info.st_dev), "inode": Int64(info.st_ino), "birth_sec": Int64(birth.tv_sec), "birth_nsec": Int64(birth.tv_nsec)])
     }
 
-    private func checkFolder(_ folder: URL) throws {
+    private func checkFolder(_ folder: URL) throws -> [String: Int64] {
         guard let folderIdentity else {
             throw LibraryFailure("Choose the sync folder again to confirm where this library can sync.")
         }
-        guard try Self.identity(of: folder) == folderIdentity else {
+        let (current, values) = try Self.identity(of: folder)
+        guard current == folderIdentity else {
             throw LibraryFailure("The sync folder has changed. Choose it again to confirm where this library can sync.")
         }
+        return values
     }
 
     private func updateStatus() {
         guard enabled, let folder else { status = "Sync is off."; return }
         do {
-            try checkFolder(folder)
+            _ = try checkFolder(folder)
             status = "Ready to sync."
         } catch {
             status = error.localizedDescription
@@ -103,7 +106,7 @@ final class SyncCoordinator: ObservableObject {
         guard !working, configuredVault == model.vault else {
             throw LibraryFailure("The sync settings changed. Choose the folder again.")
         }
-        let identity = try Self.identity(of: selected)
+        let identity = try Self.identity(of: selected).0
         settingsGeneration &+= 1
         folder = selected
         folderIdentity = identity
@@ -123,22 +126,13 @@ final class SyncCoordinator: ObservableObject {
 
     func syncNow() async {
         guard enabled, let folder, !working, configuredVault == model.vault else { return }
+        let identity: [String: Int64]
         do {
-            try checkFolder(folder)
+            identity = try checkFolder(folder)
         } catch {
             status = error.localizedDescription
             return
         }
-        var info = stat()
-        let fresh = URL(fileURLWithPath: folder.path, isDirectory: true)
-        guard stat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-              let volume = try? fresh.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString,
-              "\(volume):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)" == folderIdentity else {
-            status = "The sync folder has changed. Choose it again to confirm where this library can sync."
-            return
-        }
-        let identity: [String: Int64] = ["device": Int64(info.st_dev), "inode": Int64(info.st_ino),
-                                         "birth_sec": Int64(info.st_birthtimespec.tv_sec), "birth_nsec": Int64(info.st_birthtimespec.tv_nsec)]
         let vault = configuredVault
         let generation = settingsGeneration
         working = true

@@ -159,6 +159,152 @@ fn check_guard() -> Result<()> {
         Ok(())
     })
 }
+
+#[cfg(target_os = "macos")]
+fn guard_dir(path: &Path) -> Result<File> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
+    SYNC_GUARD.with(|slot| {
+        let guard = slot.borrow();
+        let guard = guard.as_ref().context("sync guard unavailable")?;
+        let relative = path
+            .strip_prefix(&guard.path)
+            .context("replica path outside guarded folder")?;
+        let mut dir = guard.handle.try_clone()?;
+        for component in relative.components() {
+            let std::path::Component::Normal(name) = component else {
+                anyhow::bail!("unsafe replica path")
+            };
+            let name = std::ffi::CString::new(name.as_bytes())?;
+            let fd = unsafe {
+                libc::openat(
+                    dir.as_raw_fd(),
+                    name.as_ptr(),
+                    libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                )
+            };
+            if fd < 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            dir = unsafe { File::from_raw_fd(fd) };
+        }
+        Ok(dir)
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn guarded_directory(parent: &Path, name: &str) -> Option<Result<()>> {
+    use std::os::fd::AsRawFd;
+    if !SYNC_GUARD.with(|slot| slot.borrow().is_some()) {
+        return None;
+    }
+    Some((|| {
+        let dir = guard_dir(parent)?;
+        let name = std::ffi::CString::new(name)?;
+        let result = unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) };
+        if result != 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(error.into());
+            }
+        }
+        let child = guard_dir(&parent.join(name.to_str()?))?;
+        child.sync_all()?;
+        dir.sync_all()?;
+        Ok(())
+    })())
+}
+
+#[cfg(target_os = "macos")]
+fn guarded_publish(path: &Path, expected: &str, input: &mut impl Read) -> Option<Result<bool>> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
+    if !SYNC_GUARD.with(|slot| slot.borrow().is_some()) {
+        return None;
+    }
+    Some((|| {
+        let parent = path.parent().context("replica object has no parent")?;
+        let name =
+            std::ffi::CString::new(path.file_name().context("missing object name")?.as_bytes())?;
+        let dir = guard_dir(parent)?;
+        let temp = std::ffi::CString::new(format!(".upload-{}", uuid_for_stage()?))?;
+        let fd = unsafe {
+            libc::openat(
+                dir.as_raw_fd(),
+                temp.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let mut stage = unsafe { File::from_raw_fd(fd) };
+        let result = (|| {
+            ensure!(
+                copy_hash(input, &mut stage)? == expected,
+                "source changed during upload"
+            );
+            stage.sync_all()?;
+            check_guard()?;
+            let current = guard_dir(parent)?;
+            use std::os::unix::fs::MetadataExt;
+            ensure!(
+                current.metadata()?.ino() == dir.metadata()?.ino()
+                    && current.metadata()?.dev() == dir.metadata()?.dev(),
+                "replica directory changed"
+            );
+            let linked = unsafe {
+                libc::linkat(
+                    dir.as_raw_fd(),
+                    temp.as_ptr(),
+                    dir.as_raw_fd(),
+                    name.as_ptr(),
+                    0,
+                )
+            };
+            if linked == 0 {
+                dir.sync_all()?;
+                return Ok(true);
+            }
+            let error = std::io::Error::last_os_error();
+            if error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(error.into());
+            }
+            let existing = unsafe {
+                libc::openat(
+                    dir.as_raw_fd(),
+                    name.as_ptr(),
+                    libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                )
+            };
+            if existing < 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            let mut existing = unsafe { File::from_raw_fd(existing) };
+            ensure!(
+                existing.metadata()?.is_file(),
+                "expected regular replica object"
+            );
+            ensure!(
+                copy_hash(&mut existing, &mut std::io::sink())? == expected,
+                "replica object checksum mismatch"
+            );
+            Ok(false)
+        })();
+        unsafe {
+            libc::unlinkat(dir.as_raw_fd(), temp.as_ptr(), 0);
+        }
+        result
+    })())
+}
+
+#[cfg(target_os = "macos")]
+fn uuid_for_stage() -> Result<String> {
+    let mut bytes = [0u8; 16];
+    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
 #[cfg(not(target_os = "macos"))]
 fn check_guard() -> Result<()> {
     Ok(())
@@ -197,6 +343,54 @@ mod guard_tests {
         SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
         Ok(())
     }
+
+    #[test]
+    fn replacing_subdirectory_during_publish_cannot_write_replacement() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let folder = root.path().join("shared");
+        fs::create_dir(&folder)?;
+        let canonical = folder.canonicalize()?;
+        let metadata = fs::metadata(&canonical)?;
+        let handle = File::open(&canonical)?;
+        SYNC_GUARD.with(|slot| {
+            *slot.borrow_mut() = Some(FolderGuard {
+                path: canonical.clone(),
+                handle,
+                device: metadata.dev() as u64,
+                inode: metadata.ino(),
+                birth_sec: metadata.st_birthtime(),
+                birth_nsec: metadata.st_birthtime_nsec(),
+            })
+        });
+        let objects = directory(&canonical, "objects")?;
+        struct Swap {
+            folder: PathBuf,
+            parent: PathBuf,
+            done: bool,
+        }
+        impl Read for Swap {
+            fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+                if self.done {
+                    return Ok(0);
+                }
+                fs::rename(&self.folder, self.parent.join("old"))?;
+                fs::create_dir(&self.folder)?;
+                out[..4].copy_from_slice(b"data");
+                self.done = true;
+                Ok(4)
+            }
+        }
+        let mut input = Swap {
+            folder: objects.clone(),
+            parent: canonical.clone(),
+            done: false,
+        };
+        assert!(publish_file(&objects.join("object"), &digest(b"data"), &mut input).is_err());
+        assert_eq!(fs::read_dir(&objects)?.count(), 0);
+        assert_eq!(fs::read_dir(canonical.join("old"))?.count(), 0);
+        SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
+        Ok(())
+    }
 }
 
 impl Store {
@@ -218,7 +412,7 @@ impl Store {
                 birth_nsec: number("birth_nsec")?,
             };
             SYNC_GUARD.with(|slot| *slot.borrow_mut() = Some(guard));
-            let result = check_guard().and_then(|()| self.sync(folder));
+            let result = check_guard().and_then(|()| self.sync_resolved(path));
             SYNC_GUARD.with(|slot| *slot.borrow_mut() = None);
             result
         }
@@ -229,7 +423,9 @@ impl Store {
         }
     }
     pub(super) fn sync(&self, folder: &Path) -> Result<Value> {
-        let folder = folder.canonicalize()?;
+        self.sync_resolved(folder.canonicalize()?)
+    }
+    fn sync_resolved(&self, folder: PathBuf) -> Result<Value> {
         check_guard()?;
         let vault = self.files.parent().context("vault has no parent")?;
         ensure!(
@@ -964,6 +1160,11 @@ fn regular_file(path: &Path) -> Result<File> {
 fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
     check_guard()?;
     let path = parent.join(name);
+    #[cfg(target_os = "macos")]
+    if let Some(result) = guarded_directory(parent, name) {
+        result?;
+        return Ok(path);
+    }
     match fs::create_dir(&path) {
         Ok(()) => File::open(parent)?.sync_all()?,
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -978,6 +1179,10 @@ fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
 
 fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bool> {
     check_guard()?;
+    #[cfg(target_os = "macos")]
+    if let Some(result) = guarded_publish(path, expected, input) {
+        return result;
+    }
     let verify_existing = || -> Result<bool> {
         let mut file = regular_file(path)?;
         ensure!(
