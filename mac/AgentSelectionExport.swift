@@ -147,8 +147,25 @@ struct AgentSelection: Identifiable {
         for name in names { lines.append("Attachment: \(name)") }
         if !capture.body.isEmpty { lines += ["", capture.body] }
         if let article = capture.reader_article { lines += ["", "### Reader article", "", article.text] }
+        if let annotations = capture.annotations, !annotations.isEmpty {
+            lines += ["", "### Annotations"]
+            for annotation in annotations {
+                let label = annotation.kind == "highlight" ? "Highlight" : annotation.kind == "comment" ? "Comment" : "Annotation"
+                lines += ["", "#### \(label)"]
+                if let page = annotation.page, page >= 0, page < Int.max { lines.append("Page: \(page + 1)") }
+                if let start = annotation.start { lines.append("UTF-16 offset: \(start)") }
+                if let length = annotation.length { lines.append("UTF-16 length: \(length)") }
+                if let quote = annotation.quote, !quote.isEmpty {
+                    lines += ["", "Quoted text:", ""]
+                    lines += quote.components(separatedBy: .newlines).map { "> " + $0 }
+                }
+                if !annotation.text.isEmpty { lines += ["", annotation.text] }
+            }
+        }
         return lines.joined(separator: "\n")
     }
+
+    static func annotationMarkdown(_ capture: Capture) -> String { markdown(capture) }
 
     private static func safeName(_ name: String) -> String {
         let name = (name as NSString).lastPathComponent
