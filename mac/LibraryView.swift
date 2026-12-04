@@ -2662,6 +2662,10 @@ struct LibraryView: View {
                                 .buttonStyle(.link)
                         }
                     }
+                    if !item.trashed {
+                        InspectorAISuggestions(item: item, model: model) { aiCapture = item }
+                            .id(model.vault.appendingPathComponent(item.id))
+                    }
                     if !item.body.isEmpty {
                         Text(item.body).font(.callout).textSelection(.enabled)
                     }

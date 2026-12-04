@@ -48,7 +48,7 @@ fn review_survives_reopen_and_applies_fields_independently() -> Result<()> {
     let state = store.call("ai_review", &snapshot)?;
     assert_eq!(state["same_source"], true);
     let save = json!({"id":id,"if_version":state["version"],"suggestions":{
-        "title":"Adopted","summary":"A separate summary.","tags":["design"],"space":"Design"
+        "title":"Adopted","summary":"A separate summary.","tags":["design","reference"],"space":"Design"
     }});
     let saved = store.call("save_ai_review", &save)?;
     assert!(store.call("save_ai_review", &save).is_err());
@@ -63,7 +63,15 @@ fn review_survives_reopen_and_applies_fields_independently() -> Result<()> {
         )
     };
     let read = || store.call("read", &json!({"id":id}));
-    let tagged = apply(&saved, "tags")?;
+    let tag = |keyword| {
+        store.call(
+            "apply_ai_review",
+            &json!({"id":id,"review_id":saved["id"],"fields":["tags"],"keyword":keyword}),
+        )
+    };
+    assert!(tag("invented").is_err());
+    let tagged = tag("design")?;
+    assert_eq!(tagged["suggestions"]["tags"], json!(["reference"]));
     assert!(apply(&saved, "title").is_err());
     assert_eq!(read()?["tags"], json!(["design"]));
     assert_eq!(read()?["title"], "Original");

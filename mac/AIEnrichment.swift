@@ -169,6 +169,7 @@ struct CaptureAIActionView: View {
             do {
                 review = try await CaptureAIReviewState.generate(request, provider: provider, model: modelID,
                     captureID: item.id, version: version, vault: vault) { enabled && vault == model.vault && current == item }
+                if review != nil && vault == model.vault { model.refresh() }
             } catch {
                 if !Task.isCancelled {
                     self.error = (error as? AIError)?.localizedDescription ?? (error as? LibraryFailure)?.localizedDescription
@@ -199,8 +200,11 @@ struct CaptureAIActionView: View {
         Task {
             defer { saving = false }
             do {
-                _ = try await VaultRPC.call(discard ? "discard_ai_review" : "apply_ai_review",
-                                            ["id": item.id, "review_id": review.id, "fields": fields], vault: vault)
+                if discard {
+                    _ = try await VaultRPC.call("discard_ai_review", ["id": item.id, "review_id": review.id], vault: vault)
+                } else {
+                    _ = try await review.apply(fields, to: item.id, in: vault)
+                }
                 if vault == model.vault { model.refresh() }
                 dismiss()
             } catch {

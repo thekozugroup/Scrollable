@@ -45,3 +45,11 @@ Pending suggestions are private to the local vault and restorable backups. Accep
 The native fixture saved three synthetic notes. The first saved before opt-in. The second saved after the user enabled **Suggest as you capture** for the loopback Ollama model. The third saved after changing the active model without granting approval again. The server recorded exactly one completion request for the second note. Its saved title, body, and tags stayed unchanged. The title, keyword, and summary were visible in **AI Actions** without pressing Send there.
 
 The store claimed one automatic attempt per capture across concurrent helpers and restarts. Manual review remains available if the automatic request fails. The migration from Preview 47 preserved an existing suggestion and recorded that the capture already had a review. Runtime comparisons here cover notes. Automatic action rules, the reference's inline presentation and automatic behavior on other capture types remain open.
+
+## Build 144 keyword acceptance
+
+Build 144 displayed `qa-alder` under Tags on the synthetic note before it was filed or given a user title. Direct activation of the keyword left the inspector unchanged. In **Add tags**, typing the exact keyword offered **Create tag “qa-alder”**. Activating that action produced `#qa-alder`, raised the tag count, and left **Title from AI** visible. The Space picker said **No spaces**. The loopback completion exposed only an existing Smart Space in the allowed candidates, so this run did not exercise applying an AI-suggested ordinary Space. Both synthetic captures went to recoverable Trash, the Ollama model was disconnected, and the AI switch was restored.
+
+## Preview 49 inline review
+
+The native inspector opened a stored synthetic review without a provider call. Clicking `qa-alder` created only that tag and left `qa-poster` pending. Clicking the suggested Space raised its capture count to one and left the original title and remaining keyword visible. Clicking the proposed title updated the card. Vault readback confirmed the exact original body and separate stored summary. The store rejected an unoffered keyword. The explicit tag-picker route in Build 144 and Scrollable's inline action differ in presentation. The assistant review sheet remains available.

@@ -132,6 +132,16 @@ impl Store {
                         .and_then(Value::as_array)
                         .context("suggestion fields are required")?;
                     ensure!((1..=3).contains(&fields.len()), "select 1 to 3 suggestions");
+                    let keyword = optional(args, "keyword")?;
+                    ensure!(
+                        keyword.is_none()
+                            || fields
+                                .iter()
+                                .filter(|field| field.as_str() == Some("tags"))
+                                .count()
+                                == 1,
+                        "keyword requires one tags field"
+                    );
                     let mut patch = Map::from_iter([("id".into(), Value::from(id))]);
                     for field in fields {
                         match field.as_str() {
@@ -146,12 +156,26 @@ impl Store {
                                 );
                             }
                             Some("tags") => {
-                                let tags = suggestions
+                                let mut tags = suggestions
                                     .tags
                                     .take()
                                     .filter(|tags| !tags.is_empty())
                                     .context("no suggested tags")?;
-                                patch.insert("add_tags".into(), serde_json::to_value(tags)?);
+                                let accepted = if let Some(keyword) = keyword {
+                                    let index = tags
+                                        .iter()
+                                        .position(|tag| tag == keyword)
+                                        .context("keyword is no longer suggested")?;
+                                    let accepted = tags.remove(index);
+                                    tags.retain(|tag| !tag.eq_ignore_ascii_case(&accepted));
+                                    if !tags.is_empty() {
+                                        suggestions.tags = Some(tags);
+                                    }
+                                    vec![accepted]
+                                } else {
+                                    tags
+                                };
+                                patch.insert("add_tags".into(), serde_json::to_value(accepted)?);
                             }
                             Some("space") => {
                                 let name =
