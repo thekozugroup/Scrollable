@@ -566,3 +566,9 @@ The publisher describes note properties under the title. In build 144, pasting a
 The publisher documents an **Already saved** receipt when a screen color is sampled again. Scrollable's menu bar and global picker now use the same Rust operation. It normalizes the sampled hex value, looks for the oldest active matching Color capture, and reuses it without changing title, pin, or other metadata. The transaction makes simultaneous samples share one capture. A color found only in Trash can be captured again. The sampler discards its result if the active vault changes before it saves. The confirmed Rust tests covered invalid input, modified titles, Trash and concurrency. A paired live eyedropper comparison remains open. **38/52 fixed checks pass (73%)**. [Publisher capture guide](https://resurf.so/guides/screenshots)
 
 The full Rust suite passed 173 tests, with three opt-in tests ignored. Strict Clippy passed. The native media and agent fixtures passed, including reuse of one capture ID, the **Already saved** receipt, and no write after switching vaults.
+
+## Preview 30 release
+
+[Download Preview 30](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.30). Tag `efb9516` includes repeat-color capture (`ee5be1e`) and the inline-image receipt count fix (`b21f43e`). GitHub and the production updater returned the same 11,672,749-byte archive as the upload. SHA-256 is `608b48474b0102c33552356d0e125b36b1583d72211282ba3ff3c93ec25717f8`. The ad-hoc-signed archive passed strict verification for seven universal executables. The downloaded helper passed the packaged MCP and local replica suites. The fixed sample remains **38/52 (73%)**.
+
+The downloaded canonical bundle occupies 38,244 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`. The Share, WidgetKit and Safari extensions registered there. CleanOS verified removal of the 2,095,204 KiB build and QA scratch tree.
