@@ -47,3 +47,5 @@ The signature was ad hoc with no team identifier. Gatekeeper assessment rejected
 ## Preview 17 to Preview 18 live verification
 
 The production updater discovered Preview 18 from Preview 17 and reported no update from Preview 18. It downloaded and verified the 10,901,216-byte archive. Independent ZIP integrity and SHA-256 checks passed. This exercised the production network and digest path through a scratch harness. Finder installation of a normally quarantined download and restart remain open. [Preview 18 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.18)
+
+The same production path discovered Preview 19 from Preview 18 and reported no update from Preview 19. The 10,923,494-byte archive passed the updater's digest check, independent SHA-256 verification and ZIP integrity testing. [Preview 19 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.19)
