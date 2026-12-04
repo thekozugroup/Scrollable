@@ -672,3 +672,9 @@ The fixed **38/52 (73%)** sample still has open onboarding, meaning search, micr
 ## Words and Meaning in Library search
 
 Build 144 exposes Words and Meaning toggles after a semantic result appears. Scrollable now offers the controls in its native Library with separate result counts. Rust excludes word matches from the meaning-only subset and applies the same active filters and rank order across pages. A new query restores both sources. These controls do not change the fixed corpus or its one remaining `bike` difference. [Search controls and comparison](docs/qa/semantic-corpus.md#words-and-meaning-controls)
+
+## Preview 38 release
+
+[Download Preview 38](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.38). Tag `fe67848` includes Library source filters (`c93c592`). The 11,874,576-byte ZIP matched the upload, GitHub digest and production updater download. SHA-256 is `52f6a59121e144595b93c57f3c99fb68c9fbc0a3eec36f68bff6902653cec690`. All seven universal executables passed strict ad-hoc signature verification. Downloaded MCP and local replica checks passed. Rust passed 179 tests with three opt-in cases ignored. Strict Clippy and the native Library regression passed.
+
+In downloaded Preview 38, a disposable two-note vault showed `1 by words, 1 by meaning` for `bike`. Words-only and meaning-only each displayed the expected capture. The canonical app occupies 39,204 KiB and all three extensions registered. CleanOS verified removal of the Preview 38 compiler outputs, archives and test vault. The fixed acceptance sample is still **38/52 (73%)**. [Search comparison](docs/qa/semantic-corpus.md#words-and-meaning-controls)
