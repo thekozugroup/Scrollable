@@ -164,11 +164,12 @@ final class CaptureReceiptSession: ObservableObject {
 @MainActor
 final class CaptureReceiptController {
     private var panel: GlobalCapturePanel?
-    private var presented: CaptureReceipt?
+    private var presented: UUID?
 
     func show(_ receipt: CaptureReceipt, model: LibraryModel, open: @escaping () -> Void) {
         dismiss()
-        presented = receipt
+        let presentation = UUID()
+        presented = presentation
         let panel = GlobalCapturePanel(content: NSView(), isDraft: true)
         panel.title = "Capture Saved"
         panel.setContentSize(NSSize(width: 430, height: 188))
@@ -176,9 +177,9 @@ final class CaptureReceiptController {
         let session = CaptureReceiptSession(receipt, model: model)
         panel.contentView = NSHostingView(rootView: CaptureReceiptView(
             session: session, close: { [weak self] in
-                if self?.presented == receipt { self?.dismiss() }
+                if self?.presented == presentation { self?.dismiss() }
             }, open: { [weak self] in
-                guard self?.presented == receipt, session.isCurrentLibrary, !session.inTrash else { return }
+                guard self?.presented == presentation, session.isCurrentLibrary, !session.inTrash else { return }
                 model.incomingID = receipt.captureID
                 self?.dismiss()
                 open()
@@ -266,12 +267,17 @@ private struct CaptureReceiptView: View {
         .padding(16)
         .frame(width: 430)
         .disabled(session.busy)
+        .onAppear { inputFocused = session.receipt.persistent }
         .onHover { hovered = $0 }
-        .task(id: session.receipt.persistent || hovered || inputFocused || session.canUndo || session.busy || session.failure != nil) {
-            guard !session.receipt.persistent, !hovered, !inputFocused, !session.canUndo, !session.busy, session.failure == nil else { return }
+        .task(id: autoClose) {
+            guard autoClose else { return }
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { close() }
         }
+    }
+
+    private var autoClose: Bool {
+        !session.receipt.persistent && !hovered && !inputFocused && !session.canUndo && !session.busy && session.failure == nil
     }
 
     private func submit() {
