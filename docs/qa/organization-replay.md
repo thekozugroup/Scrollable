@@ -32,3 +32,7 @@ The runner creates a fresh copy of the synthetic vault for each invocation and s
 ## Preview 9 live replay
 
 Rust Anything 5.1.1 ran the checked-in lifecycle runner against live build 144 and the downloaded Preview 9 bundled helper. Each invocation used a fresh copy of either the original synthetic fixture or its matching Scrollable import. Build 144 self-replay and Preview 9 each passed 1/1. The runner exited 0 and both projections produced the pin sequence `false, true, true, false, false`. Fresh get and pinned-list checks agreed at every step. The capture's identity, title, type, note, tags, Space membership and active state remained stable. The matching projected state sequence had SHA-256 `c2cb0d43634e683be6e25549a6e4ae92a435745c9d455687e110262781e60299` over sorted compact JSON. [Preview 9 read replay](cli.md#preview-9-live-public-read-replay)
+
+## Preview 10 signed candidate
+
+The checked-in organization runner exited 0 against live build 144 and the signed Preview 10 bundled helper. Rust Anything 5.1.1 scored build 144 self-replay and Preview 10 replay 1/1. Fresh Get and pinned-list reads agreed on `false, true, true, false, false`. All other fields kept by the lifecycle projection remained equal, including Space membership by display name. This is a behavior comparison of the projected state, independent of the raw JSON schema differences. [Preview 10 read replay](cli.md#preview-10-signed-candidate-replay)

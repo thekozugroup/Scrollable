@@ -102,3 +102,14 @@ Rust Anything 5.1.1 ran the checked-in read runner against the responsive build 
 | Get one | `b8d109091b5218fe1366f22416b539358ecfdc966eccf8fff350cb64c125d84e` |
 
 The live empty-query result matches the Preview 8 check that used the same text. The earlier historical digest used a different query. The separate stateful replay also passed. [Pin lifecycle replay](organization-replay.md)
+
+## Preview 10 signed-candidate replay
+
+The final app reported bundle build 10 and passed `codesign --verify --deep --strict`. Its bundled helper SHA-256 was `ade651068687a24271fa3eadf204411b7c354191ca1dfdb26cb54ddc85b9d7d8`. Rust Anything 5.1.1 reran the checked-in read script against live build 144 using isolated copies of the same synthetic note and its Scrollable import. Both the matching `Synthetic` query and the empty `zzzznomatch` query were repeated. The runner exited 0 and all four expanded SHA-256 digests matched the Preview 9 table.
+
+| Replay | Build 144 self-replay | Preview 10 |
+| --- | ---: | ---: |
+| Raw | 4/4 | 0/4 |
+| Expanded | 4/4 | 4/4 |
+
+A separate raw Get confirmed a material Space identity difference. Build 144 puts a Space ID in `data.items[].capture.spaceIds`, while Preview 10 puts the Space name there for this imported note. A caller that persists this field as an opaque, rename-stable identifier cannot treat the schemas as interchangeable. The expanded read projection omits this field. The pin lifecycle projection resolves Space membership by display name. [Preview 10 pin lifecycle](organization-replay.md#preview-10-signed-candidate)
