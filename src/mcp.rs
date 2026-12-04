@@ -1084,15 +1084,12 @@ fn handle(
                 "scrollable_get" => {
                     let ids = arguments["ids"].as_array().unwrap();
                     if ids.is_empty() || ids.len() > 50 {
-                        if arguments["include_images"] == true {
-                            return Some(structured_error(
-                                id,
-                                "capture.get",
-                                "invalid_input",
-                                "ids must contain 1 to 50 IDs",
-                            ));
-                        }
-                        return Some(error(id, -32602, "ids must contain 1 to 50 IDs"));
+                        return Some(structured_error(
+                            id,
+                            "capture.get",
+                            "invalid_input",
+                            "ids must contain 1 to 50 IDs",
+                        ));
                     }
                     let include_images = arguments["include_images"] == true;
                     if include_images && ids.len() > images::CAPTURE_LIMIT {

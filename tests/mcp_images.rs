@@ -34,6 +34,33 @@ const PNG: &[u8] = &[
 ];
 
 #[test]
+fn get_id_limit_uses_a_tool_error_without_previews() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let capture = Store::open(&vault)?.call("save", &json!({"title":"A note","body":"Context"}))?;
+    let id = capture["id"].as_str().unwrap();
+    let helper = Path::new(env!("CARGO_BIN_EXE_scrollable"));
+    let get = |n| call(helper, &vault, "scrollable_get", json!({"ids":vec![id; n]}));
+    for n in [0, 51] {
+        let reply = get(n)?;
+        assert!(reply.get("error").is_none());
+        assert_eq!(reply["result"]["isError"], true);
+        let envelope = &reply["result"]["structuredContent"];
+        assert_eq!(envelope["command"], "capture.get");
+        assert_eq!(envelope["error"]["code"], "invalid_input");
+    }
+    let reply = get(50)?;
+    let items = reply["result"]["structuredContent"]["data"]["items"]
+        .as_array()
+        .unwrap();
+    assert_eq!(items.len(), 50);
+    assert!(items
+        .iter()
+        .all(|item| item["id"] == id && item["ok"] == true));
+    Ok(())
+}
+
+#[test]
 fn original_image_and_legacy_reads_preserve_boundaries() -> Result<()> {
     let root = tempfile::tempdir()?;
     let vault = root.path().join("vault");
