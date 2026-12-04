@@ -182,3 +182,7 @@ The accessibility harness entered `yel`, waited for the Yellow action, clicked i
 ## Submitted Library text search in Preview 79
 
 For six trials, the accessibility harness timed Return to the applied chip in the empty Build 144 Library at a median of 278 ms. In Preview 79, six trials from Return through the applied chip and two filtered cards took a median of 504 ms. These runs used different Library sizes and completion conditions. They include automation and accessibility polling. [Native search evidence](smart-spaces.md#submitted-library-text-search)
+
+## CLI Markdown Get in Preview 80
+
+Two synthetic Build 144 notes were imported into a disposable Scrollable vault. The same ordered two-note `capture get --format md --include content` command took a median of 12.69 ms in Build 144 and 5.67 ms with the GitHub-downloaded Preview 80 helper on Apple silicon. Nine alternating trials per helper followed one warm-up per helper. Timing includes process launch, vault access, and Markdown output. [Paired CLI evidence](cli.md#markdown-capture-reads)

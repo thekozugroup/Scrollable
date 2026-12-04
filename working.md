@@ -6,12 +6,12 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 79 | Next verification |
+| Area | Preview 80 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs, nonempty Find alternatives, and provenance for native captures |
-| CLI command availability | 31/31 · 100% | Verify remaining output and ranking differences |
+| CLI command availability | 31/31 · 100% | Compare grouped Find and List Markdown and remaining ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -1104,3 +1104,11 @@ The 13,478,689-byte GitHub download matched the uploaded archive and published S
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The submitted-query checks fall outside the fixed sample. First-run and voice comparisons, the remaining meaning-search mismatch, full command-palette ordering and exact CLI/MCP responses remain open. Both publisher legacy links returned HTTP 429 with a Vercel challenge during a read-only follow-up. A genuine legacy fixture is still needed for paired migration QA. The e-means evaluation remains scheduled after Build 144 parity. [Acceptance sample](docs/qa/acceptance.md) · [Legacy migration evidence](docs/qa/tooling-and-migration.md#legacy-installer-acquisition-follow-up)
 
 The isolated meaning helper replay matched the recorded Build 144 counts for all 11 complete-note queries and five of six truncated-note queries. The truncated `bike` mismatch reproduced. CleanOS verified removal of the fixture build and caches. [Meaning search replay](docs/qa/semantic-corpus.md#preview-79-isolated-replay)
+
+## Preview 80 Markdown capture reads
+
+[Download Preview 80](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.80). Commit `4219749` adds `--md` and `--format md` to `capture get` and `get`. Seven paired cases matched on Markdown content and exit codes after accounting for product-specific deep links, resource schemes, attachment paths, and comment IDs and provenance. The tested two-note read took 12.69 ms in Build 144 and 5.67 ms in the downloaded Scrollable helper at the median of nine alternating trials per app. [CLI QA](docs/qa/cli.md#markdown-capture-reads) · [Performance](docs/qa/performance.md#cli-markdown-get-in-preview-80)
+
+The 13,487,123-byte release archive matched the independent GitHub download and the published SHA-256 `fee61fbd553a0b0aecb70e9432bd6060f8a2b0a7eb3ed51be97b63896b00ae94`. Seven universal executables passed strict ad-hoc signature and architecture verification. Rust passed 212 tests with three ignored. Strict Clippy, packaged MCP and local replica smoke tests passed. The canonical app occupies 45,384 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`. All three extensions registered there. CleanOS verified removal of task builds, scripts, vaults, release copies, and the superseded app. Available space increased by 2,075,644 KiB between the checks immediately before and after cleanup.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Markdown Get falls outside the fixed sample. Grouped Find and List Markdown, the reference-created MCP handoff, and remaining native and distribution checks are open. [Acceptance sample](docs/qa/acceptance.md)
