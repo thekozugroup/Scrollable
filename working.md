@@ -704,3 +704,9 @@ The fixed acceptance sample remains **38/52 (73%)**. Next comparisons include th
 ## Library layout and card appearance
 
 Scrollable now exposes default layout, Use everywhere, list density, card size and spacing, and independent title visibility for Justified. The packaged foreground run verified the shared settings in both directions, per-view override retention and reset, and the Compact list choice. The fixed acceptance sample remains **38/52 (73%)**. [Appearance QA](docs/qa/library-organization.md#library-appearance-settings)
+
+## Preview 41 release
+
+[Download Preview 41](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.41). Tag `9a6de28` includes the new Appearance controls. The 12,007,255-byte download matched the published archive and GitHub's SHA-256 `b6ad05fe47ac84325140546e9ba0e8c93d91ef820dd966f460337f1a20120776`.
+
+The downloaded app passed strict ad-hoc signature checks for seven universal executables, packaged MCP, and local replica exchange. The native Display fixture passed. All three extensions registered from the canonical bundle at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (39,916 KiB allocated). CleanOS verified removal of the Preview 41 build, archives, compiler caches, and test vaults. Compact row measurements, reference double-click interaction, and the remaining Appearance controls are open.
