@@ -6,12 +6,12 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 80 | Next verification |
+| Area | Preview 81 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs, nonempty Find alternatives, and provenance for native captures |
-| CLI command availability | 31/31 · 100% | Compare grouped Find and List Markdown and remaining ranking differences |
+| CLI command availability | 31/31 · 100% | Compare structured alternatives, text search across lifecycle states, and remaining ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -1112,3 +1112,11 @@ The isolated meaning helper replay matched the recorded Build 144 counts for all
 The 13,487,123-byte release archive matched the independent GitHub download and the published SHA-256 `fee61fbd553a0b0aecb70e9432bd6060f8a2b0a7eb3ed51be97b63896b00ae94`. Seven universal executables passed strict ad-hoc signature and architecture verification. Rust passed 212 tests with three ignored. Strict Clippy, packaged MCP and local replica smoke tests passed. The canonical app occupies 45,384 KiB at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app`. All three extensions registered there. CleanOS verified removal of task builds, scripts, vaults, release copies, and the superseded app. Available space increased by 2,075,644 KiB between the checks immediately before and after cleanup.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Markdown Get falls outside the fixed sample. Grouped Find and List Markdown, the reference-created MCP handoff, and remaining native and distribution checks are open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 81 Markdown List and Find
+
+[Download Preview 81](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.81). Commits `89ca6b5` and `93ccd28` add Markdown List and Find with excerpts, filters, refinements, and optional context. All 16 paired projections, continuations, and exit codes matched. Grouped creation sorting uses the saved original subsecond timestamp for imported captures. A replay confirmed a nonempty Build 144 `alternatives.withoutFilters` object in the CLI and all three MCP formats. Scrollable shows the alternative count in CLI Markdown. Ranked samples for structured CLI and MCP, and Build 144's active-only text search restriction, remain open. [CLI QA](docs/qa/cli.md#markdown-list-and-find) · [MCP evidence](docs/reference-mcp-inventory.md#resurf_find)
+
+The downloaded helper took 5.95 ms for Markdown List and 6.30 ms for Markdown Find. Build 144 took 13.15 ms and 15.64 ms. On 12,000 native notes, the existing indexed List route measured 11.92 ms, compared with 12.06 ms in Preview 80. [Performance](docs/qa/performance.md#cli-markdown-list-and-find-in-preview-81)
+
+The independent 13,508,777-byte release download matched SHA-256 `2199a00c2f3d52a886078a9a1fe70ac7b09b2c01e589cc7bd12cccebc8b8f162`. Seven universal executables passed strict signature and architecture verification. Rust passed 214 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. All three extensions registered at the canonical app, which occupies 45,420 KiB. CleanOS verified removal of the disposable builds, scripts, vaults, archives, and superseded app. Available space increased by 2,466,412 KiB across the cleanup checks. **Fixed sample 39/52 (75%).** E-Means remains scheduled after parity. [Acceptance sample](docs/qa/acceptance.md)

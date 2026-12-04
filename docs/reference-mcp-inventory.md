@@ -33,6 +33,8 @@ Preview 66 preserves imported source metadata separately from the live source UR
 
 Preview 73 matched the rank, match mode, match field, and excerpt projections of 84 paired Find cases across brief, summary, and context. Preview 72 matched 15 of those projections. The fixtures include title, description, note body, tag, URL, source app, terms split across fields, a late Markdown match, and empty results. Reported terms and total counts also matched in all 84 cases. Build 144 returned an empty alternatives object throughout these probes. The field inventory still differs where the apps index different data. Enabled semantic alternatives and raw response equality remain open. [Find projection evidence](qa/find-excerpts.md)
 
+An isolated Build 144 replay produced a nonempty `alternatives.withoutFilters` response. Eight synthetic notes matched `swatches` and the image type filter excluded all eight. The alternative returned count 8 and three ranked samples, even with the primary page limited to one. Brief samples used flat fields. Summary and context samples nested capture metadata. None carried the context detail. An explicit ascending creation sort applied to the primary query did not change the alternative sample order. The alternatives object stayed empty when the filter admitted matches or the unfiltered query returned zero. Preview 81 renders the filtered-empty count in CLI Markdown. Structured CLI and MCP samples still require implementation and replay.
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.

@@ -186,3 +186,7 @@ For six trials, the accessibility harness timed Return to the applied chip in th
 ## CLI Markdown Get in Preview 80
 
 Two synthetic Build 144 notes were imported into a disposable Scrollable vault. The same ordered two-note `capture get --format md --include content` command took a median of 12.69 ms in Build 144 and 5.67 ms with the GitHub-downloaded Preview 80 helper on Apple silicon. Nine alternating trials per helper followed one warm-up per helper. Timing includes process launch, vault access, and Markdown output. [Paired CLI evidence](cli.md#markdown-capture-reads)
+
+## CLI Markdown List and Find in Preview 81
+
+The GitHub-downloaded helper read the same three synthetic notes and returned the same ordered result IDs as Build 144. Markdown List took 13.15 ms in Build 144 and 5.95 ms in Preview 81. Markdown `find ink --words-only` took 15.64 ms and 6.30 ms. Each timing is the median of nine alternating trials after one warm-up per helper. It includes process launch and output. A separate 12,000-note native-vault test of JSON List at limit 20 measured 12.06 ms in Preview 80 and 11.92 ms in Preview 81. [Paired CLI evidence](cli.md#markdown-list-and-find)
