@@ -29,6 +29,80 @@ fn success(vault: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn grouped_get_markdown_keeps_order_context_and_batch_exit_codes() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let first = store
+        .call("save", &json!({"kind":"note", "title":"First design", "body":"First line.\n\n- example", "tags":["palette"]}))
+        .unwrap();
+    let second = store
+        .call(
+            "save",
+            &json!({"kind":"note", "title":"Second design", "body":"Second line.\n"}),
+        )
+        .unwrap();
+    let first = first["id"].as_str().unwrap();
+    let second = second["id"].as_str().unwrap();
+    let missing = "cap_00000000000000000000";
+    store
+        .call(
+            "add_annotation",
+            &json!({"id":first,"kind":"comment","text":"Useful texture"}),
+        )
+        .unwrap();
+
+    let result = run(
+        vault,
+        &[
+            "capture",
+            "get",
+            second,
+            first,
+            "--format",
+            "md",
+            "--compact",
+        ],
+    );
+    assert!(result.status.success());
+    let markdown = String::from_utf8(result.stdout).unwrap();
+    assert!(markdown.starts_with("## Second design\n"));
+    assert!(markdown.contains("Second line.\n\n\n## First design"));
+    assert!(markdown.contains("- Tags: palette\n"));
+    assert!(markdown.ends_with("First line.\n\n- example\n"));
+
+    let result = run(vault, &["get", first, "--md", "--include", "context"]);
+    assert!(result.status.success());
+    let markdown = String::from_utf8(result.stdout).unwrap();
+    assert!(markdown.contains(&format!("scrollable://file/{first}/note")));
+    assert!(markdown.contains("### Comments and highlights"));
+    assert!(markdown.contains("Comment: Useful texture"));
+    assert!(markdown.contains("### Text context\n\n#### note"));
+
+    for (ids, code) in [(&[missing, first][..], 6), (&[missing][..], 3)] {
+        let mut args = vec!["get", "--md"];
+        args.extend(ids);
+        let result = run(vault, &args);
+        assert_eq!(result.status.code(), Some(code));
+        assert!(result.stderr.is_empty());
+        let markdown = String::from_utf8(result.stdout).unwrap();
+        assert!(markdown.starts_with(&format!("## {missing}\n\n- Error:")));
+        assert_eq!(markdown.contains("## First design"), code == 6);
+    }
+    let result = run(vault, &["get", first, missing, "--md", "--require-all"]);
+    assert_eq!(result.status.code(), Some(3));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8(result.stderr).unwrap().contains(missing));
+    assert_eq!(
+        run(vault, &["get", first, "--md", "--json"]).status.code(),
+        Some(2)
+    );
+    assert!(success(vault, &["get", first, "--format", "json"])["ok"] == true);
+}
+
+#[test]
 fn capture_create_reads_markdown_and_persists_its_source_metadata() {
     use std::io::Write;
     use std::process::Stdio;

@@ -22,11 +22,17 @@ Used the bundled helper from Resurf 2.16.0 (144), which reported CLI 2.0.0. The 
 
 The new grouped commands and aliases use the `scrollable.cli/v1` JSON envelope. The reference helper used `resurf.cli/v1`. Capture IDs, cursor tokens, local paths, and detailed metadata are native to each app. Existing `find`, `read`, `note`, `link`, `rpc`, and MCP output and permissions keep their prior contracts.
 
-The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Markdown output for grouped reads and updated/opened sorting remain open. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages.
+The compatibility surface requires `--vault PATH`. It accepts JSON output and attachment paths. Grouped Get also accepts Markdown. Grouped Find and List support updated and opened sorting. Cursors bind to the current filter and order and use offsets, so intervening writes can shift later pages. [History sorting](sort-history.md#resurf-2160-cli-follow-up)
 
 ### Markdown note creation
 
 `capture create` accepts `--body TEXT` or `--stdin`, an optional title and description, source URL and application, repeatable tags, and existing Spaces. It uses the shared Rust note transaction. With the same synthetic multiline Markdown, build 144 and the Scrollable source build returned the same fallback heading, description, note type, source app and URL, tag, Inbox state, and one Space. Get returned the same Markdown bytes. Both rejected an unknown Space with `not_found` and exit 3. IDs, the raw response and default source attribution remain product-specific. The existing `file` and `note` commands retain their outputs.
+
+### Markdown capture reads
+
+`capture get` and `get` accept `--md` or `--format md`. Note content is included by default. `--include context` adds file resources, annotations, and stored text sections. An ordered batch keeps failed items in place. Mixed results exit 6, all missing exits 3, and `--require-all` exits 3 with its diagnostic on stderr before printing any captures. Grouped Find and List Markdown remain open.
+
+Seven paired runs used two synthetic Build 144 notes imported into a disposable Scrollable vault. They covered default content, reverse order, full context, compact with explicit content, mixed results, all missing, and require all. The comparison matched exit codes and Markdown after accounting for product-specific deep links, resource schemes, attachment paths, and comment IDs and provenance.
 
 ### Versioned capture updates
 

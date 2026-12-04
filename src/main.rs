@@ -2,6 +2,7 @@ mod cli_capabilities;
 mod cli_completion_scripts;
 mod cli_find;
 mod cli_install;
+mod cli_markdown;
 mod cli_submit;
 mod cli_ui;
 mod mcp;
@@ -305,7 +306,7 @@ fn compatibility_usage(command: &str) -> &str {
         "capture.note" => "capture create [--title TITLE] (--body TEXT | --stdin) [--description TEXT] [--source-url URL] [--source-app NAME] [--tag TAG]... [--space NAME]...",
         "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths]",
         "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths] [--compact]",
-        "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact]",
+        "capture.get" => "capture get ID... [--include content|context] [--require-all] [--compact] [--md | --format md|json]",
         "capture.update" => "capture update ID [--title TITLE] [--description TEXT] [--source-url URL] [--source-app NAME] [--quote-attribution TEXT] [--if-version N] [--pin | --no-pin] [--triage STATE] [--add-tag TAG | --remove-tag TAG]... [--add-space NAME | --remove-space NAME]...",
         "capture.open" => "capture open ID [--allow-ui] [--format pretty|md|json]",
         "capture.reveal" => "capture reveal ID [--allow-ui] [--file primary] [--format pretty|md|json]",
@@ -341,18 +342,22 @@ fn json_read(command: &str) -> bool {
 }
 
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
-    let structured = argv[skip..]
-        .iter()
-        .take_while(|arg| arg.as_str() != "--")
-        .any(|arg| arg == "--json")
-        || argv[skip..]
-            .iter()
-            .take_while(|arg| arg.as_str() != "--")
-            .collect::<Vec<_>>()
+    let flags = argv[skip..]
+        .split(|arg| arg == "--")
+        .next()
+        .unwrap_or_default();
+    let markdown_get = command == "capture.get"
+        && (flags.iter().any(|arg| arg == "--md")
+            || flags
+                .windows(2)
+                .any(|pair| pair[0] == "--format" && pair[1] == "md"));
+    let structured = flags.iter().any(|arg| arg == "--json")
+        || flags
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
     let public_update = command == "capture.update" && skip == 2;
     if !public_update
+        && !markdown_get
         && !matches!(
             command,
             "capture.pin"
@@ -401,6 +406,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let groups = matches!(command, "capture.list" | "capture.find");
     let creates_note = command == "capture.note";
     let mut explicit_json = false;
+    let mut markdown_get = false;
     let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
@@ -432,6 +438,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--json" => {
+                ensure!(!markdown_get, "output options are mutually exclusive");
                 explicit_json = true;
                 continue;
             }
@@ -439,12 +446,26 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--allow-ui" if ui => "allow_ui",
             "--file" if command == "capture.reveal" => "primary",
             "--non-interactive" | "--no-color" | "--verbose" => continue,
+            "--md" if command == "capture.get" => {
+                ensure!(
+                    !explicit_json && !markdown_get,
+                    "output options are mutually exclusive"
+                );
+                markdown_get = true;
+                continue;
+            }
             "--md" if command == "link.read" || index || vault_current || ui => {
                 explicit_json = false;
                 continue;
             }
             "--format" => {
                 let format = value(&mut args)?;
+                ensure!(!markdown_get, "output options are mutually exclusive");
+                if command == "capture.get" && format == "md" {
+                    ensure!(!explicit_json, "output options are mutually exclusive");
+                    markdown_get = true;
+                    continue;
+                }
                 if (command == "link.read" || index || vault_current || ui)
                     && matches!(format.as_str(), "pretty" | "md")
                 {
@@ -609,7 +630,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     }
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
-    if command == "capture.get" && explicit_json {
+    if command == "capture.get" && (explicit_json || markdown_get) {
         ensure!(
             positional
                 .iter()
@@ -639,13 +660,16 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
+    if markdown_get {
+        options.entry("include").or_insert_with(|| json!("content"));
+    }
     let mut warnings = Vec::new();
     let (data, page, error) = match execute_compat(
         command,
         &vault,
         options,
         &positional,
-        explicit_json,
+        explicit_json || markdown_get,
         public_update,
         &mut warnings,
     ) {
@@ -674,6 +698,21 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             (Value::Null, Value::Null, Some(failure))
         }
     };
+    if markdown_get {
+        if let Some(items) = data["items"].as_array() {
+            print!("{}", cli_markdown::capture_get(items));
+        } else if let Some(error) = &error {
+            eprintln!("{}", error["message"].as_str().unwrap_or("Read failed"));
+        }
+        if let Some(error) = error {
+            std::process::exit(match error["code"].as_str() {
+                Some("not_found") => 3,
+                Some("partial_failure") => 6,
+                _ => 1,
+            });
+        }
+        return Ok(());
+    }
     if command == "link.read" && !explicit_json {
         if let Some(error) = error {
             eprintln!("{}", error["message"].as_str().unwrap_or("Read failed"));

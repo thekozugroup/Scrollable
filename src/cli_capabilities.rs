@@ -130,7 +130,7 @@ pub(super) fn commands_catalog() -> [CommandInfo; 31] {
         (
             "capture get",
             compatibility_usage("capture.get"),
-            &["json"][..],
+            &["json", "md"][..],
             "vault.read",
         ),
         (
