@@ -219,3 +219,7 @@ The native sidebar accepts a Space dropped on an Area. Both drag and context-men
 **34/52 fixed build-144 checks pass (65%).** The reference CLI timed out during the first live Find preflight. Rust Anything 5.1.1 matched all five expanded CLI cases against published Preview 7. Three new build-144 field projections matched retained hashes. The historical empty-query hash differed and includes the query string. This round supplies no new live build-144 acceptance pass. [CLI results](docs/qa/cli.md)
 
 A 12,000-capture candidate fixture returned all 500 active likes and 500 active dislikes in one Space, across 11 cursor pages each. A 1,000-item selection retained the requested order and reflected post-selection edits when read by an agent. The 1,001-item request returned a limit error. [MCP regression](docs/qa/agent-handoffs.md)
+
+## Ordered stacks in source
+
+After Preview 8, schema 14 adds ordered membership and optional names to device-local stacks. The existing capture-to-stack map is preserved. New operations append in caller order, remove an individual member, ungroup while keeping captures, or move all members to recoverable Trash. The stack disappears when fewer than two members remain. Two actual Preview 8 vaults migrated successfully, with their previous stack IDs, captures and preferences intact. The current publisher guide supplies the expected interaction. Build 144 click-through is still open. [Reference behavior](docs/qa/reference-stacks.md) · [Upgrade tests](docs/qa/stack-upgrade.md)

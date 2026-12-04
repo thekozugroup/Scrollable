@@ -44,6 +44,7 @@ mod organization;
 mod reader_articles;
 mod replica;
 mod resurf_import;
+mod stacks;
 mod submissions;
 pub use submissions::LocalSubmission;
 mod transfer;
@@ -159,7 +160,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 13 {
+        if version(&db)? < 14 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -200,10 +201,13 @@ impl Store {
             if version(&tx)? == 12 {
                 tx.execute_batch(include_str!("store_v13.sql"))?;
             }
+            if version(&tx)? == 13 {
+                tx.execute_batch(include_str!("store_v14.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 13, "unsupported vault schema version {version}");
+        ensure!(version == 14, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -304,9 +308,15 @@ impl Store {
                 .map_err(Into::into),
             "submit_once" => self.submit_once(args),
             "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
-            "bulk_organize" | "list_stacks" | "create_stack" | "ungroup_stack" => {
-                self.organize(op, args)
-            }
+            "bulk_organize" => self.organize(args),
+            "list_stacks"
+            | "list_stack_details"
+            | "create_stack"
+            | "ungroup_stack"
+            | "append_stack"
+            | "remove_stack_members"
+            | "rename_stack"
+            | "delete_stack" => self.stacks(op, args),
             "spaces" | "space_details" | "add_space" | "update_space" | "rename_space"
             | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" => self.areas(op, args),

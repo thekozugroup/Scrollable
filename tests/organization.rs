@@ -284,3 +284,53 @@ fn space_counts_include_empty_spaces_and_follow_trash_restore() -> anyhow::Resul
     }
     Ok(())
 }
+
+#[test]
+fn ordered_stacks_append_remove_and_trash_atomically() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let save = |title| -> Result<String> {
+        Ok(
+            store.call("save", &json!({"title": title, "preference":"like"}))?["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        )
+    };
+    let (a, b, c, d) = (save("A")?, save("B")?, save("C")?, save("Other")?);
+    store.call("create_stack", &json!({"ids":[b,a,b],"name":"  Study  "}))?;
+    let read = || store.call("list_stack_details", &json!({}));
+    let stack = read()?[0]["id"].clone();
+    assert_eq!(
+        read()?,
+        json!([{"id":stack,"name":"Study","members":[b,a]}])
+    );
+    assert!(store
+        .call("append_stack", &json!({"stack":stack,"ids":[c,"missing"]}))
+        .is_err());
+    assert_eq!(read()?[0]["members"], json!([b, a]));
+    store.call("append_stack", &json!({"stack":stack,"ids":[a,c]}))?;
+    store.call("append_stack", &json!({"stack":stack,"ids":[c,a]}))?;
+    store.call("rename_stack", &json!({"stack":stack,"name":""}))?;
+    assert_eq!(read()?, json!([{"id":stack,"name":null,"members":[b,a,c]}]));
+    store.call("remove_stack_members", &json!({"ids":[b]}))?;
+    assert_eq!(read()?[0]["members"], json!([a, c]));
+    store.call("remove_stack_members", &json!({"ids":[c]}))?;
+    assert_eq!(read()?, json!([]));
+    for trash in [false, true] {
+        store.call("create_stack", &json!({"ids":[c,b,a]}))?;
+        let id = read()?[0]["id"].clone();
+        assert!(store
+            .call("delete_stack", &json!({"stack":id,"trash_items":"true"}))
+            .is_err());
+        store.call("delete_stack", &json!({"stack":id,"trash_items":trash}))?;
+        assert_eq!(read()?, json!([]));
+        for capture in [&a, &b, &c] {
+            let row = store.call("read", &json!({"id":capture}))?;
+            assert_eq!(row["trashed"], trash);
+            assert_eq!(row["preference"], "like");
+        }
+        assert_eq!(store.call("read", &json!({"id":d}))?["trashed"], false);
+    }
+    Ok(())
+}
