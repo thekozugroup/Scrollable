@@ -54,6 +54,20 @@ The calibration fixture used 19 synthetic solid-color PNGs and one note containi
 
 An independent second fixture used 19 other swatches. Preview 76 matched the ordered captures for 29/42 named and hex queries, up from 0/42. Differences included some reds, browns, pale blues, and violets. Scrollable uses its own sRGB anchors and Oklab hue, chroma, and distance thresholds. The native color control and explicit MCP color field keep their existing hex behavior. Punctuation matching still differs for `yellow.swatch`, and native Library keyboard routing for named text queries remains open. [Oklab specification](https://www.w3.org/TR/css-color-4/#ok-lab)
 
+### Scarlet and violet in Preview 95
+
+An independent 21-swatch fixture used RGB PNGs with one solid fill each. Build 144 CLI Submit imported all 21 files with empty palettes. The reference input used the same RGB values as one stored color swatch per image in a disposable backup copy, followed by the public index rebuild. Scrollable used its normal image-derived palette. Every query applied the same fixture tag.
+
+Build 144 returned the same ordered color matches for `scarlet`, `red`, and `red scarlet`. It did the same for `violet`, `purple`, and `purple violet`. Quoted `"scarlet"` matched the capture title. Preview 95 uses the existing Red and Purple anchors for the two aliases. Quoted terms still search text. The separate explicit hex filter keeps its existing distance calculation.
+
+CLI and MCP agreed internally for all 48 queries in each app. Scrollable matched the reference's ordered titles for 34/48 CLI and 34/48 MCP cases after the change, up from 33/48 on each surface in Preview 94. Eleven results differed in membership and three differed only in order. Rust Anything 5.1.1 replayed six projected CLI cases. The reference passed 6/6, Preview 94 passed 2/6, and Preview 95 passed 4/6. The projections check only ordered titles and match fields.
+
+The fill colors were Signal Red `#E62939`, Scarlet `#EB4B28`, Coral `#EB6A62`, Deep Red `#9C162F`, Brick `#9D4A42`, Sienna `#9F5738`, Umber `#68463B`, Sand `#BE9E77`, Lavender `#B497D9`, Lilac `#D0A7DC`, Plum `#753E78`, Violet `#7130D5`, Powder Blue `#A0C1DB`, Light Sky `#87CEEB`, Blue Gray `#74929D`, Lake `#217BC8`, Navy `#142B67`, Rain `#BAD9E5`, Mint `#86D3B5`, Gray `#9A9A9A` and Ivory `#FBF4DD`.
+
+The 48 queries included those 21 hex values and `red`, `orange`, `pink`, `rose`, `brown`, `maroon`, `beige`, `blue`, `navy`, `sky`, `cyan`, `violet`, `purple`, `indigo`, `gray`, `grey`, `white`, `cream`, `silver`, `green`, `teal`, `yellow`, `black`, `red scarlet`, `"red"`, `"powder-blue"`, and `red purple`.
+
+The remaining ordered differences were `red`, `orange`, `brown`, `maroon`, `navy`, `sky`, `cyan`, `indigo`, `cream`, `teal`, `red scarlet`, `#9C162F`, `#74929D`, and `#BAD9E5`. The result covers prepared solid swatches. Palette derivation in Build 144 and named-color ranking for natural images need separate comparisons.
+
 ### Literal text and separators
 
 A separate 15-note fixture varied the same terms across spaces, periods, hyphens, plus signs, underscores and slashes. Build 144 treated unquoted commas and semicolons as term separators. It treated the other punctuation as literal within the term. Quoted `"swatch core"` matched only the note containing that exact contiguous text. Unquoted `swatch core` matched all seven notes, including the one containing `swatchcore`. Composed and decomposed accents differed in the lexical results. These observations define a follow-up corpus for replacing the current token-prefix behavior.

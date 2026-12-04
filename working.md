@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 94 | Next verification |
+| Area | Preview 95 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1238,3 +1238,9 @@ Rust passed 221 tests with three ignored, and strict Clippy passed. The independ
 ### Graphic design relevance
 
 A reviewer labeled 12 Library of Congress posters across three layout styles and four themes before scoring. Vision ranked a different-theme same-style poster first for 5/12 queries. Composition did so for 3/12 and recovered 12/36 same-style targets in the top three, compared with Vision's 10/36. The downloaded Preview 94 helper matched all 24 direct rankings through both CLI and MCP. Four additional preference comparisons returned the same explicitly liked or disliked capture through both surfaces. Vision remains the default and Composition stays optional. This candidate-only relevance test leaves the fixed sample at **39/52 (75%)**. [Poster inputs and evidence](docs/qa/similar-inspector.md#cross-theme-poster-relevance-in-preview-94)
+
+## Preview 95 color-search aliases
+
+[Download Preview 95](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.95). Commit `38e1ac4` recognizes Scarlet as Red and Violet as Purple in CLI and MCP Find. Quoted terms still match saved text. The downloaded helper matched 34/48 ordered projections on each surface against Build 144, up from 33/48. Rust Anything 5.1.1 replayed six projected CLI cases. The reference passed 6/6, Preview 94 passed 2/6, and Preview 95 source passed 4/6. The fixed sample remains **39/52 (75%)**. [Swatches and replay evidence](docs/qa/find-excerpts.md#scarlet-and-violet-in-preview-95)
+
+The targeted Rust test suites passed 42 checks and strict Clippy passed. The independently downloaded 13,872,087-byte ZIP matched SHA-256 `78957da2e88aaca6ea6fcf7d2e72f5a7f8cd584df409b2a5f9b39117b800786d`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica checks passed. The release build reported a debug-stripping warning. The canonical app occupies 47,280 KiB and all three extensions registered. CleanOS verified removal of the checkpoint builds, test vaults, scripts, temporary Rust Anything install, release copies, superseded bundle and the generated index from the disposable reference vault. Available space increased by 1,295,092 KiB across the cleanup checks.
