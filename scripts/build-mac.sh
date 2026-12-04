@@ -71,9 +71,11 @@ xcrun lipo -create "$stage"/meaning-* -output "$app/Contents/Helpers/scrollable-
 xcrun lipo -create "$stage"/preview-* -output "$app/Contents/Helpers/scrollable-preview"
 xcrun lipo -create "$stage"/safari-* -output "$safari/Contents/MacOS/ScrollableSafari"
 cp mac-safari/Info.plist "$safari/Contents/Info.plist"
-for key in CFBundleShortVersionString CFBundleVersion; do
-    value="$(/usr/libexec/PlistBuddy -c "Print $key" mac/Info.plist)"
-    /usr/libexec/PlistBuddy -c "Set $key $value" "$safari/Contents/Info.plist"
+for extension in "$share" "$widget" "$safari"; do
+    for key in CFBundleShortVersionString CFBundleVersion; do
+        value="$(/usr/libexec/PlistBuddy -c "Print $key" mac/Info.plist)"
+        /usr/libexec/PlistBuddy -c "Set $key $value" "$extension/Contents/Info.plist"
+    done
 done
 cp browser/capture.html browser/capture.js browser/draft.js browser/menu.js "$safari/Contents/Resources/"
 cp browser/manifest.safari.json "$safari/Contents/Resources/manifest.json"
