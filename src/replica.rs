@@ -1,3 +1,4 @@
+mod spaces;
 use super::{validate_preference, validate_triage, Capture, Store};
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
@@ -22,6 +23,8 @@ struct Payload {
     kind: String,
     url: Option<String>,
     spaces: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space_ids: Option<Vec<String>>,
     tags: Vec<String>,
     preference: String,
     triage: String,
@@ -93,10 +96,18 @@ struct Revision {
 #[derive(Default, Serialize)]
 struct Counts {
     published: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    spaces_published: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    spaces_applied: usize,
     applied: usize,
     conflicts: usize,
     invalid: usize,
     deferred: usize,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 struct Replica {
@@ -118,9 +129,10 @@ impl Store {
         let channel = folder.to_str().context("sync path must be UTF-8")?;
         let mut counts = Counts::default();
         let root = directory(&folder, "scrollable-replica-v1")?;
+        spaces::sync(&self.db, &root, channel, &mut counts)?;
         let records = directory(&root, "records")?;
         let blobs = directory(&root, "blobs")?;
-        let initial_inventory = inventory(&records, &blobs)?;
+        let initial_inventory = inventory(&[&records, &blobs])?;
         let cached: Option<String> = self
             .db
             .query_row(
@@ -305,7 +317,19 @@ impl Store {
                 counts.deferred += 1;
                 continue;
             }
-            for (target, payload, head, attachment, files) in &mut staged {
+            spaces::register_legacy(&tx, staged.iter().map(|(_, p, _, _, _)| p))?;
+            let resolved = staged
+                .iter()
+                .map(|(_, payload, _, _, _)| spaces::resolve(&tx, payload))
+                .collect::<Result<Option<Vec<_>>>>()?;
+            let Some(resolved) = resolved else {
+                counts.deferred += 1;
+                continue;
+            };
+            for ((target, payload, head, attachment, files), memberships) in
+                staged.iter_mut().zip(resolved)
+            {
+                payload.spaces = memberships;
                 let existed = capture_exists(&tx, target)?;
                 if head.is_none() && existed {
                     continue;
@@ -347,7 +371,7 @@ impl Store {
             }
         }
         if counts.deferred == 0 && counts.invalid == 0 && counts.published == 0 {
-            let final_inventory = inventory(&replica.records, &replica.blobs)?;
+            let final_inventory = inventory(&[&replica.records, &replica.blobs])?;
             if final_inventory == initial_inventory {
                 self.db.execute(
                     "INSERT INTO replica_inventory VALUES (?,?) ON CONFLICT(folder)
@@ -590,6 +614,16 @@ impl Revision {
                 "invalid or duplicate membership"
             );
         }
+        if let Some(ids) = &payload.space_ids {
+            let mut unique = HashSet::new();
+            ensure!(
+                ids.len() == payload.spaces.len()
+                    && ids
+                        .iter()
+                        .all(|id| spaces::valid_id(id) && unique.insert(id)),
+                "invalid replica Space identities"
+            );
+        }
         if let Some(assets) = &payload.assets {
             ensure!(
                 payload.asset.is_none()
@@ -642,6 +676,9 @@ impl Payload {
     fn content_hash(&self) -> Result<String> {
         let mut content = self.clone();
         content.updated_at = None;
+        if content.space_ids.is_some() {
+            content.spaces.clear();
+        }
         content.hash()
     }
 
@@ -683,6 +720,16 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         kind: capture.kind.clone(),
         url: capture.url.clone(),
         spaces: capture.spaces.clone(),
+        space_ids: if capture.spaces.is_empty() {
+            None
+        } else {
+            let mut stmt = tx.prepare_cached(
+                "SELECT s.sync_id FROM capture_spaces m JOIN spaces s ON s.name=m.space
+                WHERE m.capture=(SELECT seq FROM captures WHERE id=?) ORDER BY m.position",
+            )?;
+            let rows = stmt.query_map([&capture.id], |r| r.get(0))?;
+            Some(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+        },
         tags: capture.tags.clone(),
         preference: capture.preference.clone(),
         triage: capture.triage.clone(),
@@ -782,7 +829,18 @@ fn regular_file(path: &Path) -> Result<File> {
         "expected a regular file: {}",
         path.display()
     );
-    let file = File::open(path)?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        #[cfg(target_os = "macos")]
+        const FLAGS: i32 = 0x100 | 0x04; // O_NOFOLLOW | O_NONBLOCK
+        #[cfg(target_os = "linux")]
+        const FLAGS: i32 = 0x20000 | 0x800;
+        options.custom_flags(FLAGS);
+    }
+    let file = options.open(path)?;
     ensure!(
         file.metadata()?.is_file(),
         "expected a regular file: {}",
@@ -882,9 +940,9 @@ fn is_current(db: &rusqlite::Connection, channel: &str, id: &str) -> Result<bool
     )?)
 }
 
-fn inventory(records: &Path, blobs: &Path) -> Result<String> {
+fn inventory(directories: &[&Path]) -> Result<String> {
     let mut hash = Sha256::new();
-    for directory in [records, blobs] {
+    for directory in directories {
         let mut entries = Vec::new();
         for entry in fs::read_dir(directory)? {
             let entry = entry?;

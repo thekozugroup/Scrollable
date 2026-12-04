@@ -145,10 +145,21 @@ impl Store {
                 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
             |context| Ok(context.get::<Option<String>>(0)?.is_some_and(is_youtube)),
         )?;
+        db.create_scalar_function(
+            "legacy_space_id",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| {
+                use sha2::{Digest, Sha256};
+                let name = context.get::<String>(0)?;
+                Ok(format!("{:x}", Sha256::digest(name.as_bytes())))
+            },
+        )?;
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 12 {
+        if version(&db)? < 13 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -186,10 +197,13 @@ impl Store {
             if version(&tx)? == 11 {
                 tx.execute_batch(include_str!("store_v12.sql"))?;
             }
+            if version(&tx)? == 12 {
+                tx.execute_batch(include_str!("store_v13.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 12, "unsupported vault schema version {version}");
+        ensure!(version == 13, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -269,6 +283,15 @@ impl Store {
             "capture_version" => Ok(Value::from(
                 self.read(&self.db, required(args, "id")?)?.version,
             )),
+            "move_space" => {
+                ensure!(args.contains_key("area"), "missing area");
+                let changed = self.db.execute(
+                    "UPDATE spaces SET area=? WHERE sync_id=?",
+                    params![optional(args, "area")?, required(args, "id")?],
+                )?;
+                ensure!(changed == 1, "Space no longer exists in this library");
+                Ok(Value::Null)
+            }
             "record_open" => {
                 let count = self.db.execute(
                     "UPDATE capture_history SET opened_at = max(coalesce(opened_at, 0) + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE capture_id = ?",
@@ -507,6 +530,7 @@ impl Store {
             "opened_asc" => "(SELECT opened_at FROM capture_history WHERE capture_id = c.id) ASC NULLS LAST, c.seq ASC",
             "oldest" => "c.created_at ASC, c.seq ASC",
             "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
+            "title_desc" => "c.title COLLATE NOCASE DESC, c.seq ASC",
             "shuffle" => {
                 use rusqlite::functions::FunctionFlags;
                 self.db.create_scalar_function(
@@ -564,7 +588,7 @@ impl Store {
         let items = self.list(args)?;
         let spaces = {
             let mut statement = tx.prepare(
-                "SELECT s.name, s.color, s.icon, s.area, count(c.seq) FROM spaces s
+                "SELECT s.name, s.color, s.icon, s.area, count(c.seq), s.sync_id FROM spaces s
                  LEFT JOIN capture_spaces m ON m.space = s.name
                  LEFT JOIN captures c ON c.seq = m.capture AND c.trashed = 0
                  GROUP BY s.name ORDER BY s.name COLLATE NOCASE, s.name",
@@ -573,7 +597,7 @@ impl Store {
                 Ok(serde_json::json!({
                     "name":r.get::<_,String>(0)?, "color":r.get::<_,Option<String>>(1)?,
                     "icon":r.get::<_,Option<String>>(2)?, "area":r.get::<_,Option<String>>(3)?,
-                    "count":r.get::<_,i64>(4)?
+                    "count":r.get::<_,i64>(4)?, "id":r.get::<_,String>(5)?
                 }))
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?

@@ -65,3 +65,32 @@ fn repeated_create_ignores_appearance_and_trims_name() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn moving_by_identity_follows_a_rename_and_rejects_a_reused_name() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    store.call("add_area", &json!({"name":"Editorial"}))?;
+    store.call("add_space", &json!({"name":"Type"}))?;
+    let id = store.call("library_page", &json!({}))?["spaces"][0]["id"].clone();
+    assert_eq!(id.as_str().unwrap().len(), 32);
+    store.call("rename_space", &json!({"name":"Type","new_name":"Fonts"}))?;
+    store.call("move_space", &json!({"id":id,"area":"Editorial"}))?;
+    assert!(store
+        .call("move_space", &json!({"id":id,"area":"Missing"}))
+        .is_err());
+    assert!(store.call("move_space", &json!({"id":id})).is_err());
+    assert_eq!(
+        store.call("areas", &json!({}))?[0]["spaces"],
+        json!(["Fonts"])
+    );
+    store.call("move_space", &json!({"id":id,"area":null}))?;
+    assert_eq!(store.call("areas", &json!({}))?[0]["spaces"], json!([]));
+    store.call("delete_space", &json!({"name":"Fonts"}))?;
+    store.call("add_space", &json!({"name":"Fonts"}))?;
+    assert!(store
+        .call("move_space", &json!({"id":id,"area":"Editorial"}))
+        .is_err());
+    assert_eq!(store.call("areas", &json!({}))?[0]["spaces"], json!([]));
+    Ok(())
+}

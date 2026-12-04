@@ -34,7 +34,7 @@ fn sparse_reference_is_retrievable_beyond_the_first_page() {
     assert_eq!(page["areas"], json!(["Design"]));
     assert_eq!(
         page["spaces"],
-        json!([{"name":"Print","color":"blue","area":"Design","icon":null,"count":0}])
+        json!([{"id":page["spaces"][0]["id"],"name":"Print","color":"blue","area":"Design","icon":null,"count":0}])
     );
     let result = store.call("list", &filter).unwrap();
     assert_eq!(page["items"], result);
@@ -44,4 +44,12 @@ fn sparse_reference_is_retrievable_beyond_the_first_page() {
         .call("list", &json!({"sort":"oldest","offset":11980,"limit":20}))
         .unwrap();
     assert_eq!(page[19]["title"], "Reference 12000");
+    let descending = store
+        .call(
+            "list",
+            &json!({"sort":"title_desc","offset":11980,"limit":20}),
+        )
+        .unwrap();
+    assert_eq!(descending[0]["title"], "Reference 00020");
+    assert_eq!(descending[19]["title"], "Reference 00001");
 }
