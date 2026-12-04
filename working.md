@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 97 | Next verification |
+| Area | Preview 98 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch. Compare same-day labels in Scrollable and collect independent style judgments |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and collect independent style judgments |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1264,3 +1264,9 @@ The independently downloaded 13,872,264-byte ZIP matched SHA-256 `3a38299a81e413
 Backdating a close match and a checkerboard control by one month in Build 144 removed each same-day label. Both stayed in the same positions. The model and index were removed and the four test images moved to recoverable Trash. The fixed sample remains **39/52 (75%)**. [Controlled reference comparison](docs/qa/similar-inspector.md#save-date-and-similar-labels-in-build-144)
 
 Targeted Rust suites passed 43 tests with two ignored. Strict Clippy passed. The independently downloaded 13,906,337-byte ZIP matched SHA-256 `7bc9281cfd430a965c04c7e952ef562c86f3364f274ba39fc341a6f663592163`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica checks passed. The release build reported a debug-stripping warning. The canonical app occupies 47,400 KiB and all three extensions registered. CleanOS verified removal of build outputs, fixture apps and vaults, compiler caches, release copies, and the superseded app. Available space increased by 1,520,076 KiB across cleanup.
+
+## Preview 98 same-day Similar labels
+
+[Download Preview 98](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.98). Commit `186932d` labels Similar results that share the anchor's saved calendar day. The foreground fixture showed the label in Visual and Composition. The nearest Visual match kept its position after backdating and appeared without the label. The native regression and downloaded helper repeated the ordered ranking checks. The paired date-label evidence leaves the fixed sample at **39/52 (75%)**. [Native verification](docs/qa/similar-inspector.md#same-day-labels-in-preview-98)
+
+Thirty targeted Rust tests and strict Clippy passed. The independently downloaded 13,915,666-byte ZIP matched SHA-256 `fb844f528eec60698c0c29fcbb6a6ce18a193be7c8bb142228f8a4a0c2c2b44b`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica smoke tests passed. The release build reported a debug-stripping warning. The canonical app occupies 47,440 KiB and all three extensions registered. CleanOS verified removal of builds, fixture apps and vaults, caches, release copies, and the superseded app. Available space increased by 1,501,728 KiB across cleanup.
