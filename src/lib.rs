@@ -517,10 +517,8 @@ impl Store {
                 }
                 sql.push_str(clause);
                 values.push(SqlValue::from(if key == "space" {
-                    match lookup_space(&self.db, value)? {
-                        Some(id) => id,
-                        None => String::new(), // An absent filter matches no captures.
-                    }
+                    // An absent Space filter matches no captures.
+                    lookup_space(&self.db, value)?.unwrap_or_default()
                 } else { value.to_owned() }));
             }
         }
