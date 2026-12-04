@@ -1,6 +1,6 @@
 # Scrollable working log
 
-Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (144) in independent Swift and Rust code. Keep the library local, searchable, and accessible to agents through MCP. Record likes and dislikes as explicit user preferences.
+Build Scrollable in independent Swift and Rust and verify its core macOS workflows against Resurf 2.16.0 (144). Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
 ## Current parity checkpoints
 
@@ -12,17 +12,17 @@ The fixed acceptance sample counts paired Build 144 behavior checks. [Paired per
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining lifecycle and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
+| Retrieval | 3/4 · 75% | Resolve the remaining meaning-search mismatch and measure image style matches across subjects |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
 | Physical iCloud sync | 0/4 · 0% | Initial delivery, offline merges, recovery and account isolation on two Macs |
 
-Prioritize feature implementation and paired acceptance checks until the bulk of the Build 144 work is complete. Use short, targeted regression checks during implementation. Run the broader performance comparison against Build 144 after the remaining major workflows are in place. [Performance evidence](docs/qa/performance.md)
+Prioritize feature implementation and paired acceptance checks until the bulk of the core Build 144 work is complete. Use short, targeted regression checks during implementation. Measure image retrieval relevance during development so model choices can follow the results. Run the broader performance comparison against Build 144 after the remaining major workflows are in place. [Performance evidence](docs/qa/performance.md)
 
-### After the Build 144 parity milestone
+### After the core Build 144 parity milestone
 
-- [ ] Evaluate spherical e-means after Build 144 parity is verified. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
+- [ ] Evaluate spherical e-means after core Build 144 parity is verified. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
 - Include the current Apple Vision feature-print distance as a baseline. Clustering groups the vectors produced by the encoder. Test whether the groups capture visual style across subjects before using them for ranking or examples. [E-Means paper](https://arxiv.org/abs/2611.09501)
 - Compare direct cosine similarity, one average per preference, and multiple prototypes on held-out examples. Include pairs that share a style across different subjects and pairs that share a subject across different styles. Measure nDCG@10, coverage of distinct liked styles, disliked examples in the top 10, warm p95 latency, and rebuild time on Apple silicon. Set thresholds against the baselines before running the comparison. Ship clustering if the results improve style ranking within the agreed latency budget. If the encoder primarily groups by subject, evaluate a style-focused encoder separately.
 
@@ -1138,3 +1138,9 @@ The 13,522,267-byte GitHub download matched SHA-256 `b11a096127ebba7c4816d6e19f7
 Build 144 showed a 419 × 32 point notch hint for a synthetic text copy. The reference vault backup confirmed the saved Inbox note and its full text. The clipboard and Notch preference were restored, and the synthetic note was moved to recoverable Trash. The Library returned to zero active items. Floating popup bounds, same-payload live shortcut comparison, and Drop to Capture remain open.
 
 The 13,537,819-byte public archive matched the independent download and SHA-256 `bba6b6f7a6769659ea3a3b7648cbe7a55bf1d74d1bac2f6b27620874daae285f`. Seven universal executables passed strict ad-hoc verification. Packaged MCP and local replica smoke checks passed. All three extensions registered at the 45,520 KiB canonical app. CleanOS removed the temporary harnesses, builds, backup, vaults, archives, and superseded app. Available space increased by 1,563,892 KiB between cleanup checks. **Fixed sample 39/52 (75%).** This Copy Hint check is outside the sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Core scope and visual style baseline
+
+Leave notch extensions, Dynamic Island-style behavior, and related parity checks out of the release scope. A packaged Copy Hint follow-up surfaced no hint or new capture. The fixture restored the clipboard and stopped the temporary app. Keep work on the core library, CLI and MCP.
+
+The native image relevance fixture uses the Preview 83 Rust helper and nine synthetic images that vary subject and style independently. Apple Vision placed a different-subject, same-style image first for 5/9 anchors. The other 4/9 placed the same subject in a different style first. Source exclusion, exact-copy ordering and Trash filtering passed. Build a held-out design corpus, then compare style ranking and add direct image retrieval to CLI and MCP. The fixed acceptance count remains **39/52 (75%)**. Broad benchmarks remain deferred. [Image similarity evidence](docs/qa/similar-inspector.md#visual-style-baseline)

@@ -29,3 +29,16 @@ Build 144 saved the **Like this** filter under a user-entered Smart Space name. 
 Scrollable persists the anchor capture ID in the existing local Smart Space filter, and ranks active captures on open and during Library refresh. The saved filter survives a local backup and restore. An absent or trashed anchor produces an empty result set. The user can remove the filter through the chip or Smart Space editor.
 
 Preview 72 showed the same two image results in order, both in Similar and after reopening the saved Smart Space. After moving the anchor to Trash, the Smart Space stayed in the sidebar and displayed zero captures. Reading the saved view through the packaged Rust helper showed only the anchor ID in its filters, with no serialized list of matches. The backup fixture restored the anchor filter. Local replicas still keep Smart Space definitions on the originating Mac. [Warm reopen observation](performance.md#warm-reopen-of-a-saved-image-smart-space)
+
+## Visual style baseline
+
+The native fixture renders three subjects (house, sailboat, tree) in three styles (grayscale outline, bright poster, sepia print). It runs the production Apple Vision Revision 2 search against nine images saved through the Preview 83 Rust helper. Each anchor has two same-style targets with different subjects and two same-subject targets with different styles. The search excludes the anchor and returns up to three matches.
+
+| Match category | Ranked first | Retrieved in top three |
+| --- | ---: | ---: |
+| Same style, different subject | 5/9 | 14/18 |
+| Same subject, different style | 4/9 | 13/18 |
+
+All three outline anchors ranked their own subject in a different style first. All three print anchors ranked a different subject in the print style first. An identical copy ranked first for the outline house and disappeared after Trash. The fixture reports relevance counts and asserts source exclusion, uniqueness, exact-copy ordering and Trash filtering. Style counts stay observational until a held-out design corpus is available. This is a Scrollable baseline on macOS 27.2, with no reference score or latency measurement. [Native fixture](../../tests/image_similarity_style_fixture.swift)
+
+The next relevance check needs design references with shared palette, type, texture or composition across subjects, including examples where color alone gives the wrong match. Compare ranking on held-out groups before changing the default. Similar currently uses a native app path. The CLI and MCP can return saved images and preference labels, and a direct image-style query remains open.

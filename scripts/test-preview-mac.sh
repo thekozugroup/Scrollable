@@ -104,6 +104,8 @@ SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" 
 
 "${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
+"${swift[@]}" "${sources[@]}" "$tests/image_similarity_style_fixture.swift" -o "$fixture_app/Contents/MacOS/image_similarity_style_fixture"
+"$fixture_app/Contents/MacOS/image_similarity_style_fixture" "$work/image-similarity-style"
 run_library_meaning_fixture
 "${swift[@]}" "${sources[@]}" "$tests/text_highlight.swift" -o "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
