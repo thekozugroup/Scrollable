@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 69 | Next verification |
+| Area | Preview 70 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1017,3 +1017,13 @@ The 12,935,202-byte ZIP matched the independent download and GitHub SHA-256 `2b4
 The 12,936,364-byte universal ZIP matched the independent GitHub download and published SHA-256 `045773c80f19d239a1134c8168d0e8543713d997f65ee860423c52c7cdf11dc7`. All seven executables passed strict package verification. Packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,584 KiB and registers all three extensions. CleanOS verified removal of the temporary bundle, vault, build files, release copies, and superseded local preview.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Keyboard zoom is outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 70 native meaning threshold
+
+[Download Preview 70](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.70). Commit `fc51488` adds a native similarity threshold with Build 144's 0.50–0.95 range and 0.75 default. The live Scrollable Library returned one exact word hit and one meaning hit for `woodland` at 0.75. It kept the exact hit at 0.95 and recovered the meaning hit when restored to 0.75. The native fixture verified threshold refresh, persistence, and race-safe cancellation.
+
+The default retained 11/11 complete-note and 5/6 truncated-note result counts. Build 144 excludes the truncated `bike` hit at 0.75. Scrollable still returns it at 0.95 and drops the expected `woodland` hit at that stricter setting. The slider adjusts Apple's ranking scores. Paired numerical calibration stays open. [Paired threshold QA](docs/qa/semantic-corpus.md#preview-70-similarity-threshold)
+
+The 12,951,570-byte archive matched a separate GitHub download and the published SHA-256 `9ae8974e8207345f237adcfc8271299d0c19619e4f857b7a7e6efd14b698d668`. All seven universal executables passed strict verification. Rust passed 206 tests with three ignored. Strict Clippy, native semantic MCP, packaged MCP, and local replica tests passed. The canonical app occupies 43,660 KiB and registers all three extensions. CleanOS verified removal of the owned build files, cache entries, vaults, superseded bundle, and duplicate release files. Free space increased by 2,131,876 KiB between the immediately preceding and following checks.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The new control is outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
