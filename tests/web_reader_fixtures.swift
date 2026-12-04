@@ -27,10 +27,16 @@ struct WebReaderFixtures {
         let article = try await ContentExtraction.webArticle(from: source)
         precondition(article.sourceURL == source && article.finalURL == final)
         let coverURL = source.deletingLastPathComponent().appendingPathComponent("cover.png")
-        precondition(article.imageURL == coverURL)
+        precondition(article.imageURL == coverURL && article.automaticImageURL == coverURL)
         let cover = try await ContentExtraction.webImage(from: coverURL)
         let raster = InlineNoteImage.raster(cover)
         precondition(raster?.width == 24 && raster?.height == 16)
+        let external = try await ContentExtraction.webArticle(from: source.deletingLastPathComponent().appendingPathComponent("external-image"))
+        precondition(external.automaticImageURL == nil && external.imageURL?.host() == "localhost")
+        let externalImage = try await ContentExtraction.webImage(from: external.imageURL!)
+        precondition(InlineNoteImage.raster(externalImage)?.width == 24)
+        let unsafe = try await ContentExtraction.webArticle(from: source.deletingLastPathComponent().appendingPathComponent("unsafe-image"))
+        precondition(unsafe.imageURL == nil)
         let saved = try rpc("save", try await ContentExtraction.fields(forLink: source), helper: helper, vault: vault) as! [String: Any]
         verify(saved, source: source)
         for path in ["file", "other-origin", "credentials", "download", "loop"] {

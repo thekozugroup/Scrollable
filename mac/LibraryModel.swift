@@ -578,7 +578,7 @@ final class LibraryModel: ObservableObject {
             var imageURL: URL?
             if ["link", "url", "article", "web"].contains(kind),
                let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
-                imageURL = article.imageURL
+                imageURL = article.automaticImageURL
                 values["kind"] = fields["kind"] ?? "link"
                 values["reader_article"] = article.readerFields(source: raw)
                 let title = fields["title"] as? String ?? ""

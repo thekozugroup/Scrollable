@@ -74,6 +74,10 @@ enum ContentExtraction {
         let body: String
         let imageURL: URL?
 
+        var automaticImageURL: URL? {
+            imageURL.flatMap { ContentExtraction.allowsWebNavigation(from: finalURL, to: $0) ? $0 : nil }
+        }
+
         func readerFields(source: String) -> [String: Any] {
             ["source_url": source, "final_url": finalURL.absoluteString, "text": body]
         }
@@ -96,7 +100,7 @@ enum ContentExtraction {
             (fallbackTitle, normalize(decode(data, encoding: response.textEncodingName)), nil)
         guard !result.1.isEmpty else { throw URLError(.zeroByteResource) }
         let imageURL = result.2.flatMap { URL(string: $0, relativeTo: finalURL)?.absoluteURL }
-            .flatMap { allowsWebNavigation(from: finalURL, to: $0) ? $0 : nil }
+            .flatMap { isWebURL($0) ? $0 : nil }
         return WebArticle(sourceURL: url, finalURL: finalURL, title: result.0, body: result.1, imageURL: imageURL)
     }
 

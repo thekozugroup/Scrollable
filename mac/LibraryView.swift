@@ -66,6 +66,12 @@ struct LibraryView: View {
     @State private var editingColor = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
+    private struct ExternalLinkCover {
+        let item: Capture
+        let image: URL
+        let library: UUID
+    }
+    @State private var pendingExternalLinkCover: ExternalLinkCover?
     @State private var colorDraft = ""
     @State private var fromDate = Date()
     @State private var throughDate = Date()
@@ -222,6 +228,12 @@ struct LibraryView: View {
     }
 
     var body: some View {
+        libraryContent.alert("Load External Page Image?", isPresented: externalCoverPresented,
+                             presenting: pendingExternalLinkCover, actions: externalCoverActions,
+                             message: externalCoverMessage)
+    }
+
+    private var libraryContent: some View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 VStack(spacing: 0) {
@@ -579,6 +591,7 @@ struct LibraryView: View {
             stackToRename = nil
             imageMetadata = [:]
             aiCapture = nil
+            pendingExternalLinkCover = nil
             reader = nil
             newTagIDs = []
             showingTagBrowser = false
@@ -2755,15 +2768,50 @@ struct LibraryView: View {
         }
         Divider()
         Button("Refresh cover") {
-            model.changeLinkCover(item, image: .page) {
-                let article = try await ContentExtraction.webArticle(from: source)
-                guard let image = article.imageURL else { throw LibraryFailure("This page has no supported cover image.") }
-                return try await ContentExtraction.webImage(from: image)
-            }
+            refreshPageCover(item, source: source)
         }
         Button(LinkCoverSource.screenshot.image(in: item) == nil ? "Take screenshot" : "Retake screenshot") {
             model.changeLinkCover(item, selection: .screenshot, image: .screenshot, clearCustom: true) {
                 try await LiveWebSurface.screenshot(of: source)
+            }
+        }
+    }
+
+    private var externalCoverPresented: Binding<Bool> {
+        Binding(get: { pendingExternalLinkCover != nil }, set: { if !$0 { pendingExternalLinkCover = nil } })
+    }
+
+    @ViewBuilder
+    private func externalCoverActions(_ pending: ExternalLinkCover) -> some View {
+        Button("Cancel", role: .cancel) {}
+        Button("Load Image") {
+            guard pending.library == model.spaceDragLibrary else { return }
+            model.changeLinkCover(pending.item, image: .page) {
+                try await ContentExtraction.webImage(from: pending.image)
+            }
+        }
+    }
+
+    private func externalCoverMessage(_ pending: ExternalLinkCover) -> Text {
+        let target = pending.image
+        let port = target.port.map { ":\($0)" } ?? ""
+        return Text("Download the image from \(target.scheme ?? "")://\(target.host() ?? "")\(port)?")
+    }
+
+    private func refreshPageCover(_ item: Capture, source: URL) {
+        let library = model.spaceDragLibrary
+        Task {
+            do {
+                let article = try await ContentExtraction.webArticle(from: source)
+                guard library == model.spaceDragLibrary else { return }
+                guard let image = article.imageURL else { throw LibraryFailure("This page has no supported cover image.") }
+                if article.automaticImageURL != nil {
+                    model.changeLinkCover(item, image: .page) { try await ContentExtraction.webImage(from: image) }
+                } else {
+                    pendingExternalLinkCover = ExternalLinkCover(item: item, image: image, library: library)
+                }
+            } catch {
+                if library == model.spaceDragLibrary { model.error = "Could not change the link cover. " + error.localizedDescription }
             }
         }
     }
