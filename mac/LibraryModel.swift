@@ -403,13 +403,23 @@ final class LibraryModel: ObservableObject {
         let target = vault, library = spaceDragLibrary
         var values = fields
         if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
-           ContentExtraction.isWebURL(url),
-           ["link", "url", "article", "web"].contains((fields["kind"] as? String ?? "link").lowercased()),
-           let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
-            values["kind"] = fields["kind"] ?? "link"
-            values["reader_article"] = article.readerFields(source: raw)
-            let title = fields["title"] as? String ?? ""
-            if title.isEmpty || title == raw { values["title"] = article.title }
+           ContentExtraction.isWebURL(url) {
+            let kind = (fields["kind"] as? String ?? "link").lowercased()
+            if ["link", "url", "article", "web"].contains(kind),
+               let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
+                values["kind"] = fields["kind"] ?? "link"
+                values["reader_article"] = article.readerFields(source: raw)
+                let title = fields["title"] as? String ?? ""
+                if title.isEmpty || title == raw { values["title"] = article.title }
+            }
+            if kind == "link", values["file"] == nil, values["attachments"] == nil {
+                struct LinkResult: Decodable { let outcome: String; let capture: Capture }
+                values.removeValue(forKey: "kind")
+                let data = try await VaultRPC.call("save_or_organize_link", values, vault: target)
+                let link = try JSONDecoder().decode(LinkResult.self, from: data)
+                didCapture(link.capture, in: target, library: library, persistent: keepReceipt, reused: link.outcome == "reused")
+                return
+            }
         }
         values["id"] = id
         let data = try await VaultRPC.call(id == nil ? "save" : "update", values, vault: target)
@@ -418,9 +428,17 @@ final class LibraryModel: ObservableObject {
     }
 
     func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false) {
+        guard let capture = try? JSONDecoder().decode(Capture.self, from: data) else {
+            if target == vault, library == spaceDragLibrary { refresh() }
+            return
+        }
+        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused)
+    }
+
+    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
-        guard let capture = try? JSONDecoder().decode(Capture.self, from: data), !capture.trashed else { return }
+        guard !capture.trashed else { return }
         presentCaptureReceipt?(CaptureReceipt(
             captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
             vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite

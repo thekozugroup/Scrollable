@@ -10,11 +10,19 @@ struct LinkDraftFixtures {
         if mode == "online" {
             let model = LibraryModel()
             precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)
+            var receipt: CaptureReceipt?
+            model.presentCaptureReceipt = { receipt = $0 }
             try await model.persistDraft(["title": url, "url": url, "kind": "link", "body": "Manual note stays separate"], id: nil)
+            let first = receipt!
+            precondition(!first.reused)
+            try await model.persistDraft(["title": "Keep original title", "url": url + "?utm_source=fixture",
+                                          "kind": "link", "tags": ["Reference"]], id: nil)
+            precondition(receipt?.reused == true && receipt?.captureID == first.captureID)
         }
         let data = try await VaultRPC.call("list", ["scope": "all"], vault: vault)
         let captures = try JSONDecoder().decode([Capture].self, from: data)
         guard let item = captures.first(where: { $0.url == url }) else { fatalError("link missing") }
+        precondition(captures.count == 1 && item.tags == ["Reference"])
         precondition(item.title == "Redirected fixture")
         precondition(item.body == "Manual note stays separate")
         let articleData = try await VaultRPC.call("reader_article", ["id": item.id], vault: vault)
