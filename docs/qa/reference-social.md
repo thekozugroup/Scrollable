@@ -29,3 +29,11 @@ In a fresh disposable vault, Library **Create capture → Link** took the public
 Resubmitting and choosing **Save Photos** created one **@NASAHubble** Stack with three distinct images in the same order and at the same pixel dimensions as build 144. All three records kept the canonical X URL and test tag. The first record also retained the synthetic draft body. General settings displayed **Ask each time**, **Save photos**, and **Save link**. No setting was changed.
 
 The test covered the direct native entry point and grouped result. Live browser-tab capture, exact managed bytes and filenames, other social sites, and video remain open. The test process and its disposable vault were removed.
+
+### Media-choice screen comparison
+
+In a paired cancellation run, build 144 presented a standalone Link panel measuring approximately 380 × 172 points. Back and Close were in the header. The footer placed **Capture link** (Command–L) to the left of **Capture media** (Command–Return). **Remember my choice** was unchecked. Close returned directly to Library.
+
+Preview 20 presented a macOS alert with the handle and photo count. Its accessibility order was **Save Photos**, **Save Link**, and **Cancel**, plus an unchecked **Remember my choice**. A pixel capture of this alert returned blank, so its size and spacing were unverified. Cancel returned to the preserved Link draft. Canceling that draft returned to Library.
+
+Both vaults remained empty of active captures. The reference retained 34 synthetic entries in Trash. Both task-launched apps and disposable files were cleaned up.
