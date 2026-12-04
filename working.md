@@ -491,3 +491,9 @@ The current source anchors incoming capture, Space, Area and blob reads to opene
 ## Smart Spaces
 
 Both native apps saved a search as a Smart Space, restored its criteria after leaving the view, and offered Save or Revert after an edit. Scrollable combined a query with an Area and returned the newly captured match after navigation. The Rust suite passed 165 tests and strict Clippy passed. Schema 18 stores Smart Spaces in the local vault and its backups. Local replica exchange copies captures independently of view definitions. More reference filters and sidebar appearance remain open. **38/52 fixed checks pass (73%)**. [Smart Space comparison](docs/qa/smart-spaces.md)
+
+## Preview 26 release
+
+[Download Preview 26](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.26). Tag `35ae750` includes Smart Spaces (`e80fb8f`) and guarded replica reads (`9fba5e9`). The 11,285,674-byte ZIP matched the upload, GitHub digest, and the production updater download from Preview 25. SHA-256 is `c66664e86c340b2881f34c4d334426729f6f448481a3ac4fa33cb6b546628876`. All seven universal executables passed strict signature validation. The preview is ad-hoc signed.
+
+The downloaded build passed packaged MCP and local-replica tests. A disposable vault created by the actual Preview 25 helper upgraded from schema 17 to 18, preserving capture identity, preference, Space membership and exact attachment bytes. Backup and restore retained the Smart Space definition. Older Scrollable builds cannot open an upgraded vault. Rust Anything 5.1.1 matched all four projected reads and all four pin transitions. The four complete read responses differed. [Fixed checks](docs/qa/acceptance.md) · [Smart Spaces](docs/qa/smart-spaces.md)
