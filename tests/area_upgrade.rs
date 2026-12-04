@@ -88,10 +88,17 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
     legacy("add_area", json!({"name":"Assigned"}))?;
     legacy("add_area", json!({"name":"Empty"}))?;
     legacy("add_space", json!({"name":"Fieldwork","area":"Assigned"}))?;
-    let original = legacy(
+    let mut original = legacy(
         "save",
         json!({"title":"Synthetic field notes","body":"Keep this body","spaces":["Fieldwork"]}),
     )?;
+    let legacy_space_id: String = Connection::open(publisher_path.join("scrollable.sqlite3"))?
+        .query_row(
+            "SELECT sync_id FROM spaces WHERE name='Fieldwork'",
+            [],
+            |row| row.get(0),
+        )?;
+    original["space_ids"] = json!([legacy_space_id]);
     legacy("sync", json!({"path":shared}))?;
     assert_eq!(schema(&publisher_path)?, 14);
     let replica = shared.join("scrollable-replica-v1");
@@ -99,7 +106,7 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
     assert!(fs::read_dir(replica.join("spaces-v1"))?.next().is_some());
 
     let peer = CurrentPeer::open(&peer_path, current.as_deref())?;
-    assert_eq!(schema(&peer_path)?, 15);
+    assert_eq!(schema(&peer_path)?, 16);
     let sync = |store: &CurrentPeer| store.call("sync", json!({"path":shared}));
     let areas = |store: &CurrentPeer| store.call("areas", json!({}));
     let assert_capture = |store: &CurrentPeer| -> Result<()> {
@@ -116,7 +123,7 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
     assert_capture(&peer)?;
 
     let publisher = CurrentPeer::open(&publisher_path, current.as_deref())?;
-    assert_eq!(schema(&publisher_path)?, 15);
+    assert_eq!(schema(&publisher_path)?, 16);
     let expected = json!([
         {"name":"Assigned","spaces":["Fieldwork"]},
         {"name":"Empty","spaces":[]}
