@@ -714,3 +714,9 @@ The downloaded app passed strict ad-hoc signature checks for seven universal exe
 ## Meaning-search calibration check
 
 Measured the two stored `bike` runs with Apple's English word and sentence embeddings. Both cases had the same best word score. The complete note, which both apps should return, had the lower sentence score. A cutoff on these features would lose that valid result first, so the ranker stays unchanged. The fixed sample remains **38/52 (73%)**. CleanOS verified removal of the measurement scratch. [Score results](docs/qa/semantic-corpus.md#single-word-score-follow-up)
+
+## Preview 41 agent replay and legacy download recheck
+
+Rust Anything 5.1.1 replayed four public CLI reads against build 144 and the downloaded Preview 41 helper. The synthetic source imported one note with its original ID. The matching find, empty find, one-item list, and Get matched on all documented comparison fields. All four raw response envelopes differed. The reference replay matched its own recording in all four cases. CleanOS verified removal of the downloaded test tool, vault copies and replay scratch. [Replay method](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
+
+Both official legacy installer routes again returned HTTP 429. Direct legacy import still needs a genuine fixture or installer. [Publisher migration guide](https://resurf.so/blog/migrate-from-resurf-1)
