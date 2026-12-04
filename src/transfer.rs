@@ -41,6 +41,7 @@ struct ImportRow {
     created_at: Option<i64>,
     updated_at: Option<i64>,
     fields: Map<String, Value>,
+    space_ids: Option<Vec<String>>,
     attachment: Option<PathBuf>,
     omitted: Vec<&'static str>,
 }
@@ -89,6 +90,22 @@ impl Store {
                     return Ok(None);
                 }
                 parse_row(&record, &columns, root)
+            });
+            let parsed = parsed.and_then(|row| {
+                if let Some(row) = &row {
+                    let skip = options.preserve_ids
+                        && options.duplicates == DuplicateAction::Skip
+                        && row
+                            .id
+                            .as_ref()
+                            .map(|id| has_capture(&self.db, id))
+                            .transpose()?
+                            .unwrap_or(false);
+                    if !skip {
+                        resolve_csv_spaces(&self.db, row, &options, false)?;
+                    }
+                }
+                Ok(row)
             });
             match parsed {
                 Ok(Some(mut row)) => {
@@ -146,28 +163,14 @@ impl Store {
             return Ok(false);
         }
         let updating = exists && options.duplicates == DuplicateAction::Update;
-        let id: String = match row.id {
+        let id: String = match row.id.take() {
             Some(id) if !exists || updating => id,
             _ => tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?,
         };
-        let spaces = row.fields["spaces"]
-            .as_array_mut()
-            .context("invalid CSV spaces")?;
-        let mut matched_spaces = Vec::with_capacity(spaces.len());
-        for space in spaces.iter() {
-            let name = space.as_str().context("invalid space name")?;
-            use rusqlite::OptionalExtension;
-            let existing: Option<String> = tx.query_row(
-                "SELECT name FROM spaces WHERE name = ? COLLATE NOCASE ORDER BY (name = ?) DESC, name LIMIT 1",
-                [name, name], |row| row.get(0),
-            ).optional()?;
-            if let Some(existing) = existing {
-                matched_spaces.push(Value::String(existing));
-            } else if options.create_spaces {
-                matched_spaces.push(space.clone());
-            }
-        }
-        *spaces = matched_spaces;
+        row.fields.insert(
+            "spaces".into(),
+            json!(resolve_csv_spaces(&tx, &row, options, true)?),
+        );
         if updating {
             row.fields.insert("id".into(), Value::String(id.clone()));
             for field in row.omitted {
@@ -267,11 +270,12 @@ impl Store {
                 .unwrap_or_default();
             let tags = capture.tags.join(";");
             let spaces = capture.spaces.join(";");
+            let space_ids = capture.space_ids.join(";");
             let state = json!({"scrollable":{"kind":capture.kind,"preference":capture.preference,
                 "triage":capture.triage,"due_at":capture.due_at,"favorite":capture.favorite}})
             .to_string();
             let organization =
-                json!({"scrollable":{"tags":capture.tags,"spaces":capture.spaces,"authors":capture.authors,"attribution":capture.attribution}}).to_string();
+                json!({"scrollable":{"tags":capture.tags,"spaces":capture.spaces,"space_ids":capture.space_ids,"authors":capture.authors,"attribution":capture.attribution}}).to_string();
             writer.write_record(headers.iter().map(|header| match *header {
                 "capture_id" => capture.id.as_str(),
                 "type" => public_kind(&capture.kind, capture.file.is_some()),
@@ -281,6 +285,8 @@ impl Store {
                 "source_url" => capture.url.as_deref().unwrap_or(""),
                 "tags" => &tags,
                 "spaces" => &spaces,
+                "space_ids" => &space_ids,
+                "primary_space_id" => capture.space_ids.first().map_or("", String::as_str),
                 "primary_space" => capture.space.as_deref().unwrap_or(""),
                 "created_at" => &created_at,
                 "updated_at" => &updated_at,
@@ -367,6 +373,50 @@ fn parse_row(
         spaces.retain(|space| !space.eq_ignore_ascii_case(primary));
         spaces.insert(0, primary.to_owned());
     }
+    let space_ids = if let Some(value) = organization.get("space_ids") {
+        ensure!(
+            organization.get("spaces").is_some(),
+            "Space IDs require ordered labels"
+        );
+        let ids: Vec<String> = serde_json::from_value(value.clone())?;
+        ensure!(
+            ids.len() == spaces.len(),
+            "Space ID and label counts differ"
+        );
+        let mut seen = HashSet::new();
+        ensure!(
+            ids.iter()
+                .all(|id| valid_transfer_space_id(id) && seen.insert(id)),
+            "invalid or duplicate Space ID"
+        );
+        if columns.contains_key("spaces") {
+            ensure!(
+                cell("spaces") == spaces.join(";"),
+                "CSV Space labels disagree with metadata"
+            );
+        }
+        if columns.contains_key("space_ids") {
+            ensure!(
+                cell("space_ids") == ids.join(";"),
+                "CSV Space IDs disagree with metadata"
+            );
+        }
+        if columns.contains_key("primary_space_id") {
+            ensure!(
+                field("primary_space_id") == ids.first().map_or("", String::as_str),
+                "primary Space ID disagrees with membership order"
+            );
+        }
+        if columns.contains_key("primary_space") {
+            ensure!(
+                cell("primary_space") == spaces.first().map_or("", String::as_str),
+                "primary Space label disagrees with membership order"
+            );
+        }
+        Some(ids)
+    } else {
+        None
+    };
     let tags = names(&organization["tags"], cell("tags"))?;
     let created_at = date(field("created_at"), "created_at")?;
     let updated_at = if field("updated_at").is_empty() {
@@ -475,6 +525,7 @@ fn parse_row(
         .collect(),
         created_at,
         updated_at,
+        space_ids,
         fields: fields.as_object().unwrap().clone(),
         attachment,
     }))
@@ -501,6 +552,105 @@ fn local_file(root: &Path, relative: &str, remote: &str) -> Result<Option<PathBu
         "asset or note must be a file inside the CSV folder"
     );
     Ok(Some(path))
+}
+
+fn valid_transfer_space_id(id: &str) -> bool {
+    matches!(id.len(), 32 | 64)
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+pub(super) fn restore_space_identity(
+    db: &rusqlite::Connection,
+    id: &str,
+    label: &str,
+    create: bool,
+    write: bool,
+) -> Result<bool> {
+    use rusqlite::OptionalExtension;
+    ensure!(valid_transfer_space_id(id), "invalid Space ID");
+    ensure!(
+        !label.trim().is_empty() && label.len() <= 16384 && !label.contains('\0'),
+        "invalid Space label"
+    );
+    let existing: Option<String> = db
+        .query_row("SELECT name FROM spaces WHERE sync_id = ?", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if let Some(existing) = existing {
+        ensure!(
+            existing == label,
+            "Space ID {id} has stored label {existing:?}, not {label:?}"
+        );
+        return Ok(true);
+    }
+    if !create {
+        return Ok(false);
+    }
+    let deleted = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM space_replica_properties WHERE id = ? AND field = 'deleted' AND value = '1')",
+        [id], |row| row.get::<_, bool>(0),
+    )?;
+    ensure!(!deleted, "Space ID {id} was deleted");
+    if write {
+        db.execute(
+            "INSERT INTO spaces(sync_id, name) VALUES (?, ?)",
+            (id, label),
+        )?;
+    }
+    Ok(true)
+}
+
+fn resolve_csv_spaces(
+    db: &rusqlite::Connection,
+    row: &ImportRow,
+    options: &ImportOptions,
+    write: bool,
+) -> Result<Vec<String>> {
+    let labels = row.fields["spaces"]
+        .as_array()
+        .context("invalid CSV spaces")?;
+    let mut resolved = Vec::with_capacity(labels.len());
+    for (index, label) in labels.iter().enumerate() {
+        let label = label.as_str().context("invalid Space label")?;
+        if let Some(ids) = &row.space_ids {
+            let id = &ids[index];
+            if restore_space_identity(db, id, label, options.create_spaces, write)? {
+                resolved.push(id.clone());
+            }
+        } else {
+            let mut query = db.prepare(
+                "SELECT sync_id FROM spaces WHERE name = ? COLLATE NOCASE ORDER BY sync_id",
+            )?;
+            let ids = query
+                .query_map([label], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            ensure!(
+                ids.len() <= 1,
+                "Space label {label:?} is ambiguous; use an ID-bearing export ({})",
+                ids.join(", ")
+            );
+            if let Some(id) = ids.into_iter().next() {
+                resolved.push(id);
+            } else if options.create_spaces {
+                if write {
+                    resolved.push(db.query_row(
+                        "INSERT INTO spaces(name) VALUES (?) RETURNING sync_id",
+                        [label],
+                        |row| row.get(0),
+                    )?);
+                } else {
+                    ensure!(
+                        label.len() <= 16384 && !label.contains('\0'),
+                        "invalid Space label"
+                    );
+                }
+            }
+        }
+    }
+    Ok(resolved)
 }
 
 fn names(extension: &Value, plain: &str) -> Result<Vec<String>> {

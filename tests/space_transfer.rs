@@ -1,0 +1,130 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::fs;
+
+#[test]
+fn csv_and_backup_preserve_ordered_duplicate_space_labels() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source_path = scratch.path().join("source");
+    let source = Store::open(&source_path)?;
+    let db = rusqlite::Connection::open(source_path.join("scrollable.sqlite3"))?;
+    let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    db.execute(
+        "INSERT INTO spaces(sync_id,name) VALUES (?, 'Twin'), (?, 'Twin')",
+        [a, b],
+    )?;
+    let capture = source.call("save", &json!({"title":"Fixture","spaces":[b,a]}))?;
+    assert_eq!(capture["space_ids"], json!([b, a]));
+    assert_eq!(capture["spaces"], json!(["Twin", "Twin"]));
+    let csv = scratch.path().join("csv");
+    source.call("csv_export", &json!({"path":csv}))?;
+    let mut reader = csv::Reader::from_path(csv.join("captures.csv"))?;
+    let headers = reader.headers()?.clone();
+    let row = reader.records().next().unwrap()?;
+    let field = |name| {
+        row.get(headers.iter().position(|header| header == name).unwrap())
+            .unwrap()
+    };
+    assert_eq!(field("space_ids"), format!("{b};{a}"));
+    assert_eq!(field("primary_space_id"), b);
+    assert_eq!(field("spaces"), "Twin;Twin");
+
+    let imported_path = scratch.path().join("imported");
+    let imported = Store::open(&imported_path)?;
+    let args = json!({"path":csv});
+    assert_eq!(imported.call("csv_preview", &args)?["valid"], 1);
+    assert_eq!(imported.call("csv_import", &args)?["imported"], 1);
+    assert_eq!(
+        imported.call("read", &json!({"id":capture["id"]}))?,
+        capture
+    );
+    assert_eq!(imported.call("csv_import", &args)?["skipped"], 1);
+
+    let legacy = scratch.path().join("foreign.csv");
+    fs::write(
+        &legacy,
+        "type,title,spaces,space_ids\nnote,Legacy,twin,foreign-key\n",
+    )?;
+    let args = json!({"path":legacy});
+    let preview = imported.call("csv_preview", &args)?;
+    assert_eq!(preview["invalid"], 1);
+    assert!(preview["problems"][0]
+        .as_str()
+        .unwrap()
+        .contains("ambiguous"));
+    assert_eq!(imported.call("csv_import", &args)?["invalid"], 1);
+    assert_eq!(imported.call("count", &json!({}))?, 1);
+
+    let conflicting = Store::open(&scratch.path().join("conflicting"))?;
+    let db = rusqlite::Connection::open(scratch.path().join("conflicting/scrollable.sqlite3"))?;
+    db.execute("INSERT INTO spaces(sync_id,name) VALUES (?, 'Other')", [a])?;
+    assert_eq!(
+        conflicting.call("csv_import", &json!({"path":csv}))?["invalid"],
+        1
+    );
+    assert_eq!(conflicting.call("count", &json!({}))?, 0);
+    assert_eq!(conflicting.call("spaces", &json!({}))?, json!(["Other"]));
+
+    let backup = scratch.path().join("backup");
+    source.call("backup", &json!({"path":backup}))?;
+    let restored = Store::open(&backup)?;
+    assert_eq!(
+        restored.call("read", &json!({"id":capture["id"]}))?,
+        capture
+    );
+    Ok(())
+}
+
+#[test]
+fn native_transfer_uses_source_ids_instead_of_duplicate_labels() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let metadata = source.join("System/shared");
+    let folder = source.join("Library/2026/12/cap_Test");
+    fs::create_dir_all(&metadata)?;
+    fs::create_dir_all(&folder)?;
+    let note = b"Synthetic note";
+    fs::write(folder.join("note.md"), note)?;
+    let write = |path, value| fs::write(path, serde_json::to_vec(&value).unwrap());
+    write(
+        metadata.join("vault.json"),
+        json!({"schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}}),
+    )?;
+    write(
+        metadata.join("spaces.json"),
+        json!([{"id":"space_A","name":"Twin"},{"id":"space_B","name":"Twin"}]),
+    )?;
+    write(
+        folder.join("capture.json"),
+        json!({
+            "schemaVersion":1,"id":"cap_Test","type":"note","title":"Fixture",
+            "createdAt":"2026-12-03T20:50:37Z","state":{},"content":{"notePath":"note.md"},
+        "files":[{"kind":"note","path":"note.md","sizeBytes":note.len(),"checksum":format!("sha256:{:x}", Sha256::digest(note))}],
+            "organization":{"spaceIds":["space_A","space_B"],"primarySpaceId":"space_B"}
+        }),
+    )?;
+    let args = json!({"path":source});
+    let a = Store::open(&scratch.path().join("a"))?;
+    let b = Store::open(&scratch.path().join("b"))?;
+    for store in [&a, &b] {
+        let preview = store.call("resurf_preview", &args)?;
+        assert_eq!(preview["valid"], 1, "{preview}");
+        assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+        assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    }
+    let key = json!({"id":"cap_Test"});
+    let row = a.call("read", &key)?;
+    assert_eq!(row["spaces"], json!(["Twin", "Twin"]));
+    let expected = ["space_B", "space_A"].map(|id| {
+        format!(
+            "{:x}",
+            Sha256::digest(format!("resurf-space:vault_Test:{id}"))
+        )
+    });
+    assert_eq!(row["space_ids"], json!(expected));
+    assert_eq!(row, b.call("read", &key)?);
+    Ok(())
+}
