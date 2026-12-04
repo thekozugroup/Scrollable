@@ -85,6 +85,9 @@ SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_dra
 "${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
 SCROLLABLE_VAULT="$work/assign-vault" "$fixture_app/Contents/MacOS/capture_space_drop_fixture" "$work/assign-vault"
 
+run_fixture global_capture_fixture "${sources[@]}"
+"$work/global_capture_fixture"
+
 "${swift[@]}" "${sources[@]}" "$tests/voice_capture_fixture.swift" -o "$fixture_app/Contents/MacOS/voice_capture_fixture"
 mkdir "$work/voice"
 SCROLLABLE_VAULT="$work/voice/vault" "$fixture_app/Contents/MacOS/voice_capture_fixture" "$work/voice"
