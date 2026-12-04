@@ -164,6 +164,47 @@ fn attachment_uri(uri: &str) -> Option<(&str, usize)> {
     (!id.is_empty() && index < 64).then_some((id, index))
 }
 
+const NOTE_LIMIT: usize = 1024 * 1024;
+
+fn note_uri(uri: &str) -> Option<&str> {
+    let (id, suffix) = uri.strip_prefix("scrollable://file/")?.split_once('/')?;
+    (suffix == "note" && capture_id(id) == Some(id)).then_some(id)
+}
+
+fn note_body(capture: &Value) -> Option<&str> {
+    let body = capture["body"].as_str()?;
+    let has_markdown = capture["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|item| {
+            matches!(item["kind"].as_str(), Some("note" | "markdown"))
+                || item["path"].as_str().is_some_and(|path| {
+                    Path::new(path)
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+                        })
+                })
+        });
+    (matches!(capture["kind"].as_str(), Some("note" | "quote"))
+        && !body.is_empty()
+        && !has_markdown)
+        .then_some(body)
+}
+
+fn read_note(store: &Store, id: &str) -> Result<String> {
+    use anyhow::Context;
+    let capture = store.call("agent_read", &json!({"id":id}))?;
+    let body = note_body(&capture).context("No note original is registered on this capture.")?;
+    ensure!(
+        body.len() <= NOTE_LIMIT,
+        "Note original exceeds the 1 MiB inline limit."
+    );
+    Ok(body.to_owned())
+}
+
 // Open relative to the managed directory, rejecting symlinks even if they are swapped during a read.
 #[cfg(unix)]
 fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
@@ -841,12 +882,20 @@ fn handle(
             json!({"resources":[{"uri":"scrollable://skill","name":"skill","title":"How to use Scrollable","mimeType":"text/markdown","description":"Usage guidance for this local MCP server."}]})
         }
         "resources/templates/list" => {
-            json!({"resourceTemplates":[{"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},{"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},{"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."}]})
+            json!({"resourceTemplates":[{"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},{"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},{"uriTemplate":"scrollable://file/{id}/note","name":"note_original","title":"Saved Markdown note","mimeType":"text/markdown","description":"The current saved note body, up to 1 MiB."},{"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."}]})
         }
         "resources/read" => {
             let Some(uri) = params.get("uri").and_then(Value::as_str) else {
                 return Some(error(id, -32602, "Missing resource URI"));
             };
+            if let Some(capture_id) = note_uri(uri) {
+                return Some(match read_note(store, capture_id) {
+                    Ok(text) => {
+                        json!({"jsonrpc":"2.0","id":id,"result":{"contents":[{"uri":uri,"mimeType":"text/markdown","text":text}]}})
+                    }
+                    Err(err) => error(id, -32002, &format!("{err:#}")),
+                });
+            }
             if uri.starts_with("scrollable://file/") {
                 if let Some(original) = uri.strip_suffix("/preview") {
                     let Some((capture, index)) = attachment_uri(original) else {
@@ -1096,7 +1145,7 @@ fn handle(
                                         }
                                     }
                                 }
-                                let files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
+                                let mut files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
                                     .enumerate().map(|(index, item)| {
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":if item["kind"] == scrollable::PDF_THUMBNAIL_KIND { "thumbnail" } else { "original" },"uri":item["uri"]});
                                         for key in ["sizeBytes", "mimeType", "checksum", "width", "height"] {
@@ -1105,6 +1154,15 @@ fn handle(
                                         if let Some(name) = item["original_filename"].as_str() { file["originalFilename"] = json!(name); }
                                         file
                                     }).collect();
+                                if let Some(body) = note_body(&capture) {
+                                    let mut note = json!({"id":"note","kind":"note","uri":format!("scrollable://file/{capture_id}/note"),
+                                        "mimeType":"text/markdown","sizeBytes":body.len(),"originalFilename":"note.md"});
+                                    if body.len() as u64 <= metadata_budget {
+                                        metadata_budget -= body.len() as u64;
+                                        note["checksum"] = json!(format!("sha256:{:x}", Sha256::digest(body.as_bytes())));
+                                    }
+                                    files.push(note);
+                                }
                                 capture["fileCount"] = json!(files.len());
                                 capture["files"] = json!(files);
                                 items.push(json!({"id":capture_id,"ok":true,"capture":capture}))
@@ -1180,6 +1238,14 @@ fn handle(
                         return Some(
                             json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}],"isError":is_error}}),
                         );
+                    }
+                    if let Some(capture_id) = note_uri(uri) {
+                        return Some(match read_note(store, capture_id) {
+                            Ok(text) => {
+                                json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}]}})
+                            }
+                            Err(err) => images::read_error(id, &format!("{err:#}")),
+                        });
                     }
                     if uri.starts_with("scrollable://file/") {
                         let preview_uri = uri.strip_suffix("/preview");
