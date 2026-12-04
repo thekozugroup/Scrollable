@@ -53,3 +53,9 @@ Starting with 0 active captures and 34 synthetic Trash entries, a second build 1
 The signed Preview 24 app showed **3 saved to Inbox** and **Show 3 in Inbox** after saving the same post. A Library run selected all three Inbox rows and displayed the image preview after opening the receipt. A separate standalone run accepted the same receipt tag, and vault readback confirmed it on all three images. Opening from the onboarding tutorial returned to the tutorial. Skipping onboarding then showed Library without the batch selected.
 
 The native fixture verifies tagging and undo for two new photos when a third result is already stored. The Rust regression forces the second patch to fail its revision check and confirms rollback of the first patch. The candidate applies other receipt actions to the same newly saved IDs. Those actions still need a paired batch comparison.
+
+### Group pin and onboarding follow-up
+
+Build 144 changed the grouped receipt from **Pin** to **Unpin**. All three Inbox rows displayed pin icons and Starred showed 3. Command–Z in Inbox left all three pinned. The reminder menu opened and was canceled without scheduling. The three synthetic test items were moved to recoverable Trash. Library returned to 0 and Trash reached 40.
+
+The Scrollable onboarding fixture exercised the same vault-opening route as **Open library** and **Skip to library**. Opening the current vault preserved the grouped selection for Library. Opening another vault cleared it. Rejecting a regular file as a vault kept the current selection and left onboarding open. This fixture covers the handoff state. A foreground selection check with the revised candidate remains open.

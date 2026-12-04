@@ -17,12 +17,15 @@ enum OnboardingFinalFixture {
 
         let blocked = work.appendingPathComponent("Blocked folder")
         try Data("file instead of directory".utf8).write(to: blocked)
+        let receipt = ReceiptSelection(ids: ["first-photo", "last-photo"], library: model.spaceDragLibrary,
+                                       destination: nil, space: nil)
+        model.incomingReceipt = receipt
         var completed = false
         do {
             try await WelcomeLibraryOpening.open(blocked, model: model) { completed = true }
             preconditionFailure("A regular file cannot be opened as a vault")
         } catch {
-            precondition(!completed && model.vault == vault)
+            precondition(!completed && model.vault == vault && model.incomingReceipt == receipt)
         }
 
         let bounds = CGRect(x: 0, y: 0, width: 820, height: 580)
@@ -58,9 +61,19 @@ enum OnboardingFinalFixture {
             print(String(format: "finish action center delta x=%.1f y=%.1f", open.x - start.x, open.y - start.y))
         }
 
-        try await WelcomeLibraryOpening.open(vault, model: model) { completed = true }
+        try await WelcomeLibraryOpening.open(vault, model: model) {
+            completed = true
+            precondition(model.incomingReceipt == ReceiptSelection(ids: receipt.ids, library: model.spaceDragLibrary,
+                                                                    destination: nil, space: nil))
+        }
         precondition(completed && model.vault == vault)
+        precondition(model.spaceDragLibrary != receipt.library)
+        let otherVault = work.appendingPathComponent("Other Synthetic Library", isDirectory: true)
+        try await WelcomeLibraryOpening.open(otherVault, model: model) {
+            precondition(model.incomingReceipt == nil && model.vault == otherVault)
+        }
         print("Opening a valid synthetic vault completed; opening a regular file did not.")
+        print("Onboarding retained the batch receipt in the same vault and discarded it when changing vaults.")
     }
 
     private struct Label {

@@ -471,7 +471,14 @@ struct WelcomeView: View {
 enum WelcomeLibraryOpening {
     static func open(_ target: URL, model: LibraryModel, onComplete: () -> Void) async throws {
         _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
+        let receipt = target.standardizedFileURL.path == model.vault.standardizedFileURL.path
+            ? model.incomingReceipt : nil
+        let library = model.spaceDragLibrary
         try model.switchVault(target)
+        if let receipt, receipt.library == library {
+            model.incomingReceipt = ReceiptSelection(ids: receipt.ids, library: model.spaceDragLibrary,
+                                                     destination: receipt.destination, space: receipt.space)
+        }
         onComplete()
     }
 }
