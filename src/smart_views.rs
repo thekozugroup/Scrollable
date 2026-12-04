@@ -1,0 +1,110 @@
+use super::*;
+use serde_json::json;
+
+const MAX_QUERY_BYTES: usize = 4096;
+const FILTERS: &[&str] = &[
+    "scope",
+    "query",
+    "kind",
+    "space",
+    "tag",
+    "area",
+    "preference",
+    "source",
+    "pinned",
+    "created_days",
+];
+
+impl Store {
+    pub(super) fn smart_views(&self) -> Result<Value> {
+        let mut statement = self.db.prepare(
+            "SELECT id, name, filters FROM smart_views ORDER BY name COLLATE NOCASE, name, id",
+        )?;
+        let rows = statement.query_map([], smart_view_row)?;
+        Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
+    }
+
+    pub(super) fn write_smart_view(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        if op == "delete_smart_view" {
+            return self
+                .db
+                .query_row(
+                    "DELETE FROM smart_views WHERE id = ? RETURNING id, name, filters",
+                    [required(args, "id")?],
+                    smart_view_row,
+                )
+                .optional()?
+                .context("Smart Space not found");
+        }
+
+        let name = args
+            .contains_key("name")
+            .then(|| required(args, "name").map(str::trim))
+            .transpose()?;
+        let filters = args
+            .get("filters")
+            .map(|value| self.saved_filters(value))
+            .transpose()?;
+        if op == "add_smart_view" {
+            return Ok(self.db.query_row(
+                "INSERT INTO smart_views(name, filters) VALUES (?, ?) RETURNING id, name, filters",
+                params![
+                    name.context("name is required")?,
+                    filters.context("filters is required")?
+                ],
+                smart_view_row,
+            )?);
+        }
+
+        let id = required(args, "id")?;
+        ensure!(
+            name.is_some() || filters.is_some(),
+            "name or filters is required"
+        );
+        self.db
+            .query_row(
+                "UPDATE smart_views SET name = coalesce(?, name), filters = coalesce(?, filters)
+             WHERE id = ? RETURNING id, name, filters",
+                params![name, filters, id],
+                smart_view_row,
+            )
+            .optional()?
+            .context("Smart Space not found")
+    }
+
+    fn saved_filters(&self, value: &Value) -> Result<String> {
+        let filters = value.as_object().context("filters must be an object")?;
+        for (key, value) in filters {
+            ensure!(
+                FILTERS.contains(&key.as_str()),
+                "unknown saved filter {key}"
+            );
+            match key.as_str() {
+                "pinned" => ensure!(value.is_boolean(), "pinned must be a boolean"),
+                "created_days" => ensure!(
+                    value
+                        .as_i64()
+                        .is_some_and(|days| (1..=i64::MAX / 86_400).contains(&days)),
+                    "created_days must be a positive integer that fits in seconds"
+                ),
+                _ => ensure!(value.is_string(), "{key} must be a string"),
+            }
+        }
+        if let Some(query) = optional(filters, "query")? {
+            ensure!(
+                query.len() <= MAX_QUERY_BYTES,
+                "query exceeds {MAX_QUERY_BYTES} bytes"
+            );
+        }
+        self.capture_filter(filters)?;
+        Ok(serde_json::to_string(filters)?)
+    }
+}
+
+fn smart_view_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    let filters: String = row.get(2)?;
+    let filters: Value = serde_json::from_str(&filters).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(error))
+    })?;
+    Ok(json!({"id":row.get::<_, String>(0)?, "name":row.get::<_, String>(1)?, "filters":filters}))
+}

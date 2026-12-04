@@ -487,3 +487,7 @@ The complete macOS fixture suite passed, including the onboarding receipt regres
 Build 144 **Check now** reported that version 2.16.0 was current. Scrollable discovered and verified Preview 25 from Preview 24. Installation remains open, so the fixed sample stays **38/52 (73%)**. [Update checks](docs/qa/updates.md#build-144-and-preview-25-discovery)
 
 The current source anchors incoming capture, Space, Area and blob reads to opened replica directories during guarded macOS sync. The swap test verifies that a scan continues to read its original directory. A separate local peer imported a capture, its verified attachment, a Space and an Area. The Rust suite passed 163 tests and strict Clippy passed. The 12,001-capture debug exchange passed separately. Same-path channel reuse and physical iCloud checks remain open. [Replica evidence](docs/qa/sync-folder-identity.md#guarded-replica-reads-after-preview-25)
+
+## Smart Spaces
+
+Both native apps saved a search as a Smart Space, restored its criteria after leaving the view, and offered Save or Revert after an edit. Scrollable combined a query with an Area and returned the newly captured match after navigation. The Rust suite passed 165 tests and strict Clippy passed. Schema 18 stores Smart Spaces in the local vault and its backups. Local replica exchange copies captures independently of view definitions. More reference filters and sidebar appearance remain open. **38/52 fixed checks pass (73%)**. [Smart Space comparison](docs/qa/smart-spaces.md)

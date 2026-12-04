@@ -47,6 +47,7 @@ mod organization;
 mod reader_articles;
 mod replica;
 mod resurf_import;
+mod smart_views;
 mod social_post;
 mod stacks;
 mod submissions;
@@ -193,7 +194,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 17 {
+        if version(&db)? < 18 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -246,10 +247,13 @@ impl Store {
             if version(&tx)? == 16 {
                 tx.execute_batch(include_str!("store_v17.sql"))?;
             }
+            if version(&tx)? == 17 {
+                tx.execute_batch(include_str!("store_v18.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 17, "unsupported vault schema version {version}");
+        ensure!(version == 18, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -313,6 +317,10 @@ impl Store {
             "semantic_documents" => self.semantic_documents(args),
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_page" => self.library_page(args),
+            "smart_views" => self.smart_views(),
+            "add_smart_view" | "update_smart_view" | "delete_smart_view" => {
+                self.write_smart_view(op, args)
+            }
             "authors" | "capture_authors" | "add_author" | "link_author" | "unlink_author" => {
                 self.author_operation(op, args)
             }
@@ -765,7 +773,7 @@ impl Store {
         let empty = serde_json::json!({});
         let page = serde_json::json!({"items":items, "total":self.filtered_count(args)?,
             "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
-            "counts":self.call("scope_counts", &empty)?});
+            "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?});
         tx.commit()?;
         Ok(page)
     }

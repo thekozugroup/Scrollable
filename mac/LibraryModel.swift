@@ -139,6 +139,7 @@ final class LibraryModel: ObservableObject {
     @Published var items: [Capture] = []
     @Published var spaces: [String] = []
     @Published var spaceRows: [SpaceAppearance] = []
+    @Published private(set) var smartSpaces: [SmartSpace] = []
     var spaceAppearance: [String: SpaceAppearance] {
         Dictionary(spaceRows.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -166,12 +167,17 @@ final class LibraryModel: ObservableObject {
     }
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
+    @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
     @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
     @Published var source: String? { didSet { if oldValue != source { scheduleRefresh() } } }
     @Published var pinnedOnly = false { didSet { if oldValue != pinnedOnly { scheduleRefresh() } } }
     @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
-    @Published var createdSince: Int? { didSet { if oldValue != createdSince { scheduleRefresh() } } }
+    @Published var createdDays: Int? { didSet { if oldValue != createdDays { scheduleRefresh() } } }
+    private var createdSince: Int? { createdDays.flatMap { days in
+        Calendar.current.date(byAdding: .day, value: -days, to: Date())
+            .map { Int($0.timeIntervalSince1970) }
+    } }
     @Published private var browseSort: LibrarySort = .newest
     @Published private var searchSort: LibrarySort?
     @Published private var browseShuffleSeed = 0
@@ -252,6 +258,7 @@ final class LibraryModel: ObservableObject {
     private let pageSize = 60
     private var reload: Task<Void, Never>?
     private var nextOffset = 0
+    private var pageCreatedSince: Int?
     private(set) var generation = 0
     private var meaningIDs: [String] = []
     private var reminderTimer: Timer?
@@ -289,8 +296,8 @@ final class LibraryModel: ObservableObject {
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
-        scope = "all"; query = ""; space = nil; tag = nil; kind = nil; preference = nil; createdSince = nil; source = nil; pinnedOnly = false
-        items = []; spaces = []; spaceRows = []; tags = []; areas = []
+        scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil; pinnedOnly = false
+        items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
         scopeCounts = [:]; totalCount = 0
         refresh()
     }
@@ -336,18 +343,20 @@ final class LibraryModel: ObservableObject {
         filter["query"] = query.isEmpty ? nil : query
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
         filter["space"] = space
+        filter["area"] = area
         filter["tag"] = tag
         filter["kind"] = kind
         filter["source"] = source
         filter["pinned"] = pinnedOnly ? "true" : nil
         filter["preference"] = preference
-        filter["created_since"] = createdSince.map(String.init)
+        filter["created_days"] = createdDays.map(String.init)
         return filter
     }
 
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
         args.removeValue(forKey: "library_meaning")
+        args.removeValue(forKey: "created_days")
         if !meaningIDs.isEmpty { args["meaning_ids"] = meaningIDs }
         args["seed"] = shuffleSeed
         args["pinned"] = pinnedOnly ? true : nil
@@ -358,6 +367,7 @@ final class LibraryModel: ObservableObject {
     private func fetchPage(number: Int, append: Bool) async {
         let target = vault
         var args = captureArguments
+        if append { args["created_since"] = pageCreatedSince }
         args["limit"] = pageSize
         args["offset"] = append ? nextOffset : 0
         do {
@@ -379,6 +389,7 @@ final class LibraryModel: ObservableObject {
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
                 meaningIDs = args["meaning_ids"] as? [String] ?? []
+                pageCreatedSince = args["created_since"] as? Int
                 items = page.items
                 nextOffset = items.count
                 hasMore = nextOffset < page.total
@@ -387,6 +398,7 @@ final class LibraryModel: ObservableObject {
                 tags = page.tags
                 areas = page.areas
                 spaceRows = page.spaces
+                smartSpaces = page.smart_views ?? []
                 spaces = page.spaces.map(\.name)
             }
         } catch {
@@ -561,10 +573,34 @@ final class LibraryModel: ObservableObject {
     private struct LibraryPage: Decodable {
         let items: [Capture]
         let spaces: [SpaceAppearance]
+        let smart_views: [SmartSpace]?
         let tags: [String]
         let areas: [String]
         let counts: [String: Int]
         let total: Int
+    }
+
+    func saveSmartSpace(_ id: String?, name: String, filters: SmartSpace.Filters) async throws -> SmartSpace? {
+        let target = vault, library = spaceDragLibrary
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(filters))
+        var fields: [String: Any] = ["name": name, "filters": encoded]
+        fields["id"] = id
+        let data = try await VaultRPC.call(id == nil ? "add_smart_view" : "update_smart_view", fields, vault: target)
+        guard library == spaceDragLibrary else { return nil }
+        let row = try JSONDecoder().decode(SmartSpace.self, from: data)
+        if let index = smartSpaces.firstIndex(where: { $0.id == row.id }) { smartSpaces[index] = row }
+        else { smartSpaces.append(row) }
+        refresh()
+        return row
+    }
+
+    func deleteSmartSpace(_ id: String) async throws {
+        let target = vault, library = spaceDragLibrary
+        _ = try await VaultRPC.call("delete_smart_view", ["id": id], vault: target)
+        if library == spaceDragLibrary {
+            smartSpaces.removeAll { $0.id == id }
+            refresh()
+        }
     }
 
     func addArea(_ name: String) { change("add_area", ["name": name]) }

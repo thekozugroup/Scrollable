@@ -1,0 +1,121 @@
+use anyhow::Result;
+use scrollable::Store;
+use serde_json::json;
+
+#[test]
+fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let empty = json!({});
+    let store = Store::open(&vault)?;
+    let capture = store.call(
+        "save",
+        &json!({"title":"Original","body":"saved before migration"}),
+    )?;
+    drop(store);
+
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    db.execute_batch("DROP TABLE smart_views; PRAGMA user_version = 17;")?;
+    drop(db);
+    let store = Store::open(&vault)?;
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
+        18
+    );
+    assert_eq!(
+        store.call("read", &json!({"id":capture["id"]}))?["title"],
+        "Original"
+    );
+    assert_eq!(store.call("smart_views", &empty)?, json!([]));
+
+    let filters = json!({"scope":"all","query":"probe","kind":"note","space":"missing-space",
+        "tag":"test","area":"Research","preference":"like","source":"youtube","pinned":false,
+        "created_days":7});
+    let view = store.call(
+        "add_smart_view",
+        &json!({"name":"  Saved Search  ","filters":filters}),
+    )?;
+    let id = view["id"].as_str().unwrap();
+    assert_eq!(
+        view,
+        json!({"id":id,"name":"Saved Search","filters":filters})
+    );
+    assert_eq!(id.len(), 36);
+    assert_eq!(&id[14..15], "4");
+    assert!(matches!(&id[19..20], "8" | "9" | "a" | "b"));
+    let renamed = store.call("update_smart_view", &json!({"id":id,"name":"Renamed"}))?;
+    assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
+    let cleared = store.call("update_smart_view", &json!({"id":id,"filters":{}}))?;
+    assert_eq!(cleared, json!({"id":id,"name":"Renamed","filters":{}}));
+    drop(store);
+
+    let store = Store::open(&vault)?;
+    assert_eq!(
+        store.call("library_page", &json!({"query":"no matches"}))?["smart_views"],
+        json!([cleared])
+    );
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    assert_eq!(
+        Store::open(&backup)?.call("smart_views", &empty)?,
+        json!([cleared])
+    );
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared)?;
+    store.call("sync", &json!({"path":shared}))?;
+    let peer = Store::open(&root.path().join("peer"))?;
+    peer.call("sync", &json!({"path":shared}))?;
+    assert_eq!(peer.call("count", &empty)?, 1);
+    assert_eq!(peer.call("smart_views", &empty)?, json!([]));
+    assert_eq!(store.call("delete_smart_view", &json!({"id":id}))?, cleared);
+    assert_eq!(store.call("smart_views", &empty)?, json!([]));
+    Ok(())
+}
+
+#[test]
+fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let view = store.call("add_smart_view", &json!({"name":"Original","filters":{}}))?;
+    for filters in [
+        json!([]),
+        json!({"created_since":1}),
+        json!({"limit":10}),
+        json!({"scope":"unknown"}),
+        json!({"preference":"unknown"}),
+        json!({"source":"unknown"}),
+        json!({"kind":1}),
+        json!({"pinned":"yes"}),
+        json!({"tag":null}),
+        json!({"query":"\0"}),
+        json!({"query":"x".repeat(4097)}),
+        json!({"created_days":0}),
+        json!({"created_days":1.5}),
+        json!({"created_days":i64::MAX}),
+    ] {
+        assert!(
+            store
+                .call(
+                    "update_smart_view",
+                    &json!({"id":view["id"],"name":"Changed","filters":filters})
+                )
+                .is_err(),
+            "{filters}"
+        );
+    }
+    for args in [
+        json!({"name":" \t ","filters":{}}),
+        json!({"name":"No filters"}),
+    ] {
+        assert!(store.call("add_smart_view", &args).is_err());
+    }
+    assert!(store
+        .call("update_smart_view", &json!({"name":"Missing ID"}))
+        .is_err());
+    assert!(store
+        .call("delete_smart_view", &json!({"id":"missing"}))
+        .is_err());
+    assert_eq!(store.call("smart_views", &json!({}))?, json!([view]));
+    Ok(())
+}

@@ -41,6 +41,11 @@ struct LibraryView: View {
     @State private var peeking = false
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
+    @State private var smartSpaceToDelete: SmartSpace?
+    @State private var smartSpaceEditor: SmartSpaceEditor.Draft?
+    @State private var smartSpaceSave: SmartSpaceEditor.Draft?
+    @State private var smartSpaceID: String?
+    @State private var previousSmartFilters: SmartSpace.Filters?
     @State private var areaToDelete: String?
     @State private var agentSelection: AgentSelection?
     @State private var selection: String?
@@ -59,7 +64,6 @@ struct LibraryView: View {
     @State private var bulkBusy = false
     @State private var newTagIDs: [String] = []
     @State private var newTag = ""
-    @State private var dateFilter: Int?
     @State private var aiCapture: Capture?
     @State private var inboxPreviewVisible = true
     @State private var inspectorVisible: Bool
@@ -84,10 +88,12 @@ struct LibraryView: View {
         var space: String?
         var tag: String?
         var directory: Directory?
+        var smartSpaceID: String?
     }
 
     private var destination: Destination {
-        Destination(scope: model.scope, space: model.space, tag: model.tag, directory: directory)
+        if let smartSpaceID { return Destination(smartSpaceID: smartSpaceID) }
+        return Destination(scope: model.scope, space: model.space, tag: model.tag, directory: directory)
     }
 
     private var selected: Capture? {
@@ -97,7 +103,7 @@ struct LibraryView: View {
 
     private var showStacks: Bool {
         model.scope == "all" && model.tag == nil && model.query.isEmpty
-            && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
+            && !hasCaptureFilters
     }
 
     private struct StackDetail: Decodable, Identifiable {
@@ -148,7 +154,8 @@ struct LibraryView: View {
 
     private var layout: Binding<LibraryLayout> {
         let viewKey: String
-        if let space = model.space { viewKey = "space:" + space }
+        if let smartSpaceID { viewKey = "smart-space:" + smartSpaceID }
+        else if let space = model.space { viewKey = "space:" + space }
         else if let tag = model.tag { viewKey = "tag:" + tag }
         else { viewKey = "scope:" + model.scope }
         return Binding {
@@ -163,6 +170,7 @@ struct LibraryView: View {
 
     private var title: String {
         if directory == .spaces { return "Spaces" }
+        if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) { return view.name }
         if let tag = model.tag { return "#\(tag)" }
         if let space = model.space { return model.spaceLabel(space) }
         switch model.scope {
@@ -418,6 +426,29 @@ struct LibraryView: View {
         } message: { space in
             Text("Delete “\(model.spaceLabel(space))” and remove it from its captures?")
         }
+        .sheet(item: $smartSpaceEditor) { draft in
+            SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
+        }
+        .confirmationDialog("Delete Smart Space?", isPresented: Binding(
+            get: { smartSpaceToDelete != nil }, set: { if !$0 { smartSpaceToDelete = nil } }
+        ), titleVisibility: .visible, presenting: smartSpaceToDelete) { view in
+            Button("Delete Smart Space", role: .destructive) {
+                let library = model.spaceDragLibrary
+                Task {
+                    do {
+                        try await model.deleteSmartSpace(view.id)
+                        guard model.spaceDragLibrary == library else { return }
+                        backStack.removeAll { $0.smartSpaceID == view.id }
+                        forwardStack.removeAll { $0.smartSpaceID == view.id }
+                        if smartSpaceID == view.id { show(Destination()) }
+                    } catch {
+                        if model.spaceDragLibrary == library { model.error = error.localizedDescription }
+                    }
+                }
+            }
+        } message: { view in
+            Text("Delete the saved view “\(view.name)”? Its captures stay in the library.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { notification in
             if let fields = notification.object as? [String: String] {
                 newCapture(prefill: fields)
@@ -457,8 +488,9 @@ struct LibraryView: View {
             }
             model.query = ""
             model.kind = nil
+            model.area = nil
             model.preference = nil
-            model.createdSince = nil
+            model.createdDays = nil
             model.source = nil
             model.pinnedOnly = false
             inboxPreviewVisible = true
@@ -500,6 +532,11 @@ struct LibraryView: View {
             reader = nil
             newTagIDs = []
             showingTagBrowser = false
+            smartSpaceID = nil
+            previousSmartFilters = nil
+            smartSpaceEditor = nil
+            smartSpaceSave = nil
+            smartSpaceToDelete = nil
             selectOnly(nil)
             directory = nil
             backStack.removeAll()
@@ -510,20 +547,21 @@ struct LibraryView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                destination("Library", icon: "square.stack", active: directory == nil && model.scope == "all" && model.space == nil && model.tag == nil, count: model.scopeCounts["all"]) { navigate("all") }
-                destination("Inbox", icon: "tray", active: isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
-                destination("Starred", icon: "bookmark.fill", active: model.scope == "favorites", count: model.scopeCounts["favorites"]) { navigate("favorites") }
-                destination("Tags", icon: "tag.fill", active: showingTagBrowser || model.tag != nil) {
+                destination("Library", icon: "square.stack", active: smartSpaceID == nil && directory == nil && model.scope == "all" && model.space == nil && model.tag == nil, count: model.scopeCounts["all"]) { navigate("all") }
+                destination("Inbox", icon: "tray", active: smartSpaceID == nil && isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
+                destination("Starred", icon: "bookmark.fill", active: smartSpaceID == nil && model.scope == "favorites", count: model.scopeCounts["favorites"]) { navigate("favorites") }
+                destination("Tags", icon: "tag.fill", active: showingTagBrowser || (smartSpaceID == nil && model.tag != nil)) {
                     showingTagBrowser.toggle()
                 }
                 .popover(isPresented: $showingTagBrowser, arrowEdge: .trailing) { tagBrowser }
-                destination("Trash", icon: "trash", active: model.scope == "trash", count: model.scopeCounts["trash"]) { navigate("trash") }
+                destination("Trash", icon: "trash", active: smartSpaceID == nil && model.scope == "trash", count: model.scopeCounts["trash"]) { navigate("trash") }
 
                 HStack {
                     Text("Spaces")
                     Spacer()
                     Menu {
                         Button("New Space") { editName(.space) }
+                        Button("New Smart Space") { editSmartSpace() }
                         Button("New Area") { editName(.area) }
                     } label: {
                         Label("Add Space or Area", systemImage: "plus")
@@ -537,7 +575,7 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
                 .padding(.top, 18)
-                if model.spaces.isEmpty && model.areas.isEmpty {
+                if model.spaces.isEmpty && model.smartSpaces.isEmpty && model.areas.isEmpty {
                     VStack(spacing: 10) {
                         Text("No spaces yet").foregroundStyle(.secondary)
                         Button { editName(.space) } label: { Label("New Space", systemImage: "plus") }
@@ -549,6 +587,9 @@ struct LibraryView: View {
                 }
                 ForEach(model.spaceRows.filter { $0.area == nil }, id: \.selector) { space in
                     spaceRow(space, sidebar: true)
+                }
+                ForEach(model.smartSpaces) { view in
+                    smartSpaceRow(view)
                 }
                 ForEach(model.areas, id: \.self) { area in
                     DisclosureGroup(isExpanded: Binding(
@@ -761,7 +802,9 @@ struct LibraryView: View {
 
     private func applyTag(_ tag: String?) {
         showingTagBrowser = false
-        if directory == .spaces {
+        if smartSpaceID != nil {
+            model.tag = tag
+        } else if directory == .spaces {
             navigate("all", tag: tag)
         } else {
             navigate(model.scope, space: model.space, tag: tag)
@@ -812,15 +855,16 @@ struct LibraryView: View {
         }
     }
 
-    private func navigate(_ scope: String, space: String? = nil, tag: String? = nil, directory: Directory? = nil) {
-        let next = Destination(scope: scope, space: space, tag: tag, directory: directory)
+    private func navigate(_ scope: String, space: String? = nil, tag: String? = nil, directory: Directory? = nil,
+                          smartSpaceID: String? = nil, saved: SmartSpace? = nil) {
+        let next = Destination(scope: scope, space: space, tag: tag, directory: directory, smartSpaceID: smartSpaceID)
         guard next != destination else { return }
         backStack.append(destination)
         forwardStack.removeAll()
-        show(next)
+        show(next, saved: saved)
     }
 
-    private func show(_ next: Destination) {
+    private func show(_ next: Destination, saved: SmartSpace? = nil) {
         if next != destination {
             openStack = nil
             model.resetSortForNavigation()
@@ -830,10 +874,61 @@ struct LibraryView: View {
         inboxPreviewVisible = true
         showingTagBrowser = false
         directory = next.directory
+        if let id = next.smartSpaceID, let view = saved ?? model.smartSpaces.first(where: { $0.id == id }) {
+            if smartSpaceID == nil { previousSmartFilters = smartFilters }
+            smartSpaceID = id
+            applySmartFilters(view.filters)
+            return
+        }
+        smartSpaceID = nil
+        if let saved = previousSmartFilters {
+            previousSmartFilters = nil
+            applySmartFilters(saved)
+        }
         model.scope = next.scope
         model.space = next.space
         model.tag = next.tag
         if !searchFocused { resultsFocused = next.directory == nil }
+    }
+
+    private var smartFilters: SmartSpace.Filters {
+        SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
+                           kind: model.kind, space: model.space, tag: model.tag, area: model.area,
+                           preference: model.preference, source: model.source,
+                           pinned: model.pinnedOnly ? true : nil, created_days: model.createdDays)
+    }
+
+    private func applySmartFilters(_ filters: SmartSpace.Filters) {
+        model.scope = filters.scope ?? "all"
+        model.space = filters.space
+        model.tag = filters.tag
+        model.query = filters.query ?? ""
+        model.kind = filters.kind
+        model.area = filters.area
+        model.preference = filters.preference
+        model.source = filters.source
+        model.pinnedOnly = filters.pinned ?? false
+        model.createdDays = filters.created_days
+        showingSearch = !model.query.isEmpty
+    }
+
+    private func editSmartSpace(_ view: SmartSpace? = nil) {
+        smartSpaceEditor = SmartSpaceEditor.Draft(viewID: view?.id, name: view?.name ?? "", filters: view?.filters ?? smartFilters)
+    }
+
+    private func showSavedSmartSpace(_ view: SmartSpace) {
+        if smartSpaceID != view.id { navigate("all", smartSpaceID: view.id, saved: view) }
+        else { applySmartFilters(view.filters) }
+    }
+
+    private func smartSpaceRow(_ view: SmartSpace) -> some View {
+        destination(view.name, icon: "line.3.horizontal.decrease.circle", active: smartSpaceID == view.id) {
+            navigate("all", smartSpaceID: view.id, saved: view)
+        }
+        .contextMenu {
+            Button("Edit Smart Space…") { editSmartSpace(view) }
+            Button("Delete Smart Space…", role: .destructive) { smartSpaceToDelete = view }
+        }
     }
 
     private var goActions: LibraryGoActions {
@@ -931,9 +1026,40 @@ struct LibraryView: View {
             if showingSearch || !model.query.isEmpty {
                 searchField
             }
+            if directory == nil { smartSpaceActions }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, showingSearch || !model.query.isEmpty ? 8 : 0)
+    }
+
+    @ViewBuilder private var smartSpaceActions: some View {
+        if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
+            if view.filters.normalized != smartFilters.normalized {
+                HStack {
+                    Spacer()
+                    Button("Revert") { applySmartFilters(view.filters) }
+                    Button("Save") {
+                        let filters = smartFilters.normalized, library = model.spaceDragLibrary
+                        Task {
+                            do { _ = try await model.saveSmartSpace(view.id, name: view.name, filters: filters) }
+                            catch { if library == model.spaceDragLibrary { model.error = error.localizedDescription } }
+                        }
+                    }
+                }
+                .padding(.bottom, 6)
+            }
+        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+            HStack {
+                Spacer()
+                Button("Save as Smart Space…") {
+                    smartSpaceSave = SmartSpaceEditor.Draft(viewID: nil, name: "", filters: smartFilters)
+                }
+                .popover(item: $smartSpaceSave) { draft in
+                    SmartSpaceEditor(draft: draft, model: model, nameOnly: true, onSave: showSavedSmartSpace)
+                }
+            }
+            .padding(.bottom, 6)
+        }
     }
 
     private var heading: some View {
@@ -1047,43 +1173,48 @@ struct LibraryView: View {
                 Text("Any Preference").tag(nil as String?)
                 ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
-            Picker("Saved", selection: Binding(
-                get: { model.createdSince == nil ? nil : dateFilter },
-                set: { days in
-                    dateFilter = days
-                    model.createdSince = days.flatMap {
-                        Calendar.current.date(byAdding: .day, value: -$0, to: Date())
-                    }.map { Int($0.timeIntervalSince1970) }
-                }
-            )) {
+            Picker("Saved", selection: $model.createdDays) {
                 Text("Any Date").tag(nil as Int?)
                 Text("Last 7 Days").tag(Optional(7))
                 Text("Last 30 Days").tag(Optional(30))
                 Text("Last 365 Days").tag(Optional(365))
+            }
+            Picker("Area", selection: $model.area) {
+                Text("Any Area").tag(nil as String?)
+                ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
             }
             Picker("Source", selection: $model.source) {
                 Text("Any Source").tag(nil as String?)
                 Text("YouTube").tag(Optional("youtube"))
             }
             Toggle("Pinned Only", isOn: $model.pinnedOnly)
-            if model.kind != nil || model.preference != nil || model.createdSince != nil || model.source != nil || model.pinnedOnly {
+            if hasCaptureFilters {
                 Button("Clear Filters") {
                     model.kind = nil
+                    model.area = nil
                     model.preference = nil
-                    dateFilter = nil
-                    model.createdSince = nil
+                    model.createdDays = nil
                     model.source = nil
                     model.pinnedOnly = false
                 }
             }
+            if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
+                Button("Edit Smart Space…") { editSmartSpace(view) }
+            } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || model.tag != nil {
+                Button("Save as Smart Space…") { editSmartSpace() }
+            }
         } label: {
-            Label("Filters", systemImage: model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
+            Label("Filters", systemImage: !hasCaptureFilters
                   ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .labelStyle(.iconOnly)
         .help("Filter Captures")
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    private var hasCaptureFilters: Bool {
+        model.kind != nil || model.area != nil || model.preference != nil || model.createdDays != nil || model.source != nil || model.pinnedOnly
     }
 
     private var displayBar: some View {
@@ -1317,10 +1448,10 @@ struct LibraryView: View {
     }
 
     private var emptyResults: some View {
-        let unfilteredLibrary = model.scope == "all" && model.space == nil && model.tag == nil
-            && model.query.isEmpty && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
+        let unfilteredLibrary = smartSpaceID == nil && model.scope == "all" && model.space == nil && model.tag == nil
+            && model.query.isEmpty && !hasCaptureFilters
         let starred = model.scope == "favorites" && model.query.isEmpty
-            && model.kind == nil && model.preference == nil && model.createdSince == nil && model.source == nil && !model.pinnedOnly
+            && !hasCaptureFilters
         return VStack(spacing: 8) {
             Image(systemName: starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
                 .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
