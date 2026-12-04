@@ -1196,15 +1196,8 @@ fn execute_compat(
             };
             let mut capture = capture_output(capture, false);
             if public_update {
-                let mut source = Map::new();
-                for (stored, public) in [("url", "url"), ("source_app", "app")] {
-                    if let Some(value) = capture[stored].as_str() {
-                        source.insert(public.into(), json!(value));
-                    }
-                }
-                if !source.is_empty() {
-                    capture["source"] = Value::Object(source);
-                }
+                let receipt = cli_find::SourceDates::open(&vault)?.for_capture(&positional[0])?;
+                cli_find::add_source_fields(capture.as_object_mut().unwrap(), receipt.as_ref());
                 if let Some(attribution) = capture["attribution"].as_str() {
                     capture["quoteAttribution"] = json!(attribution);
                 }

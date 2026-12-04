@@ -1101,6 +1101,7 @@ fn find_matches_and_updates_capture_source_metadata() {
         .unwrap();
     assert_eq!(found_capture["version"], version);
     assert_eq!(found_capture["source"]["kind"], "url");
+    assert_eq!(found_capture["source"]["domain"], "example.invalid");
     assert_eq!(found_capture["source"]["app"], "magentaeditor");
     assert_eq!(
         found_capture["source"]["url"],

@@ -210,9 +210,13 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let body = b"# Original note\n";
     fs::write(folder.join("note.md"), body)?;
     let time = "2026-12-03T20:50:37.585Z";
+    let origin = json!({"application":"Synthetic Studio","channel":"automation"});
+    let source_metadata = json!({"origin":origin,"contexts":[{"url":"https://example.invalid/design","origin":origin}],
+        "fields":{"description":{"value":"Separate summary","owner":"supplied"}},"attributions":[]});
     let row = json!({
         "schemaVersion":1,"id":"cap_A","type":"note","title":"Origin","description":"Separate summary","userNote":"QA receipt annotation","createdAt":time,"updatedAt":"2026-12-03T15:50:42.987-05:00",
-        "lastOpenedAt":time,"source":{"app":"Synthetic Studio","url":"https://example.invalid/design"},
+        "lastOpenedAt":time,"deviceName":"Fixture Mac",
+        "source":{"app":"Synthetic Studio","url":"https://example.invalid/design","kind":"url","metadata":source_metadata},
         "state":{"archivedAt":time,"pinnedAt":time,"deletedAt":time},
         "organization":{"spaceIds":["space_A","space_B"],"primarySpaceId":"space_B","tags":["qa"]},
         "content":{"notePath":"note.md"},
@@ -234,7 +238,21 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let collision2 = fixture.join("Library/2026/12/cap_C");
     fs::create_dir_all(&collision2)?;
 
-    let store = Store::open(&root.path().join("destination"))?;
+    let destination = root.path().join("destination");
+    let store = Store::open(&destination)?;
+    let get = |vault: &Path| -> Result<Value> {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["capture", "get", "cap_A", "--json", "--vault"])
+            .arg(vault)
+            .output()?;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let mut response: Value = serde_json::from_slice(&result.stdout)?;
+        Ok(response["data"]["items"][0]["capture"].take())
+    };
     let args = json!({"path":fixture});
     let preview = store.call("resurf_preview", &args)?;
     assert_eq!(preview["valid"], 1);
@@ -263,10 +281,39 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(annotations[1]["quote"], "Original note");
     assert!(annotations[1]["start"].is_null());
 
-    let local = store.call("update", &json!({"id":"cap_A","title":"Keep edit"}))?;
+    let summary = get(&destination)?;
+    assert_eq!(summary["source"]["domain"], "example.invalid");
+    assert_eq!(summary["source"]["metadata"], source_metadata);
+    assert_eq!(summary["deviceName"], "Fixture Mac");
+    let local = store.call("agent_update",
+        &json!({"id":"cap_A","title":"Keep edit","url":"https://NEW.invalid:9443/a","source_app":"Edited Studio"}))?;
     assert!(local["updated_at"].as_i64() > imported["updated_at"].as_i64());
+    let overwritten = get(&destination)?;
+    assert_eq!(overwritten["source"]["domain"], "NEW.invalid");
+    assert_eq!(overwritten["source"]["app"], "Edited Studio");
+    assert_eq!(overwritten["source"]["metadata"], source_metadata);
+    store.call(
+        "agent_update",
+        &json!({"id":"cap_A","url":null,"source_app":null}),
+    )?;
+    let cleared = get(&destination)?;
+    let receipt = rusqlite::Connection::open(destination.join("scrollable.sqlite3"))?;
+    receipt.execute("UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.sourceSnapshot') WHERE capture_id = 'cap_A'", [])?;
+    assert_eq!(store.call("resurf_preview", &args)?["skipped"], 1);
+    assert!(get(&destination)?["deviceName"].is_null());
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
-    assert_eq!(store.call("read", &json!({"id":"cap_A"}))?, local);
+    let current = get(&destination)?;
+    assert_eq!(current["version"], cleared["version"]);
+    assert_eq!(current["source"]["kind"], "manual");
+    assert!(current["source"]["url"].is_null());
+    assert!(current["source"]["app"].is_null());
+    assert!(current["source"]["domain"].is_null());
+    assert_eq!(current["source"]["metadata"], source_metadata);
+    assert_eq!(current["deviceName"], "Fixture Mac");
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    assert_eq!(get(&backup)?["source"], current["source"]);
+    let local = store.call("read", &json!({"id":"cap_A"}))?;
     let mut changed = row.clone();
     changed["title"] = json!("Changed source");
     write_json(&path, &changed)?;

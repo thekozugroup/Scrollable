@@ -2,6 +2,7 @@
 use super::{reader_articles::ReaderArticle, *};
 use chrono::DateTime;
 use rusqlite::OptionalExtension;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
@@ -35,7 +36,7 @@ struct Record {
     legacy_fingerprint: String,
     fingerprint_without_text: String,
     fingerprint: String,
-    source_dates: String,
+    source_receipt: Value,
     comments: Vec<ImportedAnnotation>,
 }
 
@@ -91,7 +92,10 @@ impl Store {
                 ensure!(paths.len() == 1, "duplicate capture identity in source");
                 let directory = confined(&library, paths[0].strip_prefix(&library)?, true)?;
                 let record = parse_record(&directory, &id, &spaces)?;
-                if check_identity(&self.db, vault_id, &record)? {
+                if let Some(missing_snapshot) = check_identity(&self.db, vault_id, &record)? {
+                    if !preview && missing_snapshot {
+                        backfill_source_snapshot(&self.db, vault_id, &record)?;
+                    }
                     return Ok(None);
                 }
                 for (id, label) in &record.memberships {
@@ -199,7 +203,11 @@ impl Store {
             files.push((role.to_owned(), file, original_name));
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        if check_identity(&tx, vault, &record)? {
+        if let Some(missing_snapshot) = check_identity(&tx, vault, &record)? {
+            if missing_snapshot {
+                backfill_source_snapshot(&tx, vault, &record)?;
+            }
+            tx.commit()?;
             return Ok(false);
         }
         let mut space_ids = Vec::with_capacity(record.memberships.len());
@@ -255,7 +263,7 @@ impl Store {
                 record.id,
                 record.id,
                 record.fingerprint,
-                record.source_dates
+                record.source_receipt.to_string()
             ],
         )?;
         tx.commit()?;
@@ -269,16 +277,17 @@ impl Store {
     }
 }
 
-// True means this exact source capture was previously imported.
-fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool> {
-    let previous: Option<String> = db
+// A matching receipt reports whether it predates the source snapshot.
+fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Option<bool>> {
+    let previous: Option<(String, bool)> = db
         .query_row(
-            "SELECT fingerprint FROM resurf_imports WHERE vault_id = ? AND source_id = ?",
+            "SELECT fingerprint, json_type(source_dates, '$.sourceSnapshot') IS NULL
+             FROM resurf_imports WHERE vault_id = ? AND source_id = ?",
             params![vault, record.id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    if let Some(previous) = previous {
+    if let Some((previous, missing_snapshot)) = previous {
         ensure!(
             previous == record.fingerprint
                 || previous == record.fingerprint_before_link_images
@@ -286,7 +295,7 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool>
                 || previous == record.legacy_fingerprint,
             "source record changed after import; existing capture preserved"
         );
-        return Ok(true);
+        return Ok(Some(missing_snapshot));
     }
     let exists: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM captures WHERE id = ?)",
@@ -294,7 +303,60 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool>
         |row| row.get(0),
     )?;
     ensure!(!exists, "capture identity already exists in destination");
-    Ok(false)
+    Ok(None)
+}
+
+fn backfill_source_snapshot(db: &Connection, vault: &str, record: &Record) -> Result<()> {
+    db.execute(
+        "UPDATE resurf_imports
+         SET source_dates = json_set(source_dates, '$.sourceSnapshot', json(?1))
+         WHERE vault_id = ?2 AND source_id = ?3
+           AND json_type(source_dates, '$.sourceSnapshot') IS NULL
+           AND fingerprint IN (?4, ?5, ?6, ?7)",
+        params![
+            record.source_receipt["sourceSnapshot"].to_string(),
+            vault,
+            record.id,
+            record.fingerprint,
+            record.fingerprint_before_link_images,
+            record.fingerprint_without_text,
+            record.legacy_fingerprint,
+        ],
+    )?;
+    Ok(())
+}
+
+fn source_snapshot(data: &Value) -> Value {
+    let mut snapshot = Fields::new();
+    let source = &data["source"];
+    for (value, key) in [
+        (&source["kind"], "kind"),
+        (&source["fileName"], "fileName"),
+        (&data["deviceName"], "deviceName"),
+    ] {
+        if let Some(text) = value
+            .as_str()
+            .filter(|text| !text.is_empty() && text.len() <= 1024)
+        {
+            snapshot.insert(key.into(), json!(text));
+        }
+    }
+    let mut metadata = Fields::new();
+    for (key, shape) in [
+        ("origin", Value::is_object as fn(&Value) -> bool),
+        ("contexts", Value::is_array),
+        ("fields", Value::is_object),
+        ("attributions", Value::is_array),
+    ] {
+        let value = &source["metadata"][key];
+        if shape(value) && value.to_string().len() <= 8 * 1024 {
+            metadata.insert(key.into(), value.clone());
+        }
+    }
+    if !metadata.is_empty() {
+        snapshot.insert("metadata".into(), Value::Object(metadata));
+    }
+    Value::Object(snapshot)
 }
 
 fn parse_record(
@@ -783,10 +845,8 @@ fn parse_record(
             Sha256::digest(serde_json::to_vec(&(&fingerprint, hashes))?)
         );
     }
-    let source_dates =
-        serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
-        "state":data["state"]})
-        .to_string();
+    let source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
+        "state":data["state"],"sourceSnapshot":source_snapshot(&data)});
     Ok(Record {
         id: id.to_owned(),
         created: created.timestamp(),
@@ -797,7 +857,7 @@ fn parse_record(
         primary,
         asset_hash,
         comments,
-        source_dates,
+        source_receipt,
         thumbnail,
         colors,
         text,

@@ -279,21 +279,7 @@ fn summary_with_annotations(
     let author_ids = dates.author_ids(id)?;
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
-    let mut source = Map::new();
-    if fields["url"]
-        .as_str()
-        .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"))
-    {
-        source.insert("kind".into(), json!("url"));
-    }
-    for (from, to) in [("url", "url"), ("source_app", "app")] {
-        if let Some(value) = fields.get(from).and_then(Value::as_str) {
-            source.insert(to.into(), json!(value));
-        }
-    }
-    if !source.is_empty() {
-        fields.insert("source".into(), Value::Object(source));
-    }
+    add_source_fields(fields, original.as_ref());
     if let Some(original) = original {
         for (source, target) in [("createdAt", "createdAt"), ("updatedAt", "sourceUpdatedAt")] {
             if let Some(date) = original[source]
@@ -315,6 +301,89 @@ fn summary_with_annotations(
     fields.insert("authorIds".into(), json!(author_ids));
     fields.retain(|_, value| !value.is_null());
     Ok(capture)
+}
+
+pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option<&Value>) {
+    let snapshot = receipt.map_or(&Value::Null, |receipt| &receipt["sourceSnapshot"]);
+    let mut source = Map::new();
+    let mut url_kind = false;
+    if let Some(url) = fields
+        .get("url")
+        .and_then(Value::as_str)
+        .filter(|url| !url.is_empty())
+    {
+        source.insert("url".into(), json!(url));
+        if let Some((scheme, _)) = url.split_once("://") {
+            url_kind = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+        }
+        if url_kind {
+            if let Some(host) = source_host(url) {
+                source.insert("domain".into(), json!(host));
+            }
+        }
+    }
+    if let Some(app) = fields
+        .get("source_app")
+        .and_then(Value::as_str)
+        .filter(|app| !app.is_empty())
+    {
+        source.insert("app".into(), json!(app));
+    }
+    let original_kind = snapshot["kind"].as_str();
+    let kind = match original_kind {
+        Some(kind) if !matches!(kind, "manual" | "url") => Some(kind),
+        _ if url_kind || (original_kind == Some("url") && source.contains_key("app")) => {
+            Some("url")
+        }
+        Some(_) => Some("manual"),
+        None if source.contains_key("app") => Some("manual"),
+        None => None,
+    };
+    if let Some(kind) = kind {
+        source.insert("kind".into(), json!(kind));
+    }
+    for key in ["fileName", "metadata"] {
+        if !snapshot[key].is_null() {
+            source.insert(key.into(), snapshot[key].clone());
+        }
+    }
+    if !source.is_empty() {
+        fields.insert("source".into(), Value::Object(source));
+    }
+    if let Some(device) = snapshot["deviceName"].as_str() {
+        fields.insert("deviceName".into(), json!(device));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn source_host(url: &str) -> Option<String> {
+    extern "C" {
+        fn scrollable_source_host(
+            url: *const u8,
+            len: usize,
+            output: *mut u8,
+            capacity: usize,
+        ) -> usize;
+    }
+    let mut output = [0u8; 1024];
+    // Foundation parses locally. The shim copies at most capacity bytes.
+    let len = unsafe {
+        scrollable_source_host(url.as_ptr(), url.len(), output.as_mut_ptr(), output.len())
+    };
+    let host = std::str::from_utf8(output.get(..len)?).ok()?;
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn source_host(url: &str) -> Option<&str> {
+    let authority = url.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit('@').next()?;
+    let host = if let Some(address) = host.strip_prefix('[') {
+        address.split_once(']')?.0
+    } else {
+        host.split(':').next()?
+    };
+    (!host.is_empty()).then_some(host)
 }
 
 pub(super) fn add_space_ids(fields: &mut Map<String, Value>) -> Result<()> {
@@ -564,7 +633,7 @@ impl SourceDates {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    fn for_capture(&self, id: &str) -> Result<Option<Value>> {
+    pub(super) fn for_capture(&self, id: &str) -> Result<Option<Value>> {
         use rusqlite::OptionalExtension;
         let value: Option<String> = self
             .0

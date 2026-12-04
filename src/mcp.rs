@@ -1286,6 +1286,17 @@ fn handle(
                             "Preview size must be between 128 and 1024 pixels.",
                         ));
                     }
+                    let dates = match SourceDates::open(vault) {
+                        Ok(dates) => dates,
+                        Err(error) => {
+                            return Some(structured_error(
+                                id,
+                                "capture.get",
+                                "internal_error",
+                                &error.to_string(),
+                            ))
+                        }
+                    };
                     let mut items = Vec::new();
                     let mut metadata_budget = 8 * 1024 * 1024;
                     let mut dimension_budget = 4 * 1024 * 1024;
@@ -1296,7 +1307,13 @@ fn handle(
                         };
                         match store.call("agent_read", &json!({"id":capture_id})) {
                             Ok(mut capture) => {
-                                super::public_triage(capture.as_object_mut().unwrap());
+                                let receipt = match dates.for_capture(capture_id) {
+                                    Ok(receipt) => receipt,
+                                    Err(error) => return Some(structured_error(id, "capture.get", "internal_error", &error.to_string())),
+                                };
+                                let fields = capture.as_object_mut().unwrap();
+                                super::public_triage(fields);
+                                super::cli_find::add_source_fields(fields, receipt.as_ref());
                                 if let Err(e) = super::cli_find::add_space_ids( capture.as_object_mut().unwrap()) {
                                     return Some(structured_error(id, "capture.get", "internal_error", &e.to_string()));
                                 }
