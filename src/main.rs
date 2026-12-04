@@ -963,6 +963,7 @@ fn history_date(value: &Value) -> Option<Value> {
 
 fn capture_output(mut capture: Value, include_body: bool) -> Value {
     let fields = capture.as_object_mut().expect("store capture object");
+    public_triage(fields);
     for (from, to) in [
         ("kind", "type"),
         ("favorite", "pinned"),
@@ -994,6 +995,12 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
         fields.remove("body");
     }
     capture
+}
+
+fn public_triage(fields: &mut Map<String, Value>) {
+    if fields.get("triage").is_some_and(|value| value == "archive") {
+        fields.insert("triage".into(), json!("archived"));
+    }
 }
 
 fn list_compat(store: &Store, options: Map<String, Value>) -> Result<(Vec<Value>, Value)> {

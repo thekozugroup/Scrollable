@@ -53,7 +53,7 @@ fn tools(p: Permissions) -> Vec<Value> {
             "sort":{"type":"string","enum":["relevance","created","updated","opened"]},
             "pinned":{"type":"boolean"},
             "state":{"type":"string","enum":["active","deleted","all"],"default":"active"},
-            "triage":{"type":"string","enum":["inbox","later","archived"]},
+            "triage":{"type":"string","enum":["inbox","later","archive","archived"]},
             "words_only":{"type":"boolean","default":false},
             "spaces":{"type":"array","items":{"type":"string"}},
             "space_match":{"type":"string","enum":["all","any"],"default":"any"},
@@ -425,6 +425,7 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         let id = capture["id"].as_str().unwrap().to_owned();
         capture["uri"] = json!(format!("scrollable://open/{id}"));
         capture["type"] = capture["kind"].clone();
+        super::public_triage(capture.as_object_mut().unwrap());
         super::cli_find::add_space_ids(&space_ids, capture.as_object_mut().unwrap())?;
         for (raw, display) in [("updated_at", "updatedAt"), ("opened_at", "openedAt")] {
             if let Some(date) = super::history_date(&capture[raw]) {
@@ -885,6 +886,7 @@ fn handle(
                         };
                         match store.call("agent_read", &json!({"id":capture_id})) {
                             Ok(mut capture) => {
+                                super::public_triage(capture.as_object_mut().unwrap());
                                 if let Err(e) = super::cli_find::add_space_ids(&space_ids, capture.as_object_mut().unwrap()) {
                                     return Some(structured_error(id, "capture.get", "internal_error", &e.to_string()));
                                 }
@@ -1110,7 +1112,15 @@ fn handle(
                         "agent_update"
                     };
                     return Some(match store.call(op, &fields) {
-                        Ok(value) => {
+                        Ok(mut value) => {
+                            if let Some(capture) =
+                                value.get_mut("capture").and_then(Value::as_object_mut)
+                            {
+                                super::public_triage(capture);
+                            }
+                            if let Some(capture) = value.as_object_mut() {
+                                super::public_triage(capture);
+                            }
                             json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":value.to_string()}]}})
                         }
                         Err(err) => {

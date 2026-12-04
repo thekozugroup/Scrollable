@@ -15,7 +15,7 @@ pub(super) fn properties(name: &str) -> Value {
             "tags":names(100),"spaces":names(50)})
     } else {
         json!({"id":{"type":"string","minLength":1},"pin":{"type":"boolean"},
-            "triage":{"type":"string","enum":["inbox","later","archived"]},"due_at":{"type":"integer"},
+            "triage":{"type":"string","enum":["inbox","later","archive","archived"]},"due_at":{"type":"integer"},
             "if_version":{"type":"integer","minimum":0},
             "add_tags":names(100),"remove_tags":names(100),"add_spaces":names(50),"remove_spaces":names(50)})
     };
@@ -212,7 +212,7 @@ pub(super) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
                         fields.insert("due_at".into(), json!(now + 86_400));
                     }
                 }
-                "inbox" | "archived" => {
+                "inbox" | "archive" | "archived" => {
                     ensure!(
                         !fields.contains_key("due_at"),
                         "due_at requires later triage"

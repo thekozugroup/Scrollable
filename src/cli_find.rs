@@ -75,7 +75,11 @@ pub(super) fn execute(
     });
     for (from, to) in [("triage", "triage"), ("favorite", "pinned")] {
         if let Some(value) = options.get(from) {
-            interpretation["filters"][to] = value.clone();
+            interpretation["filters"][to] = if from == "triage" && value == "archive" {
+                json!("archived")
+            } else {
+                value.clone()
+            };
         }
     }
     if let Some(query) = query {
@@ -305,7 +309,7 @@ fn context_detail(store: &Store, capture: &Value) -> Result<Value> {
     Ok(
         json!({"comments":capture_comments(store, &json!({"id":capture["id"]}))?,"files":files(capture),
         "context":{"complete":true,"sections":sections},
-        "metadata":{"state":{"triage":capture["triage"],"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
+        "metadata":{"state":{"triage":if capture["triage"] == "archive" {json!("archived")} else {capture["triage"].clone()},"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
     )
 }
 

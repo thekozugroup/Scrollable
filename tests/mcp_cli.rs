@@ -56,6 +56,37 @@ fn mcp_capture_space_ids_survive_rename_and_reopen() {
 }
 
 #[test]
+fn prefixed_mcp_triage_is_public_spelling() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let capture = store
+        .call("save", &json!({"title":"MCP triage","triage":"archive"}))
+        .unwrap();
+    drop(store);
+    let call = |name: &str, arguments: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap()
+    };
+    for triage in ["archive", "archived"] {
+        let find = call("scrollable_find", json!({"query":"MCP", "triage":triage}));
+        assert_eq!(
+            find["result"]["structuredContent"]["data"]["items"][0]["triage"],
+            "archived"
+        );
+    }
+    let get = call("scrollable_get", json!({"ids":[capture["id"]]}));
+    assert_eq!(
+        get["result"]["structuredContent"]["data"]["items"][0]["capture"]["triage"],
+        "archived"
+    );
+    let legacy = call("read", json!({"id":capture["id"]}));
+    let value: Value =
+        serde_json::from_str(legacy["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(value["triage"], "archive");
+}
+
+#[test]
 fn rpc_and_mcp_read_preferences_and_enforce_permissions() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();

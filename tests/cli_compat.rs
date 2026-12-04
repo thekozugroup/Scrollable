@@ -129,6 +129,61 @@ fn space_ids_are_consistent_across_a_large_page() {
 }
 
 #[test]
+fn public_triage_roundtrip_preserves_internal_archive() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let saved = store
+        .call("save", &json!({"title":"Triage roundtrip"}))
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    for (input, expected, internal) in [
+        ("later", "later", "later"),
+        ("archived", "archived", "archive"),
+        ("archive", "archived", "archive"),
+        ("inbox", "inbox", "inbox"),
+    ] {
+        let update = success(&vault, &["capture", "update", id, "--triage", input]);
+        assert_eq!(update["data"]["capture"]["triage"], expected);
+        assert_eq!(
+            store.call("read", &json!({"id":id})).unwrap()["triage"],
+            internal
+        );
+        assert_eq!(
+            success(&vault, &["capture", "get", id, "--json"])["data"]["items"][0]["capture"]
+                ["triage"],
+            expected
+        );
+        assert_eq!(
+            success(&vault, &["capture", "list", "--triage", input, "--json"])["data"]["captures"]
+                [0]["triage"],
+            expected
+        );
+        let find = success(
+            &vault,
+            &[
+                "find",
+                "Triage",
+                "--triage",
+                input,
+                "--include-context",
+                "--json",
+            ],
+        );
+        assert_eq!(find["data"]["items"][0]["capture"]["triage"], expected);
+        assert_eq!(
+            find["data"]["items"][0]["detail"]["metadata"]["state"]["triage"],
+            expected
+        );
+        assert_eq!(
+            find["data"]["interpretation"]["filters"]["triage"],
+            expected
+        );
+    }
+}
+
+#[test]
 fn documented_commands_and_aliases_use_the_explicit_vault() {
     let fixture = tempfile::tempdir().unwrap();
     let vault = fixture.path().join("vault");
@@ -204,7 +259,7 @@ fn documented_commands_and_aliases_use_the_explicit_vault() {
         edited["data"]["capture"]["tags"],
         serde_json::json!(["fixture", "second"])
     );
-    assert_eq!(edited["data"]["capture"]["triage"], "archive");
+    assert_eq!(edited["data"]["capture"]["triage"], "archived");
     let result = success(
         &vault,
         &[
