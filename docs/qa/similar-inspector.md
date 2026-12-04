@@ -67,3 +67,28 @@ The original design-card fixture crosses three layouts with four subjects. It us
 Composition ranked an inverted-palette same-layout card first on all six alternating-palette queries. The histogram ranked none of those first. The tests use programmatically drawn cards with a shared layout family per class. The stress fixture also shows that palette proportions can identify these particular layout families. Natural references and differences within each layout family need further evaluation. No claim about matching aesthetics, photography or arbitrary design styles follows from these fixtures. [Scoring fixture](../../tests/image_style_relevance.swift)
 
 Composition uses an 8 × 8 spatial description of normalized luminance contrast and horizontal and vertical edges. Native and agent searches keep separate composition cache namespaces. The default Vision score and its public model identifier remain available. The extra Composition option appears in the image reader menu. MCP accepts `mode: "composition"`. The CLI accepts `--mode composition`. Both report `scrollable-composition-v1`. Compare distances only within a model. [Agent fixture](../../tests/image_similarity_style_fixture.swift)
+
+## Paintings with crossed artist and subject labels
+
+Nine public-domain Metropolitan Museum of Art reproductions cross three artists with landscapes, portraits, and still lifes. The object set was fixed before scoring. Each original photograph is rated against the other eight using Scrollable's production thumbnailing and distance functions. For each query, two images share the artist across different subjects and two share the subject across different artists.
+
+| Mode | Same artist first | Same subject first | Nearest same artist outranks nearest same subject | Crossed pairwise wins for same artist | Artist nDCG@3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vision | 0/9 | 9/9 | 0/9 | 4/36 | 0.256 |
+| Composition | 0/9 | 6/9 | 1/9 | 10/36 | 0.120 |
+
+Artist identity is a proxy for some traits of style. No preference labels or human similarity judgments were collected. Composition reduced first-place subject matches without improving same-artist top-three retrieval. This sample supports keeping Composition as a layout option and checking style with a larger corpus of graphic designs labeled across both style and subject before changing the default or testing preference prototypes.
+
+The source images are the Met API's `primaryImageSmall` representations. The API marked all nine as public domain. The groupings below allow a repeat run without storing the image files in this repository. [The Met Open Access policy](https://www.metmuseum.org/policies/terms-and-conditions)
+
+| Artist | Subject | Met object | Image SHA-256 |
+| --- | --- | --- | --- |
+| Cézanne | landscape | [435877](https://www.metmuseum.org/art/collection/search/435877) | `e0bbcef82fa9c86a08ebb3e76a9ad4ef5c5562c67913ea23cf935245bab98a44` |
+| Cézanne | portrait | [435876](https://www.metmuseum.org/art/collection/search/435876) | `6f4871b72ed7b7b68994eae47f57cea065d3e7750a9d3b8db99a3f5d254e9423` |
+| Cézanne | still-life | [435882](https://www.metmuseum.org/art/collection/search/435882) | `0b9fba184d463349df09b8c6e7ecfcff89bc1c1db31e526551250fcadf884f0e` |
+| Renoir | landscape | [459113](https://www.metmuseum.org/art/collection/search/459113) | `2248b3bb135940592620606573e5a7a2099dc18bbb2feab70442d9fbee6501fc` |
+| Renoir | portrait | [459112](https://www.metmuseum.org/art/collection/search/459112) | `3b679aa346908f308394e17982c70c6d393dc2fadbdb07c31dadd5870f90146b` |
+| Renoir | still-life | [438012](https://www.metmuseum.org/art/collection/search/438012) | `7da84301a5fb8c3690be157d2ae8ed91b695a6e4711b5e0bfa6f8ecfe08d9d95` |
+| Van Gogh | landscape | [436535](https://www.metmuseum.org/art/collection/search/436535) | `af0e3486621c210b54932d055294051b5601aa3362af4b84ab97e2831f8163bc` |
+| Van Gogh | portrait | [436532](https://www.metmuseum.org/art/collection/search/436532) | `03e6bb58feb2e091dbd56adb601b3fccba17386402d5676c994b806058a797da` |
+| Van Gogh | still-life | [436528](https://www.metmuseum.org/art/collection/search/436528) | `2df23777df020586fddefd46891b24ae5eda2094b6b2e5d03a12c236eed4f248` |
