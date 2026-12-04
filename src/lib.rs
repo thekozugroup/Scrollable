@@ -130,6 +130,13 @@ impl Capture {
 }
 
 impl Store {
+    /// Resolve Space names to the durable identities used by this vault.
+    pub fn space_identities(&self) -> Result<std::collections::HashMap<String, String>> {
+        let mut query = self.db.prepare("SELECT name, sync_id FROM spaces")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn open(vault: &Path) -> Result<Self> {
         fs::create_dir_all(vault)?;
         let vault = vault.canonicalize()?;

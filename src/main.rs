@@ -654,6 +654,9 @@ fn execute_compat(
     let dates = is_read_json
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
+    let space_ids = (is_read_json && command != "capture.find")
+        .then(|| store.space_identities())
+        .transpose()?;
     let data = match command {
         "capture.create" => {
             let path = Path::new(&positional[0]);
@@ -690,7 +693,9 @@ fn execute_compat(
             let paths = options.remove("paths").is_some();
             if explicit_json && command == "capture.list" {
                 options.insert("space_match".into(), json!("any"));
-                if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
+                if let Some(error) =
+                    cli_find::resolve_filters(&store, space_ids.as_ref().unwrap(), &mut options)?
+                {
                     return Ok((Value::Null, Value::Null, Some(error)));
                 }
             }
@@ -711,7 +716,14 @@ fn execute_compat(
             } else {
                 let captures = if explicit_json {
                     captures
-                        .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
+                        .map(|capture| {
+                            cli_find::summary(
+                                &store,
+                                dates.as_ref().unwrap(),
+                                space_ids.as_ref().unwrap(),
+                                capture,
+                            )
+                        })
                         .collect::<Result<Vec<_>>>()?
                 } else {
                     captures.collect()
@@ -734,6 +746,7 @@ fn execute_compat(
                             cli_find::detail(
                                 &store,
                                 dates.as_ref().unwrap(),
+                                space_ids.as_ref().unwrap(),
                                 capture,
                                 include,
                                 compact,
@@ -846,7 +859,15 @@ fn execute_compat(
             store.call("read", &id())?;
             json!({"comments":capture_comments(&store, &id())?})
         }
-        "space.list" => json!({"spaces":store.call("space_details", &json!({}))?}),
+        "space.list" => {
+            let registry = store.space_identities()?;
+            let mut spaces = store.call("space_details", &json!({}))?;
+            for space in spaces.as_array_mut().unwrap() {
+                let name = space["name"].as_str().context("Space name")?;
+                space["id"] = json!(registry.get(name).context("Space identity")?);
+            }
+            json!({"spaces":spaces})
+        }
         "space.create" => {
             let name = positional[0].trim();
             ensure!(!name.is_empty(), "space name must not be empty");
@@ -861,7 +882,7 @@ fn execute_compat(
                 store.call("add_space", &Value::Object(options.clone()))?;
             }
             let spaces = store.call("space_details", &json!({}))?;
-            let space = spaces
+            let mut space = spaces
                 .as_array()
                 .unwrap()
                 .iter()
@@ -870,7 +891,12 @@ fn execute_compat(
                         .as_str()
                         .is_some_and(|value| value.eq_ignore_ascii_case(name))
                 })
-                .unwrap();
+                .unwrap()
+                .clone();
+            space["id"] = json!(store
+                .space_identities()?
+                .get(space["name"].as_str().unwrap())
+                .context("Space identity")?);
             json!({"space":space,"outcome":if existing {"existing"} else {"created"}})
         }
         "tag.list" => json!({"tags": store.call("tags", &json!({}))?}),

@@ -29,6 +29,106 @@ fn success(vault: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn public_space_ids_match_capture_summaries_after_rename_and_reopen() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let saved = store
+        .call(
+            "save",
+            &json!({"title":"Identifiers","spaces":["First","Second"]}),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    let list = success(&vault, &["space", "list"]);
+    let spaces = list["data"]["spaces"].as_array().unwrap();
+    let first = spaces.iter().find(|s| s["name"] == "First").unwrap()["id"].clone();
+    let second = spaces.iter().find(|s| s["name"] == "Second").unwrap()["id"].clone();
+    assert!(first.is_string() && second.is_string() && first != second);
+    store
+        .call(
+            "rename_space",
+            &json!({"name":"First","new_name":"Renamed"}),
+        )
+        .unwrap();
+    drop(store);
+    let check = |capture: &Value| {
+        assert_eq!(capture["spaces"], json!(["Renamed", "Second"]));
+        assert_eq!(capture["space"], "Renamed");
+        assert_eq!(capture["spaceIds"], json!([first, second]));
+        assert_eq!(capture["primarySpaceId"], first);
+    };
+    let spaces = success(&vault, &["space", "list"]);
+    assert_eq!(
+        spaces["data"]["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "Renamed")
+            .unwrap()["id"],
+        first
+    );
+    check(&success(&vault, &["capture", "get", id, "--json"])["data"]["items"][0]["capture"]);
+    check(&success(&vault, &["capture", "list", "--json"])["data"]["captures"][0]);
+    let find = success(
+        &vault,
+        &["find", "Identifiers", "--space", "Renamed", "--json"],
+    );
+    check(&find["data"]["items"][0]["capture"]);
+    assert_eq!(find["data"]["items"][0]["spaces"][0]["id"], first);
+    assert_eq!(
+        find["data"]["interpretation"]["filters"]["spaces"][0]["id"],
+        first
+    );
+    assert!(find["data"]["refinements"]["spaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["name"] == "Renamed" && s["id"] == first));
+    let by_id = success(
+        &vault,
+        &[
+            "find",
+            "Identifiers",
+            "--space",
+            first.as_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(by_id["data"]["items"].as_array().unwrap().len(), 1);
+    let legacy = success(&vault, &["capture", "get", id]);
+    assert_eq!(
+        legacy["data"]["items"][0]["capture"]["spaces"],
+        json!(["Renamed", "Second"])
+    );
+}
+
+#[test]
+fn space_ids_are_consistent_across_a_large_page() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    for n in 0..100 {
+        store
+            .call(
+                "save",
+                &json!({"title":format!("Page item {n}"),"spaces":["Shared"]}),
+            )
+            .unwrap();
+    }
+    let id = store.space_identities().unwrap()["Shared"].clone();
+    drop(store);
+    let page = success(&vault, &["capture", "list", "--limit", "100", "--json"]);
+    let captures = page["data"]["captures"].as_array().unwrap();
+    assert_eq!(captures.len(), 100);
+    assert!(captures
+        .iter()
+        .all(|capture| capture["spaceIds"] == json!([id]) && capture["primarySpaceId"] == id));
+}
+
+#[test]
 fn documented_commands_and_aliases_use_the_explicit_vault() {
     let fixture = tempfile::tempdir().unwrap();
     let vault = fixture.path().join("vault");

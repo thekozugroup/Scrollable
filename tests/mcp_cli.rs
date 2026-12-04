@@ -20,6 +20,42 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn mcp_capture_space_ids_survive_rename_and_reopen() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let capture = store
+        .call(
+            "save",
+            &json!({"title":"MCP IDs","spaces":["First","Second"]}),
+        )
+        .unwrap();
+    let ids = store.space_identities().unwrap();
+    let expected = json!([ids["First"], ids["Second"]]);
+    store
+        .call(
+            "rename_space",
+            &json!({"name":"First","new_name":"Renamed"}),
+        )
+        .unwrap();
+    drop(store);
+    let call = |name: &str, arguments: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string();
+        serde_json::from_slice(&run(&["mcp", "--vault", path], &request).stdout).unwrap()
+    };
+    let find = call("scrollable_find", json!({"query":"MCP"}));
+    let get = call("scrollable_get", json!({"ids":[capture["id"]]}));
+    for item in [
+        &find["result"]["structuredContent"]["data"]["items"][0],
+        &get["result"]["structuredContent"]["data"]["items"][0]["capture"],
+    ] {
+        assert_eq!(item["spaces"], json!(["Renamed", "Second"]));
+        assert_eq!(item["spaceIds"], expected);
+        assert_eq!(item["primarySpaceId"], expected[0]);
+    }
+}
+
+#[test]
 fn rpc_and_mcp_read_preferences_and_enforce_permissions() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();
