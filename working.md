@@ -498,6 +498,8 @@ Both native apps saved a search as a Smart Space, restored its criteria after le
 
 The downloaded build passed packaged MCP and local-replica tests. A disposable vault created by the actual Preview 25 helper upgraded from schema 17 to 18, preserving capture identity, preference, Space membership and exact attachment bytes. Backup and restore retained the Smart Space definition. Older Scrollable builds cannot open an upgraded vault. Rust Anything 5.1.1 matched all four projected reads and all four pin transitions. The four complete read responses differed. [Fixed checks](docs/qa/acceptance.md) · [Smart Spaces](docs/qa/smart-spaces.md)
 
+The complete macOS fixture suite and four browser fixtures passed. The downloaded canonical bundle measured 36,984 KiB and its three extensions registered. CleanOS removed the release scratch and its superseded app, test apps, vaults and compiler outputs. `du` measured 2,056,644 KiB before removal.
+
 ## Saved status and date criteria
 
 The current source adds Untagged, Unopened, Has Note, Has Comments, Has Reminder, Today and an inclusive calendar range. In a foreground fixture, Has Comments plus the date range selected the one commented capture. Return saved the view, and a fresh helper read returned the same filters. The 15 focused Rust tests and strict Clippy passed. A reference-only receipt rename attempt saved a synthetic note without showing a receipt. The fixed sample remains **38/52 (73%)**. [Saved filters](docs/qa/smart-spaces.md#status-presence-and-date-filters-after-preview-26)
