@@ -12,7 +12,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. [Paired per
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and compare visual style on human-labeled graphic designs |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch. Replay the poster corpus in Build 144 and collect independent style judgments |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1234,3 +1234,7 @@ Rust passed 220 tests with three ignored and strict Clippy passed. The independe
 [Download Preview 94](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.94). Commit `70b60e8` adds the Author chooser for Library and Smart Spaces. In the foreground native fixture, the alias Ceramicist found Avery Clay and selecting it narrowed four captures to the two authored works. The saved Smart Space reopened with the same results and author chip. Build 144 exposed Author and its search field. The populated reference author comparison remains open. The fixed acceptance sample remains **39/52 (75%)**. [Author filter evidence](docs/qa/smart-spaces.md#author-filter-in-preview-94)
 
 Rust passed 221 tests with three ignored, and strict Clippy passed. The independently downloaded 13,873,592-byte ZIP matched SHA-256 `ed8cabcd36079542fd91b13cb0701f13a90d96c03a198baaa52842d53c457a01`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica smoke tests passed. The release build reported a debug-stripping warning. The canonical app occupies 47,284 KiB and all three extensions registered. CleanOS verified removal of the task build, fixture vault, release copies and superseded bundle. Available space increased by 1,831,428 KiB across the cleanup checks.
+
+### Graphic design relevance
+
+A reviewer labeled 12 Library of Congress posters across three layout styles and four themes before scoring. Vision ranked a different-theme same-style poster first for 5/12 queries. Composition did so for 3/12 and recovered 12/36 same-style targets in the top three, compared with Vision's 10/36. The downloaded Preview 94 helper matched all 24 direct rankings through both CLI and MCP. Four additional preference comparisons returned the same explicitly liked or disliked capture through both surfaces. Vision remains the default and Composition stays optional. This candidate-only relevance test leaves the fixed sample at **39/52 (75%)**. [Poster inputs and evidence](docs/qa/similar-inspector.md#cross-theme-poster-relevance-in-preview-94)

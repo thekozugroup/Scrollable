@@ -99,3 +99,31 @@ The source images are the Met API's `primaryImageSmall` representations. The API
 Select a saved image, open **Similar**, and choose **Composition**. **Show all in library** and **Select** carry the comparison and source capture to the Library. A Smart Space saves those inputs and recomputes the matching images when opened. Smart Spaces saved before this option use Visual. The backup stores the mode with the anchor and both remain local to the vault.
 
 The native fixture reopened the saved Composition filter and verified that Library returned the same ordered IDs as direct Composition. It also decoded an earlier filter and verified the earlier Visual order. The Rust fixture checked validation, vault reopen and backup. This option extends Scrollable's layout search. [Synthetic layout scores](#composition-relevance-in-preview-88) · [Painting comparison](#paintings-with-crossed-artist-and-subject-labels)
+
+## Cross-theme poster relevance in Preview 94
+
+A reviewer visually labeled 12 archival WPA posters before any ranking. Three layout styles cross four poster themes. A single emblem uses one dominant isolated motif. Layered graphics combine overlapping shapes, lettering, or fragments. An illustrated scene depicts a setting with depth cues. Each query has three relevant different-theme peers and two same-theme peers with a different layout. Every image served as a query against the remaining eleven. The candidate used production thumbnailing and distance functions on macOS 27.2. The same-style labels describe the whole poster layout and individual motifs, scan borders, and of-the-period printing can affect the scores.
+
+| Mode | Same style first | Same theme first | Same style in top three | Style nDCG@3 | Same-style peer outranks same-theme peer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vision | 5/12 | 5/12 | 10/36 | 0.304 | 34/72 |
+| Composition | 3/12 | 2/12 | 12/36 | 0.319 | 32/72 |
+
+The downloaded Preview 94 helper returned the direct rank order on all 24 CLI/MCP mode and query combinations. In four additional comparisons, CLI and MCP returned the same one explicitly liked or disliked poster for both modes. Composition retrieved two more same-style matches in the top three. Vision put a same-style match first more often. These results keep Vision as the default and Composition optional. The sample has one annotator, one collection, and no Build 144 ranking. Evaluate independent judgments and a second design collection before changing the default. Preference clustering remains after the core parity milestone.
+
+Images are credited to the Library of Congress, Prints & Photographs Division, WPA Poster Collection. Item records provide reproduction IDs. JPEG links and hashes identify the exact scored inputs. The repository carries no image copies. [Library of Congress collection and reuse](https://www.loc.gov/free-to-use/wpa-posters/)
+
+| Theme | Style | Catalog item | JPEG | SHA-256 |
+| --- | --- | --- | --- | --- |
+| Nature | Emblem | [Spare our trees](https://www.loc.gov/item/98517129/) | [3b48810r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48800/3b48810r.jpg) | `fcca9adbe20c467e076a055fbe0bd4cbd7be924ee4a85f855811034f441e72f8` |
+| Nature | Layered | [Fire wrecks a forest](https://www.loc.gov/item/98508191/) | [3b48759r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48700/3b48759r.jpg) | `b6c1b0573be3e65c8b483547caa9547a0fb2feea4769c1f60a22783f3468a6f8` |
+| Nature | Scene | [The national parks preserve wild life](https://www.loc.gov/item/98518597/) | [23061r](https://tile.loc.gov/storage-services/service/pnp/ppmsca/23000/23061r.jpg) | `14211380fcc4d3d2bfd463f0d38de157b066438bc6b0f54d8f234d96d871241b` |
+| Reading | Emblem | [Funny side up](https://www.loc.gov/item/98517851/) | [3b48716r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48700/3b48716r.jpg) | `0713b9338fd3d0e865ff46e139330f9428ce39f16cf548e455244dd081d60244` |
+| Reading | Layered | [In March read the books you've always meant to read](https://www.loc.gov/item/98507722/) | [3f05175r](https://tile.loc.gov/storage-services/service/pnp/cph/3f00000/3f05000/3f05100/3f05175r.jpg) | `6ff8228a1216f275716b39a2fba2ff8edad0e88f4f1ea67ecc35a4301512c0d3` |
+| Reading | Scene | [January — A year of good reading ahead](https://www.loc.gov/item/98510133/) | [3f05186r](https://tile.loc.gov/storage-services/service/pnp/cph/3f00000/3f05000/3f05100/3f05186r.jpg) | `b2bb5130ce82da242209d611cd4110160cdbb0f064617385c547d3dab33569ef` |
+| Arts events | Emblem | [Bands on parade](https://www.loc.gov/item/98508363/) | [3f05169r](https://tile.loc.gov/storage-services/service/pnp/cph/3f00000/3f05000/3f05100/3f05169r.jpg) | `280b4ba53e1ab2a06e50cbd851c50e46591505b52aeedec6eb18139bc1990bcf` |
+| Arts events | Layered | [Photography exhibition](https://www.loc.gov/item/98507251/) | [3b48827r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48800/3b48827r.jpg) | `068b9b6e0a0b0b2489f06ab30d0014b470a1d8c9551ec983878fd6e302c1bdf9` |
+| Arts events | Scene | [Noah, a human comedy](https://www.loc.gov/item/98516610/) | [3f05380r](https://tile.loc.gov/storage-services/service/pnp/cph/3f00000/3f05000/3f05300/3f05380r.jpg) | `8e9c34159f657dd62492b56c4500fe7f4d54a18d7f1eaa8391b846fccba85ace` |
+| Health and safety | Emblem | [Keep your teeth clean](https://www.loc.gov/item/92517367/) | [38343r](https://tile.loc.gov/storage-services/service/pnp/ppmsca/38300/38343r.jpg) | `9938532ab0c52ad68cb035d72818d6fd3fb9e438cce070e70ff37c0f41a546b0` |
+| Health and safety | Layered | [Work with care](https://www.loc.gov/item/98517388/) | [3b49002r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b49000/3b49000/3b49002r.jpg) | `b4d55242a2664c24e8c5ecbdceceb0303f222d42fd5aa0a1cb562bc214b7b382` |
+| Health and safety | Scene | [As old as creation — Syphilis is now curable](https://www.loc.gov/item/98516350/) | [3b48847r](https://tile.loc.gov/storage-services/service/pnp/cph/3b40000/3b48000/3b48800/3b48847r.jpg) | `6d860cc4beab18a743d65c46e94895107bf13e0d8fef23bf0d94676ed0560e25` |
