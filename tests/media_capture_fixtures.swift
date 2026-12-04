@@ -18,6 +18,8 @@ struct MediaCaptureFixtures {
         let text = directory.appendingPathComponent("fixture.txt")
         try writePDF(pdf)
         try writePNG(png)
+        try checkSocialDraft()
+
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
 
         let mixed = [pdf, png, text]
@@ -73,6 +75,40 @@ struct MediaCaptureFixtures {
         print("Media capture fixtures passed: six default captures and one ordered PNG/text/PDF post.")
         try await screenshotReview(in: directory, png: png)
         try await AgentSelectionFixtures.run(in: directory)
+    }
+
+    private static func checkSocialDraft() throws {
+        let source = "https://x.com/qa/status/144"
+        let first = "https://pbs.twimg.com/media/first.jpg"
+        let second = "https://pbs.twimg.com/media/second?format=png&name=orig"
+        func draft(_ fields: [URLQueryItem]) -> SocialCapture? {
+            var parts = URLComponents()
+            parts.scheme = "scrollable"
+            parts.host = "social"
+            parts.queryItems = fields
+            return SocialCapture(route: parts.url!)
+        }
+        let post = URLQueryItem(name: "url", value: source)
+        let image = URLQueryItem(name: "image", value: first)
+        let valid = try requireSocialDraft(draft([post, image, .init(name: "image", value: second)]))
+        precondition(valid.url.absoluteString == source && valid.handle == "@qa")
+        precondition(valid.photos.map(\.absoluteString) == [first, second])
+        for invalid in [
+            "https://elsewhere.invalid/media/test.jpg", "file:///tmp/example.png",
+            "https://pbs.twimg.com:444/media/test.jpg", "https://pbs.twimg.com/media/%2e%2e/test.jpg",
+            "https://pbs.twimg.com/media/test.jpg?token=secret", "https://pbs.twimg.com/media/test.jpg#fragment",
+            "https://pbs.twimg.com/media/test?format=png&format=jpg"
+        ] {
+            precondition(draft([post, .init(name: "image", value: invalid)]) == nil)
+        }
+        precondition(draft([post, image, image]) == nil)
+        precondition(draft([post, image, .init(name: "body", value: "unexpected")]) == nil)
+        print("Social capture draft passed: bounded ordered photos and disallowed origins, parameters and paths.")
+    }
+
+    private static func requireSocialDraft(_ draft: SocialCapture?) throws -> SocialCapture {
+        guard let draft else { throw LibraryFailure("The synthetic social capture draft was rejected.") }
+        return draft
     }
 
     @MainActor

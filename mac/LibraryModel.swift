@@ -241,6 +241,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var scopeCounts: [String: Int] = [:]
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
+    @Published private(set) var stackChanges = 0
     @Published var incomingDraft: [String: String]?
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
     @Published var error: String?
@@ -444,6 +445,11 @@ final class LibraryModel: ObservableObject {
             captureID: capture.id, title: capture.title, destination: capture.triage == "later" ? "Later" : capture.space,
             vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite
         ))
+    }
+
+    func refreshStacks() {
+        stackChanges &+= 1
+        refresh()
     }
 
     func update(_ id: String, _ fields: [String: Any]) {

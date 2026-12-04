@@ -444,6 +444,9 @@ struct LibraryView: View {
             }
         }
         .task(id: model.vault) { await loadStacks() }
+        .task(id: model.stackChanges) {
+            if model.stackChanges > 0 { await loadStacks() }
+        }
         .onChange(of: model.captureFilter) { _, _ in selectOnly(nil) }
         .onChange(of: model.loading) { _, loading in
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }

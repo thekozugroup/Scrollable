@@ -14,6 +14,7 @@ struct ScrollableApp: App {
     @State private var shortcuts: CaptureShortcuts?
     @State private var globalCapture: GlobalCaptureController?
     @State private var receipt = CaptureReceiptController()
+    @State private var socialCapture: SocialCapture?
 
     var body: some Scene {
         Window("Scrollable", id: "library") {
@@ -96,6 +97,11 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                     NotificationCenter.default.post(name: .init("ScrollableReviewShare"), object: nil)
+                } else if url.host == "social" {
+                    guard finishedWelcome, let capture = SocialCapture(route: url) else { return }
+                    guard socialCapture == nil else { return }
+                    socialCapture = capture
+                    showLibrary(nil)
                 } else if url.host == "capture" {
                     let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                     var draft: [String: String] = [:]
@@ -110,6 +116,9 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                 }
+            }
+            .sheet(item: $socialCapture) { capture in
+                SocialCaptureReview(capture: capture, model: model)
             }
             .alert("Shared PDF Still Pending", isPresented: Binding(
                 get: { sharedPDFFailure != nil }, set: { if !$0 { sharedPDFFailure = nil } }
