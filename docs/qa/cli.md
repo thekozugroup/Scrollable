@@ -113,3 +113,7 @@ The final app reported bundle build 10 and passed `codesign --verify --deep --st
 | Expanded | 4/4 | 4/4 |
 
 A separate raw Get confirmed a material Space identity difference. Build 144 puts a Space ID in `data.items[].capture.spaceIds`, while Preview 10 puts the Space name there for this imported note. A caller that persists this field as an opaque, rename-stable identifier cannot treat the schemas as interchangeable. The expanded read projection omits this field. The pin lifecycle projection resolves Space membership by display name. [Preview 10 pin lifecycle](organization-replay.md#preview-10-signed-candidate)
+
+## Triage readback in Preview 10
+
+Three state changes were sent to the public CLIs against disposable vaults. Both accepted `later`, `archived`, and `inbox`. Get returned `later` and `inbox` in both products. For the archived capture, build 144 returned `archived` and Preview 10 returned `archive`. This measures the public response spelling. Reminder scheduling was outside this test.
