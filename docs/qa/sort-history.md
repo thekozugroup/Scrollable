@@ -30,3 +30,9 @@ The installed build 144 helper and Scrollable matched capture ID order in 24 gro
 New 2.x vault imports retain `lastOpenedAt` in local history when supplied. Scrollable exposes it as `openedAt`. Earlier imports gain no timestamp from this change. The Rust regression verifies the imported milliseconds, tied order, tag filtering and paging.
 
 Preview 81 also uses the existing Resurf import receipt for subsecond creation order in grouped Find and List. Three Build 144 notes saved within a single second exposed a difference between the reference creation order and Scrollable's import sequence. The grouped commands now use the receipt's original timestamp to order those captures. Native captures use their stored creation date and sequence. A vault without import receipts keeps the existing indexed sort. Restart a creation-order cursor if its results changed after updating.
+
+## MCP history sorting in Preview 91
+
+MCP Find now shares the grouped CLI ordering for Updated and Opened. Equal timestamps sort by ascending capture ID in either direction. Opened ascending places unopened captures first. Opened descending places them last. The ordered result fingerprint rejects a previous cursor when the order of its underlying results changes.
+
+The live Build 144 check used a disposable nine-capture backup with controlled timestamps, exact ties, and three unopened captures. It covered Updated and Opened in both directions across active, deleted, and all captures, using two-item pages. Preview 90 matched six of 12 ordered walks. The Preview 91 implementation matched all 12, with no repeated or omitted IDs. The Rust fixture also checks a filtered one-item cursor walk and the existing Library and legacy ordering.

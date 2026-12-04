@@ -868,7 +868,7 @@ fn find_captures(
         None => offset,
     };
     options.insert("offset".into(), json!(offset));
-    let list = super::list_rows(store, options, true, sort == "created")?;
+    let list = super::list_rows(store, options, true, true)?;
     super::cli_find::validate_cursor_result(expected_result, &list.result_hash)?;
     let mut page = list.page;
     let rows = list.rows;

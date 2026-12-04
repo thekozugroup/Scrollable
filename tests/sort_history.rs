@@ -211,9 +211,8 @@ fn grouped_history_sorts_nulls_and_ties_before_paging() {
          WHERE capture_id = (SELECT id FROM captures WHERE title = 'Unopened');",
     )
     .unwrap();
-    let mut ties: Vec<_> = store
-        .call("list", &json!({"scope":"any_state"}))
-        .unwrap()
+    let captures = store.call("list", &json!({"scope":"any_state"})).unwrap();
+    let mut ties: Vec<_> = captures
         .as_array()
         .unwrap()
         .iter()
@@ -271,6 +270,32 @@ fn grouped_history_sorts_nulls_and_ties_before_paging() {
                     expected
                 );
             }
+        }
+    }
+    let unopened = captures
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["title"] == "Unopened")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    for sort in ["opened", "updated"] {
+        for order in ["asc", "desc"] {
+            let mut arguments =
+                json!({"state":"all","sort":sort,"order":order,"limit":1,"tags":["qa"]});
+            let mut expected = vec![ties[0].0.as_str(), ties[1].0.as_str()];
+            expected.insert(if order == "asc" { 0 } else { 2 }, unopened);
+            for id in expected {
+                let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+                    "params":{"name":"scrollable_find","arguments":arguments}});
+                let response = cli(vault, &["mcp"], &request.to_string());
+                let response = &response["result"]["structuredContent"];
+                assert_eq!(response["page"]["total"], 3, "{sort} {order}");
+                assert_eq!(response["data"]["items"][0]["id"], id, "{sort} {order}");
+                arguments["cursor"] = response["page"]["nextCursor"].clone();
+            }
+            assert!(arguments["cursor"].is_null());
         }
     }
     let legacy = cli(
