@@ -151,3 +151,7 @@ The checked-in Rust Anything 5.1.1 read runner exited 0 against build 144 and si
 ## Preview 15 signed-candidate replay
 
 Rust Anything 5.1.1 ran the checked-in read runner against build 144 and the signed build 15 bundle, which passed strict deep signature verification. Reference self-replay passed 4/4 raw and 4/4 expanded; Preview 15 passed 0/4 raw and 4/4 expanded, with all projected digests matching the Preview 9 table. The runner exited 0 on disposable synthetic vault copies. Candidate helper SHA-256: `0ff14278861b8e99884f402c8712a7b060d305281954ef62e507f4ade07afb29`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Raw envelopes differ. [Pin replay](organization-replay.md#preview-15-signed-candidate) · [Packaged handoff](agent-handoffs.md#preview-15-packaged-handoff)
+
+## Preview 17 signed-candidate replay
+
+Rust Anything 5.1.1 replayed public Find, empty Find, List and Get requests from build 144 against the helper in the downloaded Preview 17 app. Reference self-replay passed 4/4 on raw and projected output. Scrollable passed 4/4 on projected output, and all four raw envelopes differed. Candidate helper SHA-256 is `ca543c0493ee1936bd1e1b9e96d51984d9cc6fde51c3c4c099f80f21181110fb`; reference helper SHA-256 is `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. [Pin replay](organization-replay.md#preview-17-signed-candidate)

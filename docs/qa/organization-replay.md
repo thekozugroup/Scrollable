@@ -60,3 +60,7 @@ The checked-in Rust Anything 5.1.1 pin lifecycle replay exited 0 against build 1
 ## Preview 15 signed candidate
 
 The checked-in Rust Anything 5.1.1 pin lifecycle runner exited 0 against build 144 and signed Preview 15. Reference self-replay and candidate replay each passed 1/1; projected states matched `false, true, true, false, false`, including pinned-list membership and retained fields. Candidate helper SHA-256: `0ff14278861b8e99884f402c8712a7b060d305281954ef62e507f4ade07afb29`; reference helper SHA-256: `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. The comparison used disposable synthetic vaults and does not assert raw response or timestamp equality. [Read replay](cli.md#preview-15-signed-candidate-replay)
+
+## Preview 17 signed candidate
+
+The downloaded preview and the build 144 helper passed the Rust Anything 5.1.1 projected pin lifecycle replay. Both reported `false, true, true, false, false` through two pin and two unpin requests against a disposable synthetic note. Scope includes capture ID, text, tags, Spaces, and pinned-list membership. [Read replay](cli.md#preview-17-signed-candidate-replay)
