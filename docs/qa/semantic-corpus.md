@@ -66,3 +66,20 @@ Afterward, **Use in library search** was switched off and **Advanced → Remove 
 A no-GUI recovery checked the mounted build 144 helper's public vault discovery and explicit-vault reads. `vault list --non-interactive` returned no vaults. `vault stats --vault` returned `vault_invalid` for the GUI-observed sandbox path. The manifest exists there, but the shell could not read it. The alternate display path outside the container returned `vault_unavailable`. No broad Trash listing or unrelated note content was read.
 
 The earlier build 144 ranks remain the observed oracle for that native run. The six exact stored titles, bodies, and their hashes could not be recovered, so no reconstructed fixture or exact-input Scrollable replay is reported. The public six-note fixture remains the intended input. In the native reference run, some cards showed **Untitled** while the fixture title was visible in the note body. That can change title indexing versus the existing Scrollable fixture, which supplies each title in its own field. The Scrollable ranker separately embeds the title and bounded opening passages with Apple's Natural Language sentence embeddings. Build 144 displayed EmbeddingGemma 2 and used a 0.75 similarity threshold. The observed rank differences cannot be assigned to input fields, embedding models, or ranking thresholds independently.
+
+### Exact recovered inputs replayed in signed Preview 14
+
+Native **Back up…** exported the known synthetic vault after Library showed 0 active items, Trash showed 27, and Sync showed off. The original Library and Trash counts stayed unchanged. In the extracted backup, the build 144 CLI listed the six most recent deleted notes. All six shared the corpus cleanup time and their bodies began with the six intended labels. A targeted `capture get --include content --require-all` read only those six IDs. Each managed Markdown file matched its reported SHA-256. The [recovered fixture](../../tests/fixtures/semantic-corpus-build144-native.json) preserves the absent title fields and the exact returned Markdown, including truncations and the railway text appended to Careful repair.
+
+The canonical signed build 14 `scrollable-meaning` helper ranked all six recovered documents in a disposable cache directory. The input represented an absent title as an empty string because the helper requires a string. It kept the body byte-for-byte as returned, without deriving titles from the first line. The names in this table identify the records by their first body line.
+
+| Query | Build 144 enabled native observation | Preview 14 helper, ranked |
+| --- | --- | --- |
+| ocean | None | None |
+| bicycle | Careful repair | Careful repair |
+| sea | None | None |
+| bike | None | Careful repair, Railway commute |
+| woodland | Forest paths | Forest paths |
+| volcano | None | None |
+
+Five of six queries matched on hit identity and order. `bike` remained the difference. Recovering the actual truncated Harbor crossing text accounted for the missing literal `ocean` term in this corpus. Empty title fields also mean neither candidate title matching nor title embeddings could contribute. This compares the persisted payload to the existing Build 144 oracle. It does not establish the exact semantic features retained in the original index at query time. No new model download or acceptance credit.
