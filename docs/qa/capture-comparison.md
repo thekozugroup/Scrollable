@@ -27,3 +27,9 @@ The guide describes a six-mode picker with letter navigation, Escape/back behavi
 A CUA click on the Library’s **Create capture** button (labeled ⌘N) opened an anchored popover. Its accessibility tree exposed five buttons in order: Note (N), Quote (Q), Link (L), Media (M), and Record (R). Escape dismissed the popover. The Library still showed 0 items.
 
 A CUA Command-Shift-C sent to a focused blank TextEdit document did not produce a picker in the Resurf accessibility tree. System-wide delivery was unverified. This leaves the paired global-shortcut check open.
+
+## Preview 9 UI spot check
+
+The packaged 0.1.0 build 9 ran from a disposable copy with an empty synthetic vault and a separate preferences home. Command-Shift-C sent by CUA to blank TextEdit did not expose a picker in the Scrollable accessibility tree. System-wide delivery was unverified.
+
+Clicking **Create Capture** opened a popover with the same five buttons, in the same order and with the same letter shortcuts as Build 144 (Note N, Quote Q, Link L, Media M, Record R). The picker was still in the accessibility tree immediately after CUA sent Escape. The Library showed 0 captures, and the app was closed without saving.

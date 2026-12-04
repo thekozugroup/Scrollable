@@ -2185,7 +2185,9 @@ struct LibraryView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character(choice.2)), modifiers: [])
             }
-        }.padding(14).frame(width: 180)
+        }
+        .padding(14).frame(width: 180)
+        .onExitCommand { createPicker = false }
     }
 
     private func reviewIncomingCapture() {
