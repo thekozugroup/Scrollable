@@ -312,6 +312,9 @@ pub(super) fn detail(
 ) -> Result<Value> {
     let mut output = summary(store, dates, capture_output(capture.clone(), false))?;
     output["files"] = json!(files(&capture));
+    if let Some(note) = capture["user_note"].as_str() {
+        output["userNote"] = json!(note);
+    }
     if include == Some("content") {
         let mut content = json!({});
         if let Some(body) = capture["body"].as_str().filter(|body| !body.is_empty()) {
