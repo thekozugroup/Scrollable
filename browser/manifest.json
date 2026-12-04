@@ -3,7 +3,7 @@
   "name": "Save to Scrollable",
   "version": "0.1.0",
   "description": "Send the current page or a link to your local Scrollable capture editor.",
-  "permissions": ["activeTab", "contextMenus"],
+  "permissions": ["activeTab", "contextMenus", "scripting"],
   "action": { "default_title": "Save to Scrollable", "default_popup": "capture.html" },
   "background": { "service_worker": "menu.js" }
 }

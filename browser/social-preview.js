@@ -1,5 +1,7 @@
 // Call only after a user gesture grants access to the active page. This function does no I/O.
 function discoverSocialPreview(doc, pageURL) {
+  doc ??= document;
+  pageURL ??= location.href;
   let page;
   try { page = new URL(pageURL); } catch { return { status: "unsupported" }; }
   const hosts = ["x.com", "www.x.com", "twitter.com", "www.twitter.com"];
