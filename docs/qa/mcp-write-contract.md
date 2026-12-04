@@ -8,6 +8,7 @@ This implementation uses the independent [reference MCP inventory](../reference-
 - **Space resolution** accepts exact names and unique ASCII case-insensitive matches. Missing additions fail by default. Set `create_spaces: true` to create missing names. Removals still require known names.
 - **Trash** exposes `scrollable_trash {id, action?, if_version?}` with the Trash scope. It defaults to soft trash and accepts an explicit restore action.
 - **Version checks** accept the local integer `version` returned by `scrollable_get` as `if_version`. Checks, capture edits, metadata, space membership and comment mutations run in one SQLite write transaction. A stale version or invalid related edit leaves the capture unchanged.
+- **Taste preferences** accept `neutral`, `like` and `dislike` on Create and Update. Create uses Add permission. Update uses Organize permission and accepts the same version check. The preference can be read back through Get or used as a Find filter.
 - The existing success capture remains in MCP text content. Invalid values, unresolved records and stale versions return structured errors. The historical JSON-RPC rejection for arbitrary `file_path` is preserved.
 
 Local description and source app are durable in schema v9 and included in vault backups. Vendor Space IDs, reference version values, empty titles, network enrichment, arbitrary file paths, note editing, and irreversible capture deletion are outside this contract.
