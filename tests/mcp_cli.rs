@@ -1581,7 +1581,7 @@ fn large_space_preferences_and_ordered_mcp_context() {
         let mut options = json!({"spaces":["Inspiration"],"preference":preference,
                                 "include":"context","limit":47});
         let mut hits = Vec::new();
-        for _ in 0..11 {
+        for _ in 0..500 {
             let result = tool("scrollable_find", options.clone());
             let envelope = &result["structuredContent"];
             assert_eq!(envelope["ok"], true, "{result}");

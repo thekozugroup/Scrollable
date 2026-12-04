@@ -1398,3 +1398,50 @@ fn capture_ui_checks_permission_id_and_primary_before_dispatch() -> anyhow::Resu
     }
     Ok(())
 }
+
+#[test]
+fn find_response_budget_keeps_every_rank_and_cursor() {
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    for index in 0..4 {
+        store.call("save", &serde_json::json!({
+            "title":format!("Budget probe {index}"), "body":format!("budgetprobe {}", "é".repeat(14_000))
+        })).unwrap();
+    }
+    let args = [
+        "find",
+        "budgetprobe",
+        "--json",
+        "--include",
+        "context",
+        "--limit",
+        "50",
+    ];
+    let mut seen = std::collections::HashSet::new();
+    let mut next = None::<String>;
+    for rank in 1..=4 {
+        let mut page_args = args.to_vec();
+        if let Some(cursor) = &next {
+            page_args.extend(["--cursor", cursor]);
+        }
+        let reply = success(vault.path(), &page_args);
+        let item = &reply["data"]["items"][0];
+        assert_eq!(item["rank"], rank);
+        assert!(seen.insert(item["capture"]["id"].clone()));
+        assert_eq!(reply["page"]["total"], 4);
+        assert_eq!(reply["page"]["returned"], 1);
+        assert_eq!(reply["page"]["hasMore"], rank < 4);
+        next = reply["page"]["nextCursor"].as_str().map(str::to_owned);
+        if rank < 4 {
+            assert_eq!(reply["warnings"][0]["code"], "page_truncated");
+            assert_eq!(
+                reply["warnings"][0]["details"],
+                serde_json::json!({"requested":50,"returned":1})
+            );
+            assert!(next.is_some());
+        } else {
+            assert_eq!(reply["warnings"], serde_json::json!([]));
+            assert!(next.is_none());
+        }
+    }
+}

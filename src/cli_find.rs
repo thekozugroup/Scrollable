@@ -9,6 +9,7 @@ pub(super) fn execute(
     dates: &SourceDates,
     mut options: Map<String, Value>,
     query: Option<&str>,
+    warnings: &mut Vec<Value>,
 ) -> Result<(Value, Value, Option<Value>)> {
     let query = query.map(str::trim).filter(|query| !query.is_empty());
     if let Some(query) = query {
@@ -35,10 +36,8 @@ pub(super) fn execute(
         "--include expects context"
     );
     let context = include.is_some();
-    validate_limit(
-        options["limit"].as_u64().unwrap_or_default(),
-        if context { 50 } else { 200 },
-    )?;
+    let limit = options["limit"].as_u64().unwrap_or_default();
+    validate_limit(limit, if context { 50 } else { 200 })?;
     let rank_offset = options
         .get("offset")
         .and_then(Value::as_u64)
@@ -106,11 +105,13 @@ pub(super) fn execute(
             *spaces.entry(space.to_owned()).or_insert(0) += 1;
         }
     };
-    let (rows, page) = list_rows(store, options, (!paths).then_some(&mut accumulate), true)?;
+    let (rows, mut page, signature) =
+        list_rows(store, options, (!paths).then_some(&mut accumulate), true)?;
     if paths {
         return Ok((json!(super::primary_paths(&rows)?), Value::Null, None));
     }
     let mut items = Vec::new();
+    let mut budget = FindPageBudget::new(rows.len());
     for (index, capture) in rows.into_iter().enumerate() {
         let body = capture["body"].as_str().unwrap_or_default();
         let title = capture["title"].as_str().unwrap_or_default();
@@ -146,7 +147,13 @@ pub(super) fn execute(
         if context {
             item["detail"] = context_detail(store, &capture)?;
         }
-        items.push(item);
+        if !budget.push(&mut items, item)? {
+            break;
+        }
+    }
+    if let Some(warning) = budget.warning(&mut page, limit, items.len()) {
+        page["nextCursor"] = json!(format!("{signature}:{}", rank_offset + items.len() as u64));
+        warnings.push(warning);
     }
     let facet = |counts: BTreeMap<String, usize>| {
         counts
@@ -164,6 +171,43 @@ pub(super) fn execute(
         page,
         None,
     ))
+}
+
+pub(super) struct FindPageBudget {
+    remaining: usize,
+    candidates: usize,
+}
+
+impl FindPageBudget {
+    pub(super) fn new(candidates: usize) -> Self {
+        // shortcut: Bound compact JSON item bytes; calibrate envelope overhead if exact page cutoffs are needed.
+        Self {
+            remaining: 22 * 1024,
+            candidates,
+        }
+    }
+
+    pub(super) fn push(&mut self, items: &mut Vec<Value>, item: Value) -> Result<bool> {
+        let bytes = serde_json::to_vec(&item)?.len() + 1;
+        if bytes > self.remaining && !items.is_empty() {
+            return Ok(false);
+        }
+        self.remaining = self.remaining.saturating_sub(bytes);
+        items.push(item);
+        Ok(true)
+    }
+
+    pub(super) fn warning(&self, page: &mut Value, limit: u64, returned: usize) -> Option<Value> {
+        if returned == self.candidates {
+            return None;
+        }
+        page["returned"] = json!(returned);
+        page["hasMore"] = json!(true);
+        Some(
+            json!({"code":"page_truncated","details":{"requested":limit,"returned":returned},
+            "message":format!("This page contains {returned} results to limit response size. Use page.nextCursor to continue.")}),
+        )
+    }
 }
 
 fn words(value: &str) -> impl Iterator<Item = String> + '_ {

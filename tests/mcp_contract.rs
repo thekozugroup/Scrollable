@@ -529,3 +529,37 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn find_response_budget_advances_cursor_by_items_returned() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path();
+    let store = Store::open(path)?;
+    for index in 0..3 {
+        store.call("save", &json!({
+            "title":format!("MCP budget probe {index}"),"body":format!("budgetprobe {}", "é".repeat(14_000))
+        }))?;
+    }
+    let mut options = json!({"query":"budgetprobe","limit":50});
+    let mut seen = std::collections::HashSet::new();
+    for count in 1..=3 {
+        let response = result(call(path, "scrollable_find", options.clone())?);
+        assert_eq!(response["page"]["total"], 3);
+        assert_eq!(response["page"]["returned"], 1);
+        assert!(seen.insert(response["data"]["items"][0]["id"].clone()));
+        if count < 3 {
+            assert_eq!(
+                response["warnings"][0]["details"],
+                json!({"requested":50,"returned":1})
+            );
+            assert_eq!(response["page"]["hasMore"], true);
+            assert!(response["page"]["nextCursor"].is_string());
+            options["cursor"] = response["page"]["nextCursor"].clone();
+        } else {
+            assert_eq!(response["warnings"], json!([]));
+            assert_eq!(response["page"]["hasMore"], false);
+            assert_eq!(response["page"]["nextCursor"], Value::Null);
+        }
+    }
+    Ok(())
+}

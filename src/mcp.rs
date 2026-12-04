@@ -636,13 +636,9 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         None => offset,
     };
     options.insert("offset".into(), json!(offset));
-    let (rows, mut page) = super::list_with_matches(store, options, None)?;
-    page["nextCursor"] = if page["hasMore"] == true {
-        json!(format!("s2:{}:{fingerprint}", offset + rows.len() as u64))
-    } else {
-        Value::Null
-    };
+    let (rows, mut page, _) = super::list_rows(store, options, None, false)?;
     let mut items = Vec::with_capacity(rows.len());
+    let mut budget = super::cli_find::FindPageBudget::new(rows.len());
     for mut capture in rows {
         let id = capture["id"].as_str().unwrap().to_owned();
         capture["uri"] = json!(format!("scrollable://open/{id}"));
@@ -657,15 +653,27 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         if include == "context" {
             capture["annotations"] = store.call("annotations", &json!({"id":id}))?;
         }
-        items.push(capture);
+        if !budget.push(&mut items, capture)? {
+            break;
+        }
     }
-    Ok(envelope(
+    let warning = budget.warning(&mut page, limit, items.len());
+    page["nextCursor"] = if page["hasMore"] == true {
+        json!(format!("s2:{}:{fingerprint}", offset + items.len() as u64))
+    } else {
+        Value::Null
+    };
+    let mut response = envelope(
         "capture.find",
         json!({"items":items,"interpretation":{
             "include":include,"sort":sort,"order":order,"wordsOnly":words_only
         }}),
         page,
-    ))
+    );
+    if let Some(warning) = warning {
+        response["warnings"] = json!([warning]);
+    }
+    Ok(response)
 }
 
 fn open_uri_id(value: &str) -> Option<&str> {

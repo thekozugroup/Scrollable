@@ -639,6 +639,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "selected vault does not exist"
         );
     }
+    let mut warnings = Vec::new();
     let (data, page, error) = match execute_compat(
         command,
         &vault,
@@ -646,6 +647,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         &positional,
         explicit_json,
         public_update,
+        &mut warnings,
     ) {
         Ok(result) => result,
         Err(error) => {
@@ -772,7 +774,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     }
     let mut envelope = json!({
         "schemaVersion": "scrollable.cli/v1", "command": if creates_note { "capture.create" } else { command }, "ok": !failed,
-        "data": data, "page": page, "meta": meta, "warnings": []
+        "data": data, "page": page, "meta": meta, "warnings": warnings
     });
     if explicit_json && json_read(command) {
         if let Some(id) = request_id {
@@ -813,6 +815,7 @@ fn execute_compat(
     positional: &[String],
     explicit_json: bool,
     public_update: bool,
+    warnings: &mut Vec<Value>,
 ) -> Result<(Value, Value, Option<Value>)> {
     let vault = std::path::absolute(vault)?;
     if matches!(command, "capture.open" | "capture.reveal") {
@@ -962,6 +965,7 @@ fn execute_compat(
                 dates.as_ref().unwrap(),
                 options,
                 positional.first().map(String::as_str),
+                warnings,
             )
         }
         "capture.list" | "capture.search" => {
@@ -977,7 +981,7 @@ fn execute_compat(
             } else {
                 resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
-            let (captures, pagination) =
+            let (captures, pagination, _) =
                 list_rows(&store, options, None, command == "capture.list")?;
             if paths {
                 let lines = primary_paths(&captures)?;
@@ -1355,20 +1359,12 @@ fn history_sort(sort: Option<&str>, ascending: bool, grouped: bool) -> Option<&'
     }
 }
 
-fn list_with_matches(
-    store: &Store,
-    options: Map<String, Value>,
-    matched: Option<&mut dyn FnMut(&Value)>,
-) -> Result<(Vec<Value>, Value)> {
-    list_rows(store, options, matched, false)
-}
-
 fn list_rows(
     store: &Store,
     mut options: Map<String, Value>,
     mut matched: Option<&mut dyn FnMut(&Value)>,
     grouped: bool,
-) -> Result<(Vec<Value>, Value)> {
+) -> Result<(Vec<Value>, Value, String)> {
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -1538,7 +1534,7 @@ fn list_rows(
         "returned":result.len(), "total":total, "hasMore":next < total,
         "nextCursor":(next < total).then(|| format!("{signature}:{next}"))
     });
-    Ok((result, pagination))
+    Ok((result, pagination, signature))
 }
 
 fn take_strings(options: &mut Map<String, Value>, key: &str) -> Result<Vec<String>> {
