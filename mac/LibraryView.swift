@@ -2107,6 +2107,8 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     Divider()
+                    CaptureNoteEditor(item: item, model: model)
+                        .id(model.vault.appendingPathComponent(item.id))
                     CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
                         .id(model.vault.appendingPathComponent(item.id))
                     LabeledContent("Kind", value: item.kind.capitalized)

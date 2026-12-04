@@ -102,7 +102,8 @@ final class CaptureReceiptSession: ObservableObject {
                                  undo: ["triage": capture.triage, "due_at": capture.due_at as Any? ?? NSNull()],
                                  capture: capture)
             case .note(let text):
-                try await update(["add_comments": [text]], undo: nil, capture: capture)
+                try await update(["user_note": text],
+                                 undo: ["user_note": capture.user_note as Any? ?? NSNull()], capture: capture)
             }
         }
     }

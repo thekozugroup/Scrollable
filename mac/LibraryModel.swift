@@ -26,6 +26,7 @@ struct Capture: Codable, Identifiable, Equatable {
     var reader_article: ReaderArticle?
     var annotations: [ReaderAnnotation]?
     var version: Int?
+    var user_note: String?
     var description: String?
     var source_app: String?
     var attribution: String?

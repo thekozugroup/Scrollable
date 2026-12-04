@@ -118,7 +118,17 @@ struct MediaCaptureFixtures {
 
         success = await session.apply(.note("Context for my agent"))
         saved = try await current()
-        precondition(success && saved.body == "Concurrent edit" && saved.annotations?.last?.text == "Context for my agent")
+        precondition(success && saved.body == "Concurrent edit" && saved.user_note == "Context for my agent")
+        precondition(saved.annotations?.isEmpty == true)
+        try await model.saveUserNote("Revised context", prior: saved.user_note, id: id, in: root, library: model.spaceDragLibrary)
+        saved = try await current()
+        precondition(saved.user_note == "Revised context")
+        do {
+            try await model.saveUserNote("Stale context", prior: nil, id: id, in: root, library: model.spaceDragLibrary)
+            preconditionFailure("The inspector accepted a stale note edit")
+        } catch is LibraryFailure {}
+        let markdown = try await AgentSelection(vault: root, ids: [id]).markdown([id], question: "")
+        precondition(markdown.contains("### Capture note\n\nRevised context") && markdown.contains("Concurrent edit"))
         success = await session.trash()
         precondition(success && session.inTrash && session.canUndo)
         success = await session.undo()

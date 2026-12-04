@@ -146,6 +146,7 @@ struct AgentSelection: Identifiable {
         }
         for name in names { lines.append("Attachment: \(name)") }
         if !capture.body.isEmpty { lines += ["", capture.body] }
+        if let note = capture.user_note, !note.isEmpty { lines += ["", "### Capture note", "", note] }
         if let article = capture.reader_article { lines += ["", "### Reader article", "", article.text] }
         if let annotations = capture.annotations, !annotations.isEmpty {
             lines += ["", "### Annotations"]
