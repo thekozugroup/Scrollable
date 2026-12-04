@@ -279,7 +279,10 @@ fn attachment_metadata(
     let mut head = [0u8; 16];
     let n = file.read(&mut head)?;
     let bytes = &head[..n];
-    let mime = if kind == scrollable::IMAGE_COLORS_KIND {
+    let mime = if matches!(
+        kind,
+        scrollable::IMAGE_COLORS_KIND | scrollable::VIDEO_PREVIEW_METADATA_KIND
+    ) {
         "application/json"
     } else if matches!(kind, scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND) {
         "text/plain"
@@ -446,7 +449,12 @@ fn read_attachment(
         "ogg" => "audio/ogg",
         "pdf" => "application/pdf",
         "xml" => "application/xml",
-        "json" if capture["attachments"][index]["kind"] == scrollable::IMAGE_COLORS_KIND => {
+        "json"
+            if matches!(
+                capture["attachments"][index]["kind"].as_str(),
+                Some(scrollable::IMAGE_COLORS_KIND | scrollable::VIDEO_PREVIEW_METADATA_KIND)
+            ) =>
+        {
             "application/json"
         }
         _ => "application/octet-stream",
@@ -1173,10 +1181,12 @@ fn handle(
                                 let mut files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
                                     .enumerate().map(|(index, item)| {
                                         let kind = match item["kind"].as_str() {
-                                            Some(scrollable::PDF_THUMBNAIL_KIND) => "thumbnail",
+                                            Some(scrollable::PDF_THUMBNAIL_KIND | scrollable::VIDEO_THUMBNAIL_KIND) => "thumbnail",
                                             Some(scrollable::IMAGE_COLORS_KIND) => "colors",
                                             Some(scrollable::IMAGE_OCR_KIND) => "ocr",
                                             Some(scrollable::PDF_TEXT_KIND) => "extractedText",
+                                            Some(scrollable::VIDEO_PREVIEW_STRIP_KIND) => "previewStrip",
+                                            Some(scrollable::VIDEO_PREVIEW_METADATA_KIND) => "previewStripMeta",
                                             _ => "original",
                                         };
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});

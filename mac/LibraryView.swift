@@ -2411,7 +2411,7 @@ struct LibraryView: View {
 
     private func preview(_ item: Capture) -> some View {
         Group {
-            if item.kind == "image", let file = item.file {
+            if let file = item.kind == "image" ? item.file : item.attachments?.first(where: { $0.kind == "video_thumbnail" })?.path {
                 CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
             } else if let swatch = item.swatch {
                 swatch.color.clipShape(RoundedRectangle(cornerRadius: 10))

@@ -13,6 +13,7 @@ const MAX_COLORS: u64 = 16 * 1024;
 const MAX_NOTE: u64 = 32 * 1024 * 1024;
 
 type Fields = Map<String, Value>;
+type VideoSidecar = (&'static str, &'static str, &'static str, Vec<u8>, String);
 
 struct Record {
     id: String,
@@ -26,6 +27,7 @@ struct Record {
     thumbnail: Option<(Vec<u8>, String)>,
     colors: Option<(Vec<u8>, String)>,
     text: Option<(Vec<u8>, String)>,
+    video_sidecars: Vec<VideoSidecar>,
     legacy_fingerprint: String,
     fingerprint_without_text: String,
     fingerprint: String,
@@ -134,12 +136,25 @@ impl Store {
         } else {
             (PDF_TEXT_KIND, "extracted-text.txt")
         };
-        for (sidecar, role, suffix, name) in [
+        let derived = [
             (&record.thumbnail, PDF_THUMBNAIL_KIND, ".png", "thumb.png"),
             (&record.colors, IMAGE_COLORS_KIND, ".json", "colors.json"),
             (&record.text, text_role, ".txt", text_name),
-        ] {
-            let Some((bytes, _)) = sidecar else { continue };
+        ];
+        for (role, suffix, name, bytes) in derived
+            .into_iter()
+            .filter_map(|(file, role, suffix, name)| {
+                Some((role, suffix, name, file.as_ref()?.0.as_slice()))
+            })
+            .chain(
+                record
+                    .video_sidecars
+                    .iter()
+                    .map(|(role, suffix, name, bytes, _)| {
+                        (*role, *suffix, *name, bytes.as_slice())
+                    }),
+            )
+        {
             if let Some(original) = attachment.take() {
                 files.push((
                     kind.to_owned(),
@@ -355,6 +370,7 @@ fn parse_record(
     let mut thumbnail = None;
     let mut colors = None;
     let mut text = None;
+    let mut video_sidecars = Vec::new();
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -397,6 +413,8 @@ fn parse_record(
             let value = std::str::from_utf8(&bytes).context("extracted text must be UTF-8")?;
             ensure!(!value.contains('\0'), "extracted text contains NUL");
             text = Some((bytes, hash));
+        } else if let Some(sidecar) = video_sidecar(kind, role, path, record, &resolved)? {
+            video_sidecars.push(sidecar);
         } else {
             ensure!(
                 role == "original" && is_file && primary.is_none(),
@@ -537,7 +555,7 @@ fn parse_record(
     } else {
         legacy_fingerprint.clone()
     };
-    let fingerprint = if let Some((_, hash)) = &text {
+    let mut fingerprint = if let Some((_, hash)) = &text {
         format!(
             "{:x}",
             Sha256::digest(serde_json::to_vec(&(&fingerprint_without_text, hash))?)
@@ -545,6 +563,16 @@ fn parse_record(
     } else {
         fingerprint_without_text.clone()
     };
+    if !video_sidecars.is_empty() {
+        let hashes = video_sidecars
+            .iter()
+            .map(|(kind, _, _, _, hash)| (*kind, hash))
+            .collect::<Vec<_>>();
+        fingerprint = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&fingerprint, hashes))?)
+        );
+    }
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"]})
@@ -563,6 +591,7 @@ fn parse_record(
         thumbnail,
         colors,
         text,
+        video_sidecars,
         legacy_fingerprint,
         fingerprint_without_text,
         fingerprint,
@@ -650,6 +679,59 @@ fn limited_read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn video_sidecar(
+    kind: &str,
+    role: &str,
+    path: &str,
+    record: &Value,
+    resolved: &Path,
+) -> Result<Option<VideoSidecar>> {
+    let (role, suffix, name, maximum) = match (kind, role, path) {
+        ("video", "thumbnail", "files/thumb.png") => {
+            (VIDEO_THUMBNAIL_KIND, ".png", "thumb.png", MAX_THUMBNAIL)
+        }
+        ("video", "previewStrip", "files/preview-strip.jpg") => (
+            VIDEO_PREVIEW_STRIP_KIND,
+            ".jpg",
+            "preview-strip.jpg",
+            MAX_THUMBNAIL,
+        ),
+        ("video", "previewStripMeta", "files/preview-strip-640.json") => (
+            VIDEO_PREVIEW_METADATA_KIND,
+            ".json",
+            "preview-strip-640.json",
+            MAX_COLORS,
+        ),
+        _ => return Ok(None),
+    };
+    let (bytes, hash) = derived_file(record, resolved, maximum)?;
+    match role {
+        VIDEO_THUMBNAIL_KIND => validate_png_thumbnail(&bytes)?,
+        VIDEO_PREVIEW_STRIP_KIND => {
+            ensure!(
+                bytes.starts_with(b"\xff\xd8\xff"),
+                "invalid video preview JPEG header"
+            );
+            let size = imagesize::blob_size(&bytes).context("invalid video preview dimensions")?;
+            ensure!(
+                size.width > 0
+                    && size.height > 0
+                    && size
+                        .width
+                        .checked_mul(size.height)
+                        .is_some_and(|area| area <= 16 * 1024 * 1024),
+                "invalid video preview dimensions"
+            );
+        }
+        _ => {
+            let metadata: Value =
+                serde_json::from_slice(&bytes).context("invalid video preview metadata")?;
+            object(&metadata, "video preview metadata")?;
+        }
+    }
+    Ok(Some((role, suffix, name, bytes, hash)))
+}
+
 fn derived_file(record: &Value, path: &Path, maximum: u64) -> Result<(Vec<u8>, String)> {
     let mut bytes = Vec::new();
     super::replica::regular_file(path)?
@@ -690,6 +772,11 @@ fn thumbnail_bytes(path: &Path) -> Result<Vec<u8>> {
         bytes.len() as u64 <= MAX_THUMBNAIL,
         "thumbnail is too large"
     );
+    validate_png_thumbnail(&bytes)?;
+    Ok(bytes)
+}
+
+fn validate_png_thumbnail(bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.get(..16) == Some(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR") && bytes.len() >= 33,
         "invalid PNG thumbnail header"
@@ -702,7 +789,7 @@ fn thumbnail_bytes(path: &Path) -> Result<Vec<u8>> {
             && u64::from(width) * u64::from(height) <= 16 * 1024 * 1024,
         "invalid PNG thumbnail dimensions"
     );
-    Ok(bytes)
+    Ok(())
 }
 
 fn read_json(path: &Path) -> Result<Value> {

@@ -42,11 +42,20 @@ pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
 pub const IMAGE_COLORS_KIND: &str = "image_colors";
 pub const IMAGE_OCR_KIND: &str = "image_ocr";
 pub const PDF_TEXT_KIND: &str = "pdf_extracted_text";
+pub const VIDEO_THUMBNAIL_KIND: &str = "video_thumbnail";
+pub const VIDEO_PREVIEW_STRIP_KIND: &str = "video_preview_strip";
+pub const VIDEO_PREVIEW_METADATA_KIND: &str = "video_preview_metadata";
 
 pub fn is_derived_attachment(kind: &str) -> bool {
     matches!(
         kind,
-        PDF_THUMBNAIL_KIND | IMAGE_COLORS_KIND | IMAGE_OCR_KIND | PDF_TEXT_KIND
+        PDF_THUMBNAIL_KIND
+            | IMAGE_COLORS_KIND
+            | IMAGE_OCR_KIND
+            | PDF_TEXT_KIND
+            | VIDEO_THUMBNAIL_KIND
+            | VIDEO_PREVIEW_STRIP_KIND
+            | VIDEO_PREVIEW_METADATA_KIND
     )
 }
 mod authors;
@@ -723,10 +732,10 @@ impl Store {
         let mut stmt = tx.prepare(
             "WITH candidates AS (
                 SELECT c.seq, c.id, c.title, c.created_at, c.favorite, h.opened_at,
-                    CASE WHEN c.kind IN ('post','pdf') THEN (
+                    CASE WHEN c.kind IN ('post','pdf','video') THEN (
                         SELECT widget_cover_name(a.file)
                         FROM capture_attachments a WHERE a.capture = c.seq
-                        AND (a.kind = 'pdf_thumbnail' OR (c.kind = 'post' AND a.kind IN ('image','file')))
+                        AND (a.kind IN ('pdf_thumbnail','video_thumbnail') OR (c.kind = 'post' AND a.kind IN ('image','file')))
                         AND widget_cover_name(a.file) IS NOT NULL
                         ORDER BY a.position LIMIT 1
                     ) WHEN c.kind IN ('image','file') THEN widget_cover_name(c.file) END AS cover

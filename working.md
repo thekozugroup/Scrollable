@@ -642,3 +642,13 @@ The downloaded local app occupies 39,008 KiB and all three extensions registered
 ## Meaning-search result filtering
 
 Build 144 indexed six complete synthetic notes at its default similarity threshold. The native Library returned one result for each of four related phrases and none for the negative phrase control. Preview 34's native ranker returned all six notes on each phrase. The updated ranker checks minimum Apple embedding scores and admits borderline sentence results when the note has supporting word evidence. The production Swift helper returned the same result counts across all eleven probes on the exact six backed-up note bodies. Replaying the earlier truncated corpus still matched five of six observations, with one extra `bike` result. The fixed sample remains **38/52 (73%)**. [Paired search QA](docs/qa/semantic-corpus.md#build-144-live-rerun-with-six-complete-notes)
+
+## Preview 35 release
+
+[Download Preview 35](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.35). Tag `cb2fbc0` includes meaning-search filtering (`75ef8d3`), synchronized extension versions (`7f48b27`) and restored onboarding shortcut feedback. The 11,827,571-byte ZIP matched the upload, GitHub digest and production updater download. SHA-256 is `bb997ae1480d5f76a9b74faddab7eac5aa20df00e00e985dde7c3d89e8f60122`. All seven universal executables passed strict ad-hoc signature verification. The downloaded app replaced the canonical local bundle and all three extensions registered.
+
+The 177-test Rust run and strict Clippy passed. The downloaded app's MCP and local replica smoke tests passed. Rust Anything 5.1.1 matched all four projected CLI reads with build 144 on the named synthetic note. All four raw outputs differed. The full backup probe reported four rejected captures, including a video with registered preview files, two anchored annotations, and a link with reader sidecars and product metadata.
+
+## Video backup import
+
+The Rust importer now keeps the build 144 MP4 and three registered video preview sidecars. The mixed synthetic backup imported 51 of 54 entries, up from 50 in Preview 35. MCP matched the four source file digests and returned the exact preview bytes and MIME types. The native Library and widget snapshot use the imported thumbnail. The two annotated captures and link with reader sidecars remain open. [Import coverage](docs/resurf-vault-import.md#resurf-2x-folder)

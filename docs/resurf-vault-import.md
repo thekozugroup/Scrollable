@@ -18,6 +18,8 @@ Preview reports valid, skipped, and invalid records. Import repeats validation a
 
 New imports preserve a registered PDF thumbnail alongside the original. Agent previews use its exact bytes at size zero. Backup and replica sync retain both. Native readers, original-file export, and CSV treat the PDF as one user attachment. New imports also keep the original image palette JSON, image OCR and extracted PDF text for MCP reads. For captures with no separate note, Scrollable indexes the opening OCR or PDF text. Existing imported records stay unchanged on retry. [Thumbnail QA](qa/image-context.md) · [Palette QA](qa/mcp-attachment-metadata.md#imported-image-palettes)
 
+Video imports preserve the original and any registered PNG thumbnail, JPEG preview strip, and JSON preview metadata in the supported build 144 layout. The Library and WidgetKit snapshot can use the thumbnail. MCP can read the three preview files at their managed URIs. Backup and local replicas retain all four files. The native player does not use the preview strip for scrubbing.
+
 ## Evidence and regression
 
 The private synthetic `build144-mixed-backup.zip` contains nine records. Baseline preview accepted one and rejected eight: one PDF for its derived files, six images for color swatches, and one note for a missing title. The revised importer previews nine valid with zero destination captures, then imports nine with no skips or errors. Three are active and six are in Trash. A second import skips all nine.

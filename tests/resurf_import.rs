@@ -130,6 +130,101 @@ fn identifies_legacy_vault_without_importing_unverified_records() -> Result<()> 
 }
 
 #[test]
+fn imports_video_and_preserves_its_verified_preview_files() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    write_json(
+        &shared.join("vault.json"),
+        &json!({
+            "schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}
+        }),
+    )?;
+    let capture = source.join("Library/2026/12/cap_Video");
+    fs::create_dir_all(capture.join("files"))?;
+    let mut thumb = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut thumb, 1, 1);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.write_header()?.write_image_data(&[0, 0, 0])?;
+    }
+    // The preview parser only needs the JPEG dimensions in the frame header.
+    let strip = b"\xff\xd8\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xd9";
+    let video = b"synthetic managed original";
+    let meta = br#"{"durationSeconds":1,"frameCount":1}"#;
+    let files = [
+        ("original", "files/clip.mp4", "video", video.as_slice()),
+        (
+            "thumbnail",
+            "files/thumb.png",
+            "video_thumbnail",
+            thumb.as_slice(),
+        ),
+        (
+            "previewStrip",
+            "files/preview-strip.jpg",
+            "video_preview_strip",
+            strip.as_slice(),
+        ),
+        (
+            "previewStripMeta",
+            "files/preview-strip-640.json",
+            "video_preview_metadata",
+            meta.as_slice(),
+        ),
+    ];
+    let manifest = files
+        .iter()
+        .map(|(role, path, _, bytes)| {
+            fs::write(capture.join(path), bytes)?;
+            Ok(json!({"kind":role,"path":path,"sizeBytes":bytes.len(),
+                  "checksum":format!("sha256:{:x}",Sha256::digest(bytes))}))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    write_json(
+        &capture.join("capture.json"),
+        &json!({
+            "schemaVersion":1,"id":"cap_Video","type":"video","title":"Video fixture",
+            "createdAt":"2026-12-03T20:50:37.585Z","state":{},"organization":{},"content":{},"files":manifest
+        }),
+    )?;
+    let args = json!({"path":source});
+    let store = Store::open(&root.path().join("destination"))?;
+    assert_eq!(store.call("resurf_preview", &args)?["valid"], 1);
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let record = store.call("read", &json!({"id":"cap_Video"}))?;
+    assert_eq!(record["file"], record["attachments"][0]["path"]);
+    let attachments = record["attachments"].as_array().unwrap();
+    assert_eq!(attachments.len(), files.len());
+    for (attachment, (_, _, kind, bytes)) in attachments.iter().zip(files) {
+        assert_eq!(attachment["kind"], kind);
+        assert_eq!(fs::read(attachment["path"].as_str().unwrap())?, bytes);
+    }
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let restored = Store::open(&backup)?.call("read", &json!({"id":"cap_Video"}))?;
+    let exchange = root.path().join("exchange");
+    fs::create_dir(&exchange)?;
+    let replica = Store::open(&root.path().join("replica"))?;
+    store.call("sync", &json!({"path":exchange}))?;
+    replica.call("sync", &json!({"path":exchange}))?;
+    let replicated = replica.call("read", &json!({"id":"cap_Video"}))?;
+    for capture in [restored, replicated] {
+        let attachments = capture["attachments"].as_array().unwrap();
+        assert_eq!(attachments.len(), files.len());
+        for (attachment, (_, _, kind, bytes)) in attachments.iter().zip(files) {
+            assert_eq!(attachment["kind"], kind);
+            assert_eq!(fs::read(attachment["path"].as_str().unwrap())?, bytes);
+        }
+    }
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    fs::write(capture.join("files/preview-strip-640.json"), b"{}")?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    Ok(())
+}
+
+#[test]
 fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     let Some(path) = std::env::var_os("SCROLLABLE_BUILD144_MIXED_VAULT") else {
         eprintln!("Set SCROLLABLE_BUILD144_MIXED_VAULT to run the private build-144 fixture");
