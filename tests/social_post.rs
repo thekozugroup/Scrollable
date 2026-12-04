@@ -93,10 +93,10 @@ fn post_reuses_original_bytes_and_appends_to_a_real_stack() -> Result<()> {
     store.call("backup", &json!({"path":backup}))?;
     let restored = Store::open(&backup)?;
     assert_eq!(
-        save(&restored, SOURCE, &[duplicate.clone()])?["stack_id"],
+        save(&restored, SOURCE, std::slice::from_ref(&duplicate))?["stack_id"],
         *stack
     );
-    let appended = save(&store, SOURCE, &[third.clone()])?;
+    let appended = save(&store, SOURCE, std::slice::from_ref(&third))?;
     let c = &appended["capture_ids"][0];
     assert_eq!(
         store.call("stack_selection", &json!({"stack":stack}))?,
@@ -136,7 +136,7 @@ fn invalid_batch_and_failed_sql_leave_no_capture_or_managed_file() -> Result<()>
         "https://x.com/demo/status/123/photo/1",
     ] {
         assert!(
-            save(&store, invalid, &[first.clone()]).is_err(),
+            save(&store, invalid, std::slice::from_ref(&first)).is_err(),
             "{invalid}"
         );
     }
