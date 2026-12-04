@@ -602,3 +602,9 @@ The packaged Preview 31 search helper reproduced the existing single-word result
 ## Imported OCR and PDF text
 
 Current source keeps native backup OCR and extracted PDF text as managed attachments. If a file capture carried no separate note, its extracted text also feeds the existing search index. MCP Get advertises the original text resource and Read supplies its bytes as text. Build 144 and Scrollable returned the same 2,789-byte synthetic PDF text and the same empty image OCR text. A separate nonempty OCR fixture passed search, MCP Read, backup and local replication. [Derived text QA](docs/qa/mcp-attachment-metadata.md#imported-ocr-and-pdf-text)
+
+## Acceptance gates after the Preview 32 checks
+
+The fixed sample remains **38/52 (73%)**. The two remaining onboarding checks need a disposable first-run build 144 profile and a final-screen decision about the reference trial and license actions. Data settings showed no library switch. A fresh semantic run needs the build 144 index to read the exact recovered corpus. The reference controls reported the meaning model absent and threshold 0.75, while the CLI reported `not_ready` for the isolated backup.
+
+Physical sync and account isolation still need a second Mac. The four cloud provider setup checks within the single provider acceptance row need test credentials, and the paired AI suggestion check needs a reference flow that exposes independent acceptance per capture. Both official legacy installer links returned HTTP 429. Widget invocation and the paired microphone cases remain open. The native updater reached Finder extraction but a usable restart remains unverified.
