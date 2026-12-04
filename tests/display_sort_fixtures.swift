@@ -54,6 +54,20 @@ struct DisplaySortFixtures {
         model.query = ""
         precondition(model.sort == .newest)
         print("Display sort routing, navigation resets, search, and shuffle passed")
+        for kind in ["note", "note", "image"] {
+            _ = try await VaultRPC.call("save", ["title": "Search fixture", "kind": kind], vault: model.vault)
+        }
+        model.showsSearchKinds = true
+        while model.loading { try await Task.sleep(for: .milliseconds(25)) }
+        precondition(model.searchKinds == ["note", "image"])
+        model.query = "fixture"
+        model.kind = "image"
+        while model.loading { try await Task.sleep(for: .milliseconds(25)) }
+        precondition(model.searchKinds == ["note", "image"] && model.items.map(\.kind) == ["image"])
+        model.query = ""
+        model.kind = nil
+        model.showsSearchKinds = false
+        print("Search type choices and filtered result passed")
         if CommandLine.arguments.dropFirst().contains("--offscreen-controls") {
             try await exerciseControls(model)
         }

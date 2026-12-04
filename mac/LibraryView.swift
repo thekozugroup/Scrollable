@@ -1047,11 +1047,15 @@ struct LibraryView: View {
             .frame(height: 52)
             if showingSearch || !model.query.isEmpty {
                 searchField
+                if directory == nil { searchKindChips }
             }
             if directory == nil { smartSpaceActions }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, showingSearch || !model.query.isEmpty ? 8 : 0)
+        .onChange(of: showingSearch && directory == nil, initial: true) { _, showsKinds in
+            model.showsSearchKinds = showsKinds
+        }
     }
 
     @ViewBuilder private var smartSpaceActions: some View {
@@ -1135,6 +1139,26 @@ struct LibraryView: View {
         }
         .padding(7)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    private var searchKindChips: some View {
+        let types = model.searchKinds.isEmpty ? ["note", "quote", "color", "link"] : model.searchKinds
+        return ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(types, id: \.self) { kind in
+                    let selected = model.kind == kind
+                    Button(kind == "pdf" ? "PDF" : kind.capitalized) { model.kind = selected ? nil : kind }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .tint(selected ? .accentColor : nil)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .scrollIndicators(.hidden)
+        .accessibilityLabel("Capture types")
     }
 
     private var toolbarControls: some View {

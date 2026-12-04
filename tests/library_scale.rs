@@ -4,6 +4,29 @@ use serde_json::json;
 use tempfile::tempdir;
 
 #[test]
+fn search_kind_chips_count_the_scope_before_search_and_kind_filters() {
+    let root = tempdir().unwrap();
+    let store = Store::open(root.path()).unwrap();
+    for kind in ["image", "note", "note", "pdf", "outside"] {
+        let space = if kind == "outside" { "Other" } else { "Design" };
+        store
+            .call("save", &json!({"title":"Sample","kind":kind,"space":space}))
+            .unwrap();
+    }
+    let page = store
+        .call(
+            "library_page",
+            &json!({
+                "query":"absent", "kind":"image", "space":"Design", "limit":1,
+                "include_search_kinds":true
+            }),
+        )
+        .unwrap();
+    assert_eq!(page["total"], 0);
+    assert_eq!(page["search_kinds"], json!(["note", "image", "pdf"]));
+}
+
+#[test]
 fn sparse_reference_is_retrievable_beyond_the_first_page() {
     let root = tempdir().unwrap();
     let store = Store::open(root.path()).unwrap();

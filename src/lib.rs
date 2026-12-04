@@ -798,9 +798,26 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(statement);
         let empty = serde_json::json!({});
+        let kinds = if args.get("include_search_kinds") == Some(&Value::Bool(true)) {
+            let mut scope = args.clone();
+            for key in ["kind", "query", "meaning_ids"] {
+                scope.remove(key);
+            }
+            let (filter, values) = self.capture_filter(&scope)?;
+            let mut statement = tx.prepare(&format!(
+                "SELECT c.kind FROM captures c {filter}
+                 GROUP BY c.kind ORDER BY count(*) DESC, c.kind COLLATE NOCASE, c.kind"
+            ))?;
+            let rows =
+                statement.query_map(params_from_iter(values), |row| row.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
         let page = serde_json::json!({"items":items, "total":self.filtered_count(args)?,
             "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
-            "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?});
+            "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
+            "search_kinds":kinds});
         tx.commit()?;
         Ok(page)
     }

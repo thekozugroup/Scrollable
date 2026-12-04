@@ -247,6 +247,8 @@ final class LibraryModel: ObservableObject {
     }
 
     @Published private(set) var scopeCounts: [String: Int] = [:]
+    @Published var showsSearchKinds = false { didSet { if oldValue != showsSearchKinds { scheduleRefresh() } } }
+    @Published private(set) var searchKinds: [String] = []
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
     @Published var incomingReceipt: ReceiptSelection?
@@ -301,7 +303,7 @@ final class LibraryModel: ObservableObject {
         scope = "all"; query = ""; space = nil; area = nil; tag = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
-        scopeCounts = [:]; totalCount = 0
+        scopeCounts = [:]; searchKinds = []; totalCount = 0
         refresh()
     }
 
@@ -401,6 +403,7 @@ final class LibraryModel: ObservableObject {
                 nextOffset += page.count
                 hasMore = page.count == pageSize
             } else {
+                args["include_search_kinds"] = showsSearchKinds || Self.isSearching(query)
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number else { return }
                 meaningIDs = args["meaning_ids"] as? [String] ?? []
@@ -410,6 +413,7 @@ final class LibraryModel: ObservableObject {
                 hasMore = nextOffset < page.total
                 totalCount = page.total
                 scopeCounts = page.counts
+                searchKinds = page.search_kinds ?? []
                 tags = page.tags
                 areas = page.areas
                 spaceRows = page.spaces
@@ -589,6 +593,7 @@ final class LibraryModel: ObservableObject {
         let items: [Capture]
         let spaces: [SpaceAppearance]
         let smart_views: [SmartSpace]?
+        let search_kinds: [String]?
         let tags: [String]
         let areas: [String]
         let counts: [String: Int]
