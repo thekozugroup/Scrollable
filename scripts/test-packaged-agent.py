@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Smoke-test the helpers in a built Scrollable.app with a disposable vault."""
+
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import zlib
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def fixture_png():
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    width, height = 320, 160
+    pixels = b"".join(
+        b"\0" + b"".join(bytes((x % 256, y, 120)) for x in range(width))
+        for y in range(height)
+    )
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(pixels))
+        + chunk(b"IEND", b"")
+    )
+
+
+def jpeg_dimensions(payload):
+    require(payload.startswith(b"\xff\xd8"), "Preview lacks a JPEG signature")
+    offset = 2
+    while offset + 4 <= len(payload) and payload[offset] == 255:
+        while offset < len(payload) and payload[offset] == 255:
+            offset += 1
+        if offset + 3 > len(payload):
+            break
+        marker = payload[offset]
+        length = int.from_bytes(payload[offset + 1:offset + 3], "big")
+        if length < 2 or marker in (0xDA, 0xD9):
+            break
+        if marker in (0xC0, 0xC1, 0xC2) and length >= 8:
+            height, width = struct.unpack(">HH", payload[offset + 4:offset + 8])
+            return width, height
+        offset += length + 1
+    raise RuntimeError("Preview lacks a JPEG size marker")
+
+
+def smoke(helper, scratch):
+    vault = scratch / "vault"
+    env = dict(os.environ, HOME=str(scratch), TMPDIR=str(scratch))
+
+    def run(*args, input_text=""):
+        result = subprocess.run(
+            [str(helper), *args, "--vault", str(vault)],
+            input=input_text, capture_output=True, text=True, encoding="utf-8",
+            cwd=scratch, env=env, timeout=30,
+        )
+        require(result.returncode == 0,
+                f"{args[0]} exited {result.returncode}: {result.stderr or result.stdout}")
+        return result.stdout
+
+    def rpc(op, **args):
+        return json.loads(run("rpc", input_text=json.dumps({"op": op, "args": args}) + "\n"))
+
+    def mcp(*calls):
+        messages = [
+            {"id": 0, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "packaged-agent-smoke", "version": "1"},
+            }},
+            {"method": "notifications/initialized"},
+        ]
+        messages.extend(
+            {"id": index, "method": method, "params": params}
+            for index, (method, params) in enumerate(calls, 1)
+        )
+        wire = "".join(json.dumps(dict(message, jsonrpc="2.0")) + "\n" for message in messages)
+        responses = {}
+        for line in run("mcp", "serve", input_text=wire).splitlines():
+            reply = json.loads(line)
+            require(reply.get("jsonrpc") == "2.0" and "id" in reply, f"Invalid MCP reply: {reply}")
+            require(reply["id"] not in responses, f"Duplicate MCP reply ID: {reply['id']}")
+            responses[reply["id"]] = reply
+        require(set(responses) == set(range(len(calls) + 1)), "Missing or unexpected MCP replies")
+        for index, reply in responses.items():
+            method = "initialize" if index == 0 else calls[index - 1][0]
+            require("result" in reply, f"MCP {method} failed: {reply.get('error')}")
+            require(not reply["result"].get("isError"), f"MCP {method} failed: {reply['result']}")
+        require(bool(responses[0]["result"]["serverInfo"]["name"]), "Missing MCP server identity")
+        return [responses[index]["result"] for index in range(1, len(calls) + 1)]
+
+    def tool(name, **arguments):
+        return "tools/call", {"name": f"scrollable_{name}", "arguments": arguments}
+
+    def data(result):
+        envelope = result["structuredContent"]
+        require(envelope["ok"], f"MCP command failed: {envelope.get('error')}")
+        return envelope["data"]
+
+    def image(result, mime):
+        blocks = [block for block in result["content"] if block["type"] == "image"]
+        require(len(blocks) == 1, "Expected one MCP image block")
+        require(blocks[0]["mimeType"] == mime, f"Expected {mime} image output")
+        return base64.b64decode(blocks[0]["data"], validate=True)
+
+    listing, = mcp(("tools/list", {}))
+    discovered = {entry["name"] for entry in listing["tools"]}
+    required = {"scrollable_find", "scrollable_get", "scrollable_read"}
+    require(required <= discovered, f"Missing MCP tools: {sorted(required - discovered)}")
+    print("PASS MCP initialization and tool discovery")
+
+    path = scratch / "inspiration.png"
+    original = fixture_png()
+    path.write_bytes(original)
+    space = "Smoke Test Studio"
+    liked_note = "Keep the warm orange contrast."
+    disliked_note = "Avoid the dense alignment."
+    liked = rpc("save", title="Inspiration Warm Contrast", kind="image",
+                body=liked_note, preference="like", space=space, file=str(path))
+    disliked = rpc("save", title="Inspiration Dense Layout",
+                   body=disliked_note, preference="dislike", space=space)
+    selection = [disliked["id"], liked["id"]]
+
+    positive, negative, excluded, details = mcp(
+        tool("find", query="Inspiration", spaces=[space], preference="like"),
+        tool("find", query="Inspiration", spaces=[space], preference="dislike"),
+        tool("find", query="Inspiration", spaces=["Missing Smoke Space"], preference="like"),
+        tool("get", ids=selection, include_images=True, size=128),
+    )
+    for result, expected in ((positive, [liked["id"]]), (negative, [disliked["id"]]),
+                             (excluded, [])):
+        require([item["id"] for item in data(result)["items"]] == expected,
+                f"Unexpected MCP Find results, expected {expected}")
+    items = data(details)["items"]
+    require([item["id"] for item in items] == selection, "MCP Get changed selection order")
+    for item, preference, note in zip(items, ["dislike", "like"], [disliked_note, liked_note]):
+        capture = item["capture"]
+        require(capture["preference"] == preference and capture["body"] == note
+                and capture["spaces"] == [space], "MCP Get lost preference, note or Space")
+    preview = image(details, "image/jpeg")
+    require(jpeg_dimensions(preview) == (128, 64),
+            "MCP Get preview did not resize 320×160 to 128×64")
+    uri = items[1]["capture"]["attachments"][0]["uri"]
+    require(uri.startswith("scrollable://file/"), "MCP Get did not return a managed file URI")
+    resized, full = mcp(tool("read", uri=uri, size=128), tool("read", uri=uri, size=0))
+    require(jpeg_dimensions(image(resized, "image/jpeg")) == (128, 64),
+            "MCP Read did not resize the image from its file URI")
+    require(image(full, "image/png") == original, "MCP Read did not return the original PNG bytes")
+    print("PASS RPC fixtures, MCP filters, ordered Get, preview and original image")
+
+    handoff = rpc("create_handoff", ids=selection)["uri"]
+    resource, read = mcp(("resources/read", {"uri": handoff}), tool("read", uri=handoff))
+    markdown = resource["contents"][0]["text"]
+    require(markdown == read["content"][0]["text"] == run("read", handoff).rstrip("\n"),
+            "CLI Read, MCP resource and MCP tool handoff disagree")
+    sections = markdown.split("\n## ")[1:]
+    for section, capture, preference, note in zip(
+        sections, [disliked, liked], ["dislike", "like"], [disliked_note, liked_note]
+    ):
+        require(section.startswith(capture["title"] + "\n")
+                and f"- Preference: {preference}\n" in section
+                and f"- Spaces: {space}\n" in section and note in section,
+                "Handoff lost selection order, preference, Space or personal note")
+    require(len(sections) == 2, "Handoff did not contain exactly two captures")
+    print("PASS CLI and MCP handoff parity, preferences, notes and selection order")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path, help="path to the built Scrollable.app")
+    args = parser.parse_args()
+    app = args.app.resolve()
+    helper = app / "Contents" / "Helpers" / "scrollable"
+    preview = helper.with_name("scrollable-preview")
+    if app.suffix != ".app" or not all(
+        binary.is_file() and os.access(binary, os.X_OK) for binary in (helper, preview)
+    ):
+        parser.error("expected a built .app with executable scrollable and scrollable-preview helpers")
+    try:
+        with tempfile.TemporaryDirectory(prefix="scrollable-agent-smoke-") as directory:
+            smoke(helper, Path(directory))
+    except (RuntimeError, OSError, ValueError, KeyError, IndexError, TypeError,
+            subprocess.TimeoutExpired, struct.error) as error:
+        parser.exit(1, f"FAIL packaged agent smoke: {error}\n")
+    print("PASS packaged agent smoke")
+
+
+if __name__ == "__main__":
+    main()

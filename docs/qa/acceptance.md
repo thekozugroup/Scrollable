@@ -20,6 +20,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 
 ## Evidence
 
+- [Two-file native capture and grouped-post comparison](posts.md)
 - [PDF highlight recovery](pdf-native.md)
 - [Local provider comparison](local-provider.md)
 - [Mixed-media backup and restore](mixed-backup.md)

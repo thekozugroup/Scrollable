@@ -16,6 +16,8 @@ Supported records preserve IDs, titles, Markdown, source URLs, tags, ordered spa
 
 Preview reports valid, skipped, and invalid records. Import repeats validation and commits each capture, comments, and receipt together. Exact retries skip previously imported captures even after local edits. Changed source records, duplicate source IDs, destination ID collisions, traversal, symlinks, and unlisted files are rejected.
 
+New imports preserve a registered PDF thumbnail alongside the original. Agent previews use its exact bytes at size zero. Backup and replica sync retain both. Native readers, original-file export, and CSV treat the PDF as one user attachment. Existing imported records retain their generated preview on retry. [Thumbnail QA](qa/image-context.md)
+
 ## Evidence and regression
 
 The private synthetic `build144-mixed-backup.zip` contains nine records. Baseline preview accepted one and rejected eight: one PDF for its derived files, six images for color swatches, and one note for a missing title. The revised importer previews nine valid with zero destination captures, then imports nine with no skips or errors. Three are active and six are in Trash. A second import skips all nine.
@@ -26,4 +28,4 @@ To rerun, extract only the trusted `Resurf Library` tree to an owned temporary d
 
 ## Unsupported records and fields
 
-The importer does not extract ZIP archives or download cloud placeholders. It accepts notes, quotes with Markdown, plain links, and supported file, image, PDF, audio, or video records with one original attachment. It rejects unknown file roles, multiple originals, author-linked records, highlight or other unsupported comment fields, and unrecognized organization or lifecycle fields. Empty spaces, space colors and icons, AI metadata, preference mappings, regenerated sidecars, and historical deletions are not transferred. Scrollable displays dates at whole-second precision and keeps source timestamps and lifecycle dates in import receipts.
+The importer does not extract ZIP archives or download cloud placeholders. It accepts notes, quotes with Markdown, plain links, and supported file, image, PDF, audio, or video records with one original attachment. It rejects unknown file roles, multiple originals, author-linked records, highlight or other unsupported comment fields, and unrecognized organization or lifecycle fields. Empty spaces, space colors and icons, AI metadata, preference mappings, other generated sidecars, and historical deletions are not transferred. Scrollable displays dates at whole-second precision and keeps source timestamps and lifecycle dates in import receipts.
