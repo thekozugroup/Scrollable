@@ -28,3 +28,5 @@ New directory imports with a registered Markdown note or quote keep the descript
 ### Reading imported links
 
 MCP resource and tool reads accept a saved `resurf://file/{captureId}/file_note` link for an imported note in the selected vault. An import fixture verifies exact Unicode and CRLF bytes, the Markdown MIME type, and errors for missing resources and malformed links. MCP resource reads also accept the `resurf://open/{captureId}` and `https://resurf.so/open#{captureId}` forms. An original-style link resolves the current stored Markdown after an edit. General Resurf attachment IDs and vendor-created handoffs still need separate compatibility work.
+
+The build 144 helper and the GitHub-downloaded Preview 25 helper returned the same 50 bytes for a note from the synthetic mixed backup via both MCP read routes. The returned bytes matched `note.md`, with SHA-256 `4f8f6070853727dccdf9b68987ca6c132fbb76f6157345e59a59cdb1ec310fa8`. The test passed explicit disposable vault paths to both helpers.
