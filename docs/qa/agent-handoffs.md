@@ -40,6 +40,8 @@ Run `scripts/test-media-capture.sh /absolute/path/to/built/scrollable` to exerci
 
 The native fixture checks the selected parent and output folder, matched receipt and manifest order, receipt timestamp and question, stored vault identity, preserved managed bytes, annotation text, and rollback if any capture is unavailable. The live Build 144 comparison used notes, whose attachments were empty. [Reference file export](reference-handoff.md#native-file-handoff-comparison)
 
+In the GitHub-downloaded Preview 86 app, a two-note selection opened the directory picker and reported **Files exported**. Both apps' files kept the selected note order, showed the dates, and recorded the same question in the receipt. The Scrollable vault ID matched the CLI result for the disposable vault. Scrollable used its existing filenames and repeated the question in Markdown. The native media fixture also verified that imported PDF thumbnails and extracted-text sidecars stay out of the exported originals.
+
 ## Shared capture context
 
 A capture URI and a selection handoff render the same capture details. They include the current preference, source URL, source app, description, attribution, Spaces, tags, user note, and a separately labeled cached reader article when present. Selection Markdown and folder exports also preserve the note and saved article. Routine library listings omit article text. Rust protocol tests compare the rendered capture with its handoff. The native export fixture checks that a disliked saved link keeps both texts.
