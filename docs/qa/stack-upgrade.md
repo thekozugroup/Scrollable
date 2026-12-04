@@ -20,7 +20,7 @@ SCROLLABLE_PREVIEW8_HELPER="/path/to/Scrollable.app/Contents/Helpers/scrollable"
   cargo test --test stack_upgrade
 ```
 
-With the environment variable omitted, the regression seeds the schema 13 stack table shape locally and still exercises the current helper. Both modes passed. Restore was verified by opening the backup as a vault through RPC.
+Set `SCROLLABLE_STACK_TEST_HELPER` to test a specific new release helper. The default uses the binary built by Cargo. With `SCROLLABLE_PREVIEW8_HELPER` omitted, the regression seeds the schema 13 stack table shape locally and still exercises the current helper. Both modes passed. Restore was verified by opening the backup as a vault through RPC.
 
 Helper SHA-256 values used in the packaged comparison:
 

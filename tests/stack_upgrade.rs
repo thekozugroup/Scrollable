@@ -55,7 +55,10 @@ fn v13(vault: &Path, old: Option<&Path>) -> Result<()> {
 fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
     let root = tempfile::tempdir()?;
     let old = std::env::var_os("SCROLLABLE_PREVIEW8_HELPER").map(std::path::PathBuf::from);
-    let new = Path::new(env!("CARGO_BIN_EXE_scrollable"));
+    let packaged = std::env::var_os("SCROLLABLE_STACK_TEST_HELPER").map(std::path::PathBuf::from);
+    let new = packaged
+        .as_deref()
+        .unwrap_or_else(|| Path::new(env!("CARGO_BIN_EXE_scrollable")));
     let vault = root.path().join("populated");
     let empty = root.path().join("no-stack");
     v13(&vault, old.as_deref())?;
