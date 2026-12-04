@@ -790,3 +790,9 @@ Preview 47 stores pending AI suggestions in the Rust vault. Foreground QA used o
 ## Exact semantic corpus seed
 
 The public Build 144 CLI stored all six recovered Markdown bodies byte for byte. It derived titles during submission. Clearing them through the public update command produced six exact body hashes and six null titles on Get. Words-only returned one match for `bicycle` and zero for the other five queries. Meaning search still reported `not_ready`. The fresh enabled comparison needs an isolated reference GUI with access to this seed. [Semantic evidence](docs/qa/semantic-corpus.md#exact-corpus-seeded-through-the-public-cli)
+
+## Preview 47 release
+
+[Download Preview 47](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.47). Tag `3f3399f` includes saved AI reviews and vault schema 20. The 12,402,699-byte ZIP matched the upload, GitHub download and production updater download. SHA-256 is `c9f51d649c4738da0d4eb1849e4a9785f6e4bbedda9b2fe1b1e6539713489e5c`. Strict ad-hoc verification passed for all seven universal executables. The downloaded helper passed packaged MCP and local replica checks.
+
+All three extensions registered at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (41,768 KiB allocated). CleanOS verified removal of the build, fixture vaults, and release scratch. The Ollama fixture listener stopped. Scrollable persists reviewed suggestions and applies checked fields. Build 144's automatic actions and separate keyword and Space acceptance still need paired evidence. **38/52 fixed checks pass (73%)**. [Acceptance sample](docs/qa/acceptance.md)
