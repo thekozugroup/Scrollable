@@ -19,3 +19,11 @@ The reusable fixture sources are `tests/web_reader_server.py` and `tests/web_rea
 ## Native reader and offline storage
 
 The native draft fixture saved a personal note and an extracted article with separate source and final URLs. After the server stopped, another process could still read both URLs, the article and the unchanged note. An offscreen host instantiated the production SwiftUI view, but its accessibility tree did not expose the switch to activate. A foreground test of that switch and confirmation of a successful offline reopen in the original remain open.
+
+## Build 144 foreground reader and offline reopen
+
+On 3 December 2026, the task-owned loopback server served `/start` as a redirect to `/article`. The named synthetic `QA Redirect Reader` capture was restored from Trash using the reference UI. Its live preview displayed the redirected `/article` URL and the synthetic article, including “The offline paragraph survives shutdown.” Opening the capture and selecting Reader displayed the article text while the server was running. The server log confirmed requests to `/start` and `/article`.
+
+The task-owned server was stopped. After leaving the reader and reopening the same capture, the live page area was empty; selecting Reader again displayed the heading and the synthetic paragraphs, including the same offline sentence. This establishes a successful offline reopen in the running app after the reader was opened online. It does not establish behavior after quitting the app, clearing caches, or extracting for the first time offline; the restored capture could have contained previously saved reader data.
+
+Only the named QA link was returned to recoverable Trash. Inbox returned to zero. The owned server stopped and its port had no listener at verification. No permission settings or unrelated captures were changed.

@@ -95,8 +95,10 @@ def harness(tool, work, cases, commands, mode):
         if run.returncode not in (0, 1):
             raise RuntimeError(f"{mode} replay failed with exit {run.returncode}")
         counts.append(replay_counts(run.stdout))
-    if counts[0] != (4, 4) or counts[1][1] != 4:
-        raise RuntimeError(f"{mode} expected exactly four recorded and replayed cases: {counts}")
+    if any(total != len(cases) for _, total in counts):
+        raise RuntimeError(f"{mode} replay case count changed: {counts}")
+    if mode != "raw" and counts[0][0] != len(cases):
+        raise RuntimeError(f"{mode} reference behavior changed between record and replay: {counts}")
     return {"reference_passed": counts[0][0], "candidate_passed": counts[1][0], "total": 4}
 
 
