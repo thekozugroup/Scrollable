@@ -1048,6 +1048,9 @@ struct LibraryView: View {
             if showingSearch || !model.query.isEmpty {
                 searchField
                 if directory == nil { searchKindChips }
+            } else if directory == nil, let kind = model.kind {
+                searchKindChip(kind)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if directory == nil { smartSpaceActions }
         }
@@ -1129,10 +1132,8 @@ struct LibraryView: View {
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
-            Button {
-                model.query = ""
-                showingSearch = false
-            } label: {
+                .onExitCommand(perform: closeSearch)
+            Button(action: closeSearch) {
                 Label("Close Search", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
             }
             .buttonStyle(.plain)
@@ -1141,24 +1142,32 @@ struct LibraryView: View {
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
     }
 
+    private func closeSearch() {
+        model.query = ""
+        showingSearch = false
+    }
+
     private var searchKindChips: some View {
-        let types = model.searchKinds.isEmpty ? ["note", "quote", "color", "link"] : model.searchKinds
+        let defaults = ["note", "quote", "color", "link"]
+        let types = model.searchKinds + defaults.filter { !model.searchKinds.contains($0) }
         return ScrollView(.horizontal) {
             HStack(spacing: 6) {
-                ForEach(types, id: \.self) { kind in
-                    let selected = model.kind == kind
-                    Button(kind == "pdf" ? "PDF" : kind.capitalized) { model.kind = selected ? nil : kind }
-                        .font(.caption)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .tint(selected ? .accentColor : nil)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                }
+                ForEach(types, id: \.self, content: searchKindChip)
             }
             .padding(.vertical, 3)
         }
         .scrollIndicators(.hidden)
         .accessibilityLabel("Capture types")
+    }
+
+    private func searchKindChip(_ kind: String) -> some View {
+        let selected = model.kind == kind
+        return Button(kind == "pdf" ? "PDF" : kind.capitalized) { model.kind = selected ? nil : kind }
+            .font(.caption)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(selected ? .accentColor : nil)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var toolbarControls: some View {
