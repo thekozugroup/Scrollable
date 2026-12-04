@@ -65,6 +65,7 @@ final class CaptureReceiptSession: ObservableObject {
     @Published private(set) var failure: String?
     private var undoFields: [String: Any]?
     private var undoVersion: Int?
+    private var active = true
 
     init(_ receipt: CaptureReceipt, model: LibraryModel) {
         self.receipt = receipt
@@ -74,6 +75,8 @@ final class CaptureReceiptSession: ObservableObject {
     }
 
     var isCurrentLibrary: Bool { model.vault == receipt.vault && model.spaceDragLibrary == receipt.library }
+
+    func close() { active = false }
 
     func apply(_ input: Input) async -> Bool {
         await run {
@@ -131,6 +134,7 @@ final class CaptureReceiptSession: ObservableObject {
     }
 
     private func update(_ changes: [String: Any], undo: [String: Any]?, capture: Capture) async throws {
+        guard active else { throw CancellationError() }
         guard isCurrentLibrary, let version = capture.version else { throw LibraryFailure("The active library changed.") }
         var args = changes
         args["id"] = capture.id
@@ -147,13 +151,15 @@ final class CaptureReceiptSession: ObservableObject {
     }
 
     private func run(_ action: () async throws -> Void) async -> Bool {
-        guard isCurrentLibrary, !busy else { return false }
+        guard active, isCurrentLibrary, !busy else { return false }
         busy = true
         failure = nil
         defer { busy = false }
         do {
             try await action()
             return true
+        } catch is CancellationError {
+            return false
         } catch {
             failure = error.localizedDescription
             return false
@@ -165,6 +171,7 @@ final class CaptureReceiptSession: ObservableObject {
 final class CaptureReceiptController {
     private var panel: GlobalCapturePanel?
     private var presented: UUID?
+    private var session: CaptureReceiptSession?
 
     func show(_ receipt: CaptureReceipt, model: LibraryModel, open: @escaping () -> Void) {
         dismiss()
@@ -175,6 +182,7 @@ final class CaptureReceiptController {
         panel.setContentSize(NSSize(width: 430, height: 188))
         panel.onDismiss = { [weak self] in self?.dismiss() }
         let session = CaptureReceiptSession(receipt, model: model)
+        self.session = session
         panel.contentView = NSHostingView(rootView: CaptureReceiptView(
             session: session, close: { [weak self] in
                 if self?.presented == presentation { self?.dismiss() }
@@ -193,6 +201,8 @@ final class CaptureReceiptController {
     func dismiss() {
         guard let panel else { return }
         self.panel = nil
+        session?.close()
+        session = nil
         presented = nil
         panel.onDismiss = nil
         panel.close()
