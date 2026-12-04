@@ -44,6 +44,23 @@ struct Capture: Codable, Identifiable, Equatable {
     let created_at: Int
     let file: String?
     var attachments: [PostAttachment]?
+
+    var swatch: CaptureSwatch? { kind == "color" ? CaptureSwatch(hex: body) : nil }
+}
+
+struct CaptureSwatch {
+    let hex: String
+    let color: Color
+
+    init?(hex: String) {
+        guard hex.hasPrefix("#"), hex.utf8.count == 7 else { return nil }
+        let digits = hex.dropFirst()
+        guard digits.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }),
+              let value = UInt32(digits, radix: 16) else { return nil }
+        self.hex = hex.uppercased()
+        color = Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                      blue: Double(value & 255) / 255)
+    }
 }
 
 struct LibraryFailure: LocalizedError {

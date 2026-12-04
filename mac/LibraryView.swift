@@ -2164,9 +2164,16 @@ struct LibraryView: View {
                     }
                 } else {
                     HStack(spacing: 10) {
-                        Image(systemName: icon(item.kind))
-                            .frame(width: 26)
-                            .foregroundStyle(.secondary)
+                        if let swatch = item.swatch {
+                            RoundedRectangle(cornerRadius: 4).fill(swatch.color)
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
+                                .frame(width: 26, height: 20)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: icon(item.kind))
+                                .frame(width: 26)
+                                .foregroundStyle(.secondary)
+                        }
                         caption(item)
                         if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
                     }
@@ -2187,6 +2194,7 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
+        .accessibilityValue(item.swatch?.hex ?? "")
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             selectOnly(item.id)
             if stackCount > 1 {
@@ -2316,6 +2324,8 @@ struct LibraryView: View {
         Group {
             if item.kind == "image", let file = item.file {
                 CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
+            } else if let swatch = item.swatch {
+                swatch.color.clipShape(RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: icon(item.kind)).font(.title3)
@@ -2545,6 +2555,7 @@ struct LibraryView: View {
         case "video": return "film"
         case "pdf": return "doc.richtext"
         case "note": return "note.text"
+        case "color": return "eyedropper"
         default: return "doc"
         }
     }

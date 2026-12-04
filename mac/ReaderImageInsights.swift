@@ -16,14 +16,14 @@ struct ReaderImageInsights: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 ForEach(colors, id: \.self) { hex in
-                    let value = UInt32(hex, radix: 16) ?? 0
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color(red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
-                                    blue: Double(value & 255) / 255))
-                        .frame(width: 24, height: 20)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
-                        .accessibilityLabel("Dominant color #\(hex)")
-                        .help("#\(hex)")
+                    if let swatch = CaptureSwatch(hex: "#\(hex)") {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(swatch.color)
+                            .frame(width: 24, height: 20)
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
+                            .accessibilityLabel("Dominant color \(swatch.hex)")
+                            .help(swatch.hex)
+                    }
                 }
                 Spacer()
                 Button("Find Similar Images", systemImage: "photo.on.rectangle.angled") {

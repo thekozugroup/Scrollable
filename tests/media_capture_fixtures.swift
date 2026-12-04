@@ -213,6 +213,15 @@ struct MediaCaptureFixtures {
         let repeatedColor = published.last.flatMap { $0 }!
         precondition(repeatedColor.captureID == firstColor.captureID && repeatedColor.reused)
         precondition(repeatedColor.savedMessage(destination: nil) == "Already saved")
+        _ = try await VaultRPC.call("update", ["id": firstColor.captureID, "title": "Copper sample"], vault: root)
+        let colorData = try await VaultRPC.call("read", ["id": firstColor.captureID], vault: root)
+        let colorCapture = try JSONDecoder().decode(Capture.self, from: colorData)
+        precondition(colorCapture.title == "Copper sample" && colorCapture.swatch?.hex == "#B46E42")
+        let display = NSColor(colorCapture.swatch!.color).usingColorSpace(.sRGB)!
+        precondition(abs(display.redComponent - 180.0 / 255) < 0.001 &&
+                     abs(display.greenComponent - 110.0 / 255) < 0.001 &&
+                     abs(display.blueComponent - 66.0 / 255) < 0.001)
+        precondition(CaptureSwatch(hex: "#-12345") == nil && CaptureSwatch(hex: "#FFFF") == nil)
         try await model.persistDraft(["title": "Receipt note", "body": "Original body"], id: nil, keepReceipt: true)
         let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)

@@ -50,6 +50,7 @@ private struct CaptureReaderContent: View {
     let neighbors: ReaderNeighbors
     let navigate: (Capture.ID) -> Void
     @State private var copied = false
+    @State private var copiedColor = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -167,6 +168,27 @@ private struct CaptureReaderContent: View {
             .id(model.vault)
         case "text", "code":
             savedText(for: file, monospaced: kind == "code")
+        case "color":
+            if let swatch = item.swatch {
+                VStack(alignment: .leading, spacing: 10) {
+                    RoundedRectangle(cornerRadius: 12).fill(swatch.color)
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
+                        .frame(maxWidth: .infinity, minHeight: 80, maxHeight: 420)
+                        .accessibilityLabel("Color swatch \(swatch.hex)")
+                    HStack {
+                        Text(verbatim: swatch.hex).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                        Spacer()
+                        Button(copiedColor ? "Copied" : "Copy Hex", systemImage: "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            copiedColor = NSPasteboard.general.setString(swatch.hex, forType: .string)
+                        }
+                        .accessibilityLabel("Copy color hex")
+                        .accessibilityValue(copiedColor ? "Copied" : "")
+                    }
+                }
+            } else {
+                savedText(emptyMessage: "Color unavailable.")
+            }
         default:
             savedText(emptyMessage: "No preview available.")
         }
