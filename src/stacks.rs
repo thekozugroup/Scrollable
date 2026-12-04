@@ -61,7 +61,17 @@ impl Store {
         match op {
             "promote_stack" => {
                 let stack = required(args, "stack")?;
-                let name = required(args, "name")?.trim();
+                let stored_name: Option<String> = tx
+                    .query_row(
+                        "SELECT name FROM library_stacks WHERE id = ?",
+                        [stack],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .context("stack is missing")?;
+                let name = optional(args, "name")?
+                    .unwrap_or(stored_name.as_deref().unwrap_or("New space"))
+                    .trim();
                 ensure!(!name.is_empty(), "Enter a Space name.");
                 let members = {
                     let mut query = tx.prepare(

@@ -339,7 +339,11 @@ fn ordered_stacks_append_remove_and_trash_atomically() -> Result<()> {
 fn promote_stack_creates_a_space_for_named_and_unnamed_stacks() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;
-    for (stack_name, destination) in [(Some("Named"), "Named"), (None, "Unnamed destination")] {
+    for (stack_name, explicit_name, destination) in [
+        (Some("Named"), None, "Named"),
+        (None, None, "New space"),
+        (Some("Override me"), Some(" Explicit "), "Explicit"),
+    ] {
         let a = store.call(
             "save",
             &json!({
@@ -356,11 +360,12 @@ fn promote_stack_creates_a_space_for_named_and_unnamed_stacks() -> Result<()> {
         let ids = json!([b["id"], a["id"]]);
         store.call("create_stack", &json!({"ids":ids,"name":stack_name}))?;
         let stacks = store.call("list_stack_details", &json!({}))?;
-        let stack = &stacks[0]["id"];
-        let promoted = store.call(
-            "promote_stack",
-            &json!({"stack":stack,"name":format!(" {destination} ")}),
-        )?;
+        assert_eq!(stacks[0]["name"], json!(stack_name));
+        let mut args = json!({"stack":stacks[0]["id"]});
+        if let Some(name) = explicit_name {
+            args["name"] = json!(name);
+        }
+        let promoted = store.call("promote_stack", &args)?;
         assert_eq!(promoted["name"], destination);
         assert_eq!(promoted["ids"], ids);
         assert_eq!(store.call("list_stack_details", &json!({}))?, json!([]));
@@ -454,5 +459,33 @@ fn promote_stack_rolls_back_on_collision_and_mid_transfer_failure() -> Result<()
         )?["name"],
         "Destination"
     );
+    Ok(())
+}
+
+#[test]
+fn promote_stack_keeps_trashed_members_in_trash() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let a = store.call("save", &json!({"title":"Active","spaces":["Keep"]}))?;
+    let b = store.call(
+        "save",
+        &json!({"title":"Trashed","body":"Keep body","preference":"dislike"}),
+    )?;
+    let ids = json!([a["id"], b["id"]]);
+    store.call("create_stack", &json!({"ids":ids}))?;
+    let stack = store.call("list_stack_details", &json!({}))?[0]["id"].clone();
+    store.call("update", &json!({"id":b["id"],"trashed":true}))?;
+    let promoted = store.call("promote_stack", &json!({"stack":stack}))?;
+    assert_eq!(promoted["ids"], ids);
+    assert_eq!(promoted["name"], "New space");
+    assert_eq!(
+        store.call("list_ids", &json!({"space":"New space"}))?,
+        json!([a["id"]])
+    );
+    let trashed = store.call("read", &json!({"id":b["id"]}))?;
+    assert_eq!(trashed["trashed"], true);
+    assert_eq!(trashed["body"], "Keep body");
+    assert_eq!(trashed["preference"], "dislike");
+    assert_eq!(trashed["spaces"], json!(["New space"]));
     Ok(())
 }

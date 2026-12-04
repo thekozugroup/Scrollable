@@ -45,7 +45,7 @@ struct LibraryView: View {
     @State private var stackSelectionOrder: [String] = []
     @State private var stackDropTarget: String?
     @State private var stackToTrash: StackDetail?
-    @State private var stackNaming: StackNaming?
+    @State private var stackToRename: StackDetail?
     @State private var stackName = ""
     @State private var stackRevision = 0
     @State private var bulkBusy = false
@@ -97,18 +97,7 @@ struct LibraryView: View {
         let name: String?
         let members: [String]
 
-        var title: String { name ?? "Stack" }
-    }
-
-    private enum StackNaming {
-        case create([String])
-        case rename(StackDetail)
-        case promote(StackDetail)
-
-        var isPromotion: Bool {
-            if case .promote = self { return true }
-            return false
-        }
+        var title: String { name ?? "Untitled stack" }
     }
 
     private var stackCounts: [String: Int] {
@@ -316,24 +305,12 @@ struct LibraryView: View {
         .sheet(item: $agentSelection) { selection in
             SendToAgentSheet(selection: selection)
         }
-        .alert(stackNaming?.isPromotion == true ? "Promote to Space" : "Stack Name", isPresented: Binding(
-            get: { stackNaming != nil }, set: { if !$0 { stackNaming = nil } }
-        )) {
-            TextField(stackNaming?.isPromotion == true ? "Space name" : "Optional name", text: $stackName)
-            Button(stackNaming?.isPromotion == true ? "Promote" : "Save") {
-                switch stackNaming {
-                case let .create(ids): mutate("create_stack", ["ids": ids, "name": stackName])
-                case let .rename(stack): mutate("rename_stack", ["stack": stack.id, "name": stackName])
-                case let .promote(stack): mutate("promote_stack", ["stack": stack.id, "name": stackName])
-                case nil: break
-                }
-            }
-            .disabled(stackNaming?.isPromotion == true && stackName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .alert("Rename Stack", isPresented: Binding(
+            get: { stackToRename != nil }, set: { if !$0 { stackToRename = nil } }
+        ), presenting: stackToRename) { stack in
+            TextField("Optional name", text: $stackName)
+            Button("Save") { mutate("rename_stack", ["stack": stack.id, "name": stackName]) }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            if stackNaming?.isPromotion == true {
-                Text("Create a Space with these captures and remove the stack. The captures keep their other Spaces.")
-            }
         }
         .confirmationDialog("Delete Stack and Trash Its Captures?", isPresented: Binding(
             get: { stackToTrash != nil }, set: { if !$0 { stackToTrash = nil } }
@@ -473,7 +450,7 @@ struct LibraryView: View {
             openStack = nil
             stackSelectionOrder = []
             stackToTrash = nil
-            stackNaming = nil
+            stackToRename = nil
             imageMetadata = [:]
             aiCapture = nil
             reader = nil
@@ -1472,9 +1449,8 @@ struct LibraryView: View {
                 Button("Move to Inbox") { organize("inbox", ids: ids) }
                 Button("Archive") { organize("archive", ids: ids) }
                 Divider()
-                Button("Create Stack…") {
-                    stackName = ""
-                    stackNaming = .create(ids)
+                Button("Create Stack") {
+                    mutate("create_stack", ["ids": ids])
                 }
                 .disabled(ids.count < 2 || ids.contains { stacks[$0] != nil })
                 stackMembershipActions(ids)
@@ -1512,11 +1488,10 @@ struct LibraryView: View {
         Button("Send Stack to Agent…") { sendStackToAgent(stack) }
         Button("Rename Stack…") {
             stackName = stack.name ?? ""
-            stackNaming = .rename(stack)
+            stackToRename = stack
         }
-        Button("Promote to Space…") {
-            stackName = stack.title
-            stackNaming = .promote(stack)
+        Button("Promote to Space") {
+            mutate("promote_stack", ["stack": stack.id])
         }
         .disabled(bulkBusy)
         Button("Delete Stack (Keep Captures)") {
