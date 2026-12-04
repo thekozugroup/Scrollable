@@ -111,7 +111,7 @@ SCROLLABLE_VAULT="$work/drag-vault" "$fixture_app/Contents/MacOS/space_drag_fixt
 
 "${swift[@]}" "${sources[@]}" "$tests/stack_drag_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_drag_fixture"
 SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_drag_fixture"
-"\${swift[@]}" "\${sources[@]}" "$tests/stack_keyboard_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
+"${swift[@]}" "${sources[@]}" "$tests/stack_keyboard_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 SCROLLABLE_VAULT="$work/stack-keyboard-vault" "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 
 "${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
