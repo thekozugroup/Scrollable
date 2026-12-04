@@ -91,6 +91,8 @@ run_fixture screenshot_permission_fixture "$src/ScreenshotPermission.swift"
 run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/ScreenshotSource.swift"
 "$work/screenshot_source_fixture"
 
+run_fixture duplicate_space_native_fixture "${sources[@]}"
+"$work/duplicate_space_native_fixture"
 run_fixture global_capture_fixture "${sources[@]}"
 "$work/global_capture_fixture"
 

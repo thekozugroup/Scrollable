@@ -204,6 +204,26 @@ def smoke(helper, scratch):
                 "MCP preference filter missed a promoted stack member")
     print("PASS ordered stack selection, promoted Space and per-preference MCP retrieval")
 
+    other = rpc("save", title="Inspiration Other", preference="like")
+    # The disliked note belongs to both Spaces. Each Space has its own liked capture.
+    duplicate_ids = []
+    for pair in ([liked["id"], disliked["id"]], [other["id"], disliked["id"]]):
+        rpc("create_stack", ids=pair)
+        stack_id = rpc("list_stacks")[pair[0]]
+        result = rpc("promote_stack", stack=stack_id)
+        require(result["name"] == "New space", "Duplicate promotion changed the label")
+        duplicate_ids.append(result["id"])
+    require(duplicate_ids[0] != duplicate_ids[1], "Promotions reused the same Space")
+    first, second = mcp(*(tool("find", spaces=[selector], preference="like")
+                          for selector in duplicate_ids))
+    for result, expected_id in ((first, liked["id"]), (second, other["id"])):
+        require([entry["id"] for entry in data(result)["items"]] == [expected_id],
+                "Duplicate Space labels mixed the two sets of preferences")
+    shared, = mcp(tool("get", ids=[disliked["id"]]))
+    membership = data(shared)["items"][0]["capture"]["spaceIds"]
+    require(membership[-2:] == duplicate_ids, "Shared membership lost one Space identity")
+    print("PASS duplicate Space labels retain separate agent context and ordered memberships")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

@@ -4,7 +4,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
-| First launch | PASS — open an 820 × 580 welcome window | Complete capture tutorial using the shortcut | PASS — skip AI setup without credentials | Compared — final onboarding differs in layout and actions |
+| First launch | PASS — open an 820 × 580 welcome window | Open — Preview 12 verified shortcut, dismissal and Next. Build 144 tutorial interaction unverified. | PASS — skip AI setup without credentials | Compared — final onboarding differs in layout and actions |
 | Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | PASS — navigate back and forward using both keyboard shortcuts |
 | Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | PASS — save a link with redirected source and offline content | Save multiple files as one post |
 | Menu bar and voice | PASS — invoke global capture with ⌘⇧C from TextEdit | Save a selected screen region | Save a recording after microphone approval | Recover after microphone denial |
@@ -16,9 +16,11 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | PASS — match all write permission and revocation paths |
 | Transfer and backup | PASS — create a local backup from the app or its vault service | PASS — compare a reference CSV import with a round-trip export | PASS — restore a backup containing several media types | Import an older reference library without modifying it |
 | Sync | Compare first replication across physical Macs | Reconcile edits made offline on both Macs | Recover an interrupted attachment transfer across devices | Change accounts without exposing a previous vault |
-| Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | Share from a real host app on macOS | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
+| Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | PASS — share a PDF from Apple Preview and verify the managed original | Invoke a working WidgetKit widget | Compare in-app update discovery and installation |
 
 ## Evidence
+
+- [Apple Preview host Share and PDF hash verification](share-host.md)
 
 - [Global capture from TextEdit and picker dismissal](capture-comparison.md)
 

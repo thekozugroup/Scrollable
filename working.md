@@ -283,3 +283,9 @@ The main Rust run passed 127 tests. The release passed native fixtures, Settings
 **35/52 fixed build-144 checks pass (67%) at release.** The signed Preview 12 app received the onboarding global shortcut, acknowledged it and advanced. Its Note action also opened through accessibility and returned success. Region capture with access disabled offered Check Again and Cancel. A saved live screenshot and physical microphone recording remain open. [Onboarding](docs/onboarding.md) · [Global capture](docs/qa/capture-comparison.md) · [Region capture](docs/qa/capture-region.md)
 
 Build 144 promoted a named stack using its exact name and allowed two separate Spaces with the same default name. Preview 12 rejects a promotion that collides with an existing Space label. Ordered agent selection and preference retrieval work for unique labels. Comparing duplicate-label behavior across storage, sync, native navigation, transfer and MCP is the next organization checkpoint. [Stack evidence](docs/qa/reference-stacks.md)
+
+## Host sharing and Space identity
+
+**36/52 fixed build-144 checks pass (69%).** Sharing a synthetic PDF from Apple Preview created a Library capture in both products. Resurf saved directly. Published Scrollable Preview 5 required confirming a draft. In both cases, the saved PDF matched the source bytes. The fixed host-sharing result covers the saved PDF. The confirmation behavior differs. [Host results](docs/qa/share-host.md)
+
+Source merge `f827618` includes native Space selection (`69ac366`), transfer (`12d01d9`) and Rust storage, CLI, sync and MCP (`70429d2`). Schema 16 preserves two distinct Spaces named **New space** and their ordered memberships. Data from a schema 15 replica round-tripped on this Mac. The older peer displayed a suffix to distinguish the two labels. A schema 16 database requires a newer helper. [Storage and sync regression](tests/duplicate_spaces.rs) · [Transfer regression](tests/space_transfer.rs)
