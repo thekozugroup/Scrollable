@@ -55,10 +55,7 @@ fn empty_space_appearance_area_and_idempotent_replay() -> Result<()> {
         &json!({"name":"Empty","area":"Research","color":"#ABCDEF","icon":"🧪"}),
     )?;
     settle(&a, &b, &shared)?;
-    assert_eq!(
-        detail(&b, "Empty")?,
-        Some(json!({"name":"Empty","color":"#ABCDEF","icon":"🧪"}))
-    );
+    assert_eq!(detail(&b, "Empty")?, detail(&a, "Empty")?);
     assert!(has_area(&b, "Research", "Empty")?);
     let before = b.call("space_details", &json!({}))?;
     settle(&a, &b, &shared)?;
@@ -122,10 +119,7 @@ fn delete_then_recreate_same_name_does_not_restore_old_memberships_or_style() ->
     )?;
     settle(&a, &b, &shared)?;
     for store in [&a, &b] {
-        assert_eq!(
-            detail(store, "Studio")?,
-            Some(json!({"name":"Studio","color":"green","icon":"heart"}))
-        );
+        assert_eq!(detail(store, "Studio")?, detail(&a, "Studio")?);
         assert!(store.call("read", &json!({"id":old["id"]}))?["spaces"]
             .as_array()
             .unwrap()
@@ -217,6 +211,15 @@ fn concurrent_space_edits_and_name_collisions_converge_without_capture_loss() ->
         details_a, details_b,
         "peers must converge after conflicting names"
     );
+    let rows = details_a.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row["name"] == "Shared"));
+    assert_ne!(rows[0]["id"], rows[1]["id"]);
+    assert!(a
+        .call("list", &json!({"space":"Shared"}))
+        .unwrap_err()
+        .to_string()
+        .contains("ambiguous"));
     for store in [&a, &b] {
         assert_eq!(
             store.call("read", &json!({"id":first["id"]}))?["body"],

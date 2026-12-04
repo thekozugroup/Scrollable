@@ -69,7 +69,7 @@ const MAX_PAGE_SIZE: i64 = 1000;
 const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     c.preference, c.favorite, c.inbox, c.trashed, c.created_at, c.file, c.triage, c.due_at,
     (SELECT json_group_array(space) FROM
-        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position)), c.attribution, (SELECT json_group_array(json(author_json)) FROM (
+        (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position)), c.attribution, (SELECT json_group_array(json(author_json)) FROM (
         SELECT json_object('name', a.name, 'aliases',
             (SELECT json_group_array(display) FROM
                 (SELECT display FROM author_names WHERE author = a.id AND alias = 1 ORDER BY normalized)))
@@ -82,7 +82,8 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT source_app FROM capture_source_metadata WHERE capture_id = c.id),
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT opened_at FROM capture_history WHERE capture_id = c.id)";
+    (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position))";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -103,6 +104,7 @@ struct Capture {
     url: Option<String>,
     space: Option<String>,
     spaces: Vec<String>,
+    space_ids: Vec<String>,
     triage: String,
     due_at: Option<i64>,
     tags: Vec<String>,
@@ -130,9 +132,17 @@ impl Capture {
 }
 
 impl Store {
-    /// Resolve Space names to the durable identities used by this vault.
+    /// Map unambiguous labels to durable IDs. Use space_labels to enumerate all Spaces.
     pub fn space_identities(&self) -> Result<std::collections::HashMap<String, String>> {
-        let mut query = self.db.prepare("SELECT name, sync_id FROM spaces")?;
+        let mut query = self.db.prepare(
+            "SELECT name, min(sync_id) FROM spaces GROUP BY name COLLATE NOCASE HAVING count(*)=1",
+        )?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn space_labels(&self) -> Result<std::collections::HashMap<String, String>> {
+        let mut query = self.db.prepare("SELECT sync_id, name FROM spaces")?;
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -173,7 +183,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 15 {
+        if version(&db)? < 16 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -220,10 +230,13 @@ impl Store {
             if version(&tx)? == 14 {
                 tx.execute_batch(include_str!("store_v15.sql"))?;
             }
+            if version(&tx)? == 15 {
+                tx.execute_batch(include_str!("store_v16.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 15, "unsupported vault schema version {version}");
+        ensure!(version == 16, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -252,13 +265,13 @@ impl Store {
             "read_batch" => self.read_batch(args),
             "space_counts" => {
                 let mut statement = self.db.prepare(
-                    "SELECT s.name, count(c.seq) FROM spaces s
-                     LEFT JOIN capture_spaces m ON m.space = s.name
+                    "SELECT s.name, count(c.seq), s.sync_id FROM spaces s
+                     LEFT JOIN capture_spaces m ON m.space = s.sync_id
                      LEFT JOIN captures c ON c.seq = m.capture AND c.trashed = 0
-                     GROUP BY s.name ORDER BY s.name COLLATE NOCASE, s.name",
+                     GROUP BY s.sync_id ORDER BY s.name COLLATE NOCASE, s.name, s.sync_id",
                 )?;
                 let spaces = statement.query_map([], |row| {
-                    Ok(serde_json::json!({"name":row.get::<_, String>(0)?, "count":row.get::<_, i64>(1)?}))
+                    Ok(serde_json::json!({"name":row.get::<_, String>(0)?, "count":row.get::<_, i64>(1)?, "id":row.get::<_,String>(2)?}))
                 })?;
                 Ok(Value::Array(spaces.collect::<rusqlite::Result<Vec<_>>>()?))
             }
@@ -433,6 +446,7 @@ impl Store {
             url: row.get(4)?,
             space: spaces.first().cloned(),
             spaces,
+            space_ids: json_strings(row, 24)?,
             tags: json_strings(row, 5)?,
             preference: row.get(6)?,
             favorite: row.get(7)?,
@@ -449,7 +463,7 @@ impl Store {
         })
     }
 
-    fn capture_filter(args: &Map<String, Value>) -> Result<(String, Vec<SqlValue>)> {
+    fn capture_filter(&self, args: &Map<String, Value>) -> Result<(String, Vec<SqlValue>)> {
         let scope = optional(args, "scope")?.unwrap_or("all");
         let scope_sql = match scope {
             "all" => "c.trashed = 0",
@@ -486,7 +500,7 @@ impl Store {
         }
         for (key, clause) in [
             ("space", " AND c.seq IN (SELECT capture FROM capture_spaces WHERE space = ?)"),
-            ("area", " AND c.seq IN (SELECT m.capture FROM spaces s JOIN capture_spaces m ON m.space = s.name WHERE s.area = ?)"),
+            ("area", " AND c.seq IN (SELECT m.capture FROM spaces s JOIN capture_spaces m ON m.space = s.sync_id WHERE s.area = ?)"),
             ("triage", " AND c.triage = ?"),
             ("kind", " AND c.kind = ?"),
             ("preference", " AND c.preference = ?"),
@@ -502,7 +516,12 @@ impl Store {
                     validate_triage(value)?;
                 }
                 sql.push_str(clause);
-                values.push(SqlValue::from(value.to_owned()));
+                values.push(SqlValue::from(if key == "space" {
+                    match lookup_space(&self.db, value)? {
+                        Some(id) => id,
+                        None => String::new(), // An absent filter matches no captures.
+                    }
+                } else { value.to_owned() }));
             }
         }
         if let Some(pinned) = args.get("pinned") {
@@ -576,7 +595,7 @@ impl Store {
     }
 
     fn semantic_documents(&self, args: &Map<String, Value>) -> Result<Value> {
-        let (filter, mut values) = Self::capture_filter(args)?;
+        let (filter, mut values) = self.capture_filter(args)?;
         let limit = page_number(args, "limit", 64)?;
         ensure!(limit <= 64, "semantic document limit must be at most 64");
         let offset = page_number(args, "offset", 0)?;
@@ -586,7 +605,7 @@ impl Store {
             "SELECT c.id, substr(c.title,1,480), substr(c.body,1,3840),
                     substr(a.text,1,3840), c.tags, c.preference,
                     (SELECT json_group_array(space) FROM
-                        (SELECT space FROM capture_spaces WHERE capture = c.seq ORDER BY position))
+                        (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position))
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order} LIMIT ? OFFSET ?"
@@ -604,7 +623,7 @@ impl Store {
     }
 
     fn filtered_count(&self, args: &Map<String, Value>) -> Result<i64> {
-        let (filter, values) = Self::capture_filter(args)?;
+        let (filter, values) = self.capture_filter(args)?;
         Ok(self.db.query_row(
             &format!("SELECT count(*) FROM captures c {filter}"),
             params_from_iter(values),
@@ -618,9 +637,9 @@ impl Store {
         let spaces = {
             let mut statement = tx.prepare(
                 "SELECT s.name, s.color, s.icon, s.area, count(c.seq), s.sync_id FROM spaces s
-                 LEFT JOIN capture_spaces m ON m.space = s.name
+                 LEFT JOIN capture_spaces m ON m.space = s.sync_id
                  LEFT JOIN captures c ON c.seq = m.capture AND c.trashed = 0
-                 GROUP BY s.name ORDER BY s.name COLLATE NOCASE, s.name",
+                 GROUP BY s.sync_id ORDER BY s.name COLLATE NOCASE, s.name, s.sync_id",
             )?;
             let rows = statement.query_map([], |r| {
                 Ok(serde_json::json!({
@@ -646,7 +665,7 @@ impl Store {
     }
 
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
-        let (filter, mut values) = Self::capture_filter(args)?;
+        let (filter, mut values) = self.capture_filter(args)?;
         let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
         ensure!(
             limit <= MAX_PAGE_SIZE,
@@ -778,25 +797,39 @@ impl Store {
         if args.contains_key("url") {
             capture.url = optional(args, "url")?.map(str::to_owned);
         }
-        let previous_spaces = capture.spaces.clone();
+        let previous_spaces = capture.space_ids.clone();
         if let Some(spaces) = args.get("spaces") {
-            capture.spaces = serde_json::from_value(spaces.clone())
+            let selectors: Vec<String> = serde_json::from_value(spaces.clone())
                 .context("spaces must be an array of strings")?;
-            let mut seen = std::collections::HashSet::new();
-            for name in &mut capture.spaces {
-                *name = name.trim().to_owned();
-                ensure!(!name.is_empty(), "space must not be empty");
+            capture.space_ids.clear();
+            for selector in selectors {
+                let id = ensure_space(tx, &selector)?;
+                if !capture.space_ids.contains(&id) {
+                    capture.space_ids.push(id);
+                }
             }
-            capture.spaces.retain(|name| seen.insert(name.clone()));
         } else if args.contains_key("space") {
-            let primary = optional(args, "space")?.map(str::trim);
-            if !capture.spaces.is_empty() {
-                capture.spaces.remove(0);
+            if !capture.space_ids.is_empty() {
+                capture.space_ids.remove(0);
             }
-            if let Some(name) = primary {
-                ensure!(!name.is_empty(), "space must not be empty");
-                capture.spaces.retain(|existing| existing != name);
-                capture.spaces.insert(0, name.to_owned());
+            if let Some(selector) = optional(args, "space")? {
+                let id = ensure_space(tx, selector)?;
+                capture.space_ids.retain(|existing| existing != &id);
+                capture.space_ids.insert(0, id);
+            }
+        }
+        for (key, add) in [("add_spaces", true), ("remove_spaces", false)] {
+            if let Some(value) = args.get(key) {
+                for selector in serde_json::from_value::<Vec<String>>(value.clone())? {
+                    if add {
+                        let id = ensure_space(tx, &selector)?;
+                        if !capture.space_ids.contains(&id) {
+                            capture.space_ids.push(id);
+                        }
+                    } else if let Some(id) = lookup_space(tx, &selector)? {
+                        capture.space_ids.retain(|existing| existing != &id);
+                    }
+                }
             }
         }
         if let Some(value) = args.get("inbox") {
@@ -826,9 +859,7 @@ impl Store {
                 .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
                 .collect();
         }
-        apply_membership_delta(args, "add_spaces", "remove_spaces", &mut capture.spaces)?;
         apply_membership_delta(args, "add_tags", "remove_tags", &mut capture.tags)?;
-        capture.space = capture.spaces.first().cloned();
         for (key, field) in [
             ("favorite", &mut capture.favorite),
             ("trashed", &mut capture.trashed),
@@ -894,13 +925,12 @@ impl Store {
                 id
             ],
         )?;
-        if previous_spaces != capture.spaces {
+        if previous_spaces != capture.space_ids {
             let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [&id], |row| {
                 row.get(0)
             })?;
             tx.execute("DELETE FROM capture_spaces WHERE capture = ?", [seq])?;
-            for (position, space) in capture.spaces.iter().enumerate() {
-                tx.execute("INSERT OR IGNORE INTO spaces(name) VALUES (?)", [space])?;
+            for (position, space) in capture.space_ids.iter().enumerate() {
                 tx.execute(
                     "INSERT INTO capture_spaces(capture, space, position) VALUES (?, ?, ?)",
                     params![seq, space, position],
@@ -974,16 +1004,16 @@ impl Store {
             "add_space" => {
                 let name = required(args, "name")?.trim();
                 ensure!(!name.is_empty(), "space name must not be empty");
-                let existing: Option<String> = tx
-                    .query_row(
-                        "SELECT name FROM spaces WHERE name=? COLLATE NOCASE",
-                        [name],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
+                let existing = lookup_space_label(&tx, name)?;
                 let created = existing.is_none();
-                let name = existing.as_deref().unwrap_or(name);
-                tx.execute("INSERT OR IGNORE INTO spaces(name) VALUES (?)", [name])?;
+                let id = match existing {
+                    Some(id) => id,
+                    None => tx.query_row(
+                        "INSERT INTO spaces(name) VALUES (?) RETURNING sync_id",
+                        [name],
+                        |r| r.get(0),
+                    )?,
+                };
                 for key in ["color", "icon"] {
                     if created && args.contains_key(key) {
                         let value = optional(args, key)?;
@@ -993,31 +1023,23 @@ impl Store {
                             "invalid space appearance"
                         );
                         let sql = if key == "color" {
-                            "UPDATE spaces SET color=? WHERE name=?"
+                            "UPDATE spaces SET color=? WHERE sync_id=?"
                         } else {
-                            "UPDATE spaces SET icon=? WHERE name=?"
+                            "UPDATE spaces SET icon=? WHERE sync_id=?"
                         };
-                        tx.execute(sql, params![value, name])?;
+                        tx.execute(sql, params![value, id])?;
                     }
                 }
                 if args.contains_key("area") {
                     let area = optional(args, "area")?.map(str::trim);
                     tx.execute(
-                        "UPDATE spaces SET area = ? WHERE name = ?",
-                        params![area, name],
+                        "UPDATE spaces SET area = ? WHERE sync_id = ?",
+                        params![area, id],
                     )?;
                 }
             }
             "update_space" => {
-                let name = required(args, "name")?.trim();
-                ensure!(
-                    tx.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM spaces WHERE name=?)",
-                        [name],
-                        |r| r.get::<_, bool>(0)
-                    )?,
-                    "space not found"
-                );
+                let id = resolve_space_selector(&tx, required(args, "name")?, false)?;
                 for key in ["color", "icon"] {
                     if args.contains_key(key) {
                         let value = optional(args, key)?;
@@ -1027,28 +1049,28 @@ impl Store {
                             "invalid space appearance"
                         );
                         let sql = if key == "color" {
-                            "UPDATE spaces SET color=? WHERE name=?"
+                            "UPDATE spaces SET color=? WHERE sync_id=?"
                         } else {
-                            "UPDATE spaces SET icon=? WHERE name=?"
+                            "UPDATE spaces SET icon=? WHERE sync_id=?"
                         };
-                        tx.execute(sql, params![value, name])?;
+                        tx.execute(sql, params![value, id])?;
                     }
                 }
             }
             "rename_space" => {
                 let changed = tx.execute(
-                    "UPDATE spaces SET name = ? WHERE name = ?",
+                    "UPDATE spaces SET name = ? WHERE sync_id = ?",
                     params![
                         required(args, "new_name")?.trim(),
-                        required(args, "name")?.trim()
+                        resolve_space_selector(&tx, required(args, "name")?, false)?
                     ],
                 )?;
                 ensure!(changed == 1, "space not found");
             }
             "delete_space" => {
                 let changed = tx.execute(
-                    "DELETE FROM spaces WHERE name = ?",
-                    [required(args, "name")?.trim()],
+                    "DELETE FROM spaces WHERE sync_id = ?",
+                    [resolve_space_selector(&tx, required(args, "name")?, false)?],
                 )?;
                 ensure!(changed == 1, "space not found");
             }
@@ -1056,8 +1078,8 @@ impl Store {
         }
         if op == "space_details" {
             let mut statement =
-                tx.prepare("SELECT name,color,icon FROM spaces ORDER BY name COLLATE NOCASE,name")?;
-            let rows = statement.query_map([], |row| Ok(serde_json::json!({"name":row.get::<_, String>(0)?,"color":row.get::<_, Option<String>>(1)?,"icon":row.get::<_, Option<String>>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                tx.prepare("SELECT name,color,icon,sync_id FROM spaces ORDER BY name COLLATE NOCASE,name,sync_id")?;
+            let rows = statement.query_map([], |row| Ok(serde_json::json!({"name":row.get::<_, String>(0)?,"color":row.get::<_, Option<String>>(1)?,"icon":row.get::<_, Option<String>>(2)?,"id":row.get::<_,String>(3)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
             return Ok(Value::Array(rows));
         }
         let spaces = {
@@ -1119,21 +1141,41 @@ impl Store {
     }
 }
 
-fn resolve_space_selector(db: &Connection, selector: &str, allow_new: bool) -> Result<String> {
+fn lookup_space(db: &Connection, selector: &str) -> Result<Option<String>> {
     let selector = selector.trim();
     ensure!(!selector.is_empty(), "space selector must not be empty");
-    let mut query = db.prepare(
-        "SELECT name, sync_id FROM spaces WHERE sync_id=?1 OR name=?1 COLLATE NOCASE ORDER BY name",
-    )?;
-    let matches = query
-        .query_map([selector], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    ensure!(matches.len() <= 1, "space selector {selector} is ambiguous");
-    if let Some((name, _)) = matches.into_iter().next() {
-        return Ok(name);
+    let exact = db
+        .query_row(
+            "SELECT sync_id FROM spaces WHERE sync_id=?",
+            [selector],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if exact.is_some() {
+        return Ok(exact);
     }
+    lookup_space_label(db, selector)
+}
+
+fn lookup_space_label(db: &Connection, selector: &str) -> Result<Option<String>> {
+    let mut query =
+        db.prepare("SELECT sync_id FROM spaces WHERE name=? COLLATE NOCASE ORDER BY sync_id")?;
+    let ids = query
+        .query_map([selector], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ensure!(
+        ids.len() <= 1,
+        "space selector {selector} is ambiguous; use an ID ({})",
+        ids.join(", ")
+    );
+    Ok(ids.into_iter().next())
+}
+
+fn resolve_space_selector(db: &Connection, selector: &str, allow_new: bool) -> Result<String> {
+    if let Some(id) = lookup_space(db, selector)? {
+        return Ok(id);
+    }
+    let selector = selector.trim();
     let looks_like_id =
         matches!(selector.len(), 32 | 64) && selector.bytes().all(|c| c.is_ascii_hexdigit());
     ensure!(
@@ -1141,6 +1183,18 @@ fn resolve_space_selector(db: &Connection, selector: &str, allow_new: bool) -> R
         "space {selector} does not exist"
     );
     Ok(selector.to_owned())
+}
+
+fn ensure_space(db: &Connection, selector: &str) -> Result<String> {
+    if let Some(id) = lookup_space(db, selector)? {
+        return Ok(id);
+    }
+    let name = resolve_space_selector(db, selector, true)?;
+    Ok(db.query_row(
+        "INSERT INTO spaces(name) VALUES (?) RETURNING sync_id",
+        [name],
+        |r| r.get(0),
+    )?)
 }
 
 // SplitMix64's mixing function produces a repeatable rank for an insertion ID and seed.

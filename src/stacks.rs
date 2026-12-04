@@ -69,7 +69,8 @@ impl Store {
                     )
                     .optional()?
                     .context("stack is missing")?;
-                let name = optional(args, "name")?
+                let explicit = optional(args, "name")?;
+                let name = explicit
                     .unwrap_or(stored_name.as_deref().unwrap_or("New space"))
                     .trim();
                 ensure!(!name.is_empty(), "Enter a Space name.");
@@ -87,14 +88,14 @@ impl Store {
                     |row| row.get(0),
                 )?;
                 ensure!(
-                    !exists,
+                    explicit.is_none() || !exists,
                     "A Space named ‘{name}’ already exists. Choose a different name."
                 );
-                tx.execute("INSERT INTO spaces(name) VALUES (?)", [name])?;
-                let id: String =
-                    tx.query_row("SELECT sync_id FROM spaces WHERE name = ?", [name], |row| {
-                        row.get(0)
-                    })?;
+                let id: String = tx.query_row(
+                    "INSERT INTO spaces(name) VALUES (?) RETURNING sync_id",
+                    [name],
+                    |row| row.get(0),
+                )?;
                 {
                     // Append just the new membership so existing positions and capture fields stay intact.
                     let mut insert = tx.prepare(
@@ -104,7 +105,7 @@ impl Store {
                     )?;
                     for member in &members {
                         ensure!(
-                            insert.execute(params![name, member])? == 1,
+                            insert.execute(params![id, member])? == 1,
                             "A stack capture is missing."
                         );
                     }

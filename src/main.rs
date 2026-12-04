@@ -660,9 +660,6 @@ fn execute_compat(
     let dates = is_read_json
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
-    let space_ids = (is_read_json && command != "capture.find")
-        .then(|| store.space_identities())
-        .transpose()?;
     let data = match command {
         "capture.create" => {
             let path = Path::new(&positional[0]);
@@ -697,9 +694,7 @@ fn execute_compat(
             let paths = options.remove("paths").is_some();
             if explicit_json && command == "capture.list" {
                 options.insert("space_match".into(), json!("any"));
-                if let Some(error) =
-                    cli_find::resolve_filters(&store, space_ids.as_ref().unwrap(), &mut options)?
-                {
+                if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
                     return Ok((Value::Null, Value::Null, Some(error)));
                 }
             } else {
@@ -722,14 +717,7 @@ fn execute_compat(
             } else {
                 let captures = if explicit_json {
                     captures
-                        .map(|capture| {
-                            cli_find::summary(
-                                &store,
-                                dates.as_ref().unwrap(),
-                                space_ids.as_ref().unwrap(),
-                                capture,
-                            )
-                        })
+                        .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
                         .collect::<Result<Vec<_>>>()?
                 } else {
                     captures.collect()
@@ -752,7 +740,6 @@ fn execute_compat(
                             cli_find::detail(
                                 &store,
                                 dates.as_ref().unwrap(),
-                                space_ids.as_ref().unwrap(),
                                 capture,
                                 include,
                                 compact,
@@ -865,44 +852,22 @@ fn execute_compat(
             store.call("read", &id())?;
             json!({"comments":capture_comments(&store, &id())?})
         }
-        "space.list" => {
-            let registry = store.space_identities()?;
-            let mut spaces = store.call("space_details", &json!({}))?;
-            for space in spaces.as_array_mut().unwrap() {
-                let name = space["name"].as_str().context("Space name")?;
-                space["id"] = json!(registry.get(name).context("Space identity")?);
-            }
-            json!({"spaces":spaces})
-        }
+        "space.list" => json!({"spaces":store.call("space_details", &json!({}))?}),
         "space.create" => {
             let name = positional[0].trim();
             ensure!(!name.is_empty(), "space name must not be empty");
+            let before = store.resolve_space_selector(name, true)?;
+            let existing = store.space_labels()?.contains_key(&before);
+            options.insert("name".into(), json!(name));
+            store.call("add_space", &Value::Object(options.clone()))?;
+            let id = store.resolve_space_selector(name, false)?;
             let spaces = store.call("space_details", &json!({}))?;
-            let existing = spaces.as_array().unwrap().iter().any(|space| {
-                space["name"]
-                    .as_str()
-                    .is_some_and(|value| value.eq_ignore_ascii_case(name))
-            });
-            if !existing {
-                options.insert("name".into(), json!(name));
-                store.call("add_space", &Value::Object(options.clone()))?;
-            }
-            let spaces = store.call("space_details", &json!({}))?;
-            let mut space = spaces
+            let space = spaces
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|space| {
-                    space["name"]
-                        .as_str()
-                        .is_some_and(|value| value.eq_ignore_ascii_case(name))
-                })
-                .unwrap()
-                .clone();
-            space["id"] = json!(store
-                .space_identities()?
-                .get(space["name"].as_str().unwrap())
-                .context("Space identity")?);
+                .find(|space| space["id"] == id)
+                .context("Space was removed")?;
             json!({"space":space,"outcome":if existing {"existing"} else {"created"}})
         }
         "tag.list" => json!({"tags": store.call("tags", &json!({}))?}),
@@ -1145,7 +1110,7 @@ fn list_with_matches(
             if favorite.is_none_or(|want| row["favorite"] == want)
                 && (kinds.is_empty() || kinds.iter().any(|kind| row["kind"] == kind.as_str()))
                 && contains("tags", &tags, tag_any)
-                && contains("spaces", &spaces, space_any)
+                && contains("space_ids", &spaces, space_any)
             {
                 if let Some(matched) = matched.as_mut() {
                     matched(&row);

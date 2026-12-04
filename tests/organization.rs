@@ -274,7 +274,15 @@ fn space_counts_include_empty_spaces_and_follow_trash_restore() -> anyhow::Resul
             "update",
             &serde_json::json!({"id":capture["id"],"trashed":trashed}),
         )?;
-        let counts = store.call("space_counts", &serde_json::json!({}))?;
+        let mut counts = store.call("space_counts", &serde_json::json!({}))?;
+        for row in counts.as_array_mut().unwrap() {
+            assert!(row
+                .as_object_mut()
+                .unwrap()
+                .remove("id")
+                .unwrap()
+                .is_string());
+        }
         assert_eq!(
             counts,
             serde_json::json!([
@@ -433,8 +441,8 @@ fn promote_stack_rolls_back_on_collision_and_mid_transfer_failure() -> Result<()
     let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
     db.execute_batch(
         "CREATE TRIGGER fail_second_membership BEFORE INSERT ON capture_spaces
-         WHEN NEW.space = 'Destination'
-           AND EXISTS(SELECT 1 FROM capture_spaces WHERE space = 'Destination')
+         WHEN NEW.space IN (SELECT sync_id FROM spaces WHERE name = 'Destination')
+           AND EXISTS(SELECT 1 FROM capture_spaces WHERE space = NEW.space)
          BEGIN SELECT RAISE(ABORT, 'injected second membership failure'); END;",
     )?;
     let failed = store

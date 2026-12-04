@@ -137,14 +137,14 @@ fn mcp_space_selectors_roundtrip_without_creating_id_names() {
         json!(["Renamed"])
     );
     store.call("add_space", &json!({"name":id})).unwrap();
-    let ambiguous = call(
+    let exact_id = call(
         "scrollable_update",
         json!({"id":capture["id"],"add_spaces":[id],"create_spaces":true}),
     );
-    assert_eq!(ambiguous["result"]["isError"], true);
+    assert!(exact_id["result"]["isError"].is_null());
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]})).unwrap()["spaces"],
-        json!([])
+        json!(["Renamed"])
     );
     let literal = "ffffffffffffffffffffffffffffffff";
     store.call("add_space", &json!({"name":literal})).unwrap();
@@ -155,7 +155,7 @@ fn mcp_space_selectors_roundtrip_without_creating_id_names() {
     assert!(added["result"]["isError"].is_null(), "{added}");
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]})).unwrap()["spaces"],
-        json!([literal])
+        json!(["Renamed", literal])
     );
 }
 

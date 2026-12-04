@@ -41,22 +41,27 @@ fn v13(vault: &Path, old: Option<&Path>) -> Result<()> {
     if let Some(helper) = old {
         rpc(helper, vault, "count", json!({}))?;
     } else {
-        scrollable::Store::open(vault)?;
-        // Recreate the schema 13 Stack state. Its stack table was lazily created.
-        Connection::open(vault.join("scrollable.sqlite3"))?.execute_batch(
-            "DROP TABLE library_stack_members; DROP TABLE library_stacks;
-             DROP TRIGGER area_replica_insert; DROP TRIGGER area_replica_delete;
-             DROP TRIGGER space_replica_insert; DROP TRIGGER space_replica_update;
-             DROP TABLE area_replica_inventory; DROP TABLE area_replica_lifetimes;
-             DELETE FROM space_replica_properties WHERE field='area_id';
-             CREATE TRIGGER space_replica_insert AFTER INSERT ON spaces BEGIN
-                 UPDATE spaces SET sync_id=lower(hex(randomblob(16))) WHERE name=NEW.name AND sync_id IS NULL;
-                 INSERT INTO space_replica_properties(id,field,clock,value)
-                 SELECT sync_id,'name',1,NEW.name FROM spaces WHERE name=NEW.name;
-             END;
-             CREATE TRIGGER space_replica_update AFTER UPDATE OF name,color,icon,area ON spaces BEGIN SELECT 1; END;
-             PRAGMA user_version = 13;",
+        std::fs::create_dir_all(vault)?;
+        let db = Connection::open(vault.join("scrollable.sqlite3"))?;
+        db.create_scalar_function(
+            "legacy_space_id",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+            |ctx| {
+                use sha2::{Digest, Sha256};
+                Ok(format!(
+                    "{:x}",
+                    Sha256::digest(ctx.get::<String>(0)?.as_bytes())
+                ))
+            },
         )?;
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        db.execute_batch(&std::fs::read_to_string(source.join("store.sql"))?)?;
+        for version in 2..=13 {
+            db.execute_batch(&std::fs::read_to_string(
+                source.join(format!("store_v{version}.sql")),
+            )?)?;
+        }
     }
     assert_eq!(schema(vault)?, 13);
     Ok(())
@@ -134,7 +139,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
     let call = |op, args| rpc(new, &vault, op, args);
     let details = || call("list_stack_details", json!({}));
     let membership = call("list_stacks", json!({}))?;
-    assert_eq!(schema(&vault)?, 15);
+    assert_eq!(schema(&vault)?, 16);
     if let Some(baseline) = baseline {
         assert_eq!(membership, baseline);
     }
@@ -202,7 +207,7 @@ fn upgrades_populated_and_no_stack_vaults() -> Result<()> {
         rpc(new, &empty, "list_stack_details", json!({}))?,
         json!([])
     );
-    assert_eq!(schema(&empty)?, 15);
+    assert_eq!(schema(&empty)?, 16);
     let rows = rpc(new, &empty, "list", json!({}))?;
     assert_eq!(rows.as_array().unwrap().len(), 1);
     assert_eq!(rows[0]["title"], "Unstacked");

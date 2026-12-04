@@ -432,13 +432,12 @@ fn find_captures(store: &Store, mut options: serde_json::Map<String, Value>) -> 
         Value::Null
     };
     let mut items = Vec::with_capacity(rows.len());
-    let space_ids = store.space_identities()?;
     for mut capture in rows {
         let id = capture["id"].as_str().unwrap().to_owned();
         capture["uri"] = json!(format!("scrollable://open/{id}"));
         capture["type"] = capture["kind"].clone();
         super::public_triage(capture.as_object_mut().unwrap());
-        super::cli_find::add_space_ids(&space_ids, capture.as_object_mut().unwrap())?;
+        super::cli_find::add_space_ids(capture.as_object_mut().unwrap())?;
         for (raw, display) in [("updated_at", "updatedAt"), ("opened_at", "openedAt")] {
             if let Some(date) = super::history_date(&capture[raw]) {
                 capture[display] = date;
@@ -893,17 +892,6 @@ fn handle(
                         ));
                     }
                     let mut items = Vec::new();
-                    let space_ids = match store.space_identities() {
-                        Ok(ids) => ids,
-                        Err(e) => {
-                            return Some(structured_error(
-                                id,
-                                "capture.get",
-                                "internal_error",
-                                &e.to_string(),
-                            ))
-                        }
-                    };
                     for item_id in ids {
                         let original = item_id.as_str().unwrap();
                         let Some(capture_id) = capture_id(original) else {
@@ -912,7 +900,7 @@ fn handle(
                         match store.call("agent_read", &json!({"id":capture_id})) {
                             Ok(mut capture) => {
                                 super::public_triage(capture.as_object_mut().unwrap());
-                                if let Err(e) = super::cli_find::add_space_ids(&space_ids, capture.as_object_mut().unwrap()) {
+                                if let Err(e) = super::cli_find::add_space_ids( capture.as_object_mut().unwrap()) {
                                     return Some(structured_error(id, "capture.get", "internal_error", &e.to_string()));
                                 }
                                 if capture["file"].is_string() {

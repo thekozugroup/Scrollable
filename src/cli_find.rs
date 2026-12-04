@@ -2,7 +2,7 @@
 use super::{capture_comments, capture_output, list_with_matches, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
 use serde_json::json;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 pub(super) fn execute(
     store: &Store,
@@ -23,8 +23,8 @@ pub(super) fn execute(
             "invalid {key}: use all or any"
         );
     }
-    let space_ids = store.space_identities()?;
-    if let Some(error) = resolve_filters(store, &space_ids, &mut options)? {
+    let space_ids = store.space_labels()?;
+    if let Some(error) = resolve_filters(store, &mut options)? {
         return Ok((Value::Null, Value::Null, Some(error)));
     }
     let paths = options.remove("paths").is_some();
@@ -63,7 +63,7 @@ pub(super) fn execute(
             "types":options.get("kinds").cloned().unwrap_or(json!([])),
             "tags":options.get("tags").cloned().unwrap_or(json!([])),
             "spaces":options.get("spaces").and_then(Value::as_array).into_iter().flatten()
-                .filter_map(Value::as_str).map(|name| json!({"id":space_ids.get(name),"name":name,"available":true}))
+                .filter_map(Value::as_str).map(|name| json!({"id":name,"name":space_ids.get(name),"available":true}))
                 .collect::<Vec<_>>(),
             "state":if options.contains_key("all_states") {"all"} else if options.get("scope")==Some(&json!("trash")) {"deleted"} else {"active"},
             "tagMatch":options["tag_match"],"spaceMatch":options["space_match"]
@@ -102,7 +102,7 @@ pub(super) fn execute(
         for tag in string_array(capture, "tags") {
             *tags.entry(tag.to_owned()).or_insert(0) += 1;
         }
-        for space in string_array(capture, "spaces") {
+        for space in string_array(capture, "space_ids") {
             *spaces.entry(space.to_owned()).or_insert(0) += 1;
         }
     };
@@ -114,10 +114,11 @@ pub(super) fn execute(
     for (index, capture) in rows.into_iter().enumerate() {
         let body = capture["body"].as_str().unwrap_or_default();
         let title = capture["title"].as_str().unwrap_or_default();
-        let linked: Vec<_> = string_array(&capture, "spaces")
-            .map(|space| json!({"id":space_ids.get(space),"name":space,"available":true}))
+        let linked: Vec<_> = string_array(&capture, "space_ids")
+            .zip(string_array(&capture, "spaces"))
+            .map(|(id, name)| json!({"id":id,"name":name,"available":true}))
             .collect();
-        let mut item = json!({"capture":summary(store, dates, &space_ids, capture_output(capture.clone(), false))?,
+        let mut item = json!({"capture":summary(store, dates, capture_output(capture.clone(), false))?,
             "rank":rank_offset + index as u64 + 1, "spaces":linked});
         if query.is_some() {
             item["matchedBy"] = json!("words");
@@ -155,7 +156,7 @@ pub(super) fn execute(
     };
     let space_facets = spaces
         .into_iter()
-        .map(|(space, count)| json!({"id":space_ids.get(&space),"name":space,"available":true,"count":count}))
+        .map(|(space, count)| json!({"id":space,"name":space_ids.get(&space),"available":true,"count":count}))
         .collect::<Vec<_>>();
     Ok((
         json!({"items":items,"alternatives":{},"interpretation":interpretation,
@@ -180,12 +181,7 @@ fn string_array<'a>(capture: &'a Value, key: &str) -> impl Iterator<Item = &'a s
         .filter_map(Value::as_str)
 }
 
-pub(super) fn summary(
-    store: &Store,
-    dates: &SourceDates,
-    space_ids: &HashMap<String, String>,
-    mut capture: Value,
-) -> Result<Value> {
+pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) -> Result<Value> {
     let id = capture["id"].as_str().context("capture id")?;
     let uri = format!("scrollable://open/{id}");
     let original = dates.for_capture(id)?;
@@ -232,29 +228,18 @@ pub(super) fn summary(
     }
     fields.insert("commentCount".into(), json!(count));
     fields.insert("fileCount".into(), json!(file_count));
-    add_space_ids(space_ids, fields)?;
+    add_space_ids(fields)?;
     fields.insert("authorIds".into(), json!(author_ids));
     fields.retain(|_, value| !value.is_null());
     Ok(capture)
 }
 
-pub(super) fn add_space_ids(
-    registry: &HashMap<String, String>,
-    fields: &mut Map<String, Value>,
-) -> Result<()> {
+pub(super) fn add_space_ids(fields: &mut Map<String, Value>) -> Result<()> {
     let ids = fields
-        .get("spaces")
+        .get("space_ids")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|space| {
-            let name = space.as_str().context("invalid capture Space name")?;
-            registry
-                .get(name)
-                .cloned()
-                .with_context(|| format!("Space identity missing for {name}"))
-        })
-        .collect::<Result<Vec<_>>>()?;
+        .cloned()
+        .context("missing ordered Space IDs")?;
     if let Some(primary) = ids.first() {
         fields.insert("primarySpaceId".into(), json!(primary));
     }
@@ -321,17 +306,11 @@ fn text_section(kind: &str, text: &str) -> Value {
 pub(super) fn detail(
     store: &Store,
     dates: &SourceDates,
-    space_ids: &HashMap<String, String>,
     capture: Value,
     include: Option<&str>,
     compact: bool,
 ) -> Result<Value> {
-    let mut output = summary(
-        store,
-        dates,
-        space_ids,
-        capture_output(capture.clone(), false),
-    )?;
+    let mut output = summary(store, dates, capture_output(capture.clone(), false))?;
     output["files"] = json!(files(&capture));
     if include == Some("content") {
         let mut content = json!({});
@@ -394,7 +373,6 @@ impl SourceDates {
 
 pub(super) fn resolve_filters(
     store: &Store,
-    _space_ids: &HashMap<String, String>,
     options: &mut Map<String, Value>,
 ) -> Result<Option<Value>> {
     for (key, registry, label) in [("tags", "tags", "tag"), ("spaces", "spaces", "Space")] {

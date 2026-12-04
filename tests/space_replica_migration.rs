@@ -177,15 +177,15 @@ fn cascades_and_remote_materialization_do_not_publish_capture_edits() -> Result<
         json!(["Other"])
     );
     assert_eq!(capture_versions()?, before);
-    db.execute_batch("UPDATE capture_spaces SET position = position + 5 WHERE space = 'Other';")?;
+    db.execute_batch("UPDATE capture_spaces SET position = position + 5 WHERE space = (SELECT sync_id FROM spaces WHERE name = 'Other');")?;
     let after_edit = capture_versions()?;
     assert_eq!(after_edit, (before.0 + 1, before.1));
-    db.execute_batch("DELETE FROM capture_spaces WHERE space = 'Other';")?;
+    db.execute_batch("DELETE FROM capture_spaces WHERE space = (SELECT sync_id FROM spaces WHERE name = 'Other');")?;
     let after_delete = capture_versions()?;
     assert_eq!(after_delete.0, after_edit.0 + 1);
     assert!(after_delete.1 > after_edit.1);
 
-    db.execute_batch("INSERT INTO capture_spaces SELECT seq, 'Other', 0 FROM captures;")?;
+    db.execute_batch("INSERT INTO capture_spaces SELECT seq, (SELECT sync_id FROM spaces WHERE name='Other'), 0 FROM captures;")?;
     let before_apply = revision(&db)?;
     let before_remote_capture = capture_versions()?;
     db.execute_batch(
@@ -228,8 +228,6 @@ fn validates_utf8_name_limits_and_allows_legacy_name_repairs() -> Result<()> {
             "UPDATE spaces SET name = ?1",
             "UPDATE spaces SET area = ?1",
             "UPDATE areas SET name = ?1",
-            "UPDATE capture_spaces SET space = ?1",
-            "INSERT INTO capture_spaces SELECT seq, ?1, 1 FROM captures",
         ] {
             let error = db.execute(sql, [name]).unwrap_err();
             assert!(error.to_string().contains("16384 UTF-8 bytes"), "{error}");
