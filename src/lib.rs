@@ -170,6 +170,13 @@ impl Store {
             |context| Ok(context.get::<Option<String>>(0)?.is_some_and(is_youtube)),
         )?;
         db.create_scalar_function(
+            "capture_shuffle",
+            2,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| Ok(shuffle_key(context.get(0)?, context.get(1)?)),
+        )?;
+        db.create_scalar_function(
             "legacy_space_id",
             1,
             rusqlite::functions::FunctionFlags::SQLITE_UTF8
@@ -260,6 +267,7 @@ impl Store {
                 })?;
                 Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
             }
+            "widget_candidates" => self.widget_candidates(),
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
             "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
             "read_batch" => self.read_batch(args),
@@ -578,18 +586,72 @@ impl Store {
             "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
             "title_desc" => "c.title COLLATE NOCASE DESC, c.seq ASC",
             "shuffle" => {
-                use rusqlite::functions::FunctionFlags;
-                self.db.create_scalar_function(
-                    "capture_shuffle",
-                    2,
-                    FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                    |context| Ok(shuffle_key(context.get(0)?, context.get(1)?)),
-                )?;
                 values.push(seed.into());
                 "capture_shuffle(c.seq, ?) ASC, c.seq ASC"
             }
             sort => bail!("unknown sort {sort}"),
         })
+    }
+
+    fn widget_candidates(&self) -> Result<Value> {
+        use rusqlite::functions::FunctionFlags;
+        self.db.create_scalar_function(
+            "widget_cover_name",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| {
+                Ok(context
+                    .get::<Option<String>>(0)?
+                    .filter(|name| widget_cover_name(name)))
+            },
+        )?;
+        let tx = self.db.unchecked_transaction()?;
+        let now: i64 = tx.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+        let inbox_count: i64 = tx.query_row(
+            "SELECT count(*) FROM captures
+             WHERE trashed = 0 AND (triage = 'inbox' OR (triage = 'later' AND due_at <= ?1))",
+            [now],
+            |row| row.get(0),
+        )?;
+        // Rank thin rows only. The correlated cover lookup uses the attachment position key.
+        // Within each eligibility tier, a weighted daily draw still gives every row a chance.
+        let mut stmt = tx.prepare(
+            "WITH candidates AS (
+                SELECT c.seq, c.id, c.title, c.created_at, c.favorite, h.opened_at,
+                    CASE WHEN c.kind IN ('post','pdf') THEN (
+                        SELECT widget_cover_name(a.file)
+                        FROM capture_attachments a WHERE a.capture = c.seq
+                        AND (a.kind = 'pdf_thumbnail' OR (c.kind = 'post' AND a.kind IN ('image','file')))
+                        AND widget_cover_name(a.file) IS NOT NULL
+                        ORDER BY a.position LIMIT 1
+                    ) WHEN c.kind IN ('image','file') THEN widget_cover_name(c.file) END AS cover
+                FROM captures c LEFT JOIN capture_history h ON h.capture_id = c.id
+                WHERE c.trashed = 0
+             )
+             SELECT id, title, created_at, cover FROM candidates
+             ORDER BY CASE
+                WHEN created_at <= ?1 - 259200 AND (opened_at IS NULL OR opened_at <= (?1 - 1209600) * 1000) THEN 0
+                WHEN opened_at IS NULL OR opened_at <= (?1 - 1209600) * 1000 THEN 1
+                ELSE 2 END,
+                ((capture_shuffle(seq, ?1 / 86400) >> 11) + 4503599627370496.0)
+                  / (1 + 2 * favorite + (opened_at IS NULL) + (cover IS NOT NULL)), seq
+             LIMIT 16",
+        )?;
+        let captures = stmt
+            .query_map([now], |row| {
+                let cover = row.get::<_, Option<String>>(3)?.filter(|name| {
+                    self.files
+                        .join(name)
+                        .symlink_metadata()
+                        .is_ok_and(|info| info.is_file())
+                });
+                Ok(serde_json::json!({
+                    "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
+                    "created_at": row.get::<_, i64>(2)?, "cover_file": cover
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::json!({"captures":captures,"inbox_count":inbox_count}))
     }
 
     fn semantic_documents(&self, args: &Map<String, Value>) -> Result<Value> {
@@ -1217,6 +1279,30 @@ fn is_youtube(url: String) -> bool {
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     host == "youtube.com" || host == "youtu.be" || host.ends_with(".youtube.com")
+}
+
+fn widget_cover_name(name: &str) -> bool {
+    !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+        && Path::new(name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "png"
+                        | "jpeg"
+                        | "jpg"
+                        | "gif"
+                        | "webp"
+                        | "heic"
+                        | "heif"
+                        | "tif"
+                        | "tiff"
+                        | "bmp"
+                        | "avif"
+                )
+            })
 }
 
 fn shuffle_key(sequence: i64, seed: i64) -> i64 {
