@@ -42,6 +42,15 @@ def smoke(helper, scratch):
                 require(result["invalid"] == result["deferred"] == result["conflicts"] == 0,
                         f"{peer.name} sync reported an error or conflict: {result}")
 
+    def unchanged_replay(peer):
+        result = rpc(peer, "sync", path=str(shared))
+        counters = ("published", "applied", "conflicts", "invalid", "deferred")
+        require(all(result[key] == 0 for key in counters),
+                f"{peer.name}: settled replay changed the replica: {result}")
+
+    def areas(peer):
+        return {row["name"]: row["spaces"] for row in rpc(peer, "areas")}
+
     def spaces(peer):
         return {
             row["name"]: (row["color"], row["icon"])
@@ -91,10 +100,44 @@ def smoke(helper, scratch):
                 f"{peer.name}: recreated Space did not keep memberships separate")
         require(spaces(peer) == {"Empty": ("green", "heart"), "Workshop": ("red", "circle")},
                 f"{peer.name}: recreated Space did not preserve its new appearance")
-        result = rpc(peer, "sync", path=str(shared))
-        require(all(result[key] == 0 for key in ("published", "applied", "conflicts", "invalid", "deferred")),
-                f"{peer.name}: settled replay changed the replica: {result}")
-    print("PASS delete/recreate identity and unchanged replay")
+        unchanged_replay(peer)
+    print("PASS delete/recreate Space identity and unchanged replay")
+
+    rpc(a, "add_area", name="Empty Area")
+    rpc(a, "add_area", name="Projects")
+    rpc(a, "add_space", name="Fieldwork", area="Projects", color="blue", icon="star")
+    area_capture = rpc(a, "save", title="Field Notes", body="Preserve this note", spaces=["Fieldwork"])
+    settle()
+    for peer in peers:
+        require(areas(peer) == {"Empty Area": [], "Projects": ["Fieldwork"]},
+                f"{peer.name}: empty Area or assigned Space failed to replicate")
+        require(read(peer, area_capture["id"]) == area_capture,
+                f"{peer.name}: capture differs after Area replication")
+        unchanged_replay(peer)
+    print("PASS empty and populated Areas replicated")
+
+    rpc(a, "delete_area", name="Projects")
+    settle()
+    for peer in peers:
+        require(areas(peer) == {"Empty Area": []},
+                f"{peer.name}: deleted Area is still present")
+        require("Fieldwork" in spaces(peer),
+                f"{peer.name}: Area deletion lost its Space")
+        require(read(peer, area_capture["id"]) == area_capture,
+                f"{peer.name}: Area deletion changed its capture")
+
+    rpc(b, "add_area", name="Projects")
+    settle()
+    for peer in peers:
+        require(areas(peer) == {"Empty Area": [], "Projects": []},
+                f"{peer.name}: replacement Area inherited the old Space")
+        require(spaces(peer).get("Fieldwork") == ("blue", "star"),
+                f"{peer.name}: Area replacement changed the surviving Space")
+        only_captures(peer, old, new, area_capture["id"])
+        require(read(peer, area_capture["id"]) == area_capture,
+                f"{peer.name}: Area replacement changed its capture")
+        unchanged_replay(peer)
+    print("PASS delete/recreate Area identity, retained Space and capture, and unchanged replay")
 
 
 def main():
