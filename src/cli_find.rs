@@ -1,6 +1,7 @@
 //! Build 144-shaped read output assembled from Scrollable's local fields.
 use super::{capture_comments, capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
+use pulldown_cmark::{Event, Parser, TagEnd};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read, path::Path};
@@ -41,11 +42,7 @@ pub(super) fn execute(
     let context = include.is_some();
     let limit = options["limit"].as_u64().unwrap_or_default();
     validate_limit(limit, if context { 50 } else { 200 })?;
-    let terms: Vec<_> = query
-        .into_iter()
-        .flat_map(str::split_whitespace)
-        .map(str::to_lowercase)
-        .collect();
+    let terms = reported_terms(query);
     let mut interpretation = json!({
         "contextIncluded":context,
         "filters":{
@@ -60,7 +57,7 @@ pub(super) fn execute(
         "sort":options.get("sort").and_then(Value::as_str).unwrap_or(if query.is_some() {"relevance"} else {"created"}),
         "order":options.get("order").and_then(Value::as_str).unwrap_or("desc"),
         "terms":terms,
-        "searchedFields":if query.is_some() {json!(["title","user note","description","note","reader text","tags","URL","source app","author"])} else {json!([])}
+        "searchedFields":searched_fields(query)
     });
     for (from, to) in [("triage", "triage"), ("favorite", "pinned")] {
         if let Some(value) = options.get(from) {
@@ -193,28 +190,158 @@ pub(super) fn find_match(capture: &Value, query: Option<&str>, rank: u64) -> Val
         let body = capture["body"].as_str().unwrap_or_default();
         let title = capture["title"].as_str().unwrap_or_default();
         let terms: Vec<_> = words(query).collect();
+        let note = capture["user_note"].as_str().unwrap_or_default();
+        let description = capture["description"].as_str().unwrap_or_default();
+        let matches = |value: &str| terms.iter().any(|term| starts_with_word(value, term));
         item["matchedBy"] = json!("words");
-        for (name, value) in [
-            ("Title", title),
-            ("Content", body),
-            ("URL", capture["url"].as_str().unwrap_or_default()),
-        ] {
-            if !terms.is_empty()
-                && terms
-                    .iter()
-                    .all(|term| words(value).any(|word| word.starts_with(term)))
-            {
-                item["matchedField"] = json!(name);
-                break;
-            }
+        let field = if !terms.is_empty() && terms.iter().all(|term| starts_with_word(title, term)) {
+            Some("Title")
+        } else if string_array(capture, "tags").any(matches) {
+            Some("Tag")
+        } else if capture["url"].as_str().is_some_and(matches) {
+            Some("URL")
+        } else if [note, description, body].into_iter().any(matches) {
+            Some("Content")
+        } else if capture["source_app"].as_str().is_some_and(matches) {
+            Some("Metadata")
+        } else if matches(title) {
+            Some("Title")
+        } else {
+            None
+        };
+        if let Some(field) = field {
+            item["matchedField"] = json!(field);
         }
-        let snippet = body
-            .lines()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or(title);
-        item["snippet"] = json!(snippet.chars().take(240).collect::<String>());
+        let text = [note.trim(), description.trim(), body.trim()]
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .map(markdown_excerpt)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let plain = if text.is_empty() { title } else { &text };
+        item["snippet"] = json!(query_excerpt(plain, &terms));
     }
     item
+}
+
+pub(super) fn reported_terms(query: Option<&str>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    query
+        .into_iter()
+        .flat_map(str::split_whitespace)
+        .map(|word| word.trim_matches('"').to_lowercase())
+        .filter(|term| !term.is_empty() && seen.insert(term.clone()))
+        .collect()
+}
+
+pub(super) fn searched_fields(query: Option<&str>) -> Value {
+    if query.is_some() {
+        json!([
+            "title",
+            "user note",
+            "description",
+            "note",
+            "reader text",
+            "tags",
+            "URL",
+            "source app",
+            "author"
+        ])
+    } else {
+        json!([])
+    }
+}
+
+pub(super) fn browse_excerpt(capture: &Value) -> Option<String> {
+    ["user_note", "description", "body"]
+        .into_iter()
+        .filter_map(|key| capture[key].as_str())
+        .map(str::trim)
+        .find(|text| !text.is_empty())
+        .map(|text| {
+            let flat = markdown_excerpt(text)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            query_excerpt(&flat, &[])
+        })
+        .filter(|text| !text.is_empty())
+}
+
+fn starts_with_word(value: &str, term: &str) -> bool {
+    words(value).any(|word| word.starts_with(term))
+}
+
+fn markdown_excerpt(markdown: &str) -> String {
+    let mut text = String::new();
+    for event in Parser::new(markdown) {
+        let breaks = match event {
+            Event::Text(value) | Event::Code(value) => {
+                text.push_str(&value);
+                0
+            }
+            Event::HardBreak | Event::SoftBreak | Event::End(TagEnd::Item) => 1,
+            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock) => 2,
+            _ => 0,
+        };
+        if breaks != 0 && !text.is_empty() {
+            let trailing = text
+                .as_bytes()
+                .iter()
+                .rev()
+                .take_while(|byte| **byte == b'\n')
+                .count();
+            for _ in trailing..breaks {
+                text.push('\n');
+            }
+        }
+    }
+    text.truncate(text.trim_end().len());
+    text
+}
+
+// Show enough preceding context for a late match. Indices refer to the original text,
+// including when case folding changes the byte length of a word.
+fn query_excerpt(text: &str, terms: &[String]) -> String {
+    let match_range = text.unicode_word_indices().find_map(|(index, word)| {
+        let lower = word.to_lowercase();
+        terms
+            .iter()
+            .find(|term| lower.starts_with(term.as_str()))
+            .map(|term| {
+                let end = word
+                    .char_indices()
+                    .nth(term.chars().count())
+                    .map_or(word.len(), |(n, _)| n);
+                (index, index + end)
+            })
+    });
+    let (start, end) = if let Some((first, last)) = match_range {
+        let before = text[..first]
+            .grapheme_indices(true)
+            .rev()
+            .nth(47)
+            .map_or(0, |(index, _)| index);
+        let after = text[last..]
+            .grapheme_indices(true)
+            .nth(92)
+            .map_or(text.len(), |(index, _)| last + index);
+        (before, after)
+    } else {
+        (
+            0,
+            text.grapheme_indices(true)
+                .nth(140)
+                .map_or(text.len(), |(index, _)| index),
+        )
+    };
+    format!(
+        "{}{}{}",
+        if start == 0 { "" } else { "..." },
+        &text[start..end],
+        if end == text.len() { "" } else { "..." }
+    )
 }
 
 fn words(value: &str) -> impl Iterator<Item = String> + '_ {

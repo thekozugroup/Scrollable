@@ -20,6 +20,47 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn find_explains_metadata_matches_and_quotes_saved_context() {
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    store
+        .call(
+            "agent_create",
+            &json!({
+                "kind":"note", "title":"Copper fixture", "body":"- An **indigo** marker",
+                "description":"A clear description.", "source_app":"Canvas",
+                "tags":["layout"], "url":"https://example.invalid/graphic"
+            }),
+        )
+        .unwrap();
+    drop(store);
+    for (query, field) in [
+        ("Copper", "Title"),
+        ("indigo", "Content"),
+        ("description", "Content"),
+        ("indigo layout", "Tag"),
+        ("Copper graphic", "URL"),
+        ("Canvas", "Metadata"),
+    ] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":{"query":query,"words_only":true}
+        }});
+        let output = run(
+            &["mcp", "serve", "--vault", vault.path().to_str().unwrap()],
+            &request.to_string(),
+        );
+        assert!(output.status.success());
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let item = &response["result"]["structuredContent"]["data"]["items"][0];
+        assert_eq!(item["matchedField"], field, "{query}: {response}");
+        assert_eq!(
+            item["snippet"], "A clear description. An indigo marker",
+            "{query}"
+        );
+    }
+}
+
+#[test]
 fn capture_and_handoff_markdown_include_annotations_and_managed_originals() {
     let vault = tempfile::tempdir().unwrap();
     let sources = tempfile::tempdir().unwrap();

@@ -886,6 +886,11 @@ fn find_captures(
         } else {
             item["type"] = capture["kind"].clone();
             item["pinned"] = capture["favorite"].clone();
+            if !has_query {
+                if let Some(excerpt) = super::cli_find::browse_excerpt(&capture) {
+                    item["snippet"] = json!(excerpt);
+                }
+            }
             item["uri"] = json!(format!(
                 "scrollable://open/{}",
                 capture["id"].as_str().unwrap()
@@ -921,7 +926,8 @@ fn find_captures(
     };
     let mut interpretation = json!({"include":include,"contextIncluded":context,
         "sort":sort,"order":order,"wordsOnly":words_only,"filters":filters,
-        "terms":query.as_deref().into_iter().flat_map(str::split_whitespace).map(str::to_lowercase).collect::<Vec<_>>()});
+        "terms":super::cli_find::reported_terms(query.as_deref()),
+        "searchedFields":super::cli_find::searched_fields(query.as_deref())});
     if let Some(query) = query {
         interpretation["text"] = json!(query);
         interpretation["meaning"] =

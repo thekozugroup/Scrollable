@@ -31,6 +31,8 @@ Preview 65 matched the reference's saved note in summary and context results, an
 
 Preview 66 preserves imported source metadata separately from the live source URL and app. Eighty projected CLI and MCP Find and Get results agreed on source and device fields, spanning five URL forms and four edit states. The fixture included mixed-case hosts with ports, IPv6, internationalized domains, a trailing dot and a percent-escaped host. An unchanged re-import can fill missing provenance in an older receipt without changing the local revision. Full backups retain it. CSV and replica exchange carry the live URL and app. [Import behavior](resurf-vault-import.md#resurf-2x-folder) Six imported file captures also matched their source objects in CLI Get. Four subsequent edits to one file capture kept its original kind and filename.
 
+Preview 73 matched the rank, match mode, match field, and excerpt projections of 84 paired Find cases across brief, summary, and context. Preview 72 matched 15 of those projections. The fixtures include title, description, note body, tag, URL, source app, terms split across fields, a late Markdown match, and empty results. Reported terms and total counts also matched in all 84 cases. Build 144 returned an empty alternatives object throughout these probes. The field inventory still differs where the apps index different data. Enabled semantic alternatives and raw response equality remain open. [Find projection evidence](qa/find-excerpts.md)
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.
