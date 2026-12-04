@@ -381,6 +381,10 @@ impl Store {
             }
             "csv_preview" | "csv_import" | "csv_export" => self.transfer(op, args),
             "sync" => self.sync(Path::new(required(args, "path")?)),
+            "sync_guarded" => self.sync_guarded(
+                Path::new(required(args, "path")?),
+                args.get("identity").context("sync identity is required")?,
+            ),
             "backup" => self.backup(required(args, "path")?),
             "tags" => {
                 let mut statement = self.db.prepare(

@@ -21,10 +21,25 @@ struct SyncFolderFixture {
         let coordinator = SyncCoordinator.shared(for: model)
 
         switch CommandLine.arguments[2] {
+        case "guarded-race":
+            try files.createDirectory(at: shared, withIntermediateDirectories: true)
+            let tested = SyncCoordinator(model: model) { vault, folder, identity in
+                try files.moveItem(at: folder, to: parked)
+                try files.createDirectory(at: folder, withIntermediateDirectories: false)
+                return try await VaultRPC.call("sync_guarded", ["path": folder.path, "identity": identity], vault: vault)
+            }
+            try tested.selectFolder(shared)
+            var settings = UserDefaults.standard.dictionary(forKey: key) as! [String: [String: Any]]
+            settings[model.vault.standardizedFileURL.path]!["enabled"] = true
+            UserDefaults.standard.set(settings, forKey: key)
+            tested.loadSettings()
+            await tested.syncNow()
+            precondition(tested.status.contains("Sync failed"), tested.status)
+            precondition(tryEmpty(shared))
         case "stale":
             try files.createDirectory(at: shared, withIntermediateDirectories: true)
             let gate = SyncFixtureGate()
-            let tested = SyncCoordinator(model: model) { _, _ in try await gate.wait() }
+            let tested = SyncCoordinator(model: model) { _, _, _ in try await gate.wait() }
             try tested.selectFolder(shared)
             tested.setEnabled(true)
             while !tested.working || !gate.waiting { await Task.yield() }
