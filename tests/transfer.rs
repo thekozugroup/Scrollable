@@ -245,3 +245,132 @@ fn legacy_csv_defaults_update_time_to_creation_on_first_import() -> Result<()> {
     assert_eq!(store.call("read", &key)?, edited);
     Ok(())
 }
+
+#[test]
+fn hosted_csv_preview_is_opt_in_and_lists_only_eligible_downloads() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let existing = store.call("save", &json!({"title":"Existing"}))?;
+    let id = existing["id"].as_str().unwrap();
+    let path = root.path().join("captures.csv");
+    fs::write(root.path().join("local.txt"), "local")?;
+    fs::write(
+        &path,
+        format!(
+            "type,capture_id,note_url,asset_path,asset_url,spaces\n\
+             note,first,https://example.org/shared,,https://example.org/shared,New space\n\
+             note,first,https://example.org/duplicate,,,\n\
+             note,{id},https://example.org/existing,,,\n\
+             file,second,,,https://example.org/shared,\n\
+             file,local,,local.txt,file:///ignored,\n\
+             file,invalid,,,https:///missing-host,\n"
+        ),
+    )?;
+    let args = json!({"path":path});
+    let disabled = store.call("csv_preview", &args)?;
+    assert_eq!(disabled["valid"], 1);
+    assert_eq!(disabled["invalid"], 5);
+    assert!(disabled.get("hosted_assets").is_none());
+    let enabled = json!({
+        "path":path,"download_hosted":true,
+        "hosted_files":{"https://example.org/shared":"/never-staged"}
+    });
+    let preview = store.call("csv_preview", &enabled)?;
+    assert_eq!(preview["valid"], 3);
+    assert_eq!(preview["valid_rows"], 5);
+    assert_eq!(preview["skipped"], 2);
+    assert_eq!(preview["invalid"], 1);
+    assert_eq!(
+        preview["hosted_assets"],
+        json!([
+            {"url":"https://example.org/shared","kind":"note"},
+            {"url":"https://example.org/shared","kind":"asset"}
+        ])
+    );
+    assert_eq!(store.call("count", &json!({}))?, 1);
+    assert_eq!(store.call("spaces", &json!({}))?, json!([]));
+    assert_eq!(fs::read_dir(vault.join("files"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn hosted_csv_import_uses_staged_files_and_reports_missing_downloads() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("vault"))?;
+    let note = root.path().join("remote.md");
+    let asset = root.path().join("remote.txt");
+    fs::write(&note, "# Hosted body\n")?;
+    fs::write(&asset, "Hosted attachment")?;
+    let path = root.path().join("captures.csv");
+    fs::write(
+        &path,
+        "type,capture_id,note_url,asset_url,original_filename\n\
+         note,note,https://example.org/note,,\n\
+         file,asset,,https://example.org/asset,original.txt\n\
+         file,basename,,https://example.org/asset,\n\
+         file,asset,,https://example.org/duplicate,\n\
+         file,missing-asset,,https://example.org/missing-asset,\n\
+         note,missing-note,https://example.org/missing-note,,\n",
+    )?;
+    let files = json!({"https://example.org/note":note,"https://example.org/asset":asset});
+    assert_eq!(
+        store.call("csv_import", &json!({"path":path,"hosted_files":files}))?,
+        json!({"imported":0,"invalid":6,"skipped":0})
+    );
+    let result = store.call(
+        "csv_import",
+        &json!({"path":path,"download_hosted":true,"hosted_files":files}),
+    )?;
+    assert_eq!(result["imported"], 3);
+    assert_eq!(result["skipped"], 1);
+    assert_eq!(result["invalid"], 2);
+    assert!(result["problems"][0]
+        .as_str()
+        .unwrap()
+        .contains("missing hosted asset download"));
+    assert!(result["problems"][1]
+        .as_str()
+        .unwrap()
+        .contains("missing hosted note download"));
+    for (id, name) in [("asset", "original.txt"), ("basename", "remote.txt")] {
+        let loaded = store.call("read", &json!({"id":id}))?;
+        assert_eq!(loaded["attachments"][0]["original_filename"], name);
+        assert_eq!(
+            fs::read(loaded["file"].as_str().unwrap())?,
+            b"Hosted attachment"
+        );
+    }
+    let key = json!({"id":"note"});
+    assert_eq!(store.call("read", &key)?["body"], "# Hosted body\n");
+    fs::write(&note, "# Updated hosted body\n")?;
+    fs::write(
+        &path,
+        "type,capture_id,note_url\nnote,note,https://example.org/note\n",
+    )?;
+    let update =
+        json!({"path":path,"download_hosted":true,"duplicates":"update","hosted_files":files});
+    assert_eq!(store.call("csv_import", &update)?["imported"], 1);
+    assert_eq!(store.call("read", &key)?["body"], "# Updated hosted body\n");
+    Ok(())
+}
+
+#[test]
+fn hosted_csv_preview_rejects_more_than_one_hundred_unique_downloads() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("vault"))?;
+    let path = root.path().join("captures.csv");
+    let mut csv = String::from("type,asset_url\n");
+    for i in 0..100 {
+        csv.push_str(&format!("file,https://example.org/{i}\n"));
+    }
+    fs::write(&path, &csv)?;
+    let args = json!({"path":path,"download_hosted":true});
+    let preview = store.call("csv_preview", &args)?;
+    assert_eq!(preview["hosted_assets"].as_array().unwrap().len(), 100);
+    csv.push_str("file,https://example.org/overflow\n");
+    fs::write(&path, csv)?;
+    let error = store.call("csv_preview", &args).unwrap_err();
+    assert!(error.to_string().contains("exceeds 100 hosted assets"));
+    Ok(())
+}

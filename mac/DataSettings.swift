@@ -8,6 +8,7 @@ private struct CSVPreview: Decodable {
     let invalid: Int
     let skipped: Int
     let problems: [String]
+    let hosted_assets: [HostedCSVAsset]?
 }
 
 private struct CSVImportResult: Decodable {
@@ -37,10 +38,12 @@ struct DataSettings: View {
     @State private var duplicates = "skip"
     @State private var preserveIDs = true
     @State private var createSpaces = true
+    @State private var downloadHosted = false
 
     private func transferFields(_ url: URL, isResurf: Bool) -> [String: Any] {
         if isResurf { return ["path": url.path] }
-        return ["path": url.path, "duplicates": duplicates, "preserve_ids": preserveIDs, "create_spaces": createSpaces]
+        return ["path": url.path, "duplicates": duplicates, "preserve_ids": preserveIDs,
+                "create_spaces": createSpaces, "download_hosted": downloadHosted]
     }
 
     private func refreshCSVPreview() {
@@ -70,17 +73,25 @@ struct DataSettings: View {
                     .disabled(!preserveIDs)
                     Toggle("Create missing spaces", isOn: $createSpaces)
                     Toggle("Preserve capture IDs", isOn: $preserveIDs)
+                    Toggle("Download hosted notes and files", isOn: $downloadHosted)
                 }
                 .disabled(status.working)
                 .onChange(of: duplicates) { _, _ in refreshCSVPreview() }
                 .onChange(of: createSpaces) { _, _ in refreshCSVPreview() }
                 .onChange(of: preserveIDs) { _, _ in refreshCSVPreview() }
+                .onChange(of: downloadHosted) { _, _ in refreshCSVPreview() }
                 if !status.isResurf, let preview = status.preview {
                     Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
                     ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
                         Text(problem).textSelection(.enabled)
                     }
-                    Button("Import Valid Rows") { importTransfer() }
+                    if let assets = preview.hosted_assets, !assets.isEmpty {
+                        let origins = Set(assets.compactMap(\.origin)).sorted()
+                        LabeledContent("Download origins", value: origins.joined(separator: ", "))
+                    }
+                    Button(preview.hosted_assets?.isEmpty == false ? "Download and Import" : "Import Valid Rows") {
+                        importTransfer()
+                    }
                         .disabled(status.working || (preview.valid_rows ?? preview.valid) == 0 || status.previewVault != model.vault)
                 }
             }
@@ -159,13 +170,29 @@ struct DataSettings: View {
 
     private func importTransfer() {
         guard let url = status.source, let vault = status.previewVault, vault == model.vault else { return }
-        let fields = transferFields(url, isResurf: status.isResurf)
+        let assets = status.preview?.hosted_assets ?? []
         let operation = status.isResurf ? "resurf_import" : "csv_import"
+        let library = model.spaceDragLibrary
+        let importFields = transferFields(url, isResurf: status.isResurf)
         status.working = true
         status.message = nil
         Task {
-            defer { status.working = false }
+            var staging: URL?
+            defer {
+                if let staging { try? FileManager.default.removeItem(at: staging) }
+                status.working = false
+            }
             do {
+                var fields = importFields
+                if !assets.isEmpty {
+                    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Scrollable-CSV-\(UUID())",
+                                                                                                isDirectory: true)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                            attributes: [.posixPermissions: 0o700])
+                    staging = folder
+                    fields["hosted_files"] = try await HostedCSV.fetch(assets, into: folder)
+                }
+                guard vault == model.vault && library == model.spaceDragLibrary else { return }
                 let data = try await VaultRPC.call(operation, fields, vault: vault)
                 let result = try JSONDecoder().decode(CSVImportResult.self, from: data)
                 status.preview = nil

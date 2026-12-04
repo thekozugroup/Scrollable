@@ -7,3 +7,9 @@ Compared by capture ID, both exports had the same six titles, kinds, original fi
 The first comparison found that Scrollable counted only new rows as valid in its native preview. The CSV service now reports both the parsed valid rows and those eligible for import. Duplicate rows contribute to the displayed valid count. A regression covers both counts and the concurrent retry result.
 
 This check covers primary images, identity and default duplicate handling. Scrollable regenerates display thumbnails and does not carry over Resurf’s derived image data or AI metadata. Grouped posts need a full vault backup for lossless transfer.
+
+## Hosted Markdown and assets
+
+Build 144 previewed three valid rows and reported two hosted assets. The rows referenced Markdown, a same-origin redirect to a PNG, and a missing PNG. The import created two captures and reported one failure. A reference backup contained the 40 original Markdown bytes and the 68 original PNG bytes. The image retained the filename supplied in the CSV. Both successful reference captures went to recoverable Trash.
+
+In Scrollable, enable **Download hosted notes and files** to preview eligible downloads and their origins. Preview leaves the network idle. **Download and Import** stages successful downloads for the Rust importer. The local CSV path takes precedence when a row supplies both a path and a URL. An unavailable staged download invalidates its row and leaves successful rows eligible. The Swift fixture matched the Markdown and redirected PNG bytes and rejected the missing file and the cross-origin redirect. The Rust fixtures check opt-in, duplicate detection, managed names and original bytes.

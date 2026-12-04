@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::Read,
     path::{Component, Path, PathBuf},
 };
 
@@ -30,6 +31,10 @@ struct ImportOptions {
     preserve_ids: bool,
     #[serde(default = "enabled")]
     create_spaces: bool,
+    #[serde(default)]
+    download_hosted: bool,
+    #[serde(default)]
+    hosted_files: HashMap<String, PathBuf>,
 }
 
 fn enabled() -> bool {
@@ -45,6 +50,7 @@ struct ImportRow {
     attachment: Option<PathBuf>,
     inline_image: Option<PathBuf>,
     omitted: Vec<&'static str>,
+    hosted_assets: Vec<(String, &'static str)>,
 }
 
 impl Store {
@@ -76,6 +82,8 @@ impl Store {
         let (mut valid, mut skipped, mut invalid) = (0, 0, 0);
         let mut valid_rows = 0;
         let mut seen = HashSet::new();
+        let mut hosted_seen = HashSet::new();
+        let mut hosted_assets = Vec::new();
         let mut problems = Vec::new();
         for record in reader.records() {
             if record.as_ref().is_err_and(|error| error.is_io_error()) {
@@ -90,36 +98,48 @@ impl Store {
                 if record.iter().all(|field| field.trim().is_empty()) {
                     return Ok(None);
                 }
-                parse_row(&record, &columns, root)
-            });
-            let parsed = parsed.and_then(|row| {
-                if let Some(row) = &row {
-                    let skip = options.preserve_ids
-                        && options.duplicates == DuplicateAction::Skip
-                        && row
-                            .id
-                            .as_ref()
-                            .map(|id| has_capture(&self.db, id))
-                            .transpose()?
-                            .unwrap_or(false);
-                    if !skip {
-                        resolve_csv_spaces(&self.db, row, &options, false)?;
-                    }
+                let id = csv_cell(&record, &columns, "capture_id").trim();
+                let check_duplicate =
+                    options.preserve_ids && options.duplicates == DuplicateAction::Skip;
+                let exists = check_duplicate && !id.is_empty() && has_capture(&self.db, id)?;
+                let files = (!preview && !exists).then_some(&options.hosted_files);
+                let Some(row) = parse_row(&record, &columns, root, options.download_hosted, files)?
+                else {
+                    return Ok(None);
+                };
+                if !exists {
+                    resolve_csv_spaces(&self.db, &row, &options, false)?;
                 }
-                Ok(row)
+                Ok(Some((row, exists)))
             });
             match parsed {
-                Ok(Some(mut row)) => {
+                Ok(Some((mut row, exists))) => {
                     valid_rows += 1;
                     if !options.preserve_ids {
                         row.id = None;
                     }
-                    let accepted = if preview {
-                        if let (DuplicateAction::Skip, Some(id)) = (&options.duplicates, &row.id) {
-                            !has_capture(&self.db, id)? && seen.insert(id.clone())
+                    let accepted = if exists {
+                        false
+                    } else if preview {
+                        let accepted = if let (DuplicateAction::Skip, Some(id)) =
+                            (&options.duplicates, &row.id)
+                        {
+                            seen.insert(id.clone())
                         } else {
                             true
+                        };
+                        if accepted {
+                            for (url, kind) in row.hosted_assets {
+                                if hosted_seen.insert((url.clone(), kind)) {
+                                    ensure!(
+                                        hosted_seen.len() <= 100,
+                                        "CSV preview exceeds 100 hosted assets"
+                                    );
+                                    hosted_assets.push(json!({"url":url,"kind":kind}));
+                                }
+                            }
                         }
+                        accepted
                     } else {
                         self.import_csv_row(row, &options)?
                     };
@@ -138,13 +158,19 @@ impl Store {
                 }
             }
         }
-        if preview {
-            Ok(
-                json!({"valid":valid,"valid_rows":valid_rows,"invalid":invalid,"skipped":skipped,"problems":problems}),
-            )
+        let mut result = if preview {
+            json!({"valid":valid,"valid_rows":valid_rows,"invalid":invalid,"skipped":skipped,"problems":problems})
         } else {
-            Ok(json!({"imported":valid,"invalid":invalid,"skipped":skipped}))
+            json!({"imported":valid,"invalid":invalid,"skipped":skipped})
+        };
+        if options.download_hosted {
+            if preview {
+                result["hosted_assets"] = json!(hosted_assets);
+            } else {
+                result["problems"] = json!(problems);
+            }
         }
+        Ok(result)
     }
 
     fn import_csv_row(&self, mut row: ImportRow, options: &ImportOptions) -> Result<bool> {
@@ -346,12 +372,18 @@ fn has_capture(db: &rusqlite::Connection, id: &str) -> Result<bool> {
     )?)
 }
 
+fn csv_cell<'a>(row: &'a StringRecord, columns: &HashMap<&str, usize>, name: &str) -> &'a str {
+    columns.get(name).and_then(|i| row.get(*i)).unwrap_or("")
+}
+
 fn parse_row(
     row: &StringRecord,
     columns: &HashMap<&str, usize>,
     root: &Path,
+    download_hosted: bool,
+    hosted_files: Option<&HashMap<String, PathBuf>>,
 ) -> Result<Option<ImportRow>> {
-    let cell = |name: &str| columns.get(name).and_then(|i| row.get(*i)).unwrap_or("");
+    let cell = |name: &str| csv_cell(row, columns, name);
     let field = |name: &str| cell(name).trim();
     let kind = cell("type");
     ensure!(known_kind(kind), "invalid type {kind:?}");
@@ -375,13 +407,56 @@ fn parse_row(
     let state = &json_fields.get("state_json").unwrap_or(&empty)["scrollable"];
     let organization = &json_fields.get("organization_json").unwrap_or(&empty)["scrollable"];
 
-    let note = local_file(root, field("note_path"), field("note_url"))?;
-    let attachment = local_file(root, field("asset_path"), field("asset_url"))?;
-    let body = note
-        .map(fs::read_to_string)
-        .transpose()
-        .context("read UTF-8 note")?
-        .unwrap_or_default();
+    let mut hosted_assets = Vec::new();
+    let mut file = |kind, relative: &str, remote: &str| -> Result<Option<PathBuf>> {
+        if !relative.is_empty() || remote.is_empty() {
+            return local_file(root, relative);
+        }
+        ensure!(download_hosted, "hosted downloads are disabled");
+        ensure!(
+            valid_hosted_url(remote),
+            "invalid hosted {kind} URL: {remote:?}"
+        );
+        hosted_assets.push((remote.to_owned(), kind));
+        let Some(files) = hosted_files else {
+            return Ok(None);
+        };
+        let path = files
+            .get(remote)
+            .with_context(|| format!("missing hosted {kind} download for {remote:?}"))?;
+        ensure!(
+            path.is_absolute(),
+            "hosted {kind} download path must be absolute"
+        );
+        let file = super::replica::regular_file(path)
+            .with_context(|| format!("invalid hosted {kind} download"))?;
+        let limit = if kind == "note" { 2 } else { 64 } * 1024 * 1024;
+        ensure!(
+            file.metadata()?.len() <= limit,
+            "hosted {kind} exceeds the size limit"
+        );
+        Ok(Some(path.clone()))
+    };
+    let note = file("note", field("note_path"), field("note_url"))?;
+    let attachment = file("asset", field("asset_path"), field("asset_url"))?;
+    let hosted_note = hosted_assets.iter().any(|(_, kind)| *kind == "note");
+    let pending_note = hosted_note && note.is_none();
+    let body = match note {
+        Some(path) if hosted_note => {
+            let mut body = String::new();
+            super::replica::regular_file(&path)?
+                .take(2 * 1024 * 1024 + 1)
+                .read_to_string(&mut body)
+                .context("read UTF-8 hosted note")?;
+            ensure!(
+                body.len() <= 2 * 1024 * 1024,
+                "hosted note exceeds the size limit"
+            );
+            body
+        }
+        Some(path) => fs::read_to_string(path).context("read UTF-8 note")?,
+        None => String::new(),
+    };
     let user_note = cell("user_note");
     let url = field("source_url");
     let title = [cell("title"), field("original_filename"), url]
@@ -485,11 +560,15 @@ fn parse_row(
         .and_then(|files| files.get("scrollable")?.get(super::note_inline_image::KIND))
         .map(|value| -> Result<PathBuf> {
             ensure!(
-                super::note_inline_image::accepts_image(kind, &body),
+                if pending_note {
+                    matches!(kind, "note" | "markdown" | "md")
+                } else {
+                    super::note_inline_image::accepts_image(kind, &body)
+                },
                 "invalid inline note image marker"
             );
             let relative = value.as_str().context("invalid inline note image path")?;
-            let path = local_file(root, relative, "")?.context("missing inline note image path")?;
+            let path = local_file(root, relative)?.context("missing inline note image path")?;
             super::note_inline_image::png_bytes(super::replica::regular_file(&path)?)?;
             Ok(path)
         })
@@ -520,12 +599,15 @@ fn parse_row(
             (!supplied.is_empty()).then_some(supplied),
             path
         )?);
+    } else if hosted_assets.iter().any(|(_, kind)| *kind == "asset") {
+        let supplied = field("original_filename");
+        super::attachments::validate_display_name((!supplied.is_empty()).then_some(supplied))?;
     }
     let id = field("capture_id");
     Ok(Some(ImportRow {
         id: (!id.is_empty()).then(|| id.to_owned()),
         omitted: [
-            ("body", !field("note_path").is_empty()),
+            ("body", !field("note_path").is_empty() || hosted_note),
             ("title", !field("title").is_empty()),
             (
                 "favorite",
@@ -564,12 +646,24 @@ fn parse_row(
         fields: fields.as_object().unwrap().clone(),
         attachment,
         inline_image,
+        hosted_assets,
     }))
 }
 
-fn local_file(root: &Path, relative: &str, remote: &str) -> Result<Option<PathBuf>> {
+fn valid_hosted_url(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+        && !authority.is_empty()
+        && !authority.contains('@')
+        && url.len() <= 8_192
+        && !rest.contains(|c: char| c.is_whitespace() || c.is_control() || c == '\\')
+}
+
+fn local_file(root: &Path, relative: &str) -> Result<Option<PathBuf>> {
     if relative.is_empty() {
-        ensure!(remote.is_empty(), "hosted downloads are disabled");
         return Ok(None);
     }
     let relative = Path::new(relative);
