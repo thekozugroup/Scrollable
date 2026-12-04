@@ -96,7 +96,7 @@ A new paired run needs the same verified title fields and body hashes in the ref
 
 ### Build 144 live rerun with six complete notes
 
-Build 144 read six synthetic notes with EmbeddingGemma 2 and a threshold of 0.75. Each note had an empty title field and stored its label as the first Markdown line. A disposable native backup provided the exact six active note bodies through the public CLI. All six had a trailing newline. The copied vault returned `not_ready` for semantic CLI search, so the enabled reference observations come from the live Library. Words Only was measured against the backup. Its two hits were Harbor crossing for `ocean` and Careful repair for `bicycle`.
+Build 144 read six synthetic notes with EmbeddingGemma 2 and a threshold of 0.75. Each note had an empty title field and stored its label as the first Markdown line. A disposable native backup provided the exact six active note bodies through the public CLI. All six had a trailing newline. The copied vault returned `not_ready` for semantic CLI search, so the enabled reference observations come from the live Library. Words Only was measured against the backup. Its two hits were Harbor crossing for `ocean` and Careful repair for `bicycle`. [Complete fixture and body hashes](../../tests/fixtures/semantic-corpus-build144-complete.json)
 
 | Query | Build 144 Library | Scrollable before change, top result and count | Scrollable updated ranker |
 | --- | --- | --- | --- |
