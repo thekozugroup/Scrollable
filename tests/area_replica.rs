@@ -4,6 +4,36 @@ use serde_json::json;
 use std::fs;
 
 #[test]
+fn maximum_escaped_names_round_trip_and_invalid_area_is_atomic() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let a = Store::open(&root.path().join("a"))?;
+    let b = Store::open(&root.path().join("b"))?;
+    let area = format!("A{}", "\u{1}".repeat(16383));
+    let space = format!("S{}", "\u{2}".repeat(16383));
+    for name in [" ".to_owned(), "x".repeat(16385), "bad\0name".to_owned()] {
+        assert!(a.call("add_area", &json!({"name":name})).is_err());
+    }
+    assert_eq!(a.call("areas", &json!({}))?, json!([]));
+    assert!(a
+        .call("add_space", &json!({"name":"Rollback", "area":"missing"}))
+        .is_err());
+    assert_eq!(a.call("spaces", &json!({}))?, json!([]));
+    a.call("add_area", &json!({"name":area}))?;
+    a.call("add_space", &json!({"name":space,"area":area}))?;
+    let result = a.call("sync", &json!({"path":shared}))?;
+    assert_eq!(result["invalid"], 0, "publisher: {result}");
+    let result = b.call("sync", &json!({"path":shared}))?;
+    assert_eq!(result["invalid"], 0, "receiver: {result}");
+    assert_eq!(
+        b.call("areas", &json!({}))?,
+        json!([{"name":area,"spaces":[space]}])
+    );
+    Ok(())
+}
+
+#[test]
 fn deleted_area_does_not_reassign_space_to_recreated_area() -> Result<()> {
     let root = tempfile::tempdir()?;
     let shared = root.path().join("shared");

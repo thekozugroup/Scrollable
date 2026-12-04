@@ -2,7 +2,8 @@
 use super::*;
 use rusqlite::Connection;
 
-const MAX_SPACE_RECORD: u64 = 128 * 1024;
+// Two 16 KiB names may each expand sixfold when JSON-escaped.
+const MAX_SPACE_RECORD: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
