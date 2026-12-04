@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 67 | Next verification |
+| Area | Preview 68 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -999,3 +999,13 @@ Build 144 and Scrollable matched 32 resource reads and 32 tool payloads from two
 The 12,927,261-byte ZIP matched the independent download and GitHub SHA-256 `d36760d5d7a0dcd20ab143bf7808ed49b3d8f2557b0e1c79899041806ab74c76`. Seven universal executables, 206 Rust tests, strict Clippy, and packaged MCP and local replica checks passed. Three Rust tests were ignored. CleanOS verified removal of test vaults, build scratch and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,564 KiB and registers all three extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Vendor handoff contents still need a genuine Build 144 handoff. Fresh replicas use native Scrollable URIs for the transferred files. Live onboarding, voice, meaning ranking, signed platform checks, legacy import and two-Mac iCloud remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 68 media context in capture and selection Markdown
+
+[Download Preview 68](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.68). Commit `d4829c8` includes file roles, MIME and bytes, readable local file URIs, saved palette colors, labeled OCR and PDF text, and cached reader Markdown and metadata. CLI and both MCP read routes share the capture renderer. Its bounded text excerpts link to their full managed resource when available.
+
+Eleven Build 144 capture projections matched across two disposable backups. Each product's CLI and MCP resource reads agreed. Scrollable's CLI, MCP tool and resource reads also agreed on two ordered Scrollable selections. The Build 144 helper recorded a local test connection in the disposable vault. A native, vendor-created selection remains unverified. The capture benchmark returned 21,461 Markdown bytes with a 0.44 ms median in Preview 68 and 22,603 bytes with a 1.34 ms median in Build 144. Preview 67 returned 273 bytes on that link. [Capture and selection QA](docs/qa/agent-handoffs.md#capture-and-selection-media-context-in-preview-68) · [Performance](docs/qa/performance.md#agent-markdown-with-offline-reader-text-in-preview-68)
+
+The 12,935,202-byte ZIP matched the independent download and GitHub SHA-256 `2b46af5f11b0f84a947f2837edbac597a8ac8f4f84a47fcb3fc6b924e74928a9`. Seven universal executables, 206 Rust tests, strict Clippy and packaged MCP and local replicas passed. Three tests were ignored. CleanOS verified removal of owned test vaults, temporary builds and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,580 KiB and registers all three extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Live onboarding, voice, meaning ranking, genuine handoff contents, signed platform checks, legacy import and two-Mac sync remain open. [Acceptance sample](docs/qa/acceptance.md)

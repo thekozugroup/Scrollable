@@ -40,3 +40,7 @@ The installed Build 144 helper handled synthetic invalid and absent links in a d
 Two disposable Build 144 backups supplied 32 saved file links. The mixed-media and link-cover fixtures covered notes, PDFs, image originals, thumbnails, palettes, OCR, extracted text, link artwork and four offline reader files. Through MCP resource reads, all 32 pairs matched MIME and bytes. Through the tool, all 32 matched the text, image or embedded resource payload. Build 144's extra image status text was outside the comparison.
 
 Both servers rejected malformed resource URIs with -32602 and valid-shaped unknown file IDs with -32002. Build 144's standalone CLI rejected file URIs with invalid_input. Scrollable's MCP resolves file IDs through the explicitly selected vault's import receipt. Tests verify that a symlink or changed bytes cannot retarget an imported file link. An unchanged re-import recovers an older receipt without overwriting attachment files. A fresh local replica has its own Scrollable attachment links. Successful vendor-created handoff contents still need a genuine link.
+
+### Isolated connection probe
+
+A local MCP handshake with the explicit path to a disposable Build 144 vault recorded the synthetic client under that vault's connection directory. The helper advertised Find, Get and Read. This establishes a local test connection on a separate vault. The native composer still needs a verified way to use that isolated vault and client before it can generate the reference selection link. [Resurf connection guide](https://resurf.so/guides/connect-agents)

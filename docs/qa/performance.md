@@ -99,3 +99,15 @@ The paired resource benchmark opened the same 2,782-byte PNG over three persiste
 | Preview 67 saved Resurf URI | 0.416 ms | 0.604 ms |
 
 The saved-link route looks up the import receipt and verifies SHA-256. The native index-based link uses the existing managed-file read. A concurrent packaging run measured 0.710 ms in Build 144 and 0.770 ms in Preview 67. [Resource comparison](reference-handoff.md#imported-attachment-links-in-preview-67)
+
+## Agent Markdown with offline reader text in Preview 68
+
+Three persistent MCP helpers each opened the same imported link. Five warm-ups preceded 30 timed requests. Scrollable omitted the fixture's absolute paths and matched the reference's reader Markdown and metadata sections in the projection.
+
+| Helper | Median | p95 | Markdown bytes |
+| --- | ---: | ---: | ---: |
+| Build 144 | 1.34 ms | 1.60 ms | 22,603 |
+| Preview 67 | 0.06 ms | 0.10 ms | 273 |
+| Preview 68 | 0.44 ms | 0.55 ms | 21,461 |
+
+The earlier build omitted the saved reader sections on this trashed link. The measurement covers one capture and includes the JSON-RPC exchange. [Capture comparison](agent-handoffs.md#capture-and-selection-media-context-in-preview-68)
