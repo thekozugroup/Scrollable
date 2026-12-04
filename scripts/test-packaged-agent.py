@@ -191,8 +191,8 @@ def smoke(helper, scratch):
             "MCP Get exposed inconsistent Space identities")
     renamed = "Renamed Smoke Studio"
     rpc("rename_space", name=space, new_name=renamed)
-    by_id, = mcp(tool("find", spaces=[space_id], preference="like"))
-    matches = data(by_id)["items"]
+    by_id, = mcp(tool("find", spaces=[space_id], preference="like", include="summary"))
+    matches = [item["capture"] for item in data(by_id)["items"]]
     require([item["id"] for item in matches] == [liked["id"]]
             and matches[0]["spaces"] == [renamed]
             and matches[0]["spaceIds"] == [space_id],
