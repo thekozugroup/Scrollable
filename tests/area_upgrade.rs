@@ -99,6 +99,7 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
             |row| row.get(0),
         )?;
     original["space_ids"] = json!([legacy_space_id]);
+    original["user_note"] = Value::Null;
     legacy("sync", json!({"path":shared}))?;
     assert_eq!(schema(&publisher_path)?, 14);
     let replica = shared.join("scrollable-replica-v1");
