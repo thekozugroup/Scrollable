@@ -37,8 +37,88 @@ pub(super) fn filter(args: &Map<String, Value>) -> Result<Option<String>> {
     optional(args, "color")?.map(normalized).transpose()
 }
 
+/// Route recognized, unquoted terms through the capture color index.
+pub fn apply_query_colors(args: &mut Map<String, Value>, query: &str) {
+    let mut colors = Vec::new();
+    let mut text = Vec::new();
+    for (index, part) in query.split(['"', '“', '”']).enumerate() {
+        if index % 2 == 1 {
+            text.push(format!("\"{part}\""));
+            continue;
+        }
+        for token in part.split(|ch: char| ch.is_whitespace() || ch == ',') {
+            if token.is_empty() {
+                continue;
+            }
+            if let Some(hex) = query_color(token) {
+                if !colors.contains(&hex) {
+                    colors.push(hex);
+                }
+            } else {
+                text.push(token.to_owned());
+            }
+        }
+    }
+    if colors.is_empty() {
+        args.insert("query".into(), Value::from(query));
+    } else {
+        if text.is_empty() {
+            args.remove("query");
+        } else {
+            args.insert("query".into(), Value::from(text.join(" ")));
+        }
+        args.insert("query_colors".into(), serde_json::json!(colors));
+    }
+}
+
+fn query_color(term: &str) -> Option<String> {
+    let term = term.trim_matches(['(', ')', '[', ']', '{', '}', '\'', '!', '?', ':', ';', '.']);
+    if let Some(hex) = term.strip_prefix('#') {
+        return match hex.len() {
+            3 if hex.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+                let [r, g, b] = <[u8; 3]>::try_from(hex.as_bytes()).ok()?;
+                let [r, g, b] = [r, g, b].map(|c| c.to_ascii_uppercase() as char);
+                Some(format!("#{r}{r}{g}{g}{b}{b}"))
+            }
+            _ => normalized(term).ok(),
+        };
+    }
+    // shortcut: Common sRGB anchors for the names confirmed in Build 144.
+    Some(
+        match term.to_ascii_lowercase().as_str() {
+            "red" => "#FF0000",
+            "blue" => "#007AFF",
+            "green" => "#34A853",
+            "yellow" => "#EAB308",
+            "orange" => "#F06818",
+            "purple" => "#8828E0",
+            "pink" => "#E2397A",
+            "brown" => "#A52A2A",
+            "black" => "#000000",
+            "white" => "#FFFFFF",
+            "gray" | "grey" => "#888888",
+            "violet" => "#8F00FF",
+            "indigo" => "#5453CB",
+            "cyan" | "aqua" => "#40C0C0",
+            "teal" => "#009088",
+            "gold" | "amber" => "#F2AA25",
+            "silver" => "#C0C0C0",
+            "beige" | "tan" => "#C8A870",
+            "navy" => "#1818AD",
+            "maroon" => "#800000",
+            "lime" => "#00FF00",
+            "magenta" | "fuchsia" => "#F80878",
+            "rose" => "#F03356",
+            "cream" => "#FFE680",
+            _ => return None,
+        }
+        .into(),
+    )
+}
+
 pub(super) fn register(db: &Connection, files: PathBuf) -> Result<()> {
-    let mut palettes = HashMap::new();
+    let mut palettes: HashMap<_, Vec<(Rgb, SearchColor)>> = HashMap::new();
+    let mut query_colors = HashMap::<String, Vec<SearchColor>>::new();
     db.create_scalar_function(
         "capture_color_distance",
         5,
@@ -49,14 +129,42 @@ pub(super) fn register(db: &Connection, files: PathBuf) -> Result<()> {
             let sidecar: Option<String> = ctx.get(2)?;
             let image: Option<String> = ctx.get(3)?;
             let target: String = ctx.get(4)?;
-            let Some(color) = hex_rgb(&target) else {
-                return Ok(None);
+            let explicit = hex_rgb(&target);
+            let colors: &[_] = if explicit.is_some() {
+                &[]
+            } else {
+                if query_colors.len() >= 256 && !query_colors.contains_key(&target) {
+                    query_colors.clear();
+                }
+                query_colors.entry(target).or_insert_with_key(|target| {
+                    serde_json::from_str::<Vec<String>>(target)
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|value| hex_rgb(value))
+                        .map(search_color)
+                        .collect()
+                })
+            };
+            let score = |palette: &[(Rgb, SearchColor)]| {
+                if let Some(color) = explicit {
+                    return distance(color, palette).map(|value| value as f64);
+                }
+                colors
+                    .iter()
+                    .try_fold(0.0, |sum, query| {
+                        let distance = palette
+                            .iter()
+                            .filter_map(|(_, value)| query.distance(*value))
+                            .min_by(f64::total_cmp)?;
+                        Some(sum + distance)
+                    })
+                    .filter(|_| !colors.is_empty())
             };
             if kind == "color" {
                 return Ok(body
                     .as_deref()
                     .and_then(hex_rgb)
-                    .and_then(|rgb| distance(color, &[rgb])));
+                    .and_then(|rgb| score(&[(rgb, search_color(rgb))])));
             }
             let key = (sidecar, image);
             if key == (None, None) {
@@ -72,17 +180,20 @@ pub(super) fn register(db: &Connection, files: PathBuf) -> Result<()> {
                     .filter(|colors| !colors.is_empty())
                     .or_else(|| image.as_deref().map(|name| image_palette(&files, name)))
                     .unwrap_or_default()
+                    .into_iter()
+                    .map(|rgb| (rgb, search_color(rgb)))
+                    .collect()
             });
-            Ok(distance(color, palette))
+            Ok(score(palette))
         },
     )?;
     Ok(())
 }
 
-fn distance(target: Rgb, candidates: &[Rgb]) -> Option<i64> {
+fn distance(target: Rgb, candidates: &[(Rgb, SearchColor)]) -> Option<i64> {
     candidates
         .iter()
-        .map(|rgb| {
+        .map(|(rgb, _)| {
             target
                 .iter()
                 .zip(rgb)
@@ -91,6 +202,54 @@ fn distance(target: Rgb, candidates: &[Rgb]) -> Option<i64> {
         })
         .min()
         .filter(|score| *score <= MAX_DISTANCE)
+}
+
+#[derive(Clone, Copy)]
+struct SearchColor {
+    lab: [f64; 3],
+    neutral: bool,
+    hue: f64,
+}
+
+impl SearchColor {
+    fn distance(self, other: Self) -> Option<f64> {
+        if self.neutral != other.neutral
+            || (!self.neutral
+                && ((self.hue - other.hue + 180.0).rem_euclid(360.0) - 180.0).abs() > 30.0)
+        {
+            return None;
+        }
+        let squared: f64 = self
+            .lab
+            .iter()
+            .zip(other.lab)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum();
+        (squared <= 0.22_f64.powi(2)).then_some(squared)
+    }
+}
+
+fn search_color(rgb: Rgb) -> SearchColor {
+    // Convert linear sRGB to Oklab for perceptual distance and hue.
+    let [r, g, b] = rgb.map(|channel| {
+        let channel = f64::from(channel) / 255.0;
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
+    let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
+    let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
+    let lightness = 0.210_454_255_3 * l + 0.793_617_785_0 * m - 0.004_072_046_8 * s;
+    let a = 1.977_998_495_1 * l - 2.428_592_205_0 * m + 0.450_593_709_9 * s;
+    let b = 0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766_0 * s;
+    SearchColor {
+        lab: [lightness, a, b],
+        neutral: a.hypot(b) <= 0.045,
+        hue: b.atan2(a).to_degrees(),
+    }
 }
 
 fn managed_file(root: &Path, name: &str) -> Option<File> {

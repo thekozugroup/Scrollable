@@ -51,7 +51,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         "scrollable_find",
         "Search local captures by indexed words or dominant image color. Brief returns compact hits, summary adds capture metadata, and context adds saved content and annotations.",
         json!({
-            "query":{"type":"string"}, "cursor":{"type":"string"},
+            "query":{"type":"string","description":"Text, named colors, or hex colors. Quote color words to search for literal text."}, "cursor":{"type":"string"},
             "color":{"type":"string","description":"Find captures near a color in #RRGGBB format."},
             "limit":{"type":"integer","minimum":1,"maximum":200,"default":20,"description":"Defaults to 5 with context, which accepts at most 50."},
             "include":{"type":"string","enum":["brief","summary","context"],"default":"brief"},
@@ -765,6 +765,10 @@ fn find_captures(
         "Relevance sorting requires descending order and a single capture state. Use created sorting for this request.");
     let sort = sort.to_owned();
     let order = order.to_owned();
+    if let Some(query) = &query {
+        scrollable::apply_query_colors(&mut options, query);
+    }
+    let color_match = options.contains_key("query_colors");
     if let Some(error) = resolve_filters(store, &mut options)? {
         return Err(InputError(error).into());
     }
@@ -865,6 +869,7 @@ fn find_captures(
             &capture,
             comments.map(String::as_str),
             query.as_deref(),
+            color_match,
             offset + index as u64 + 1,
         );
         if let Some(dates) = &dates {

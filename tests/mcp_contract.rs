@@ -510,6 +510,10 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
     let exact = save("#E63D2F")?;
     let nearby = save("#E13A30")?;
     save("#2244A3")?;
+    let note = store.call(
+        "save",
+        &json!({"title":"Red pigment","body":"A red field study."}),
+    )?;
     let response = result(call(
         path,
         "scrollable_find",
@@ -522,6 +526,30 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
         json!({"color":"#E63D2F","offset":1,"limit":1}),
     )?);
     assert_eq!(response["data"]["items"][0]["id"], nearby["capture"]["id"]);
+    for query in ["#e63d2f", "RED,", "red red"] {
+        let response = result(call(
+            path,
+            "scrollable_find",
+            json!({"query":query,"words_only":true}),
+        )?);
+        assert_eq!(response["page"]["total"], 2, "{query}");
+        let hit = &response["data"]["items"][0];
+        assert_eq!(hit["matchedBy"], "words");
+        assert_eq!(hit["matchedField"], "Color");
+        assert!(hit.get("snippet").is_none());
+    }
+    for (query, total) in [("\"red\"", 1), ("red pigment", 0), ("red blue", 0)] {
+        let response = result(call(
+            path,
+            "scrollable_find",
+            json!({"query":query,"words_only":true}),
+        )?);
+        assert_eq!(response["page"]["total"], total, "{query}");
+        if total == 1 {
+            assert_eq!(response["data"]["items"][0]["id"], note["id"]);
+            assert_eq!(response["data"]["items"][0]["matchedField"], "Title");
+        }
+    }
     let invalid = call(path, "scrollable_find", json!({"color":"#E63"}))?;
     assert_eq!(
         invalid["result"]["structuredContent"]["error"]["code"],

@@ -40,3 +40,16 @@ A vault written by the released Preview 74 helper upgraded from schema 24 and re
 ### Follow-up on internal substrings
 
 In a separate synthetic vault, Build 144 found an internal substring of a title and a different capture body. It also matched across a period and preserved accents in lexical matching. After adding six solid-color PNGs, unquoted `yellow` returned two yellow-toned images labeled Color. Quoted `"yellow"` returned four notes containing that word in their title or body, including within a larger word. The exact hash-prefixed hex query returned one image, while the same hex digits without the hash returned zero. Named colors `red`, `blue`, `navy`, `gray`, and `grey` also returned color matches. Adding `fixture-3` to `yellow` narrowed the result to the one image with that filename. Rebuilding the reference index preserved the earlier lexical observations. The complete named-color vocabulary, color distance thresholds, and handling of multiple color terms need further comparison.
+
+## Color queries in Preview 76
+
+Build 144 treated confirmed names and hash-prefixed three- and six-digit hex values as color constraints. Quotes kept color terms literal. An unquoted color could be combined with a filename term or another color. Results with a color constraint reported words, Color, and no snippet.
+
+The calibration fixture used 19 synthetic solid-color PNGs and one note containing color words. CLI Find ran 48 queries. MCP Find ran the same queries in brief, summary, and context. The comparison checked ordered titles, ranks, match mode, field, and excerpt.
+
+| Surface | Preview 75 matches | Preview 76 matches |
+| --- | ---: | ---: |
+| CLI Find | 7/48 | 47/48 |
+| MCP Find | 21/144 | 141/144 |
+
+An independent second fixture used 19 other swatches. Preview 76 matched the ordered captures for 29/42 named and hex queries, up from 0/42. Differences included some reds, browns, pale blues, and violets. Scrollable uses its own sRGB anchors and Oklab hue, chroma, and distance thresholds. The native color control and explicit MCP color field keep their existing hex behavior. Punctuation matching still differs for `yellow.swatch`, and native Library keyboard routing for named text queries remains open. [Oklab specification](https://www.w3.org/TR/css-color-4/#ok-lab)

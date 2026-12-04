@@ -1417,14 +1417,14 @@ fn list_rows(
     let sort_field = options_sort.as_ref().and_then(Value::as_str);
     let history_sort = history_sort(sort_field, ascending, grouped);
     let sort = history_sort.unwrap_or(if ascending { "oldest" } else { "newest" });
-    if (options.contains_key("query") || options.contains_key("color"))
+    let has_query = options.contains_key("query") || options.contains_key("query_colors");
+    if (has_query || options.contains_key("color"))
         && sort == "newest"
         && explicit_sort
         && explicit_is_relevance
     {
         options.insert("sort".into(), json!("relevance"));
-    } else if sort != "newest" || order.is_some() || options.get("query").is_none() || explicit_sort
-    {
+    } else if sort != "newest" || order.is_some() || !has_query || explicit_sort {
         options.insert("sort".into(), json!(sort));
     }
     if let Some(triage) = options.get_mut("triage") {

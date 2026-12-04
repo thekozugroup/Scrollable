@@ -36,9 +36,9 @@ fn find_explains_metadata_matches_and_quotes_saved_context() {
     drop(store);
     for (query, field) in [
         ("Copper", "Title"),
-        ("indigo", "Content"),
+        ("\"indigo\"", "Content"),
         ("description", "Content"),
-        ("indigo layout", "Tag"),
+        ("\"indigo\" layout", "Tag"),
         ("Copper graphic", "URL"),
         ("Canvas", "Metadata"),
     ] {

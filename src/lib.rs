@@ -77,6 +77,7 @@ pub fn is_derived_attachment(kind: &str) -> bool {
 mod authors;
 mod backup;
 mod color_search;
+pub use color_search::apply_query_colors;
 mod handoffs;
 mod index_maintenance;
 mod link_capture;
@@ -628,6 +629,12 @@ impl Store {
             sql.push_str(" IS NOT NULL");
             values.push(color.into());
         }
+        if let Some(colors) = args.get("query_colors") {
+            sql.push_str(" AND ");
+            sql.push_str(color_search::distance_sql!());
+            sql.push_str(" IS NOT NULL");
+            values.push(colors.to_string().into());
+        }
         if let Some(query) = optional(args, "query")? {
             ensure!(!query.contains('\0'), "query contains a null character");
             let terms: Vec<_> = query
@@ -784,13 +791,18 @@ impl Store {
         let seed = optional_integer(args, "seed")?.unwrap_or(0);
         let query = optional(args, "query")?.filter(|q| q.split_whitespace().next().is_some());
         let color = color_search::filter(args)?;
+        let query_colors = args.get("query_colors");
         let related = library_related_ids(args)?;
-        let default_sort = if query.is_some() || color.is_some() {
+        let default_sort = if query.is_some() || color.is_some() || query_colors.is_some() {
             "relevance"
         } else {
             "newest"
         };
         Ok(match optional(args, "sort")?.unwrap_or(default_sort) {
+            "relevance" if query_colors.is_some() => {
+                values.push(query_colors.unwrap().to_string().into());
+                concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")
+            }
             "relevance" if color.is_some() => {
                 values.push(color.unwrap().into());
                 concat!(color_search::distance_sql!(), " ASC, c.created_at DESC, c.seq DESC")

@@ -17,7 +17,7 @@ pub(super) fn execute(
 ) -> Result<(Value, Value, Option<Value>)> {
     let query = query.map(str::trim).filter(|query| !query.is_empty());
     if let Some(query) = query {
-        options.insert("query".into(), json!(query));
+        scrollable::apply_query_colors(&mut options, query);
     }
     options.entry("limit").or_insert(json!(20));
     options.entry("tag_match").or_insert(json!("all"));
@@ -80,6 +80,7 @@ pub(super) fn execute(
         interpretation["sort"] != "relevance" || interpretation["order"] != "asc",
         "ascending relevance is unavailable; use --sort created --order asc"
     );
+    let color_match = options.contains_key("query_colors");
     let mut list = list_rows(store, options, !paths, true)?;
     if paths {
         return Ok((json!(super::primary_paths(&list.rows)?), Value::Null, None));
@@ -92,6 +93,7 @@ pub(super) fn execute(
             capture,
             comments.map(String::as_str),
             query,
+            color_match,
             list.offset + index as u64 + 1,
         );
         item["spaces"] = json!(linked_spaces(capture));
@@ -194,9 +196,15 @@ pub(super) fn find_match(
     capture: &Value,
     comments: Option<&str>,
     query: Option<&str>,
+    color_match: bool,
     rank: u64,
 ) -> Value {
     let mut item = json!({"rank":rank});
+    if color_match {
+        item["matchedBy"] = json!("words");
+        item["matchedField"] = json!("Color");
+        return item;
+    }
     if let Some(query) = query {
         let body = capture["body"].as_str().unwrap_or_default();
         let title = capture["title"].as_str().unwrap_or_default();
@@ -238,8 +246,9 @@ pub(super) fn find_match(
             }
             text.push_str(comments);
         }
-        let plain = if text.is_empty() { title } else { &text };
-        item["snippet"] = json!(query_excerpt(plain, &terms));
+        if !text.is_empty() {
+            item["snippet"] = json!(query_excerpt(&text, &terms));
+        }
     }
     item
 }
