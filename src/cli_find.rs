@@ -490,6 +490,10 @@ fn summary_with_annotations(
         })
         .count();
     let author_ids = dates.author_ids(id)?;
+    let created = capture["createdAt"]
+        .as_str()
+        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+        .map(|date| date.timestamp());
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
     add_source_fields(fields, original.as_ref());
@@ -499,6 +503,9 @@ fn summary_with_annotations(
                 .as_str()
                 .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
             {
+                if source == "createdAt" && created != Some(date.timestamp()) {
+                    continue;
+                }
                 fields.insert(
                     target.into(),
                     json!(date

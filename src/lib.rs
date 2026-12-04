@@ -143,7 +143,10 @@ pub struct Store {
 
 type FindRefinementCounts = [std::collections::HashMap<String, usize>; 3];
 type FindComments = std::collections::HashMap<String, String>;
-const IMPORTED_CREATION: &str = "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at)";
+const IMPORTED_CREATION: &str =
+    "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec')
+    FROM resurf_imports WHERE capture_id = c.id
+    AND unixepoch(json_extract(source_dates,'$.createdAt')) = c.created_at), c.created_at)";
 
 pub struct FindPage {
     pub rows: Vec<Value>,
@@ -479,6 +482,9 @@ impl Store {
             "save_or_organize_link" => self.save_or_organize_link(args),
             "set_link_cover" => self.set_link_cover(args),
             "save_sampled_color" => self.save_sampled_color(args),
+            "set_capture_date" => {
+                serde_json::to_value(self.set_capture_date(args)?).map_err(Into::into)
+            }
             "save_voice" => {
                 let capture = self.write("save", args)?;
                 let version = capture.version;
@@ -1309,6 +1315,40 @@ impl Store {
             params![updated_at, id],
         )?;
         Ok(())
+    }
+
+    fn set_capture_date(&self, args: &Map<String, Value>) -> Result<Capture> {
+        let id = required(args, "id")?;
+        let date = optional_integer(args, "created_at")?.context("created_at is required")?;
+        let expected =
+            optional_integer(args, "if_created_at")?.context("if_created_at is required")?;
+        ensure!(
+            chrono::DateTime::from_timestamp(date, 0).is_some(),
+            "invalid creation date"
+        );
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let mut capture = self.read(&tx, id)?;
+        ensure!(
+            !capture.trashed,
+            "restore this capture before changing its creation date"
+        );
+        if capture.created_at != date {
+            ensure!(
+                capture.created_at == expected,
+                "the creation date changed. Reopen the editor and try again."
+            );
+            tx.execute(
+                "UPDATE captures SET created_at = ? WHERE id = ?",
+                params![date, id],
+            )?;
+            tx.execute(
+                "UPDATE capture_history SET updated_at = max(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE capture_id = ?",
+                [id],
+            )?;
+            capture = self.read(&tx, id)?;
+        }
+        tx.commit()?;
+        Ok(capture)
     }
 
     fn save_sampled_color(&self, args: &Map<String, Value>) -> Result<Value> {

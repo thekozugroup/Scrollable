@@ -786,6 +786,11 @@ final class LibraryModel: ObservableObject {
         Task { await perform("update", args, at: target) }
     }
 
+    func setCaptureDate(_ item: Capture, to date: Date) {
+        change("set_capture_date", ["id": item.id, "created_at": Int(date.timeIntervalSince1970),
+                                    "if_created_at": item.created_at])
+    }
+
     func changeLinkCover(_ item: Capture, selection: LinkCoverSource? = nil, useDefault: Bool = false,
                          image: LinkCoverSource? = nil, clearCustom: Bool = false,
                          load: (() async throws -> Data)? = nil) {

@@ -263,6 +263,65 @@ fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
             .collect();
         assert_eq!(ids, expected);
     }
+
+    let peer_path = root.path().join("peer");
+    let peer = scrollable::Store::open(&peer_path).unwrap();
+    let shared_replica = root.path().join("shared-replica");
+    fs::create_dir(&shared_replica).unwrap();
+    let sync = json!({"path":shared_replica});
+    store.call("sync", &sync).unwrap();
+    peer.call("sync", &sync).unwrap();
+
+    let id = json!({"id":"cap_A"});
+    let old = store.call("read", &id).unwrap();
+    let replacement = old["created_at"].as_i64().unwrap() - 86_400;
+    let edit = json!({"id":"cap_A","created_at":replacement,"if_created_at":old["created_at"]});
+    let new = store.call("set_capture_date", &edit).unwrap();
+    assert_eq!(new["created_at"], replacement);
+    assert!(new["updated_at"].as_i64() > old["updated_at"].as_i64());
+    assert_eq!(store.call("set_capture_date", &edit).unwrap(), new);
+    for requested in [json!(null), json!(i64::MAX), json!(replacement - 1)] {
+        assert!(store
+            .call(
+                "set_capture_date",
+                &json!({
+                    "id":"cap_A", "created_at":requested, "if_created_at":old["created_at"]
+                })
+            )
+            .is_err());
+    }
+    assert_eq!(store.call("read", &id).unwrap(), new);
+    let projection = |vault: &Path| {
+        let captures = success(
+            vault,
+            &[
+                "capture", "list", "--json", "--sort", "created", "--order", "asc",
+            ],
+        );
+        assert_eq!(captures["data"]["captures"][0]["id"], "cap_A");
+        assert_eq!(
+            captures["data"]["captures"][0]["createdAt"],
+            "2026-12-02T20:50:37Z"
+        );
+    };
+    projection(&vault);
+    let rows = store
+        .call(
+            "list",
+            &json!({"created_since":replacement,"created_before":replacement + 1}),
+        )
+        .unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], "cap_A");
+    store.call("sync", &sync).unwrap();
+    peer.call("sync", &sync).unwrap();
+    let remote = peer.call("read", &id).unwrap();
+    assert_eq!(remote["created_at"], new["created_at"]);
+    assert_eq!(remote["updated_at"], new["updated_at"]);
+    projection(&peer_path);
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup})).unwrap();
+    projection(&backup);
 }
 
 #[test]

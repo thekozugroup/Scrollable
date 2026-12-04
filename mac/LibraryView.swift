@@ -2961,7 +2961,8 @@ struct LibraryView: View {
                     CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
                         .id(model.vault.appendingPathComponent(item.id))
                     LabeledContent("Kind", value: item.kind.capitalized)
-                    LabeledContent("Saved", value: Date(timeIntervalSince1970: Double(item.created_at)).formatted(date: .abbreviated, time: .omitted))
+                    CaptureDateControl(item: item) { model.setCaptureDate(item, to: $0) }
+                        .id(model.vault.appendingPathComponent(item.id))
                     if !item.spaces.isEmpty {
                         Text("Spaces").font(.headline)
                         ForEach(Array((item.space_ids ?? item.spaces).enumerated()), id: \.offset) { _, space in
@@ -3204,6 +3205,49 @@ struct LibraryView: View {
         case "note": return "note.text"
         case "color": return "eyedropper"
         default: return "doc"
+        }
+    }
+}
+
+private struct CaptureDateControl: View {
+    let item: Capture
+    let onChange: (Date) -> Void
+    @Environment(\.calendar) private var calendar
+    @State private var editing = false
+    @State private var day = Date.now
+
+    private var saved: Date { Date(timeIntervalSince1970: Double(item.created_at)) }
+
+    var body: some View {
+        LabeledContent("Created") {
+            let label = saved.formatted(date: .abbreviated, time: .omitted)
+            if item.trashed {
+                Text(label)
+            } else {
+                Button(label) {
+                    day = saved
+                    editing = true
+                }
+                .buttonStyle(.link)
+                .accessibilityLabel("Created, \(label)")
+                .help("Change creation date")
+                .popover(isPresented: $editing) {
+                    DatePicker("Creation date", selection: $day, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .padding()
+                        .frame(width: 264)
+                        .onChange(of: day) { _, selected in
+                            guard !calendar.isDate(selected, inSameDayAs: saved) else { return }
+                            let time = calendar.dateComponents([.hour, .minute, .second], from: saved)
+                            let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
+                                                     second: time.second ?? 0, of: selected,
+                                                     matchingPolicy: .nextTimePreservingSmallerComponents) ?? selected
+                            editing = false
+                            onChange(date)
+                        }
+                }
+            }
         }
     }
 }
