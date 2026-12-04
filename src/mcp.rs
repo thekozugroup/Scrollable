@@ -7,7 +7,8 @@ pub(super) mod meaning;
 pub(super) mod write_contract;
 
 use super::cli_find::{
-    context_detail, find_match, linked_spaces, summary, FindPageBudget, InputError, SourceDates,
+    context_detail, find_match, linked_spaces, resolve_filters, summary, FindPageBudget,
+    InputError, SourceDates,
 };
 use anyhow::{ensure, Result};
 use scrollable::Store;
@@ -535,18 +536,6 @@ fn find_captures(
     vault: &Path,
     mut options: serde_json::Map<String, Value>,
 ) -> Result<Value> {
-    if let Some(spaces) = options.get_mut("spaces").and_then(Value::as_array_mut) {
-        for space in spaces {
-            let selector = space
-                .as_str()
-                .ok_or_else(|| anyhow::anyhow!("invalid Space selector"))?;
-            match store.resolve_space_selector(selector, false) {
-                Ok(name) => *space = json!(name),
-                Err(error) if error.to_string().contains("does not exist") => {}
-                Err(error) => return Err(error),
-            }
-        }
-    }
     let include = options.remove("include").unwrap_or(json!("brief"));
     let context = include == "context";
     let limit = options
@@ -618,10 +607,36 @@ fn find_captures(
         "Relevance sorting requires descending order and a single capture state. Use created sorting for this request.");
     let sort = sort.to_owned();
     let order = order.to_owned();
+    if let Some(error) = resolve_filters(store, &mut options)? {
+        return Err(InputError(error).into());
+    }
+    let spaces = options.get("spaces").and_then(Value::as_array);
+    let space_labels = if spaces.is_some_and(|spaces| !spaces.is_empty()) {
+        store.space_labels()?
+    } else {
+        Default::default()
+    };
+    let mut filters = json!({
+        "state":if options.get("scope").is_some_and(|scope| scope == "trash") {json!("deleted")} else {state.clone()},
+        "spaceMatch":options["space_match"],"tagMatch":options["tag_match"],
+        "types":options.get("kinds").cloned().unwrap_or(json!([])),
+        "tags":options.get("tags").cloned().unwrap_or(json!([])),
+        "spaces":spaces.into_iter().flatten().filter_map(Value::as_str)
+            .map(|id| json!({"id":id,"name":space_labels.get(id),"available":true})).collect::<Vec<_>>(),
+    });
+    for (key, public) in [
+        ("favorite", "pinned"),
+        ("triage", "triage"),
+        ("preference", "preference"),
+        ("color", "color"),
+    ] {
+        if let Some(value) = options.get(key) {
+            filters[public] = value.clone();
+        }
+    }
+    super::public_triage(filters.as_object_mut().unwrap());
     options.insert("sort".into(), json!(sort));
 
-    // Preserve cursor binding for both page size and presentation options even though the CLI
-    // iterator only binds its own filter set.
     let cursor = options.remove("cursor");
     ensure!(
         cursor.is_none() || !options.contains_key("offset"),
@@ -632,30 +647,46 @@ fn find_captures(
         .and_then(|value| value.as_u64())
         .unwrap_or(0);
     use sha2::{Digest, Sha256};
-    let fingerprint = format!(
-        "{:x}",
-        Sha256::digest(serde_json::to_vec(
-            &json!({"options":options,"include":include,"words_only":words_only})
-        )?)
-    );
+    let mut cursor_filters = options.clone();
+    cursor_filters.remove("limit");
+    if let Some(query) = &query {
+        cursor_filters.insert("query".into(), json!(query.to_lowercase()));
+    } else {
+        cursor_filters.remove("query");
+    }
+    let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&cursor_filters)?));
     let offset = match cursor {
         Some(cursor) => {
-            let value = cursor
-                .as_str()
-                .and_then(|value| value.strip_prefix("s2:"))
-                .and_then(|value| value.split_once(':'))
-                .filter(|(_, hash)| *hash == fingerprint)
-                .and_then(|(offset, _)| offset.parse::<u64>().ok());
-            ensure!(
-                value.is_some(),
-                "The cursor is invalid or came from an incompatible query."
-            );
-            value.unwrap()
+            let Some((version, offset, hash)) = cursor.as_str().and_then(|value| {
+                let (version, body) = value.split_once(':')?;
+                let (offset, hash) = body.split_once(':')?;
+                Some((version, offset.parse::<u64>().ok()?, hash))
+            }) else {
+                return Err(super::cli_find::cursor_error().into());
+            };
+            let matches = match version {
+                "s3" => hash == fingerprint,
+                "s2" => {
+                    hash == format!(
+                        "{:x}",
+                        Sha256::digest(serde_json::to_vec(
+                            &json!({"options":options,"include":include,"words_only":words_only})
+                        )?)
+                    )
+                }
+                _ => return Err(super::cli_find::cursor_error().into()),
+            };
+            if !matches {
+                return Err(InputError(json!({"code":"invalid_input","retryable":false,
+                    "message":"This cursor belongs to a different query or filter set.",
+                    "suggestions":["Use the cursor with its original query, or restart without one."]})).into());
+            }
+            offset
         }
         None => offset,
     };
     options.insert("offset".into(), json!(offset));
-    let (rows, mut page, _) = super::list_rows(store, options, None, false)?;
+    let (rows, mut page, _, refinements) = super::list_rows(store, options, offset == 0, false)?;
     let dates = (include != "brief" && !rows.is_empty())
         .then(|| SourceDates::open(vault))
         .transpose()?;
@@ -716,12 +747,12 @@ fn find_captures(
     }
     let warning = budget.warning(&mut page, limit, items.len());
     page["nextCursor"] = if page["hasMore"] == true {
-        json!(format!("s2:{}:{fingerprint}", offset + items.len() as u64))
+        json!(format!("s3:{}:{fingerprint}", offset + items.len() as u64))
     } else {
         Value::Null
     };
     let mut interpretation = json!({"include":include,"contextIncluded":context,
-        "sort":sort,"order":order,"wordsOnly":words_only,
+        "sort":sort,"order":order,"wordsOnly":words_only,"filters":filters,
         "terms":query.as_deref().into_iter().flat_map(str::split_whitespace).map(str::to_lowercase).collect::<Vec<_>>()});
     if let Some(query) = query {
         interpretation["text"] = json!(query);
@@ -730,7 +761,7 @@ fn find_captures(
     }
     let mut response = envelope(
         "capture.find",
-        json!({"items":items,"interpretation":interpretation}),
+        json!({"items":items,"interpretation":interpretation,"refinements":refinements,"alternatives":{}}),
         page,
     );
     if let Some(warning) = warning {

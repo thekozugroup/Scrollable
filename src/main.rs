@@ -981,8 +981,8 @@ fn execute_compat(
             } else {
                 resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
-            let (captures, pagination, _) =
-                list_rows(&store, options, None, command == "capture.list")?;
+            let (captures, pagination, _, _) =
+                list_rows(&store, options, false, command == "capture.list")?;
             if paths {
                 let lines = primary_paths(&captures)?;
                 return Ok((json!(lines), Value::Null, None));
@@ -1362,9 +1362,9 @@ fn history_sort(sort: Option<&str>, ascending: bool, grouped: bool) -> Option<&'
 fn list_rows(
     store: &Store,
     mut options: Map<String, Value>,
-    mut matched: Option<&mut dyn FnMut(&Value)>,
+    include_refinements: bool,
     grouped: bool,
-) -> Result<(Vec<Value>, Value, String)> {
+) -> Result<(Vec<Value>, Value, String, Value)> {
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -1378,7 +1378,6 @@ fn list_rows(
     );
     let options_sort = options.remove("sort");
     let explicit_sort = options_sort.is_some();
-    let fold = options.get("canonical_filters").is_some();
     let explicit_is_relevance = options_sort.as_ref().and_then(Value::as_str) == Some("relevance");
     ensure!(
         matches!(
@@ -1425,125 +1424,41 @@ fn list_rows(
         None => offset.unwrap_or(0),
     };
 
-    options.remove("canonical_filters");
-    let mut all_states = options.remove("all_states").is_some();
-    if all_states && history_sort.is_some() {
+    if options.remove("all_states").is_some() {
         options.insert("scope".into(), json!("any_state"));
-        all_states = false;
     }
-    let favorite = options.remove("favorite").and_then(|value| value.as_bool());
-    let tag_any = options.remove("tag_match") == Some(json!("any"));
-    let space_any = options.remove("space_match") == Some(json!("any"));
-    // Pass single filters to the store and intersect repeatable filters before paging.
-    let kinds = take_strings(&mut options, "kinds")?;
-    let tags = take_strings(&mut options, "tags")?;
-    let spaces = take_strings(&mut options, "spaces")?;
-    for (key, values) in [("kind", &kinds), ("tag", &tags), ("space", &spaces)] {
-        if values.len() == 1 && (!fold || key == "kind") {
-            options.insert(key.into(), json!(&values[0]));
-        }
-    }
-    let mut total = 0;
-    let mut result = Vec::new();
-    if matched.is_none()
-        && !fold
-        && !all_states
-        && favorite.is_none()
-        && kinds.len() <= 1
-        && spaces.len() <= 1
-        && tags.len() <= 1
-    {
-        total = store
+    let facets = include_refinements
+        .then(|| store.find_refinement_counts(&options))
+        .transpose()?;
+    let total = match &facets {
+        Some(counts) => counts[0].values().map(|count| *count as u64).sum(),
+        None => store
             .call("count", &json!(options))?
             .as_u64()
-            .context("invalid capture count")?;
-        if offset < total {
-            options.insert("limit".into(), json!(limit));
-            options.insert("offset".into(), json!(offset));
-            result = serde_json::from_value(store.call("list", &json!(options))?)?;
-        }
+            .context("invalid capture count")?,
+    };
+    let rows = if offset < total {
+        options.insert("limit".into(), json!(limit));
+        options.insert("offset".into(), json!(offset));
+        serde_json::from_value::<Vec<Value>>(store.call("list", &json!(options))?)?
     } else {
-        let mut collect = |row: Value| -> Result<()> {
-            let contains = |key: &str, required: &[String], any: bool| {
-                let found = |name: &String| {
-                    row[key].as_array().is_some_and(|values| {
-                        values.iter().any(|value| {
-                            value.as_str().is_some_and(|value| {
-                                if fold {
-                                    value.to_lowercase() == name.to_lowercase()
-                                } else {
-                                    value == name
-                                }
-                            })
-                        })
-                    })
-                };
-                required.is_empty()
-                    || if any {
-                        required.iter().any(found)
-                    } else {
-                        required.iter().all(found)
-                    }
-            };
-            if favorite.is_none_or(|want| row["favorite"] == want)
-                && (kinds.is_empty() || kinds.iter().any(|kind| row["kind"] == kind.as_str()))
-                && contains("tags", &tags, tag_any)
-                && contains("space_ids", &spaces, space_any)
-            {
-                if let Some(matched) = matched.as_mut() {
-                    matched(&row);
-                }
-                if total >= offset && result.len() < limit as usize {
-                    result.push(row);
-                }
-                total += 1;
-            }
-            Ok(())
-        };
-        if all_states {
-            // Store exposes separate active and trash scopes. Merge their ordered streams.
-            let active = capture_rows(store, options.clone());
-            options.insert("scope".into(), json!("trash"));
-            let trash = capture_rows(store, options);
-            let (mut active, mut trash) = (active.peekable(), trash.peekable());
-            while let (Some(a), Some(b)) = (active.peek(), trash.peek()) {
-                let a = a.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
-                let b = b.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
-                let key = |item: &Value| item["created_at"].as_i64().unwrap_or_default();
-                if if sort == "newest" {
-                    key(a) >= key(b)
-                } else {
-                    key(a) <= key(b)
-                } {
-                    collect(active.next().unwrap()?)?;
-                } else {
-                    collect(trash.next().unwrap()?)?;
-                }
-            }
-            for row in active.chain(trash) {
-                collect(row?)?;
-            }
-        } else {
-            for row in capture_rows(store, options) {
-                collect(row?)?;
-            }
+        Vec::new()
+    };
+    let refinements = match facets {
+        Some([kinds, tags, spaces]) => cli_find::FindRefinements {
+            kinds,
+            tags,
+            spaces,
         }
-    }
-    let next = offset.saturating_add(result.len() as u64);
+        .json(&store.space_labels()?),
+        None => json!({"tags":[],"spaces":[],"types":[]}),
+    };
+    let next = offset.saturating_add(rows.len() as u64);
     let pagination = json!({
-        "returned":result.len(), "total":total, "hasMore":next < total,
+        "returned":rows.len(), "total":total, "hasMore":next < total,
         "nextCursor":(next < total).then(|| format!("{signature}:{next}"))
     });
-    Ok((result, pagination, signature))
-}
-
-fn take_strings(options: &mut Map<String, Value>, key: &str) -> Result<Vec<String>> {
-    options
-        .remove(key)
-        .map(serde_json::from_value)
-        .transpose()
-        .map(|values| values.unwrap_or_default())
-        .map_err(Into::into)
+    Ok((rows, pagination, signature, refinements))
 }
 
 fn capture_rows(

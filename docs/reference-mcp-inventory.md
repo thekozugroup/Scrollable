@@ -23,6 +23,8 @@ Effect: read-only search. Advertised hints: readOnly=true, destructive=false, id
 
 Live comparison with Preview 61 used eight synthetic notes in each vault. `brief` returned flat ranked hits with an excerpt and no full body. `summary` returned the capture metadata under `items[].capture` with Space entries alongside it. `context` added `items[].detail` with the saved note text and defaulted to five results. Both completed the next page with the remaining three notes. The suite also matched the error code and limit details for zero brief results, a summary limit of 201, and a context limit of 51. Scrollable retains its own preference data and capture URIs. Reference refinements, alternatives, and additional provenance fields remain open.
 
+Preview 62 adds first-page refinements across all filtered matches. Thirteen live paired cases matched the projected counts, applied selectors, page fields, or error code and details. The fixtures covered tags, Spaces, capture types, case-insensitive selectors, zero results, and empty refinements on continuation. The reference capped tag and Space refinements at 20. The same cursor could resume with a different limit or `include` value and rejected a changed query. Scrollable accepts that behavior for newly issued cursors. IDs, complete result payloads, provenance, and any nonempty `alternatives` response remain outside this comparison.
+
 ### `resurf_get`
 
 - **Required:** `ids: s[]` (1–50 items, each nonempty); accepts IDs, Resurf open URIs, or returned HTTPS open URLs.

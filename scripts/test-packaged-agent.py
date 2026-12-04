@@ -136,10 +136,11 @@ def smoke(helper, scratch):
         tool("find", query="Inspiration", spaces=["Missing Smoke Space"], preference="like"),
         tool("get", ids=selection, include_images=True, size=128),
     )
-    for result, expected in ((positive, [liked["id"]]), (negative, [disliked["id"]]),
-                             (excluded, [])):
+    for result, expected in ((positive, [liked["id"]]), (negative, [disliked["id"]])):
         require([item["id"] for item in data(result)["items"]] == expected,
                 f"Unexpected MCP Find results, expected {expected}")
+    require(excluded["isError"] and excluded["structuredContent"]["error"]["code"] == "not_found",
+            "MCP Find did not identify the missing Space")
     items = data(details)["items"]
     require([item["id"] for item in items] == selection, "MCP Get changed selection order")
     for item, preference, note in zip(items, ["dislike", "like"], [disliked_note, liked_note]):

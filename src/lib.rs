@@ -654,6 +654,45 @@ impl Store {
                 } else { value.to_owned() }));
             }
         }
+        if let Some(favorite) = args.get("favorite").and_then(Value::as_bool) {
+            sql.push_str(" AND c.favorite = ?");
+            values.push(SqlValue::from(i64::from(favorite)));
+        }
+        if let Some(kinds) = args
+            .get("kinds")
+            .and_then(Value::as_array)
+            .filter(|items| !items.is_empty())
+        {
+            sql.push_str(" AND c.kind IN (SELECT value FROM json_each(?))");
+            values.push(serde_json::to_string(kinds)?.into());
+        }
+        for (key, table, field, mode, defaults_to_any) in [
+            ("tags", "capture_tags", "tag", "tag_match", false),
+            ("spaces", "capture_spaces", "space", "space_match", true),
+        ] {
+            let Some(selectors) = args
+                .get(key)
+                .and_then(Value::as_array)
+                .filter(|items| !items.is_empty())
+            else {
+                continue;
+            };
+            let any = args
+                .get(mode)
+                .and_then(Value::as_str)
+                .map_or(defaults_to_any, |mode| mode == "any");
+            let comparison = if any { "> 0" } else { "= json_array_length(?)" };
+            sql.push_str(&format!(
+                " AND (SELECT count(*) FROM json_each(?) AS wanted
+                WHERE EXISTS (SELECT 1 FROM {table} AS selected
+                WHERE selected.capture = c.seq AND selected.{field} = wanted.value)) {comparison}"
+            ));
+            let list = serde_json::to_string(selectors)?;
+            values.push(list.clone().into());
+            if !any {
+                values.push(list.into());
+            }
+        }
         for (key, clause) in [
             ("pinned", " AND c.favorite = 1"),
             ("untagged", " AND NOT EXISTS (SELECT 1 FROM capture_tags WHERE capture = c.seq)"),
@@ -858,6 +897,28 @@ impl Store {
             params_from_iter(values),
             |row| row.get(0),
         )?)
+    }
+
+    pub fn find_refinement_counts(
+        &self,
+        args: &Map<String, Value>,
+    ) -> Result<[std::collections::HashMap<String, usize>; 3]> {
+        let (filter, values) = self.capture_filter(args)?;
+        let mut statement = self.db.prepare(&format!(
+            "WITH matching AS MATERIALIZED (SELECT c.seq, c.kind FROM captures c {filter})
+             SELECT 0, kind, count(*) FROM matching GROUP BY kind
+             UNION ALL
+             SELECT 1, t.tag, count(*) FROM matching m JOIN capture_tags t ON t.capture = m.seq GROUP BY t.tag
+             UNION ALL
+             SELECT 2, s.space, count(*) FROM matching m JOIN capture_spaces s ON s.capture = m.seq GROUP BY s.space"
+        ))?;
+        let mut counts: [_; 3] = std::array::from_fn(|_| std::collections::HashMap::new());
+        let mut rows = statement.query(params_from_iter(values))?;
+        while let Some(row) = rows.next()? {
+            let index: usize = row.get(0)?;
+            counts[index].insert(row.get(1)?, row.get(2)?);
+        }
+        Ok(counts)
     }
 
     fn library_file_bytes(&self, args: &Map<String, Value>) -> Result<u64> {

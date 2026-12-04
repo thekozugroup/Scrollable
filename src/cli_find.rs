@@ -2,7 +2,7 @@
 use super::{capture_comments, capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 pub(super) fn execute(
     store: &Store,
@@ -93,20 +93,8 @@ pub(super) fn execute(
         interpretation["sort"] != "relevance" || interpretation["order"] != "asc",
         "ascending relevance is unavailable; use --sort created --order asc"
     );
-    let (mut tags, mut spaces, mut kinds) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-    let mut accumulate = |capture: &Value| {
-        if let Some(kind) = capture["kind"].as_str() {
-            *kinds.entry(kind.to_owned()).or_insert(0) += 1;
-        }
-        for tag in string_array(capture, "tags") {
-            *tags.entry(tag.to_owned()).or_insert(0) += 1;
-        }
-        for space in string_array(capture, "space_ids") {
-            *spaces.entry(space.to_owned()).or_insert(0) += 1;
-        }
-    };
-    let (rows, mut page, signature) =
-        list_rows(store, options, (!paths).then_some(&mut accumulate), true)?;
+    let (rows, mut page, signature, refinements) =
+        list_rows(store, options, !paths && rank_offset == 0, true)?;
     if paths {
         return Ok((json!(super::primary_paths(&rows)?), Value::Null, None));
     }
@@ -127,22 +115,43 @@ pub(super) fn execute(
         page["nextCursor"] = json!(format!("{signature}:{}", rank_offset + items.len() as u64));
         warnings.push(warning);
     }
-    let facet = |counts: BTreeMap<String, usize>| {
-        counts
-            .into_iter()
-            .map(|(value, count)| json!({"value":value,"count":count}))
-            .collect::<Vec<_>>()
-    };
-    let space_facets = spaces
-        .into_iter()
-        .map(|(space, count)| json!({"id":space,"name":space_ids.get(&space),"available":true,"count":count}))
-        .collect::<Vec<_>>();
     Ok((
         json!({"items":items,"alternatives":{},"interpretation":interpretation,
-        "refinements":{"tags":facet(tags),"spaces":space_facets,"types":facet(kinds)}}),
+        "refinements":refinements}),
         page,
         None,
     ))
+}
+
+pub(super) struct FindRefinements {
+    pub(super) tags: HashMap<String, usize>,
+    pub(super) spaces: HashMap<String, usize>,
+    pub(super) kinds: HashMap<String, usize>,
+}
+
+impl FindRefinements {
+    pub(super) fn json(self, space_labels: &HashMap<String, String>) -> Value {
+        let facet = |counts: HashMap<String, usize>| {
+            let mut values: Vec<_> = counts.into_iter().collect();
+            values
+                .sort_by(|(a, count_a), (b, count_b)| count_b.cmp(count_a).then_with(|| a.cmp(b)));
+            values
+                .into_iter()
+                .take(20)
+                .map(|(value, count)| json!({"value":value,"count":count}))
+                .collect::<Vec<_>>()
+        };
+        let mut spaces: Vec<_> = self.spaces.into_iter().collect();
+        spaces.sort_by(|(a, count_a), (b, count_b)| {
+            count_b
+                .cmp(count_a)
+                .then_with(|| space_labels.get(a).cmp(&space_labels.get(b)))
+                .then_with(|| a.cmp(b))
+        });
+        let spaces: Vec<_> = spaces.into_iter().take(20).map(|(id, count)|
+            json!({"name":space_labels.get(&id),"id":id,"count":count,"available":true})).collect();
+        json!({"tags":facet(self.tags),"spaces":spaces,"types":facet(self.kinds)})
+    }
 }
 
 pub(super) struct FindPageBudget {
@@ -439,7 +448,11 @@ pub(super) fn resolve_filters(
         let Some(selectors) = options.get_mut(key).and_then(Value::as_array_mut) else {
             continue;
         };
-        let available = store.call(registry, &json!({}))?;
+        let available = if key == "tags" {
+            store.call(registry, &json!({}))?
+        } else {
+            Value::Null
+        };
         for selector in selectors {
             let name = selector.as_str().context("invalid filter name")?;
             if key == "spaces" {
@@ -456,7 +469,7 @@ pub(super) fn resolve_filters(
                             "not_found"
                         };
                         return Ok(Some(
-                            json!({"code":code,"message":message,"details":{"selector":name},"retryable":false}),
+                            json!({"code":code,"message":message,"details":{"selector":name,"trashedCandidates":[]},"retryable":false}),
                         ));
                     }
                 }
@@ -524,7 +537,6 @@ pub(super) fn resolve_filters(
             ));
         }
     }
-    options.insert("canonical_filters".into(), json!(true));
     Ok(None)
 }
 

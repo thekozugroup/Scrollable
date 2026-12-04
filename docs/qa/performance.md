@@ -45,3 +45,12 @@ Build 144, Preview 60 and the Preview 61 release helper searched disposable vaul
 | Context | 13.13 ms | 0.47 ms | 1.10 ms | 10,936 bytes | 16,164 bytes |
 
 Preview 61's context includes saved content and annotation detail. Preview 60's modes all returned the same raw capture body and only added annotations for context. These are measurements for the eight-note fixture.
+
+## First-page refinements with 1,000 notes
+
+Build 144 and the Preview 62 release helper each received 1,000 identical synthetic notes through their public CLI. Thirty measured requests followed five warm-ups in persistent MCP sessions. The requests alternated the first helper and timed the full stdio exchange and JSON parse. Both returned ten captures per request and counted tags across every match.
+
+| Lexical query | Build 144 median | Build 144 p95 | Scrollable median | Scrollable p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 50 matching notes | 43.55 ms | 50.16 ms | 0.87 ms | 1.06 ms |
+| 1,000 matching notes | 86.22 ms | 88.86 ms | 2.37 ms | 2.48 ms |

@@ -246,10 +246,10 @@ fn mcp_space_selectors_roundtrip_without_creating_id_names() {
     let unknown = "0123456789abcdef0123456789abcdef";
     for missing in [unknown, "Missing Smoke Space"] {
         let find = call("scrollable_find", json!({"spaces":[missing]}));
-        assert_eq!(find["result"]["structuredContent"]["ok"], true, "{find}");
+        assert_eq!(find["result"]["isError"], true, "{find}");
         assert_eq!(
-            find["result"]["structuredContent"]["data"]["items"],
-            json!([])
+            find["result"]["structuredContent"]["error"]["code"],
+            "not_found"
         );
     }
     let rejected = call(
@@ -978,8 +978,23 @@ fn prefixed_pagination_envelopes_and_open_uris() {
         envelope["data"]["items"][0]["id"],
         second["result"]["structuredContent"]["data"]["items"][0]["id"]
     );
+    let resized = call(
+        "scrollable_find",
+        json!({"limit":2,"cursor":cursor,"include":"summary"}),
+    );
     assert_eq!(
-        call("scrollable_find", json!({"limit":2,"cursor":cursor}))["result"]["isError"],
+        resized["result"]["structuredContent"]["page"]["returned"],
+        2
+    );
+    assert_eq!(
+        resized["result"]["structuredContent"]["data"]["items"][0]["rank"],
+        2
+    );
+    assert_eq!(
+        call(
+            "scrollable_find",
+            json!({"limit":2,"cursor":cursor,"query":"different"})
+        )["result"]["isError"],
         true
     );
     for uri in [

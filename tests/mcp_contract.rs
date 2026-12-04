@@ -630,3 +630,73 @@ fn find_detail_levels_control_note_disclosure_and_default_page_size() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn find_refinements_cover_filtered_matches_before_the_first_page() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    let store = Store::open(vault)?;
+    for (suffix, space, tags) in [
+        ("a", "Drafting", json!(["zulu", "sketch"])),
+        ("b", "Drafting", json!(["sketch", "ruby"])),
+        ("c", "Lettering", json!(["sketch", "ruby"])),
+        ("d", "Excluded", json!(["outside"])),
+    ] {
+        store.call(
+            "save",
+            &json!({"title":format!("Refinement {suffix}"),"spaces":[space],"tags":tags,
+            "preference":if suffix=="d" { "dislike" } else { "like" }}),
+        )?;
+    }
+    let query =
+        json!({"query":"Refinement","preference":"like","limit":1,"tags":["SKETCH","sketch"]});
+    let first = result(call(vault, "scrollable_find", query.clone())?);
+    assert_eq!(first["page"]["returned"], 1);
+    assert_eq!(first["page"]["total"], 3);
+    assert_eq!(
+        first["data"]["refinements"]["tags"],
+        json!([
+            {"value":"sketch","count":3},{"value":"ruby","count":2},{"value":"zulu","count":1}
+        ])
+    );
+    assert_eq!(
+        first["data"]["refinements"]["types"],
+        json!([{"value":"note","count":3}])
+    );
+    for (index, (name, count)) in [("Drafting", 2), ("Lettering", 1)].into_iter().enumerate() {
+        let space = &first["data"]["refinements"]["spaces"][index];
+        assert_eq!(space["name"], name);
+        assert_eq!(space["count"], count);
+        assert_eq!(space["id"], store.resolve_space_selector(name, false)?);
+    }
+    assert_eq!(
+        first["data"]["interpretation"]["filters"]["tags"],
+        json!(["sketch", "sketch"])
+    );
+    let mut next = query;
+    next["cursor"] = first["page"]["nextCursor"].clone();
+    let next_page = result(call(vault, "scrollable_find", next)?);
+    assert_eq!(next_page["page"]["total"], 3);
+    assert_eq!(next_page["data"]["items"][0]["rank"], 2);
+    assert_eq!(
+        next_page["data"]["refinements"],
+        json!({"tags":[],"types":[],"spaces":[]})
+    );
+    let missing = call(vault, "scrollable_find", json!({"tags":["Missing"]}))?;
+    assert_eq!(
+        missing["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(
+        missing["result"]["structuredContent"]["error"]["details"]["selector"],
+        "Missing"
+    );
+
+    let many: Vec<_> = (0..23).map(|i| format!("test-tag-{i:02}")).collect();
+    store.call("save", &json!({"title":"Facet cap fixture","tags":many}))?;
+    let cap = result(call(vault, "scrollable_find", json!({"query":"Facet"}))?);
+    let tags = cap["data"]["refinements"]["tags"].as_array().unwrap();
+    assert_eq!(tags.len(), 20);
+    assert_eq!(tags[19]["value"], "test-tag-19");
+    Ok(())
+}

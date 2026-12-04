@@ -375,10 +375,8 @@ struct WelcomeView: View {
                 }
                 Spacer(minLength: 4)
                 if option == .shortcut {
-                    action("Try it", primary: true) {
-                        shortcutReceived = true
-                        openCapture()
-                    }.disabled(!interactive)
+                    action("Try it", primary: true, perform: openCapture)
+                        .disabled(!interactive)
                 } else if option == .voice && interactive {
                     Button("Color") { lesson = .color }
                 }
