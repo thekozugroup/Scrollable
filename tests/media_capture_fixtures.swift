@@ -159,6 +159,7 @@ struct MediaCaptureFixtures {
         }
         let reusedID = try await seedPhoto("Existing photo")
         let newID = try await seedPhoto("New photo")
+        let anotherID = try await seedPhoto("Another new photo")
         var receipt: CaptureReceipt?
         model.presentCaptureReceipt = { receipt = $0 }
         let simulatedSave = { (capture: SocialCapture, destination: URL, metadata: [String: Any]) async throws -> SocialCapture.SaveResult in
@@ -167,7 +168,8 @@ struct MediaCaptureFixtures {
             precondition(metadata["tags"] as? [String] == ["test"])
             precondition(metadata["spaces"] as? [String] == ["Research"])
             precondition(metadata["triage"] as? String == "archive")
-            return SocialCapture.SaveResult(capture_ids: [reusedID, newID], added: 1, reused: 1, first_added_id: newID)
+            return SocialCapture.SaveResult(capture_ids: [reusedID, newID, anotherID], added: 2, reused: 1,
+                                          first_added_id: newID, added_ids: [newID, anotherID])
         }
         let accepted = try await model.saveNewCapture(
             fields, preferences: preferences, discover: discover,
@@ -175,6 +177,19 @@ struct MediaCaptureFixtures {
         )
         precondition(accepted && preferences.string(forKey: SocialLinkPreference.key) == SocialLinkPreference.photos.rawValue)
         precondition(receipt?.captureID == newID && receipt?.reused == false)
+        precondition(receipt?.savedCount == 2 && receipt?.savedMessage(destination: "Later") == "2 saved to Inbox")
+        let batch = CaptureReceiptSession(receipt!, model: model)
+        let tagged = await batch.apply(.tags(["batch-tag"]))
+        precondition(tagged)
+        func tags() async throws -> [[String]] {
+            let data = try await VaultRPC.call("read_batch", ["ids": [reusedID, newID, anotherID]], vault: vault)
+            return try JSONDecoder().decode([Capture].self, from: data).map(\.tags)
+        }
+        let updatedTags = try await tags()
+        precondition(updatedTags == [[], ["batch-tag"], ["batch-tag"]])
+        let undone = await batch.undo()
+        let restoredTags = try await tags()
+        precondition(undone && restoredTags == [[], [], []])
         let remembered = try await model.saveNewCapture(
             fields, preferences: preferences, discover: discover,
             choose: { _ in preconditionFailure("Remembered photo choice should skip the prompt") }, savePhotos: simulatedSave
@@ -194,6 +209,7 @@ struct MediaCaptureFixtures {
         let receipt = published.last.flatMap { $0 }!
         precondition(receipt.persistent && !receipt.reused && receipt.vault == root)
         precondition(receipt.detail == "Note · 2 words")
+        precondition(receipt.savedMessage(destination: nil) == "Saved to Inbox")
         let session = CaptureReceiptSession(receipt, model: model)
         let id = receipt.captureID
         func current() async throws -> Capture {

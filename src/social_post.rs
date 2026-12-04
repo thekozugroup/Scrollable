@@ -232,7 +232,7 @@ impl Store {
         }
 
         let result = json!({"post_id":post_id,"stack_id":stack_id,
-            "capture_ids":ids,"first_added_id":added.first(),"added":added.len(),"reused":ids.len()-added.len()});
+            "capture_ids":ids,"added_ids":added,"first_added_id":added.first(),"added":added.len(),"reused":ids.len()-added.len()});
         tx.commit()?;
         for mut file in files {
             file.disable_cleanup(true);

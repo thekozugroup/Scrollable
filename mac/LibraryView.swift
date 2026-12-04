@@ -283,7 +283,8 @@ struct LibraryView: View {
                     stackPane(openStack)
                         .frame(minWidth: 280, idealWidth: 400)
                         .ignoresSafeArea(.container, edges: .top)
-                } else if isInbox, inboxPreviewVisible, geometry.size.width >= 750, let selected {
+                } else if isInbox, inboxPreviewVisible, geometry.size.width >= 750,
+                          let selected = model.items.first(where: { $0.id == selection }) {
                     VStack(spacing: 0) {
                         HStack {
                             Button("Close Preview", systemImage: "xmark") { inboxPreviewVisible = false }
@@ -447,11 +448,39 @@ struct LibraryView: View {
                 if model.incomingID == id { model.incomingID = nil }
             }
         }
+        .onChange(of: model.incomingReceipt, initial: true) { _, receipt in
+            guard let receipt, model.spaceDragLibrary == receipt.library else { return }
+            if let space = receipt.space {
+                navigate("all", space: space)
+            } else {
+                navigate(receipt.destination == "Later" ? "later" : "inbox")
+            }
+            model.query = ""
+            model.kind = nil
+            model.preference = nil
+            model.createdSince = nil
+            model.source = nil
+            model.pinnedOnly = false
+            inboxPreviewVisible = true
+            Task { @MainActor in
+                await Task.yield()
+                guard model.incomingReceipt == receipt, model.spaceDragLibrary == receipt.library else { return }
+                selectAllTask?.cancel()
+                selectedIDs = Set(receipt.ids)
+                stackSelectionOrder = receipt.ids
+                selection = receipt.ids.last
+                anchor = selection
+                resultsFocused = true
+                model.incomingReceipt = nil
+            }
+        }
         .task(id: model.vault) { await loadStacks() }
         .task(id: model.stackChanges) {
             if model.stackChanges > 0 { await loadStacks() }
         }
-        .onChange(of: model.captureFilter) { _, _ in selectOnly(nil) }
+        .onChange(of: model.captureFilter) { _, _ in
+            if model.incomingReceipt == nil { selectOnly(nil) }
+        }
         .onChange(of: model.loading) { _, loading in
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
             selectOnly(first.id)

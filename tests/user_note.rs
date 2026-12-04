@@ -3,6 +3,30 @@ use scrollable::Store;
 use serde_json::json;
 
 #[test]
+fn receipt_batch_rolls_back_when_one_photo_changed() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let a = store.call("save", &json!({"title":"First", "kind":"image"}))?;
+    let b = store.call("save", &json!({"title":"Second", "kind":"image"}))?;
+    let read = |id| store.call("agent_read", &json!({"id":id}));
+    let before = [read(&a["id"])?, read(&b["id"])?];
+    let mut patches = before.map(
+        |capture| json!({"id":capture["id"],"if_version":capture["version"],"add_tags":["batch"]}),
+    );
+    let valid_version = patches[1]["if_version"].clone();
+    patches[1]["if_version"] = json!(i64::MAX);
+    assert!(store
+        .call("receipt_update_batch", &json!({"patches":patches}))
+        .is_err());
+    assert_eq!(read(&a["id"])?["tags"], json!([]));
+    patches[1]["if_version"] = valid_version;
+    let updated = store.call("receipt_update_batch", &json!({"patches":patches}))?;
+    assert_eq!(updated[0]["tags"], json!(["batch"]));
+    assert_eq!(updated[1]["tags"], json!(["batch"]));
+    Ok(())
+}
+
+#[test]
 fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> {
     let root = tempfile::tempdir()?;
     let a = Store::open(&root.path().join("a"))?;

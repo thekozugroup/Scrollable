@@ -6,11 +6,25 @@ struct CaptureReceipt: Equatable {
     let title: String
     let detail: String?
     let destination: String?
+    let destinationSpace: String?
     let vault: URL
     let library: UUID
     let persistent: Bool
     let reused: Bool
     let pinned: Bool
+    let batchIDs: [String]
+
+    var savedCount: Int { max(1, batchIDs.count) }
+
+    func openTitle(destination: String?) -> String {
+        batchIDs.isEmpty ? "Open" : "Show \(savedCount) in \(destination ?? "Inbox")"
+    }
+
+    func savedMessage(destination: String?) -> String {
+        if reused { return "Already saved" }
+        if savedCount > 1 { return "\(savedCount) saved to \(self.destination ?? "Inbox")" }
+        return "Saved to \(destination ?? "Inbox")"
+    }
 
     static func detail(for capture: Capture) -> String? {
         guard capture.kind == "note" else { return nil }
@@ -70,17 +84,18 @@ final class CaptureReceiptSession: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var inTrash = false
     @Published private(set) var destination: String?
+    @Published private(set) var destinationSpace: String?
     @Published private(set) var isPinned: Bool
     @Published private(set) var canUndo = false
     @Published private(set) var failure: String?
-    private var undoFields: [String: Any]?
-    private var undoVersion: Int?
+    private var undoPatches: [[String: Any]] = []
     private var active = true
 
     init(_ receipt: CaptureReceipt, model: LibraryModel) {
         self.receipt = receipt
         self.model = model
         destination = receipt.destination
+        destinationSpace = receipt.destinationSpace
         isPinned = receipt.pinned
     }
 
@@ -90,74 +105,89 @@ final class CaptureReceiptSession: ObservableObject {
 
     func apply(_ input: Input) async -> Bool {
         await run {
-            let capture = try await read()
-            guard !capture.trashed else { throw LibraryFailure("This capture is in Trash.") }
-            switch input {
-            case .pin:
-                try await update(["favorite": !capture.favorite], undo: ["favorite": capture.favorite], capture: capture)
-            case .tags(let tags):
-                try await update(["add_tags": tags], undo: ["tags": capture.tags], capture: capture)
-            case .space(let id), .newSpace(let id):
-                var changes: [String: Any] = ["add_spaces": [id]]
-                if case .newSpace = input { changes["create_spaces"] = true }
-                if capture.inbox {
-                    changes["triage"] = "archive"
-                    changes["due_at"] = NSNull()
+            let captures = try await read()
+            guard captures.allSatisfy({ !$0.trashed }) else { throw LibraryFailure("A capture is in Trash.") }
+            let pin = !captures.allSatisfy(\.favorite)
+            let edits: [([String: Any], [String: Any])] = try captures.map { capture in
+                switch input {
+                case .pin:
+                    return (["favorite": pin], ["favorite": capture.favorite])
+                case .tags(let tags):
+                    return (["add_tags": tags], ["tags": capture.tags])
+                case .space(let id), .newSpace(let id):
+                    var fields: [String: Any] = ["add_spaces": [id]]
+                    if case .newSpace = input { fields["create_spaces"] = true }
+                    if capture.inbox { fields["triage"] = "archive"; fields["due_at"] = NSNull() }
+                    return (fields, ["spaces": capture.space_ids ?? [], "triage": capture.triage,
+                                     "due_at": capture.due_at as Any? ?? NSNull()])
+                case .reminder(let date):
+                    guard date > .now else { throw LibraryFailure("Choose a future reminder.") }
+                    return (["triage": "later", "due_at": Int(date.timeIntervalSince1970)],
+                            ["triage": capture.triage, "due_at": capture.due_at as Any? ?? NSNull()])
+                case .note(let text):
+                    return (["user_note": text], ["user_note": capture.user_note as Any? ?? NSNull()])
                 }
-                try await update(changes, undo: ["spaces": capture.space_ids ?? [], "triage": capture.triage,
-                                                 "due_at": capture.due_at as Any? ?? NSNull()], capture: capture)
-            case .reminder(let date):
-                guard date > .now else { throw LibraryFailure("Choose a future reminder.") }
-                try await update(["triage": "later", "due_at": Int(date.timeIntervalSince1970)],
-                                 undo: ["triage": capture.triage, "due_at": capture.due_at as Any? ?? NSNull()],
-                                 capture: capture)
-            case .note(let text):
-                try await update(["user_note": text],
-                                 undo: ["user_note": capture.user_note as Any? ?? NSNull()], capture: capture)
             }
+            try await update(zip(captures, edits).map { try patch($1.0, for: $0) }, undo: edits.map { $0.1 })
         }
     }
 
     func trash() async -> Bool {
         await run {
-            let capture = try await read()
-            guard !receipt.reused, !capture.trashed else { return }
-            try await update(["trashed": true], undo: ["trashed": false], capture: capture)
+            guard !receipt.reused else { return }
+            let captures = try await read().filter { !$0.trashed }
+            guard !captures.isEmpty else { return }
+            try await update(captures.map { try patch(["trashed": true], for: $0) },
+                             undo: captures.map { _ in ["trashed": false] })
         }
     }
 
     func undo() async -> Bool {
         await run {
-            guard let fields = undoFields, let version = undoVersion else { return }
-            let capture = try await read()
-            guard capture.version == version else {
-                undoFields = nil
+            guard !undoPatches.isEmpty else { return }
+            let captures = try await read()
+            let versions = Dictionary(uniqueKeysWithValues: captures.compactMap { capture in
+                capture.version.map { (capture.id, $0) }
+            })
+            guard undoPatches.allSatisfy({ entry in
+                guard let id = entry["id"] as? String, let version = versions[id] else { return false }
+                return version == entry["if_version"] as? Int
+            }) else {
+                undoPatches = []
                 canUndo = false
                 throw LibraryFailure("The capture changed after this action. Review it in the library.")
             }
-            try await update(fields, undo: nil, capture: capture)
+            try await update(undoPatches, undo: [])
         }
     }
 
-    private func read() async throws -> Capture {
-        let data = try await VaultRPC.call("agent_read", ["id": receipt.captureID], vault: receipt.vault)
-        return try JSONDecoder().decode(Capture.self, from: data)
+    private func read() async throws -> [Capture] {
+        let ids = receipt.batchIDs.isEmpty ? [receipt.captureID] : receipt.batchIDs
+        let data = try await VaultRPC.call("read_batch", ["ids": ids, "include_context": true], vault: receipt.vault)
+        return try JSONDecoder().decode([Capture].self, from: data)
     }
 
-    private func update(_ changes: [String: Any], undo: [String: Any]?, capture: Capture) async throws {
-        guard active else { throw CancellationError() }
+    private func patch(_ changes: [String: Any], for capture: Capture) throws -> [String: Any] {
         guard isCurrentLibrary, let version = capture.version else { throw LibraryFailure("The active library changed.") }
         var args = changes
         args["id"] = capture.id
         args["if_version"] = version
-        let data = try await VaultRPC.call("receipt_update", args, vault: receipt.vault)
-        let updated = try JSONDecoder().decode(Capture.self, from: data)
-        destination = updated.triage == "later" ? "Later" : updated.space
-        isPinned = updated.favorite
-        inTrash = updated.trashed
-        undoFields = undo
-        undoVersion = updated.version
-        canUndo = undo != nil && undoVersion != nil
+        return args
+    }
+
+    private func update(_ patches: [[String: Any]], undo: [[String: Any]]) async throws {
+        guard active, isCurrentLibrary else { throw CancellationError() }
+        let data = try await VaultRPC.call("receipt_update_batch", ["patches": patches], vault: receipt.vault)
+        let updated = try JSONDecoder().decode([Capture].self, from: data)
+        guard active, isCurrentLibrary else { return }
+        if let first = updated.first {
+            destination = first.triage == "later" ? "Later" : first.space
+            destinationSpace = first.triage == "later" ? nil : first.space_ids?.first
+        }
+        isPinned = updated.allSatisfy(\.favorite)
+        inTrash = updated.allSatisfy(\.trashed)
+        undoPatches = try zip(updated, undo).map { try patch($1, for: $0) }
+        canUndo = !undoPatches.isEmpty
         if isCurrentLibrary { model.refresh() }
     }
 
@@ -199,7 +229,11 @@ final class CaptureReceiptController {
                 if self?.presented == presentation { self?.dismiss() }
             }, open: { [weak self] in
                 guard self?.presented == presentation, session.isCurrentLibrary, !session.inTrash else { return }
-                model.incomingID = receipt.captureID
+                if receipt.batchIDs.isEmpty { model.incomingID = receipt.captureID }
+                else {
+                    model.incomingReceipt = ReceiptSelection(ids: receipt.batchIDs, library: receipt.library,
+                                                             destination: session.destination, space: session.destinationSpace)
+                }
                 self?.dismiss()
                 open()
             }))
@@ -221,6 +255,13 @@ final class CaptureReceiptController {
     }
 }
 
+struct ReceiptSelection: Equatable {
+    let ids: [String]
+    let library: UUID
+    let destination: String?
+    let space: String?
+}
+
 private struct CaptureReceiptView: View {
     @ObservedObject var session: CaptureReceiptSession
     let close: () -> Void
@@ -236,13 +277,11 @@ private struct CaptureReceiptView: View {
             HStack {
                 if session.inTrash {
                     Label("Moved to Trash", systemImage: "trash")
-                } else if session.receipt.reused {
-                    Label("Already saved", systemImage: "checkmark.circle")
                 } else {
-                    Label("Saved to " + (session.destination ?? "Inbox"), systemImage: "checkmark.circle")
+                    Label(session.receipt.savedMessage(destination: session.destination), systemImage: "checkmark.circle")
                 }
                 Spacer()
-                Button("Open", systemImage: "arrow.up.right", action: open)
+                Button(session.receipt.openTitle(destination: session.destination), systemImage: "arrow.up.right", action: open)
                     .labelStyle(.titleAndIcon)
                     .keyboardShortcut("o")
                     .disabled(session.inTrash)

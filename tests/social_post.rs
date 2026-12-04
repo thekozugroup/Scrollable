@@ -67,6 +67,7 @@ fn draft_metadata_applies_only_to_new_assets_and_rolls_back_on_failure() -> Resu
     let grouped = store.call("save_social_post", &json!({"source_url":SOURCE,"assets":[first.clone(),second],"metadata":{"title":"New title","body":"New body","tags":["beta"],"spaces":["New Space"],"triage":"inbox"}}))?;
     assert_eq!(grouped["reused"], 1);
     assert_eq!(grouped["first_added_id"], grouped["capture_ids"][1]);
+    assert_eq!(grouped["added_ids"], json!([grouped["capture_ids"][1]]));
     assert_eq!(store.call("read", &json!({"id":id}))?["body"], "User edit");
     let new = store.call("read", &json!({"id":grouped["capture_ids"][1]}))?;
     assert_eq!(new["title"], "New title");

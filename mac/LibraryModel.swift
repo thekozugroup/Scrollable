@@ -241,6 +241,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var scopeCounts: [String: Int] = [:]
     @Published private(set) var totalCount = 0
     @Published var incomingID: String?
+    @Published var incomingReceipt: ReceiptSelection?
     @Published private(set) var stackChanges = 0
     @Published var incomingDraft: [String: String]?
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
@@ -284,6 +285,7 @@ final class LibraryModel: ObservableObject {
         }
         if vault != url { resetSortForNavigation() }
         presentCaptureReceipt?(nil)
+        incomingReceipt = nil
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -456,7 +458,8 @@ final class LibraryModel: ObservableObject {
                 refreshStacks()
                 if let id = result.first_added_id ?? result.capture_ids.first,
                    let data = try? await VaultRPC.call("read", ["id": id], vault: target) {
-                    didCapture(data, in: target, library: identity, persistent: keepReceipt, reused: result.added == 0)
+                    didCapture(data, in: target, library: identity, persistent: keepReceipt,
+                               reused: result.added == 0, batchIDs: result.added_ids ?? [])
                 }
             }
         } else {
@@ -494,22 +497,24 @@ final class LibraryModel: ObservableObject {
         else if target == vault { refresh() }
     }
 
-    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false) {
+    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false, batchIDs: [String] = []) {
         guard let capture = try? JSONDecoder().decode(Capture.self, from: data) else {
             if target == vault, library == spaceDragLibrary { refresh() }
             return
         }
-        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused)
+        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs)
     }
 
-    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool) {
+    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = []) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard !capture.trashed else { return }
         presentCaptureReceipt?(CaptureReceipt(
             captureID: capture.id, title: capture.title, detail: CaptureReceipt.detail(for: capture),
             destination: capture.triage == "later" ? "Later" : capture.space,
-            vault: target, library: library, persistent: persistent, reused: reused, pinned: capture.favorite
+            destinationSpace: capture.triage == "later" ? nil : capture.space_ids?.first,
+            vault: target, library: library, persistent: persistent, reused: reused,
+            pinned: capture.favorite, batchIDs: batchIDs.count > 1 ? batchIDs : []
         ))
     }
 

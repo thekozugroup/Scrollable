@@ -317,6 +317,7 @@ impl Store {
                 self.author_operation(op, args)
             }
             "agent_create" | "agent_update" | "receipt_update" => self.agent_write(op, args),
+            "receipt_update_batch" => self.receipt_update_batch(args),
             "reader_article" => Ok(serde_json::to_value(
                 self.article(&self.db, required(args, "id")?)?,
             )?),

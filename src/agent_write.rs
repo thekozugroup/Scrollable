@@ -3,6 +3,39 @@ use super::*;
 /// Applies a validated agent patch in one write transaction, including related rows.
 impl Store {
     pub(super) fn agent_write(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let result = self.write_agent_patch(&tx, op, args)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub(super) fn receipt_update_batch(&self, args: &Map<String, Value>) -> Result<Value> {
+        let patches = args["patches"].as_array().context("patches are required")?;
+        ensure!(
+            (1..=16).contains(&patches.len()),
+            "expected 1 to 16 patches"
+        );
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let updated = patches
+            .iter()
+            .map(|patch| {
+                self.write_agent_patch(
+                    &tx,
+                    "receipt_update",
+                    patch.as_object().context("expected a receipt patch")?,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+        tx.commit()?;
+        Ok(Value::Array(updated))
+    }
+
+    fn write_agent_patch(
+        &self,
+        tx: &Transaction<'_>,
+        op: &str,
+        args: &Map<String, Value>,
+    ) -> Result<Value> {
         if op == "receipt_update" {
             ensure!(
                 args.get("if_version").and_then(Value::as_i64).is_some(),
@@ -27,7 +60,6 @@ impl Store {
                 "unsupported receipt update"
             );
         }
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let create = op == "agent_create";
         if !create {
             let id = required(args, "id")?;
@@ -44,7 +76,7 @@ impl Store {
             }
             if args.contains_key("attribution") {
                 ensure!(
-                    self.read(&tx, id)?.kind == "quote",
+                    self.read(tx, id)?.kind == "quote",
                     "quote attribution requires a quote capture"
                 );
             }
@@ -60,7 +92,7 @@ impl Store {
                 for name in names {
                     let supplied = name.as_str().context("space name must be text")?;
                     *name = Value::String(resolve_space_selector(
-                        &tx,
+                        tx,
                         supplied,
                         allow_new && key != "remove_spaces",
                     )?);
@@ -69,14 +101,14 @@ impl Store {
         }
 
         let capture = self.write_capture(
-            &tx,
+            tx,
             if create { "save" } else { "update" },
             &fields,
             None,
             None,
         )?;
         let id = &capture.id;
-        patch_source_metadata(&tx, id, &fields)?;
+        patch_source_metadata(tx, id, &fields)?;
         if let Some(items) = fields.get("add_comments").and_then(Value::as_array) {
             for text in items.iter().filter_map(Value::as_str) {
                 tx.execute(
@@ -107,13 +139,12 @@ impl Store {
                 );
             }
         }
-        let saved = self.read(&tx, id)?;
+        let saved = self.read(tx, id)?;
         let version = saved.version;
         let mut result = serde_json::to_value(saved)?;
         if op == "receipt_update" {
             result["version"] = version.into();
         }
-        tx.commit()?;
         Ok(result)
     }
 }
