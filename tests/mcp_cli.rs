@@ -72,6 +72,13 @@ fn mcp_attachment_metadata_is_bounded_and_matches_original_bytes() {
     }
     assert_eq!(attachments[2]["sizeBytes"], 8 * 1024 * 1024 + 1);
     assert!(attachments[2].get("checksum").is_none());
+    let capture = &response["result"]["structuredContent"]["data"]["items"][0]["capture"];
+    assert_eq!(capture["fileCount"], 3);
+    assert_eq!(capture["files"][0]["kind"], "original");
+    assert_eq!(capture["files"][0]["originalFilename"], "synthetic.png");
+    assert_eq!(capture["files"][0]["mimeType"], "image/png");
+    assert_eq!(capture["files"][0]["uri"], attachments[0]["uri"]);
+    assert!(capture["files"][0].get("path").is_none());
 }
 
 #[test]

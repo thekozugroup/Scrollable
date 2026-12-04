@@ -978,6 +978,17 @@ fn handle(
                                         }
                                     }
                                 }
+                                let files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
+                                    .enumerate().map(|(index, item)| {
+                                        let mut file = json!({"id":format!("attachment_{index}"),"kind":if item["kind"] == scrollable::PDF_THUMBNAIL_KIND { "thumbnail" } else { "original" },"uri":item["uri"]});
+                                        for key in ["sizeBytes", "mimeType", "checksum"] {
+                                            if let Some(value) = item.get(key) { file[key] = value.clone(); }
+                                        }
+                                        if let Some(name) = item["original_filename"].as_str() { file["originalFilename"] = json!(name); }
+                                        file
+                                    }).collect();
+                                capture["fileCount"] = json!(files.len());
+                                capture["files"] = json!(files);
                                 if let Ok(annotations) =
                                     store.call("annotations", &json!({"id":capture_id}))
                                 {

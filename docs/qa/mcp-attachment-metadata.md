@@ -16,3 +16,9 @@ On December 3, 2026, MCP Get and Read used a disposable copy of the synthetic mi
 | PDF | 49,426 | `591c0c6d615a20b5ac9a348cfd5b8aa9e7e3d1bdcae8cb6bd41299020f8058b9` |
 
 The reference PNG metadata also included 720 × 360 dimensions and used `originalFilename`; the candidate omitted dimensions and used `original_filename`. The reference exposes additional derived file metadata; this check did not establish parity for sidecars, multi-file captures, large-file checksum budgets, preview image quality, or raw response schemas. [Read replay](cli.md#preview-13-signed-candidate-replay)
+
+## Original file list and orientation follow-up
+
+Build 144 public CLI and MCP were exercised on synthetic 80 × 40 PNG and JPEG originals and an 80 × 40 JPEG with EXIF orientation 6. A `--no-enrich` import exposed originals with filename, MIME, size and checksum but no dimensions. A subsequent normally enriched import of the rotated JPEG reported width 80 and height 40: the encoded dimensions, not the rotated display dimensions. This single orientation case does not establish behavior for every format or orientation.
+
+Scrollable MCP Get now additionally exposes `fileCount` and `files`, preserving `attachments`. Each entry contains a local attachment identifier, original or thumbnail kind, URI, original filename when known, and available bounded metadata. It adds no file paths to this list. A live comparison of the rotated synthetic JPEG found the new file list with the same filename, MIME, size and checksum; Preview 13 had no MCP `files` field. Reference IDs, timestamps, upload flags, derived sidecars and image dimensions remain unmatched. Dimensions are deliberately omitted until validated bounded image metadata extraction is available; parsing untrusted header claims alone does not establish a valid image.
