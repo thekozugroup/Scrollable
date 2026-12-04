@@ -147,13 +147,13 @@ fn promotion_duplicate_labels_round_trip_by_id_via_cli_mcp_and_replica() -> Resu
     assert_eq!(refused["result"]["isError"], true);
     let found = mcp(
         "scrollable_find",
-        json!({"query":"Subject","spaces":ids,"space_match":"all"}),
+        json!({"query":"Subject","spaces":ids,"space_match":"all","include":"summary"}),
     )?;
     let rows = found["result"]["structuredContent"]["data"]["items"]
         .as_array()
         .unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["spaceIds"], json!(ids));
+    assert_eq!(rows[0]["capture"]["spaceIds"], json!(ids));
 
     let exchange = root.path().join("exchange");
     fs::create_dir(&exchange)?;
