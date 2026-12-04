@@ -724,3 +724,9 @@ Both official legacy installer routes again returned HTTP 429. Direct legacy imp
 ## Inbox, Later, and Archive layout
 
 Build 144 offers List and Masonry in its Inbox layout popover. Scrollable now offers the two modes in Inbox, Later, and Archive. The packaged test switched both directions, retained the Inbox override across navigation, and confirmed the reader displayed the correct synthetic capture in each view. The fixed acceptance sample remains **38/52 (73%)**. [Inbox layout QA](docs/qa/library-organization.md#inbox-layout)
+
+## Preview 42 release
+
+[Download Preview 42](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.42). Tag `673bc63` includes Inbox layout controls. The 12,019,713-byte download matched the upload and GitHub's SHA-256 `4036d7856895bf8913778eb8ed176ca4ab49640a5a460a1911d7bb1a4be3932a`.
+
+The downloaded app passed strict ad-hoc signature checks for seven universal executables, packaged MCP and local replica checks. The native Display fixture passed. All three extensions registered from the canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (40,016 KiB allocated). CleanOS verified removal of the Preview 42 build, test processes, archives and disposable vaults. The reference's populated triage layout behavior and the candidate's Finder updater restart remain open checks.
