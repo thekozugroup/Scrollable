@@ -150,8 +150,8 @@ SCROLLABLE_VAULT="$work/guarded-race/vault" "$fixture_app/Contents/MacOS/sync_fo
 
 "${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
 
-run_fixture display_sort_fixtures "${sources[@]}"
-SCROLLABLE_VAULT="$work/sort-vault" "$work/display_sort_fixtures"
+"${swift[@]}" "${sources[@]}" "$tests/display_sort_fixtures.swift" -o "$fixture_app/Contents/MacOS/display_sort_fixtures"
+SCROLLABLE_VAULT="$work/sort-vault" "$fixture_app/Contents/MacOS/display_sort_fixtures"
 
 "${swift[@]}" "${sources[@]}" "$tests/onboarding_final_fixture.swift" -o "$fixture_app/Contents/MacOS/onboarding_final"
 onboarding_args=("$work" "$work/onboarding-final.png")
