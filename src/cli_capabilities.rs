@@ -155,6 +155,18 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             &["json"][..],
             "vault.read",
         ),
+        (
+            "index status",
+            compatibility_usage("index.status"),
+            &["pretty", "md", "json"][..],
+            "vault.read",
+        ),
+        (
+            "index rebuild",
+            compatibility_usage("index.rebuild"),
+            &["pretty", "md", "json"][..],
+            "vault.write",
+        ),
         ("rpc", "rpc", &["json"][..], "vault.operation"),
         (
             "mcp serve",

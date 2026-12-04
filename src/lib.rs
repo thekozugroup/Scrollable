@@ -65,6 +65,7 @@ mod authors;
 mod backup;
 mod color_search;
 mod handoffs;
+mod index_maintenance;
 mod link_capture;
 mod link_cover;
 pub use link_cover::{

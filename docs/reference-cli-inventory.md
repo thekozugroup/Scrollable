@@ -67,7 +67,7 @@ Most non-MCP operations advertise `--vault`, `--json`, `--md`, `--format pretty|
 | Pin/unpin | `capture pin ID` and `capture unpin ID` are separate help leaves. | Both leaves use the existing pin state and have paired lifecycle tests. |
 | Open/reveal/read | Open and reveal require UI access where applicable; reveal can select a file. `read` accepts a Resurf link. | No equivalent public open/reveal entry points are advertised. `read ID` has a different input and output contract; MCP can read local open and handoff URIs. |
 | Comment | `comment add ID --text TEXT`. | Add exists; Scrollable additionally advertises `comment list`. |
-| Index | Status and atomic rebuild of the reference automation index. | No public CLI equivalents advertised. An equivalent must use Scrollable's own indexing model; do not imitate a vendor cache path. |
+| Index | Status and atomic rebuild of the reference automation index. | Preview 57 exposes `index status` and `index rebuild` over Scrollable’s SQLite vault. [Paired and recovery checks](qa/cli.md#index-status-and-rebuild) |
 | Installation | Shell completions and a CLI-link installer, with dry-run/force for the latter. | No public CLI installer or completions command advertised. |
 | Spaces/tags/vaults | Space list/create (color and icon), tag list, vault list/current/stats. | Space list/create, tag list, and vault list/stats exist; `vault current` and Space color/icon are not advertised. Explicit vault selection is required by Scrollable. |
 | Capabilities/MCP | `capabilities` exposes command metadata; `mcp serve` starts read-only unless `--allow-write`; `mcp skill` prints a guide. | Both discovery commands and the MCP guide resource are available. The server starts read-only and accepts scoped local write flags. |

@@ -607,13 +607,15 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
     assert_eq!(value["schemaVersion"], "scrollable.cli/v1");
     assert_eq!(value["command"], "capabilities");
     let commands = value["data"]["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 24);
+    assert_eq!(commands.len(), 26);
     for (path, access) in [
         ("capabilities", "none"),
         ("capture create", "vault.write"),
         ("capture pin", "vault.write"),
         ("capture submit", "vault.write"),
         ("capture unpin", "vault.write"),
+        ("index status", "vault.read"),
+        ("index rebuild", "vault.write"),
         ("mcp serve", "vault.read"),
         ("mcp skill", "none"),
     ] {
@@ -635,12 +637,7 @@ fn capabilities_is_vault_free_and_reports_only_working_commands() {
         assert!(syntax.contains(flag));
     }
     assert_eq!(update["aliases"][0], "edit");
-    for path in [
-        "capture open",
-        "capture reveal",
-        "index rebuild",
-        "vault current",
-    ] {
+    for path in ["capture open", "capture reveal", "vault current"] {
         assert!(!commands.iter().any(|item| item["path"] == path));
     }
     assert!(!call(&["capabilities", "--vault", "unwanted"])
@@ -1112,4 +1109,124 @@ fn find_matches_and_updates_capture_source_metadata() {
         search("emeraldeditor ceruleanbody")["data"]["items"][0]["capture"]["id"],
         id
     );
+}
+
+#[test]
+fn index_commands_repair_derived_data_and_roll_back_on_failure() -> anyhow::Result<()> {
+    use rusqlite::{params, Connection};
+    use serde_json::json;
+
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let missing = run(&vault, &["index", "status", "--json"]);
+    assert_eq!(missing.status.code(), Some(7));
+    assert_eq!(json_output(&missing)["error"]["code"], "vault_unavailable");
+    assert!(!vault.exists());
+    let store = scrollable::Store::open(&vault)?;
+    let status = || success(&vault, &["index", "status", "--json"])["data"].clone();
+    assert_eq!(status()["liveCaptureCount"], 0);
+    assert_eq!(status()["upToDate"], true);
+    let article = json!({"source_url":"https://example.invalid/start","final_url":"https://example.invalid/end","text":"obsidianreader"});
+    let indexed = store.call("save", &json!({"title":"Article","kind":"link","url":article["source_url"],"tags":["Quartz"],"reader_article":article}))?;
+    let missing = store.call("agent_create", &json!({"title":"Note","kind":"note","body":"granitebody","description":"jadecaption","source_app":"ambereditor"}))?;
+    let trash = store.call("save", &json!({"title":"Trash","body":"sapphirerecovery"}))?;
+    store.call("update", &json!({"id":trash["id"],"trashed":true}))?;
+    let source = store.call("read", &json!({"id":missing["id"]}))?;
+    assert_eq!(status()["indexedCaptureCount"], 2);
+
+    let db = Connection::open(vault.join("scrollable.sqlite3"))?;
+    db.execute(
+        "DELETE FROM capture_search WHERE rowid=(SELECT seq FROM captures WHERE id=?)",
+        [missing["id"].as_str().unwrap()],
+    )?;
+    db.execute("UPDATE reader_article_search SET text='stalereader' WHERE rowid=(SELECT seq FROM captures WHERE id=?)", [indexed["id"].as_str().unwrap()])?;
+    db.execute_batch(
+        "INSERT INTO capture_search(rowid,body) VALUES(777,'orphaned'); DELETE FROM capture_tags;",
+    )?;
+    let before = status();
+    for key in [
+        "missingCaptureCount",
+        "staleCaptureCount",
+        "orphanedEntryCount",
+    ] {
+        assert_eq!(before[key], 1);
+    }
+    assert_eq!(before["organizationStale"], true);
+    assert_eq!(before["upToDate"], false);
+
+    db.execute_batch("CREATE TRIGGER block_tag_rebuild BEFORE INSERT ON capture_tags BEGIN SELECT raise(ABORT,'fixture failure'); END;")?;
+    let failed = run(&vault, &["index", "rebuild", "--json"]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert_eq!(json_output(&failed)["error"]["code"], "command_failed");
+    assert_eq!(status(), before);
+    assert_eq!(
+        store.call("list_ids", &json!({"query":"stalereader"}))?,
+        json!([indexed["id"]])
+    );
+    db.execute_batch("DROP TRIGGER block_tag_rebuild;")?;
+
+    let rebuilt = success(
+        &vault,
+        &[
+            "index",
+            "rebuild",
+            "--format",
+            "json",
+            "--request-id",
+            "fix-fixture",
+        ],
+    );
+    assert_eq!(rebuilt["command"], "index.rebuild");
+    assert_eq!(rebuilt["requestId"], "fix-fixture");
+    assert_eq!(rebuilt["data"]["indexedCaptureCount"], 2);
+    let after = status();
+    assert_eq!(after["upToDate"], true);
+    assert_eq!(after["lastReconciledAt"], rebuilt["data"]["rebuiltAt"]);
+    for term in ["granitebody", "jadecaption", "ambereditor"] {
+        assert_eq!(
+            store.call("list_ids", &json!({"query":term}))?,
+            json!([missing["id"]])
+        );
+    }
+    assert_eq!(
+        store.call(
+            "list_ids",
+            &json!({"query":"obsidianreader","tag":"Quartz"})
+        )?,
+        json!([indexed["id"]])
+    );
+    assert_eq!(
+        store.call("list_ids", &json!({"query":"stalereader"}))?,
+        json!([])
+    );
+    assert_eq!(
+        store.call(
+            "list_ids",
+            &json!({"query":"sapphirerecovery","scope":"trash"})
+        )?,
+        json!([trash["id"]])
+    );
+    assert_eq!(store.call("read", &json!({"id":missing["id"]}))?, source);
+
+    let repeat = run(&vault, &["index", "rebuild", "--md"]);
+    assert!(repeat.status.success());
+    assert!(String::from_utf8(repeat.stdout)?.contains("Rebuilt 2 captures."));
+    assert_eq!(status()["upToDate"], true);
+    let invalid = run(&vault, &["index", "status", "unexpected", "--json"]);
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(json_output(&invalid)["error"]["code"], "invalid_usage");
+    let changed = "renewedcaption";
+    db.execute(
+        "UPDATE capture_source_metadata SET description=? WHERE capture_id=?",
+        params![changed, missing["id"].as_str().unwrap()],
+    )?;
+    assert_eq!(
+        store.call("list_ids", &json!({"query":changed}))?,
+        json!([missing["id"]])
+    );
+    assert_eq!(
+        store.call("list_ids", &json!({"query":"jadecaption"}))?,
+        json!([])
+    );
+    Ok(())
 }

@@ -171,3 +171,11 @@ Rust Anything 5.1.1 replayed public Find, empty Find, List and Get requests from
 ## Preview 51 historical replay
 
 The mounted Build 144 helper timed out on its first direct Find call and returned no bytes. A separate six-second Get with the installed Build 144 helper also returned no bytes. Both commands used the explicit synthetic vault. The run then used the published expanded SHA-256 baselines from Preview 9's live Build 144 comparison. Rust Anything 5.1.1 replayed the four digest checks against the downloaded Preview 51 helper. Find for `Synthetic`, the negative Find control, List, and Get all matched (4/4). This checked historical projections and produced no new live raw comparison. The temporary tool, vaults and recordings were removed.
+
+## Index status and rebuild
+
+Build 144 initially reported a missing local automation cache in a disposable profile. After saving one note, it reported one live capture and one missing index entry. Rebuild populated the cache. Status then showed one indexed capture and zero missing, stale, or orphaned entries. An edit made its stored entry stale until reconciliation.
+
+Scrollable keeps the word index inside the vault and updates it with each save. The two CLI commands require an existing vault. `index status --json` opens the database read-only and checks row coverage, saved reader text and tag mappings. Its `sizeBytes` measures pages used by the derived indexes. `index rebuild --json` reconstructs both full-text tables and tag mappings in one transaction and returns the rebuild time. The status reports that time after a successful manual rebuild. Status compares row coverage for the contentless capture index. It cannot detect every wrong term inside an entry with the correct row ID. Search by meaning is outside this command.
+
+A paired live CLI check matched nine status fields after rebuild and recovered the same synthetic note through Find. A Rust fixture removed a capture index row, changed an indexed article, added an orphan and removed tag rows. It verified that a forced failure rolled back the rebuild and that a subsequent successful rebuild recovered metadata, article text, tags and search in Trash. The source capture was unchanged. A repeated rebuild and a later metadata edit also passed. [SQLite FTS5 recovery commands](https://www.sqlite.org/fts5.html#the_delete_all_command)
