@@ -347,7 +347,7 @@ impl Store {
                             None,
                         )?;
                         if let Some(hash) = digest {
-                            self.write_attachment_set(&tx, &saved.id, &files)?;
+                            self.write_attachment_set(&tx, &saved.id, &files, false)?;
                             tx.execute(
                                 "INSERT OR REPLACE INTO cli_submission_assets VALUES (?,?)",
                                 params![hash.as_slice(), saved.id],

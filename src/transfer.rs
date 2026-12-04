@@ -43,6 +43,7 @@ struct ImportRow {
     fields: Map<String, Value>,
     space_ids: Option<Vec<String>>,
     attachment: Option<PathBuf>,
+    inline_image: Option<PathBuf>,
     omitted: Vec<&'static str>,
 }
 
@@ -147,6 +148,11 @@ impl Store {
     }
 
     fn import_csv_row(&self, mut row: ImportRow, options: &ImportOptions) -> Result<bool> {
+        let mut inline_image = row
+            .inline_image
+            .as_deref()
+            .map(|path| self.stage_inline_image(path))
+            .transpose()?;
         let mut attachment = row
             .attachment
             .as_deref()
@@ -184,6 +190,9 @@ impl Store {
             attachment.as_ref(),
             (!updating).then_some((&id, row.created_at)),
         )?;
+        if inline_image.is_some() {
+            self.set_inline_image(&tx, &id, inline_image.as_ref())?;
+        }
         super::agent_write::patch_source_metadata(&tx, &id, &row.fields)?;
         if let Some(updated_at) = row.updated_at.or_else(|| {
             (!updating)
@@ -195,6 +204,9 @@ impl Store {
         }
         tx.commit()?;
         if let Some(file) = &mut attachment {
+            file.disable_cleanup(true);
+        }
+        if let Some(file) = &mut inline_image {
             file.disable_cleanup(true);
         }
         Ok(true)
@@ -229,7 +241,9 @@ impl Store {
         let mut exported = 0;
         for capture in captures {
             let capture = capture?;
-            let mut originals = capture.original_attachments();
+            let mut originals = capture
+                .original_attachments()
+                .filter(|item| item.kind != super::note_inline_image::KIND);
             let primary = originals.next();
             ensure!(
                 originals.next().is_none() && primary.is_none_or(|file| file.kind == capture.kind),
@@ -254,6 +268,17 @@ impl Store {
                 };
                 fs::copy(file, stage.path().join(&asset_path))?;
             }
+            let files = if let Some(image) = capture
+                .attachments
+                .iter()
+                .find(|item| item.kind == super::note_inline_image::KIND)
+            {
+                let path = format!("assets/{exported}-note.png");
+                fs::copy(&image.path, stage.path().join(&path))?;
+                json!({"scrollable":{"note_inline_image":path}}).to_string()
+            } else {
+                String::new()
+            };
             let created_at = format_date(capture.created_at)?;
             let updated_at = DateTime::<Utc>::from_timestamp_millis(capture.updated_at)
                 .context("updated_at timestamp out of range")?
@@ -298,6 +323,7 @@ impl Store {
                 "original_filename" => &original_filename,
                 "organization_json" => &organization,
                 "state_json" => &state,
+                "files_json" => &files,
                 _ => "",
             }))?;
         }
@@ -454,6 +480,20 @@ fn parse_row(
         .as_str()
         .filter(|kind| !kind.trim().is_empty())
         .unwrap_or(kind);
+    let inline_image = json_fields
+        .get("files_json")
+        .and_then(|files| files.get("scrollable")?.get(super::note_inline_image::KIND))
+        .map(|value| -> Result<PathBuf> {
+            ensure!(
+                super::note_inline_image::accepts_image(kind, &body),
+                "invalid inline note image marker"
+            );
+            let relative = value.as_str().context("invalid inline note image path")?;
+            let path = local_file(root, relative, "")?.context("missing inline note image path")?;
+            super::note_inline_image::png_bytes(super::replica::regular_file(&path)?)?;
+            Ok(path)
+        })
+        .transpose()?;
     let mut fields = json!({"title":title,"kind":kind,"body":body,"url":(!url.is_empty()).then_some(url),
         "spaces":spaces,"tags":tags,"preference":preference,"triage":triage,"due_at":due_at,"favorite":favorite});
     if columns.contains_key("user_note") {
@@ -523,6 +563,7 @@ fn parse_row(
         space_ids,
         fields: fields.as_object().unwrap().clone(),
         attachment,
+        inline_image,
     }))
 }
 

@@ -1,7 +1,7 @@
 mod areas;
 mod remote_dir;
 mod spaces;
-use super::{validate_preference, validate_triage, Capture, Store};
+use super::{note_inline_image, validate_preference, validate_triage, Capture, Store};
 use anyhow::{ensure, Context, Result};
 use remote_dir::RemoteDir;
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
@@ -691,7 +691,7 @@ impl Store {
                     let attachment = payload
                         .asset
                         .as_ref()
-                        .map(|asset| self.stage_replica_asset(&replica, asset))
+                        .map(|asset| self.stage_replica_asset(&replica, asset, false))
                         .transpose()?;
                     let files = payload
                         .assets
@@ -702,7 +702,11 @@ impl Store {
                                 .map(|item| {
                                     Ok((
                                         item.kind.clone(),
-                                        self.stage_replica_asset(&replica, &item.asset)?,
+                                        self.stage_replica_asset(
+                                            &replica,
+                                            &item.asset,
+                                            item.kind == note_inline_image::KIND,
+                                        )?,
                                         item.asset.original_filename.clone(),
                                     ))
                                 })
@@ -744,7 +748,7 @@ impl Store {
                 }
                 self.apply_payload(&tx, target, payload, attachment.as_ref(), existed)?;
                 if let Some(files) = files {
-                    self.write_attachment_set(&tx, target, files)?;
+                    self.write_attachment_set(&tx, target, files, true)?;
                 }
                 if let Some(updated_at) = payload
                     .updated_at
@@ -794,7 +798,12 @@ impl Store {
         Ok(serde_json::to_value(counts)?)
     }
 
-    fn stage_replica_asset(&self, replica: &Replica, asset: &Asset) -> Result<NamedTempFile> {
+    fn stage_replica_asset(
+        &self,
+        replica: &Replica,
+        asset: &Asset,
+        inline: bool,
+    ) -> Result<NamedTempFile> {
         let mut source = RemoteDir::open(&replica.blobs)?.file(asset.hash.as_ref())?;
         let suffix = if asset.extension.is_empty() {
             String::new()
@@ -804,10 +813,14 @@ impl Store {
         let mut file = tempfile::Builder::new()
             .suffix(&suffix)
             .tempfile_in(&self.files)?;
-        ensure!(
-            copy_hash(&mut source, file.as_file_mut())? == asset.hash,
-            "attachment checksum mismatch"
-        );
+        let actual = if inline {
+            let bytes = note_inline_image::png_bytes(source)?;
+            file.write_all(&bytes)?;
+            digest(&bytes)
+        } else {
+            copy_hash(&mut source, file.as_file_mut())?
+        };
+        ensure!(actual == asset.hash, "attachment checksum mismatch");
         file.as_file().sync_all()?;
         File::open(&self.files)?.sync_all()?;
         Ok(file)
@@ -1035,10 +1048,20 @@ impl Revision {
             );
         }
         if let Some(assets) = &payload.assets {
+            let inline = assets
+                .iter()
+                .filter(|item| item.kind == note_inline_image::KIND)
+                .count();
+            ensure!(
+                inline <= 1
+                    && (inline == 0
+                        || note_inline_image::accepts_image(&payload.kind, &payload.body)),
+                "invalid replica inline note image"
+            );
             ensure!(
                 payload.asset.is_none()
                     && !assets.is_empty()
-                    && assets.len() <= super::attachments::MAX_ATTACHMENTS,
+                    && assets.len() - inline <= super::attachments::MAX_ATTACHMENTS,
                 "invalid replica attachment set"
             );
             for item in assets {
@@ -1234,7 +1257,7 @@ fn copy_hash(source: &mut impl Read, destination: &mut impl Write) -> Result<Str
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn regular_file(path: &Path) -> Result<File> {
+pub(super) fn regular_file(path: &Path) -> Result<File> {
     ensure!(
         path.symlink_metadata()?.is_file(),
         "expected a regular file: {}",

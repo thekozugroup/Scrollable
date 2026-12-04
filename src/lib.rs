@@ -43,6 +43,7 @@ mod authors;
 mod backup;
 mod handoffs;
 mod link_capture;
+mod note_inline_image;
 mod organization;
 mod reader_articles;
 mod replica;
@@ -448,17 +449,22 @@ impl Store {
                 )
             })?;
         let explicit_attachments = !attachments.is_empty();
-        if !explicit_attachments {
-            if let Some(path) = &file {
-                attachments.push(attachments::Attachment {
-                    path: path.clone(),
-                    kind: kind.clone(),
-                    original_filename: row.get(18)?,
-                });
-            }
-        } else {
-            for attachment in &mut attachments {
-                attachment.path = self.files.join(&attachment.path);
+        for attachment in &mut attachments {
+            attachment.path = self.files.join(&attachment.path);
+        }
+        if let Some(path) = &file {
+            if attachments
+                .iter()
+                .all(|item| item.kind == note_inline_image::KIND)
+            {
+                attachments.insert(
+                    0,
+                    attachments::Attachment {
+                        path: path.clone(),
+                        kind: kind.clone(),
+                        original_filename: row.get(18)?,
+                    },
+                );
             }
         }
         Ok(Capture {
@@ -819,6 +825,16 @@ impl Store {
     }
 
     fn write(&self, op: &str, args: &Map<String, Value>) -> Result<Capture> {
+        let mut inline_image = args
+            .contains_key(note_inline_image::KIND)
+            .then(|| {
+                ensure!(
+                    !args.contains_key("attachments"),
+                    "use note_inline_image separately from attachments"
+                );
+                self.stage_inline_image(Path::new(required(args, note_inline_image::KIND)?))
+            })
+            .transpose()?;
         if let Some(value) = args.get("attachments") {
             ensure!(
                 !args.contains_key("reader_article"),
@@ -841,13 +857,17 @@ impl Store {
                     item.kind != PDF_THUMBNAIL_KIND,
                     "PDF thumbnail is a reserved attachment role"
                 );
+                ensure!(
+                    item.kind != note_inline_image::KIND,
+                    "inline note image is a reserved attachment role"
+                );
                 let name =
                     attachments::display_name(item.original_filename.as_deref(), &item.path)?;
                 staged.push((item.kind, self.copy_attachment(&item.path)?, name));
             }
             let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
             let capture = self.write_capture(&tx, op, args, None, None)?;
-            let capture = self.write_attachment_set(&tx, &capture.id, &staged)?;
+            let capture = self.write_attachment_set(&tx, &capture.id, &staged, false)?;
             tx.commit()?;
             for (_, mut file, _) in staged {
                 file.disable_cleanup(true);
@@ -860,7 +880,13 @@ impl Store {
         }
 
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let capture = self.write_capture(&tx, op, args, attachment.as_ref(), None)?;
+        let mut capture = self.write_capture(&tx, op, args, attachment.as_ref(), None)?;
+        if let Some(file) = inline_image.as_ref() {
+            ensure!(note_inline_image::accepts_image(&capture.kind, &capture.body),
+                "inline note image requires a note or Markdown capture with a standalone image marker");
+            self.set_inline_image(&tx, &capture.id, Some(file))?;
+            capture = self.read(&tx, &capture.id)?;
+        }
         if let Some(value) = args.get("reader_article") {
             ensure!(
                 op == "save",
@@ -870,6 +896,9 @@ impl Store {
             self.put_article(&tx, &capture.id, &article)?;
         }
         tx.commit()?;
+        if let Some(file) = inline_image.as_mut() {
+            file.disable_cleanup(true);
+        }
         if let Some(mut file) = attachment {
             file.disable_cleanup(true);
         }
@@ -900,6 +929,8 @@ impl Store {
                 .is_some_and(|items| !items.is_empty())
             {
                 "post"
+            } else if args.contains_key(note_inline_image::KIND) {
+                "note"
             } else if attachment.is_some() {
                 "file"
             } else if optional(args, "url")?.is_some() {
@@ -1016,10 +1047,16 @@ impl Store {
 
         if attachment.is_some() || args.contains_key("file") {
             ensure!(
-                imported.is_some() || capture.original_attachments().count() <= 1,
+                imported.is_some()
+                    || capture
+                        .original_attachments()
+                        .filter(|item| item.kind != note_inline_image::KIND)
+                        .count()
+                        <= 1,
                 "use attachments to replace a multi-file capture"
             );
-            tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)", [&id])?;
+            tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)
+                        AND (? OR kind != ?)", params![id, imported.is_some(), note_inline_image::KIND])?;
 
             capture.file = attachment.map(|file| file.path().to_path_buf());
             let original_filename = if attachment.is_some() {
@@ -1106,6 +1143,12 @@ impl Store {
                     true,
                 )?;
             }
+        }
+        if imported.is_none()
+            && (args.contains_key("body") || args.contains_key("kind"))
+            && !note_inline_image::accepts_image(&capture.kind, &capture.body)
+        {
+            self.set_inline_image(tx, &id, None)?;
         }
         self.read(tx, &id)
     }

@@ -157,6 +157,19 @@ def smoke(helper, scratch):
     require(image(full, "image/png") == original, "MCP Read did not return the original PNG bytes")
     print("PASS RPC fixtures, MCP filters, ordered Get, preview and original image")
 
+    body = "Fixture note\n\n![Pasted image](scrollable-inline:note-image-medium)"
+    inline_note = rpc("save", title="Inline image fixture", kind="note", body=body,
+                      note_inline_image=str(path))
+    inline, = mcp(tool("get", ids=[inline_note["id"]]))
+    inline_capture = data(inline)["items"][0]["capture"]
+    attachment, = inline_capture["attachments"]
+    require(inline_capture["body"] == body and attachment["kind"] == "note_inline_image",
+            "MCP Get lost the inline note image or body")
+    inline_read, = mcp(tool("read", uri=attachment["uri"], size=0))
+    require(image(inline_read, "image/png") == original,
+            "MCP Read did not return the managed inline PNG")
+    print("PASS MCP inline note image and original PNG")
+
     handoff = rpc("create_handoff", ids=selection)["uri"]
     resource, read = mcp(("resources/read", {"uri": handoff}), tool("read", uri=handoff))
     markdown = resource["contents"][0]["text"]

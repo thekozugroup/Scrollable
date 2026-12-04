@@ -153,6 +153,7 @@ final class GlobalCaptureController {
             if draftVault != nil && draftVault != model.vault { discardDrafts() }
             if let existing = draftWindows[kind] { existing.makeKeyAndOrderFront(nil); return }
             let target = model.vault
+            let library = model.spaceDragLibrary
             draftVault = target
             let generation = UUID()
             draftGenerations[kind] = generation
@@ -170,7 +171,7 @@ final class GlobalCaptureController {
             window.contentView = NSHostingView(rootView: CaptureEditor(
                 draft: draft, spaces: model.spaceRows, close: { [weak window] in window?.close() },
                 save: { [model] fields in
-                    guard model.vault == target else {
+                    guard model.vault == target, model.spaceDragLibrary == library else {
                         throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
                     }
                     return try await model.saveNewCapture(fields, keepReceipt: true)

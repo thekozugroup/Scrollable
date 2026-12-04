@@ -172,7 +172,7 @@ impl Store {
             record.fields.as_object().unwrap(),
         )?;
         if !files.is_empty() {
-            self.write_attachment_set(&tx, &record.id, &files)?;
+            self.write_attachment_set(&tx, &record.id, &files, false)?;
         }
         for (text, created) in record.comments {
             tx.execute(

@@ -251,6 +251,9 @@ struct LibraryView: View {
                     }
                     editor = nil
                 }) { fields in
+                    guard draft.library == nil || model.spaceDragLibrary == draft.library else {
+                        throw LibraryFailure("The active library changed. Reopen the draft before saving.")
+                    }
                     var fields = fields
                     if let attachment = draft.attachment {
                         fields["file"] = try SharedAttachment.resolve(attachment.id).file.path
@@ -2320,7 +2323,7 @@ struct LibraryView: View {
                     Text(item.title).font(.title3.weight(.semibold)).textSelection(.enabled)
                     HStack {
                         Button { reader = item } label: { Label("Open", systemImage: "book") }
-                        Button { editor = CaptureDraft(item) } label: { Label("Edit", systemImage: "pencil") }
+                        Button { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) } label: { Label("Edit", systemImage: "pencil") }
                         if !item.trashed {
                             Button { aiCapture = item } label: {
                                 Label("AI Actions", systemImage: "bolt").labelStyle(.iconOnly)
@@ -2404,7 +2407,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
-        Button("Edit…") { editor = CaptureDraft(item) }
+        Button("Edit…") { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) }
         Button("Send to Agent…") { sendToAgent([item.id]) }
         if !item.trashed {
             if let stack = stackDetails.first(where: { $0.id == stacks[item.id] }) {
@@ -2485,7 +2488,7 @@ struct LibraryView: View {
 
     private func newCapture(prefill: [String: String] = [:]) {
         guard editor?.attachment == nil else { return }
-        var draft = CaptureDraft()
+        var draft = CaptureDraft(library: model.spaceDragLibrary)
         draft.kind = prefill["kind"] ?? (prefill["url"] == nil ? "note" : "link")
         draft.title = prefill["title"] ?? ""
         draft.url = prefill["url"] ?? ""
@@ -2559,7 +2562,9 @@ struct CaptureDraft: Identifiable {
     let id = UUID()
     let captureID: String?
     let originalURL: String?
+    let library: UUID?
     var attachment: SharedAttachment?
+    var inlineImage: Data?
     var kind: String
     var title: String
     var body: String
@@ -2568,8 +2573,9 @@ struct CaptureDraft: Identifiable {
     var tags: String
     var attribution: String
 
-    init(_ item: Capture? = nil) {
+    init(_ item: Capture? = nil, vault: URL? = nil, library: UUID? = nil) {
         captureID = item?.id
+        self.library = library
         kind = item?.kind ?? "note"
         originalURL = item?.url
         title = item?.title ?? ""
@@ -2578,7 +2584,12 @@ struct CaptureDraft: Identifiable {
         spaces = item?.space_ids ?? item?.spaces ?? []
         tags = item?.tags.joined(separator: ", ") ?? ""
         attribution = item?.attribution ?? ""
+        if let vault, let item, InlineNoteImage.hasMarker(item.body), let url = InlineNoteImage.path(in: item) {
+            inlineImage = InlineNoteImage.managedData(url, vault: vault)
+        }
     }
+
+    var supportsInlineImage: Bool { ["note", "markdown", "md"].contains(kind) }
 
     var cleanedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -2592,8 +2603,12 @@ struct CaptureDraft: Identifiable {
 
     var fields: [String: Any] {
         let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstLine = body.split(whereSeparator: \.isNewline).first { line in
+            !line.trimmingCharacters(in: .whitespaces).isEmpty && (!supportsInlineImage || InlineNoteImage.width(for: String(line)) == nil)
+        }
+        let derivedTitle = firstLine.map { String($0.prefix(100)) } ?? "Untitled"
         var fields: [String: Any] = [
-            "title": cleanedTitle.isEmpty ? (cleanedURL.isEmpty ? String(body.split(whereSeparator: \.isNewline).first?.prefix(100) ?? "") : cleanedURL) : cleanedTitle,
+            "title": cleanedTitle.isEmpty ? (cleanedURL.isEmpty ? derivedTitle : cleanedURL) : cleanedTitle,
             "kind": kind,
             "body": body,
             "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -2614,6 +2629,7 @@ struct CaptureEditor: View {
     @State private var saving = false
     @State private var saved = false
     @State private var failure: String?
+    @State private var pendingInlineImage: Data?
     @State var draft: CaptureDraft
     let spaces: [LibraryModel.SpaceAppearance]
     let close: () -> Void
@@ -2636,7 +2652,10 @@ struct CaptureEditor: View {
                 }
                 TextField("Tags", text: $draft.tags, prompt: Text("Comma-separated"))
                 LabeledContent("Body") {
-                    MarkdownEditor(text: $draft.body)
+                    MarkdownEditor(text: $draft.body, inlineImageAllowed: draft.supportsInlineImage,
+                                   inlineImage: pendingInlineImage ?? draft.inlineImage,
+                                   pendingImage: pendingInlineImage,
+                                   onImage: { pendingInlineImage = $0 })
                 }
             }
             HStack {
@@ -2647,7 +2666,7 @@ struct CaptureEditor: View {
                     Task {
                         defer { saving = false }
                         do {
-                            guard try await save(draft.fields) else { return }
+                            guard try await persist() else { return }
                             saved = true
                             close()
                         } catch { failure = error.localizedDescription }
@@ -2663,6 +2682,19 @@ struct CaptureEditor: View {
         .alert("Couldn’t save capture", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
+    }
+
+    private func persist() async throws -> Bool {
+        var fields = draft.fields
+        guard let png = pendingInlineImage, InlineNoteImage.hasMarker(draft.body) else { return try await save(fields) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Scrollable-note-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Pasted image.png")
+        try png.write(to: file, options: .atomic)
+        fields[InlineNoteImage.kind] = file.path
+        return try await save(fields)
     }
 }
 

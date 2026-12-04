@@ -10,14 +10,70 @@ struct TextHighlightFixture {
         let model = LibraryModel()
         precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)
 
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200,
+                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        memset(bitmap.bitmapData, 0xA4, bitmap.bytesPerRow * bitmap.pixelsHigh)
+        let png = bitmap.representation(using: .png, properties: [:])!
+        let board = NSPasteboard(name: .init("ScrollableNoteFixture-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.setData(png, forType: .png)
+        let editorWindow = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel], backing: .buffered, defer: false)
+        editorWindow.isReleasedWhenClosed = false
+        defer { editorWindow.close() }
+        let noteEditor = InlineMarkdownTextView()
+        noteEditor.allowsUndo = true
+        editorWindow.contentView = noteEditor
+        noteEditor.string = "Café 🌊\nAfter image"
+        var pasted: Data?
+        noteEditor.imagePaste = { pasted = $0 }
+        let selectionRange = NSRange(location: "Café 🌊".utf16.count, length: 0)
+        precondition(noteEditor.insertImage(from: board, selection: selectionRange))
+        precondition(InlineNoteImage.hasMarker(noteEditor.string) && pasted != nil)
+        let beforeSecondPaste = noteEditor.string
+        precondition(noteEditor.insertImage(from: board, selection: selectionRange))
+        precondition(noteEditor.string == beforeSecondPaste)
+        let undo = noteEditor.undoManager!
+        let firstImage = pasted
+        undo.undo()
+        precondition(!InlineNoteImage.hasMarker(noteEditor.string) && pasted == nil)
+        undo.redo()
+        precondition(noteEditor.string == beforeSecondPaste && pasted == firstImage)
+        board.clearContents()
+        board.setString("text only", forType: .string)
+        precondition(!noteEditor.insertImage(from: board, selection: selectionRange))
+
+        let staged = FileManager.default.temporaryDirectory.appendingPathComponent("note-fixture-\(UUID().uuidString).png")
+        try pasted!.write(to: staged)
+        defer { try? FileManager.default.removeItem(at: staged) }
+
         let passage = "👩🏽‍💻 café e\u{301}"
-        let original = "# Synthetic note\n\nBefore **\(passage)** and [a link](https://example.invalid)."
+        let original = "# Synthetic note\n\n\(InlineNoteImage.Width.medium.marker)\n\nBefore **\(passage)** and [a link](https://example.invalid)."
         let edited = "Inserted paragraph 🧪\n\n" + original
-        try await model.persistDraft(["title": "Text highlight fixture", "kind": "note", "body": original], id: nil)
+        try await model.persistDraft(["title": "Text highlight fixture", "kind": "note", "body": original,
+                                      InlineNoteImage.kind: staged.path], id: nil)
         let data = try await VaultRPC.call("list", [:], vault: vault)
         let captures = try JSONDecoder().decode([Capture].self, from: data)
         precondition(captures.count == 1)
         let capture = captures[0]
+        let managed = InlineNoteImage.path(in: capture)!
+        let stored = InlineNoteImage.managedData(managed, vault: vault)!
+        precondition(stored == pasted && InlineNoteImage.managedData(staged, vault: vault) == nil)
+        let link = managed.deletingLastPathComponent().appendingPathComponent("fixture-link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: staged)
+        defer { try? FileManager.default.removeItem(at: link) }
+        precondition(InlineNoteImage.managedData(link, vault: vault) == nil)
+        let raster = InlineNoteImage.raster(stored)!
+        let full = ReaderNoteSurface.render(InlineNoteImage.Width.full.marker, image: raster, availableWidth: 300)
+        let small = ReaderNoteSurface.render(InlineNoteImage.Width.small.marker, image: raster, availableWidth: 300)
+        let absent = ReaderNoteSurface.render(InlineNoteImage.Width.full.marker)
+        precondition(full.string == "\u{FFFC}" && small.string == full.string && absent.string == full.string)
+        let attachment = full.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment
+        let smallAttachment = small.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment
+        precondition(attachment?.attachmentCell?.cellSize().width == 300)
+        precondition((smallAttachment?.attachmentCell?.cellSize().width ?? 300) < 110)
+        let unsafe = ReaderNoteSurface.render("![remote](https://example.invalid/image.png)", image: raster)
+        precondition(!unsafe.string.contains("\u{FFFC}"))
 
         let window = NSPanel(contentRect: NSRect(x: -3000, y: -3000, width: 720, height: 520),
             styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -37,6 +93,8 @@ struct TextHighlightFixture {
 
         let (_, view) = try await mount(capture)
         let rendered = view.string as NSString
+        let inlineIndex = rendered.range(of: "\u{FFFC}").location
+        precondition(inlineIndex != NSNotFound && view.textStorage?.attribute(.attachment, at: inlineIndex, effectiveRange: nil) is NSTextAttachment)
         let selection = rendered.range(of: passage, options: .literal)
         precondition(selection.location != NSNotFound && rendered.substring(with: selection) == passage)
         precondition(!view.string.contains("**") && !view.string.contains("example.invalid"))

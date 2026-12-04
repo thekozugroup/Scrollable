@@ -28,12 +28,17 @@ impl Store {
         tx: &Transaction<'_>,
         id: &str,
         files: &[StagedAttachment],
+        replace_inline_image: bool,
     ) -> Result<Capture> {
         let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [id], |row| {
             row.get(0)
         })?;
-        tx.execute("DELETE FROM capture_attachments WHERE capture = ?", [seq])?;
-        for (position, (kind, file, original)) in files.iter().enumerate() {
+        tx.execute(
+            "DELETE FROM capture_attachments WHERE capture = ? AND (? OR kind != ?)",
+            params![seq, replace_inline_image, note_inline_image::KIND],
+        )?;
+        let mut position = 0;
+        for (kind, file, original) in files {
             validate_kind(kind)?;
             let name = file
                 .path()
@@ -42,11 +47,26 @@ impl Store {
                 .context("invalid managed file name")?;
             tx.execute(
                 "INSERT INTO capture_attachments VALUES (?,?,?,?,?)",
-                params![seq, position, name, kind, original],
+                params![
+                    seq,
+                    if kind == note_inline_image::KIND {
+                        MAX_ATTACHMENTS
+                    } else {
+                        position
+                    },
+                    name,
+                    kind,
+                    original
+                ],
             )?;
+            if kind != note_inline_image::KIND {
+                position += 1;
+            }
         }
-        let primary = files
-            .first()
+        let primary_file = files
+            .iter()
+            .find(|(kind, _, _)| kind != note_inline_image::KIND);
+        let primary = primary_file
             .and_then(|(_, file, _)| file.path().file_name())
             .and_then(|name| name.to_str());
         // This update also advances the capture revision, even when only a secondary file changed.
@@ -54,7 +74,7 @@ impl Store {
             "UPDATE captures SET file = ?, original_filename = ? WHERE seq = ?",
             params![
                 primary,
-                files.first().and_then(|(_, _, name)| name.as_deref()),
+                primary_file.and_then(|(_, _, name)| name.as_deref()),
                 seq
             ],
         )?;

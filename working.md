@@ -512,4 +512,13 @@ The three extensions registered at the canonical bundle. CleanOS verified remova
 
 ## Receipt title editing
 
+
 The source app now edits a single capture's title directly from its receipt. The foreground test opened the editor by click and with Up while the receipt input had focus. Return committed the edit and Escape canceled without dismissing the receipt. The native fixture passed undo and stale-edit checks against the versioned Rust write. Build 144's release notes describe the shortcut, but its live rename and cancellation remain open. **38/52 fixed checks pass (73%)**. [Receipt QA](docs/qa/reference-receipt.md#title-editing)
+
+## Inline images in notes
+
+The native note and Markdown editor accepts a pasted or dropped image and offers Small, Medium and Full width. The editor derives the default note title from the first text line. The Rust save commits the marker and file together. Four focused tests exercised validation, replacement, backup and restore, Scrollable CSV export and import, replica exchange, and preservation of an imported Markdown original. The native fixture verified paste, undo and redo, size rendering, managed-file boundaries, and a Unicode highlight that survived a note edit and reopening. The full Rust suite passed 170 tests with three opt-in cases ignored. Strict Clippy passed.
+
+The build 144 note editor and slash menu were inspected in an unsaved draft. A pasted synthetic HTML image appeared in the accessibility tree, but the width controls did not appear. The draft was cleared. The publisher lists paste, drop and three width choices. A native bitmap paste, drop, width selection and saved-note reopen still need a paired run. Scrollable currently supports one managed image per note. **38/52 fixed checks pass (73%)**. [Build 144 release notes](https://resurf.so/changelogs)
+
+The installed Craft Anything CLI and its direct MCP handshake reported 0.6.1, matching the publisher release. The MCP connection exposed in this chat reported 0.6.0. Rust Anything 5.1.1 remains the latest publisher release and prior comparisons used it for behavioral replay. [Craft Anything release](https://github.com/storytold/craft-anything/releases/tag/v0.6.1) · [Rust Anything release](https://github.com/erkamyaman/rust-anything/releases/tag/v5.1.1)

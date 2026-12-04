@@ -7,6 +7,9 @@ struct ReaderNoteSurface: NSViewRepresentable {
     let annotations: [ReaderAnnotation]
     let jump: ReaderAnnotationJump?
     let selectionChanged: (ReaderAnchor?) -> Void
+    var inlineImage: Data?
+    var managedImage: URL?
+    var imageVault: URL?
     @Environment(\.readerHighlightAction) private var highlightAction
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -37,10 +40,26 @@ struct ReaderNoteSurface: NSViewRepresentable {
         coordinator.selectionChanged = selectionChanged
         coordinator.highlightAction = highlightAction
 
-        let changed = coordinator.source != text
+        let width = max(1, floor(scroll.contentSize.width - view.textContainerInset.width * 2 - (view.textContainer?.lineFragmentPadding ?? 0) * 2))
+        let hasInline = InlineNoteImage.hasMarker(text)
+        let updatedSource = coordinator.imageSource != inlineImage || coordinator.imageURL != managedImage
+            || coordinator.imageVault != imageVault || (hasInline && coordinator.source != text && coordinator.image == nil)
+        let changed = coordinator.source != text || updatedSource
+            || hasInline && coordinator.imageWidth != width
         if changed {
-            view.textStorage?.setAttributedString(Self.render(text))
+            if updatedSource {
+                coordinator.imageSource = inlineImage
+                coordinator.imageURL = managedImage
+                coordinator.imageVault = imageVault
+                let data = inlineImage ?? managedImage.flatMap { url in imageVault.flatMap { InlineNoteImage.managedData(url, vault: $0) } }
+                coordinator.image = data.flatMap(InlineNoteImage.raster)
+            }
+            let rendered = Self.render(text, image: coordinator.image, availableWidth: width)
+            let selection = view.string == rendered.string ? view.selectedRanges : []
+            view.textStorage?.setAttributedString(rendered)
+            if !selection.isEmpty { view.selectedRanges = selection }
             coordinator.source = text
+            coordinator.imageWidth = width
         }
         if changed || coordinator.annotations != annotations {
             // Temporary attributes leave the text, previous selection and scroll position intact.
@@ -62,13 +81,25 @@ struct ReaderNoteSurface: NSViewRepresentable {
         }
     }
 
-    static func render(_ source: String) -> NSAttributedString {
+    static func render(_ source: String, image: CGImage? = nil, availableWidth: CGFloat = 500) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let body = NSFont.preferredFont(forTextStyle: .body)
         let blocks = source.components(separatedBy: "\n\n")
         for (index, block) in blocks.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n\n", attributes: [.font: body])) }
+            let lines = block.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+            if lines.contains(where: { InlineNoteImage.width(for: $0) != nil }) {
+                for (lineIndex, line) in lines.enumerated() {
+                    if lineIndex > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
+                    if let width = InlineNoteImage.width(for: line) {
+                        result.append(inlineAttachment(image, width: width, availableWidth: availableWidth))
+                    } else {
+                        result.append(render(line))
+                    }
+                }
+                continue
+            }
             let marks = block.prefix(while: { $0 == "#" }).count
             let heading = (1...6).contains(marks) && block.dropFirst(marks).first == " " && !block.contains(where: \.isNewline)
             let input = heading ? String(block.dropFirst(marks + 1)) : block
@@ -92,8 +123,28 @@ struct ReaderNoteSurface: NSViewRepresentable {
         return result
     }
 
+    private static func inlineAttachment(_ raster: CGImage?, width: InlineNoteImage.Width, availableWidth: CGFloat) -> NSAttributedString {
+        let attachment = NSTextAttachment()
+        let image: NSImage
+        if let raster {
+            let naturalWidth = CGFloat(raster.width), naturalHeight = CGFloat(raster.height)
+            let targetWidth = min(naturalWidth, max(1, availableWidth * width.fraction))
+            let scale = min(targetWidth / naturalWidth, 1100 / naturalHeight)
+            image = NSImage(cgImage: raster, size: NSSize(width: naturalWidth * scale, height: naturalHeight * scale))
+        } else {
+            image = NSImage(systemSymbolName: "photo", accessibilityDescription: "Image unavailable") ?? NSImage(size: NSSize(width: 18, height: 18))
+        }
+        attachment.attachmentCell = NSTextAttachmentCell(imageCell: image)
+        return NSAttributedString(attachment: attachment)
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         var source: String?
+        var imageSource: Data?
+        var imageURL: URL?
+        var imageVault: URL?
+        var image: CGImage?
+        var imageWidth: CGFloat?
         var annotations: [ReaderAnnotation] = []
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?
