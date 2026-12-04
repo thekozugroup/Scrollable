@@ -15,15 +15,20 @@ extension AVAudioRecorder: VoiceRecorder {}
 @MainActor
 final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDelegate {
     enum Phase: Equatable {
-        case preparing, denied, recording, paused, saving, saveFailed, failed, closed
+        case preparing, denied, restricted, recording, paused, saving, saveFailed, failed, closed
     }
+
+    enum Access { case allowed, denied, restricted }
 
     @Published private(set) var phase = Phase.preparing
     @Published private(set) var failure: String?
     let url: URL
     private let importFile: (URL) async throws -> Void
+    private let authorize: () async -> Access
+    private let makeRecorder: (() throws -> any VoiceRecorder)?
     private var recorder: (any VoiceRecorder)?
     private var pausedDuration: TimeInterval = 0
+    private var preparation = 0
 
     var duration: TimeInterval {
         switch phase {
@@ -33,9 +38,25 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
         }
     }
 
-    init(url: URL, importFile: @escaping (URL) async throws -> Void) {
+    init(url: URL, authorize: @escaping () async -> Access = VoiceCaptureSession.microphoneAccess,
+         makeRecorder: (() throws -> any VoiceRecorder)? = nil,
+         importFile: @escaping (URL) async throws -> Void) {
         self.url = url
+        self.authorize = authorize
+        self.makeRecorder = makeRecorder
         self.importFile = importFile
+    }
+
+    private static func microphoneAccess() async -> Access {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: return .allowed
+        case .restricted: return .restricted
+        case .denied: return .denied
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .audio) { return .allowed }
+            return AVCaptureDevice.authorizationStatus(for: .audio) == .restricted ? .restricted : .denied
+        @unknown default: return .restricted
+        }
     }
 
     convenience init(url: URL, model: LibraryModel) {
@@ -47,13 +68,20 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
     }
 
     func prepare() async {
-        guard phase == .preparing || phase == .denied || phase == .failed else { return }
+        guard phase == .preparing || phase == .denied || phase == .restricted || phase == .failed else { return }
+        preparation += 1
+        let request = preparation
         phase = .preparing
         failure = nil
-        let granted = await AVCaptureDevice.requestAccess(for: .audio)
-        guard phase == .preparing else { return }
-        guard granted else { phase = .denied; return }
+        let access = await authorize()
+        guard phase == .preparing, preparation == request else { return }
+        switch access {
+        case .denied: phase = .denied; return
+        case .restricted: phase = .restricted; return
+        case .allowed: break
+        }
         do {
+            if let makeRecorder { start(try makeRecorder()); return }
             let live = try AVAudioRecorder(url: url, settings: [
                 AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
                 AVSampleRateKey: 44100,
@@ -98,6 +126,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
 
     func discard() {
         guard phase != .saving, phase != .closed else { return }
+        preparation += 1
         phase = .closed
         recorder?.stop()
         recorder = nil
@@ -181,6 +210,10 @@ struct VoiceCaptureControls: View {
                     Link("Open Microphone Settings", destination: URL(string:
                         "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
                 }
+                if session.phase == .restricted {
+                    Text("Microphone access is restricted on this Mac. Check device or parental controls, then retry.")
+                        .foregroundStyle(.secondary)
+                }
                 HStack {
                     Button("Discard", systemImage: "xmark") { session.discard() }
                         .keyboardShortcut(.cancelAction)
@@ -189,7 +222,7 @@ struct VoiceCaptureControls: View {
                     if session.phase == .saveFailed {
                         Button("Retry Save", systemImage: "checkmark") { session.retrySave() }
                             .keyboardShortcut(.return, modifiers: .command)
-                    } else if session.phase == .denied || session.phase == .failed {
+                    } else if session.phase == .denied || session.phase == .restricted || session.phase == .failed {
                         Button("Retry") { Task { await session.prepare() } }
                     } else {
                         Button(session.phase == .paused ? "Resume" : "Pause",
@@ -212,6 +245,7 @@ struct VoiceCaptureControls: View {
         switch session.phase {
         case .preparing: return "Preparing microphone…"
         case .denied: return "Microphone access is off"
+        case .restricted: return "Microphone access is restricted"
         case .recording: return "Recording voice"
         case .paused: return "Recording paused"
         case .saving: return "Saving recording…"

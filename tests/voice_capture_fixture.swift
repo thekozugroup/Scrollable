@@ -69,10 +69,67 @@ struct VoiceCaptureFixture {
         failed.finish(successfully: false)
         precondition(failed.phase == .failed && failed.failure != nil)
         precondition(!FileManager.default.fileExists(atPath: file.path))
+        try await verifyPermissionLifecycle(root: root)
         if ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"] != nil {
             try await verifyImportRetry(root: root)
         }
         print("Voice fixture passed: Cmd-Return, pause/resume duration, single save, discard and recording error")
+    }
+
+    @MainActor private static func verifyPermissionLifecycle(root: URL) async throws {
+        let url = root.appendingPathComponent("permission-test.m4a")
+        var access: VoiceCaptureSession.Access = .denied
+        var creations = 0
+        var imports = 0
+        let recorder = SyntheticRecorder()
+        let session = VoiceCaptureSession(url: url, authorize: { access }, makeRecorder: {
+            creations += 1
+            return recorder
+        }) { _ in imports += 1 }
+        await session.prepare()
+        precondition(session.phase == .denied && creations == 0)
+        await session.prepare()
+        precondition(session.phase == .denied && creations == 0)
+        access = .restricted
+        await session.prepare()
+        precondition(session.phase == .restricted && creations == 0)
+        access = .allowed
+        await session.prepare()
+        precondition(session.phase == .recording && creations == 1 && recorder.recordings == 1)
+        session.discard()
+        await session.prepare()
+        precondition(session.phase == .closed && recorder.stops == 1 && creations == 1 && imports == 0)
+        precondition(!FileManager.default.fileExists(atPath: url.path))
+
+        var continuation: CheckedContinuation<VoiceCaptureSession.Access, Never>?
+        let canceled = VoiceCaptureSession(url: url, authorize: {
+            await withCheckedContinuation { continuation = $0 }
+        }, makeRecorder: { creations += 1; return SyntheticRecorder() }) { _ in imports += 1 }
+        let pending = Task { await canceled.prepare() }
+        await Task.yield()
+        precondition(continuation != nil)
+        canceled.discard()
+        continuation?.resume(returning: .allowed)
+        await pending.value
+        precondition(canceled.phase == .closed && creations == 1 && imports == 0)
+        precondition(!FileManager.default.fileExists(atPath: url.path))
+        var pendingRequests: [CheckedContinuation<VoiceCaptureSession.Access, Never>] = []
+        let overlap = VoiceCaptureSession(url: url, authorize: {
+            await withCheckedContinuation { pendingRequests.append($0) }
+        }, makeRecorder: { creations += 1; return SyntheticRecorder() }) { _ in imports += 1 }
+        let first = Task { await overlap.prepare() }
+        await Task.yield()
+        let second = Task { await overlap.prepare() }
+        await Task.yield()
+        precondition(pendingRequests.count == 2)
+        pendingRequests[0].resume(returning: .allowed)
+        await first.value
+        precondition(overlap.phase == .preparing && creations == 1)
+        pendingRequests[1].resume(returning: .denied)
+        await second.value
+        precondition(overlap.phase == .denied && creations == 1)
+        overlap.discard()
+        print("Voice permissions: denial, restriction, retry, approval and canceled pending request passed")
     }
 
     @MainActor private static func verifyImportRetry(root: URL) async throws {
