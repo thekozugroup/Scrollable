@@ -87,3 +87,15 @@ A disposable vault contained notes submitted by the public Build 144 helper. The
 | Preview 66 | 0.70 ms | 0.79 ms |
 
 This run measures one result from a small vault. It does not establish native interaction or large-library rendering performance.
+
+## Imported attachment reads in Preview 67
+
+The paired resource benchmark opened the same 2,782-byte PNG over three persistent MCP connections. Each series used five warm-ups and 30 timed requests. Its second run followed the packaged smoke tests.
+
+| Helper | Median | p95 |
+| --- | ---: | ---: |
+| Build 144 saved Resurf URI | 0.353 ms | 0.437 ms |
+| Preview 66 native Scrollable URI | 0.105 ms | 0.218 ms |
+| Preview 67 saved Resurf URI | 0.416 ms | 0.604 ms |
+
+The saved-link route looks up the import receipt and verifies SHA-256. The native index-based link uses the existing managed-file read. A concurrent packaging run measured 0.710 ms in Build 144 and 0.770 ms in Preview 67. [Resource comparison](reference-handoff.md#imported-attachment-links-in-preview-67)

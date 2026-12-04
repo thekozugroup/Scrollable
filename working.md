@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 66 | Next verification |
+| Area | Preview 67 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -989,3 +989,13 @@ The packaged comparison matched 80 Build 144 CLI and MCP projections across five
 The 12,905,932-byte archive matched the independent download and GitHub SHA-256 `efc57d12de60ad7befa15fc58382d2526b27d698154d35b3f1fc8237566c4037`. Seven universal executables, 206 Rust tests, strict Clippy, and packaged MCP and local replica checks passed. Three tests were ignored. CleanOS verified removal of scratch, the replay runner and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,512 KiB and registers all three extensions.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Live onboarding and voice, meaning ranking, authentic handoff contents, signed platform checks, legacy import and two-Mac iCloud remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 67 saved attachment links
+
+[Download Preview 67](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.67). Commit `185bded` reads imported Resurf file IDs through both MCP routes. A saved ID resolves only within its selected vault. The current managed file must match the checksum recorded at import. New link imports preserve their registered offline reader files as separate resources. Full vault backups carry both file IDs and bytes. An unchanged re-import can recover the mapping for bytes already present.
+
+Build 144 and Scrollable matched 32 resource reads and 32 tool payloads from two synthetic backup sets, including original images, PDFs, note originals, artwork, OCR, and reader HTML, Markdown, plain text and JSON metadata. The paired MCP requests also covered malformed and unknown resource IDs and a 128-pixel image preview. Build 144's extra image status text was outside the payload comparison. On one 2,782-byte image, the median saved-link read was 0.416 ms in Preview 67 and 0.353 ms in Build 144. Preview 66's native indexed URI took 0.105 ms. [Resource comparison](docs/qa/reference-handoff.md#imported-attachment-links-in-preview-67) · [Performance](docs/qa/performance.md#imported-attachment-reads-in-preview-67)
+
+The 12,927,261-byte ZIP matched the independent download and GitHub SHA-256 `d36760d5d7a0dcd20ab143bf7808ed49b3d8f2557b0e1c79899041806ab74c76`. Seven universal executables, 206 Rust tests, strict Clippy, and packaged MCP and local replica checks passed. Three Rust tests were ignored. CleanOS verified removal of test vaults, build scratch and the superseded local bundle. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 43,564 KiB and registers all three extensions.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** Vendor handoff contents still need a genuine Build 144 handoff. Fresh replicas use native Scrollable URIs for the transferred files. Live onboarding, voice, meaning ranking, signed platform checks, legacy import and two-Mac iCloud remain open. [Acceptance sample](docs/qa/acceptance.md)
