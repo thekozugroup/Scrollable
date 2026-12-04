@@ -79,6 +79,7 @@ fn mcp_attachment_metadata_is_bounded_and_matches_original_bytes() {
     assert_eq!(capture["files"][0]["mimeType"], "image/png");
     assert_eq!(capture["files"][0]["uri"], attachments[0]["uri"]);
     assert!(capture["files"][0].get("path").is_none());
+    assert!(capture["files"][0].get("width").is_none());
 }
 
 #[test]

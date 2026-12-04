@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     ffi::CString,
     fs::File,
-    io::{self, BufRead, Read, Write},
+    io::{self, BufRead, Read, Seek, SeekFrom, Write},
     os::fd::{AsRawFd, FromRawFd},
     path::Path,
 };
@@ -209,7 +209,12 @@ fn open_attachment(vault: &Path, path: &Path) -> Result<File> {
 }
 
 // Hash at most 8 MiB across a Get; omit checksums when the budget is exhausted.
-fn attachment_metadata(vault: &Path, path: &Path, budget: &mut u64) -> Result<Value> {
+fn attachment_metadata(
+    vault: &Path,
+    path: &Path,
+    budget: &mut u64,
+    dimension_budget: &mut u64,
+) -> Result<Value> {
     let mut file = open_attachment(vault, path)?;
     let size = file.metadata()?.len();
     let mut head = [0u8; 16];
@@ -240,6 +245,25 @@ fn attachment_metadata(vault: &Path, path: &Path, budget: &mut u64) -> Result<Va
         "application/octet-stream"
     };
     let mut result = json!({"sizeBytes":size,"mimeType":mime});
+    if matches!(mime, "image/png" | "image/jpeg") && *dimension_budget > 0 {
+        let limit = size.min(65536).min(*dimension_budget);
+        file.seek(SeekFrom::Start(0))?;
+        let mut prefix = Vec::new();
+        (&mut file).take(limit).read_to_end(&mut prefix)?;
+        *dimension_budget -= prefix.len() as u64;
+        if let Ok(dimensions) = imagesize::blob_size(&prefix) {
+            if dimensions.width > 0
+                && dimensions.height > 0
+                && dimensions.width <= 32768
+                && dimensions.height <= 32768
+                && dimensions.width <= 100_000_000 / dimensions.height
+            {
+                result["width"] = json!(dimensions.width);
+                result["height"] = json!(dimensions.height);
+            }
+        }
+        file.seek(SeekFrom::Start(n as u64))?;
+    }
     if size <= *budget {
         let mut hash = Sha256::new();
         hash.update(bytes);
@@ -259,6 +283,57 @@ fn attachment_metadata(vault: &Path, path: &Path, budget: &mut u64) -> Result<Va
         result["checksum"] = json!(format!("sha256:{:x}", hash.finalize()));
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod attachment_dimension_tests {
+    use super::*;
+    #[test]
+    fn image_dimensions_obey_bounds_and_shared_budget() {
+        let vault = tempfile::tempdir().unwrap();
+        let files = vault.path().join("files");
+        std::fs::create_dir(&files).unwrap();
+        let png = files.join("image.png");
+        let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        data.extend_from_slice(&80u32.to_be_bytes());
+        data.extend_from_slice(&40u32.to_be_bytes());
+        std::fs::write(&png, data).unwrap();
+        let mut hash_budget = 0;
+        let mut budget = 65536;
+        let metadata =
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget).unwrap();
+        assert_eq!(metadata["width"], 80);
+        assert_eq!(metadata["height"], 40);
+        let jpeg = files.join("rotated.jpg");
+        let mut encoded = vec![0xff, 0xd8, 0xff, 0xe1, 0, 34];
+        encoded.extend_from_slice(
+            b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0",
+        );
+        encoded.extend_from_slice(&[
+            0xff, 0xc0, 0, 17, 8, 0, 40, 0, 80, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xff, 0xd9,
+        ]);
+        std::fs::write(&jpeg, encoded).unwrap();
+        let mut jpeg_budget = 65536;
+        let metadata =
+            attachment_metadata(vault.path(), &jpeg, &mut hash_budget, &mut jpeg_budget).unwrap();
+        assert_eq!(metadata["width"], 80);
+        assert_eq!(metadata["height"], 40);
+        let mut budget = 0;
+        assert!(
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget)
+                .unwrap()
+                .get("width")
+                .is_none()
+        );
+        std::fs::write(&png, b"\x89PNG\r\n\x1a\n").unwrap();
+        let mut budget = 65536;
+        assert!(
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget)
+                .unwrap()
+                .get("width")
+                .is_none()
+        );
+    }
 }
 
 fn read_attachment(
@@ -947,6 +1022,7 @@ fn handle(
                     }
                     let mut items = Vec::new();
                     let mut metadata_budget = 8 * 1024 * 1024;
+                    let mut dimension_budget = 4 * 1024 * 1024;
                     for item_id in ids {
                         let original = item_id.as_str().unwrap();
                         let Some(capture_id) = capture_id(original) else {
@@ -970,7 +1046,7 @@ fn handle(
                                         }
                                         item["uri"] = json!(uri);
                                         if let Some(path) = item["path"].as_str() {
-                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget) {
+                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget, &mut dimension_budget) {
                                                 for (key, value) in metadata.as_object().unwrap() {
                                                     item[key] = value.clone();
                                                 }
@@ -981,7 +1057,7 @@ fn handle(
                                 let files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
                                     .enumerate().map(|(index, item)| {
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":if item["kind"] == scrollable::PDF_THUMBNAIL_KIND { "thumbnail" } else { "original" },"uri":item["uri"]});
-                                        for key in ["sizeBytes", "mimeType", "checksum"] {
+                                        for key in ["sizeBytes", "mimeType", "checksum", "width", "height"] {
                                             if let Some(value) = item.get(key) { file[key] = value.clone(); }
                                         }
                                         if let Some(name) = item["original_filename"].as_str() { file["originalFilename"] = json!(name); }
