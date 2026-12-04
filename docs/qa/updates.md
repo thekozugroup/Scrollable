@@ -57,3 +57,11 @@ Preview 19 discovered Preview 20 and Preview 20 reported no update. The producti
 Resurf **Settings → General → Updates** showed version **2.16.0 (144)** and Automatic updates on. **Check now** changed the status to **You're up to date**. No release or installation action was offered, and the app quit with its update setting unchanged.
 
 Scrollable's production updater discovered Preview 25 from Preview 24 and reported no newer release for Preview 25. The 11,082,918-byte download matched both the uploaded ZIP and a separate GitHub download. The updater's restart and installation comparison remains open. [Preview 25 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.25)
+
+## Preview 29 to Preview 30 native download and launch
+
+Preview 29's **Check for Updates…** window offered Preview 30. Its native save panel wrote the verified 11,672,749-byte archive to a disposable local folder. Independent SHA-256 matched the public release and Finder selected the archive through **Show Archive in Finder**. Apple Archive Utility extracted build 30, and macOS quarantine metadata remained on both the ZIP and the extracted app. [Preview 30 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.30)
+
+Opening that bundle from Finder started a translocated Scrollable process. The app exposed no observed Library window, two Apple Event requests timed out, and the sampled process had not progressed past the dynamic loader entry point. A separate Gatekeeper assessment rejected the extracted bundle. The task terminated only the test process. This establishes native download and extraction. The install, usable restart, and paired Resurf install cases remain open.
+
+The production client later discovered Preview 31 from Preview 30. Its verified download matched a separate GitHub download byte-for-byte. Checking at Preview 31 found no newer release. [Preview 31 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.31)
