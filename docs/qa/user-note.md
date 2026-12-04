@@ -1,0 +1,7 @@
+# Per-capture user note
+
+Schema 17 adds nullable `user_note` to captures. It is independent of body, reader text, highlights and comments. Older vaults migrate with null; existing body text and comments are never reinterpreted. Save/update and version-checked `receipt_update` accept a string or null; whitespace-only strings clear the note. Get and agent Markdown expose it separately.
+
+CSV exports use the public `user_note` column and keep body in the existing note file. Import treats those as distinct fields; a missing column preserves the current note during duplicate update. Database backups preserve the column. New replica records include a nonempty note and preserve explicit clearing between upgraded peers. Older peers use strict replica parsing and can reject records with this new field; upgrade all peers before synchronizing captures with user notes. A null field is omitted from wire records for legacy hash compatibility.
+
+`tests/user_note.rs` checks a version conflict, separation from the body and an existing comment, agent Get and Markdown, CSV export/import, backup restore, two local replicas and note clearing. Stack migration coverage checks the version 17 upgrade. No native UI or real cloud account was used.

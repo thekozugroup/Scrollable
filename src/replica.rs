@@ -21,6 +21,8 @@ const MAX_RECORD: u64 = 32 * 1024 * 1024;
 struct Payload {
     title: String,
     body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user_note: Option<String>,
     kind: String,
     url: Option<String>,
     spaces: Vec<String>,
@@ -417,7 +419,7 @@ impl Store {
         exists: bool,
     ) -> Result<()> {
         let mut args = json!({
-            "id": id, "title": payload.title, "body": payload.body, "kind": payload.kind,
+            "id": id, "title": payload.title, "body": payload.body, "user_note": payload.user_note, "kind": payload.kind,
             "url": payload.url, "spaces": payload.spaces, "tags": payload.tags,
             "preference": payload.preference, "triage": payload.triage,
             "favorite": payload.favorite, "trashed": payload.trashed,
@@ -723,6 +725,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
     Ok(Payload {
         title: capture.title.clone(),
         body: capture.body.clone(),
+        user_note: capture.user_note.clone(),
         kind: capture.kind.clone(),
         url: capture.url.clone(),
         // Older peers validate this legacy label vector even when they resolve by ID.

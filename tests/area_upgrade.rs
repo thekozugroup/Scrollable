@@ -106,7 +106,7 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
     assert!(fs::read_dir(replica.join("spaces-v1"))?.next().is_some());
 
     let peer = CurrentPeer::open(&peer_path, current.as_deref())?;
-    assert_eq!(schema(&peer_path)?, 16);
+    assert_eq!(schema(&peer_path)?, 17);
     let sync = |store: &CurrentPeer| store.call("sync", json!({"path":shared}));
     let areas = |store: &CurrentPeer| store.call("areas", json!({}));
     let assert_capture = |store: &CurrentPeer| -> Result<()> {
@@ -123,7 +123,7 @@ fn receives_preview9_history_before_its_publisher_upgrades() -> Result<()> {
     assert_capture(&peer)?;
 
     let publisher = CurrentPeer::open(&publisher_path, current.as_deref())?;
-    assert_eq!(schema(&publisher_path)?, 16);
+    assert_eq!(schema(&publisher_path)?, 17);
     let expected = json!([
         {"name":"Assigned","spaces":["Fieldwork"]},
         {"name":"Empty","spaces":[]}

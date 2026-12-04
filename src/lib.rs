@@ -84,7 +84,7 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
     (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position))";
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -102,6 +102,7 @@ struct Capture {
     title: String,
     kind: String,
     body: String,
+    user_note: Option<String>,
     url: Option<String>,
     space: Option<String>,
     spaces: Vec<String>,
@@ -191,7 +192,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 16 {
+        if version(&db)? < 17 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -241,10 +242,13 @@ impl Store {
             if version(&tx)? == 15 {
                 tx.execute_batch(include_str!("store_v16.sql"))?;
             }
+            if version(&tx)? == 16 {
+                tx.execute_batch(include_str!("store_v17.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 16, "unsupported vault schema version {version}");
+        ensure!(version == 17, "unsupported vault schema version {version}");
         Ok(Self { db, files })
     }
 
@@ -461,6 +465,7 @@ impl Store {
             title: row.get(1)?,
             kind,
             body: row.get(3)?,
+            user_note: row.get(25)?,
             url: row.get(4)?,
             space: spaces.first().cloned(),
             spaces,
@@ -887,6 +892,11 @@ impl Store {
         if args.contains_key("url") {
             capture.url = optional(args, "url")?.map(str::to_owned);
         }
+        if args.contains_key("user_note") {
+            capture.user_note = optional(args, "user_note")?
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned);
+        }
         let previous_spaces = capture.space_ids.clone();
         if let Some(spaces) = args.get("spaces") {
             let selectors: Vec<String> = serde_json::from_value(spaces.clone())
@@ -998,7 +1008,7 @@ impl Store {
             .and_then(|name| name.to_str());
         tx.execute(
             "UPDATE captures SET title = ?, kind = ?, body = ?, url = ?, tags = ?,
-             preference = ?, favorite = ?, inbox = ?, trashed = ?, file = ?, triage = ?, due_at = ? WHERE id = ?",
+             preference = ?, favorite = ?, inbox = ?, trashed = ?, file = ?, triage = ?, due_at = ?, user_note = ? WHERE id = ?",
             params![
                 capture.title,
                 capture.kind,
@@ -1012,6 +1022,7 @@ impl Store {
                 stored_file,
                 capture.triage,
                 capture.due_at,
+                capture.user_note,
                 id
             ],
         )?;
