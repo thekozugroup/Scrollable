@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 93 | Next verification |
+| Area | Preview 94 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1228,3 +1228,9 @@ The downloaded helper matched seven Build 144 CLI receipt projections and five c
 Rust passed 220 tests with three ignored and strict Clippy passed. The independently downloaded 13,804,569-byte ZIP matched SHA-256 `4b98a3795b5dc8675bc16e027ff1e2aaa8d750cefdbfa7303fc6d2e3ce589228`. All seven universal executables passed strict architecture and signature checks. Packaged agent and local replica smoke checks passed. The canonical app occupies 46,872 KiB and all three extensions registered. CleanOS verified removal of checkpoint builds, test vaults, scripts, release copies and the superseded local app. Available space increased by 1,695,560 KiB across cleanup.
 
 **Fixed Build 144 sample 39/52 (75%), native app 24/28 (86%), MCP sample 4/4 (100%), CLI availability 31/31 (100%).** Submission receipt checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 94 Library author filters
+
+[Download Preview 94](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.94). Commit `70b60e8` adds the Author chooser for Library and Smart Spaces. In the foreground native fixture, the alias Ceramicist found Avery Clay and selecting it narrowed four captures to the two authored works. The saved Smart Space reopened with the same results and author chip. Build 144 exposed Author and its search field. The populated reference author comparison remains open. The fixed acceptance sample remains **39/52 (75%)**. [Author filter evidence](docs/qa/smart-spaces.md#author-filter-in-preview-94)
+
+Rust passed 221 tests with three ignored, and strict Clippy passed. The independently downloaded 13,873,592-byte ZIP matched SHA-256 `ed8cabcd36079542fd91b13cb0701f13a90d96c03a198baaa52842d53c457a01`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica smoke tests passed. The release build reported a debug-stripping warning. The canonical app occupies 47,284 KiB and all three extensions registered. CleanOS verified removal of the task build, fixture vault, release copies and superseded bundle. Available space increased by 1,831,428 KiB across the cleanup checks.
