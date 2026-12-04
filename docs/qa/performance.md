@@ -178,3 +178,7 @@ The index rebuild took 0.565 s in Build 144, 0.010 s in Preview 76, and 0.014 s 
 ## Native Yellow search action
 
 The accessibility harness entered `yel`, waited for the Yellow action, clicked it, and waited for the applied chip. Six iterations ran in Build 144 and six in Preview 78, each with an empty Library. Median elapsed time was 342 ms in Build 144 and 509 ms in Preview 78. The timing includes accessibility traversal, automation, and the candidate's scheduled refresh. In a separate Preview 78 run with three PNGs and a text note, waiting for the sole yellow card took 707 ms median. [Native search evidence](smart-spaces.md#named-color-actions)
+
+## Submitted Library text search in Preview 79
+
+For six trials, the accessibility harness timed Return to the applied chip in the empty Build 144 Library at a median of 278 ms. In Preview 79, six trials from Return through the applied chip and two filtered cards took a median of 504 ms. These runs used different Library sizes and completion conditions. They include automation and accessibility polling. [Native search evidence](smart-spaces.md#submitted-library-text-search)
