@@ -190,3 +190,7 @@ Two synthetic Build 144 notes were imported into a disposable Scrollable vault. 
 ## CLI Markdown List and Find in Preview 81
 
 The GitHub-downloaded helper read the same three synthetic notes and returned the same ordered result IDs as Build 144. Markdown List took 13.15 ms in Build 144 and 5.95 ms in Preview 81. Markdown `find ink --words-only` took 15.64 ms and 6.30 ms. Each timing is the median of nine alternating trials after one warm-up per helper. It includes process launch and output. A separate 12,000-note native-vault test of JSON List at limit 20 measured 12.06 ms in Preview 80 and 11.92 ms in Preview 81. [Paired CLI evidence](cli.md#markdown-list-and-find)
+
+## Ranked Find alternatives in Preview 82
+
+In a 12,000-note synthetic Scrollable vault, a JSON Find with a matching type filter took 25.41 ms in Preview 81 and 25.29 ms in the optimized Preview 82 helper. An excluding filter took 6.42 ms in Preview 81 and 32.85 ms in Preview 82. The latter request also counts the matches before filters and renders three ranked samples. Both tests use the median of nine alternating trials and include process launch. [Paired behavior](cli.md#ranked-find-alternatives)

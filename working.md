@@ -6,17 +6,19 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 81 | Next verification |
+| Area | Preview 82 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Verify successful reference handoffs, nonempty Find alternatives, and provenance for native captures |
-| CLI command availability | 31/31 · 100% | Compare structured alternatives, text search across lifecycle states, and remaining ranking differences |
+| MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
+| CLI command availability | 31/31 · 100% | Resolve remaining lifecycle and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
 | Physical iCloud sync | 0/4 · 0% | Initial delivery, offline merges, recovery and account isolation on two Macs |
+
+Prioritize feature implementation and paired acceptance checks until the bulk of the Build 144 work is complete. Use short, targeted regression checks during implementation. Run the broader performance comparison against Build 144 after the remaining major workflows are in place. [Performance evidence](docs/qa/performance.md)
 
 ### After the Build 144 parity milestone
 
@@ -1120,3 +1122,11 @@ The 13,487,123-byte release archive matched the independent GitHub download and 
 The downloaded helper took 5.95 ms for Markdown List and 6.30 ms for Markdown Find. Build 144 took 13.15 ms and 15.64 ms. On 12,000 native notes, the existing indexed List route measured 11.92 ms, compared with 12.06 ms in Preview 80. [Performance](docs/qa/performance.md#cli-markdown-list-and-find-in-preview-81)
 
 The independent 13,508,777-byte release download matched SHA-256 `2199a00c2f3d52a886078a9a1fe70ac7b09b2c01e589cc7bd12cccebc8b8f162`. Seven universal executables passed strict signature and architecture verification. Rust passed 214 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. All three extensions registered at the canonical app, which occupies 45,420 KiB. CleanOS verified removal of the disposable builds, scripts, vaults, archives, and superseded app. Available space increased by 2,466,412 KiB across the cleanup checks. **Fixed sample 39/52 (75%).** E-Means remains scheduled after parity. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 82 ranked Find alternatives
+
+[Download Preview 82](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.82). Commit `94f690f` adds structured `withoutFilters` alternatives to CLI and MCP Find. The downloaded helper matched ten CLI and nine MCP projections against Build 144. The primary page stays empty. Samples preserve the query, vault, lifecycle scope, and Scrollable preference filter. Browse-only count and sample size matched, with different sample ordering. [CLI evidence](docs/qa/cli.md#ranked-find-alternatives) · [MCP evidence](docs/reference-mcp-inventory.md#resurf_find)
+
+The 13,522,267-byte GitHub download matched SHA-256 `b11a096127ebba7c4816d6e19f7c10f466fbc5dfa2b54be38d2906154d6dbcf8`. Seven universal executables passed strict ad-hoc verification. Rust passed 215 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app occupies 45,452 KiB and its three extensions registered. CleanOS verified removal of the disposable builds, vaults, scripts, release files, and superseded local app. Available space increased by 2,046,220 KiB between cleanup checks.
+
+**Fixed sample 39/52 (75%).** The new Find cases fall outside that sample. Prioritize native first-run, capture, and agent handoff implementation and paired verification. Defer broad performance testing until the bulk of feature work is complete. Live widget, signed updater, and physical iCloud checks still need the required signing or devices. E-Means remains scheduled after parity. [Acceptance sample](docs/qa/acceptance.md)
