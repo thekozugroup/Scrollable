@@ -271,13 +271,16 @@ fn attachment_metadata(
     path: &Path,
     budget: &mut u64,
     dimension_budget: &mut u64,
+    kind: &str,
 ) -> Result<Value> {
     let mut file = open_attachment(vault, path)?;
     let size = file.metadata()?.len();
     let mut head = [0u8; 16];
     let n = file.read(&mut head)?;
     let bytes = &head[..n];
-    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    let mime = if kind == scrollable::IMAGE_COLORS_KIND {
+        "application/json"
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.starts_with(b"\xff\xd8\xff") {
         "image/jpeg"
@@ -358,7 +361,8 @@ mod attachment_dimension_tests {
         let mut hash_budget = 0;
         let mut budget = 65536;
         let metadata =
-            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget).unwrap();
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget, "image")
+                .unwrap();
         assert_eq!(metadata["width"], 80);
         assert_eq!(metadata["height"], 40);
         let jpeg = files.join("rotated.jpg");
@@ -371,13 +375,19 @@ mod attachment_dimension_tests {
         ]);
         std::fs::write(&jpeg, encoded).unwrap();
         let mut jpeg_budget = 65536;
-        let metadata =
-            attachment_metadata(vault.path(), &jpeg, &mut hash_budget, &mut jpeg_budget).unwrap();
+        let metadata = attachment_metadata(
+            vault.path(),
+            &jpeg,
+            &mut hash_budget,
+            &mut jpeg_budget,
+            "image",
+        )
+        .unwrap();
         assert_eq!(metadata["width"], 80);
         assert_eq!(metadata["height"], 40);
         let mut budget = 0;
         assert!(
-            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget)
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget, "image")
                 .unwrap()
                 .get("width")
                 .is_none()
@@ -385,7 +395,7 @@ mod attachment_dimension_tests {
         std::fs::write(&png, b"\x89PNG\r\n\x1a\n").unwrap();
         let mut budget = 65536;
         assert!(
-            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget)
+            attachment_metadata(vault.path(), &png, &mut hash_budget, &mut budget, "image")
                 .unwrap()
                 .get("width")
                 .is_none()
@@ -433,6 +443,9 @@ fn read_attachment(
         "ogg" => "audio/ogg",
         "pdf" => "application/pdf",
         "xml" => "application/xml",
+        "json" if capture["attachments"][index]["kind"] == scrollable::IMAGE_COLORS_KIND => {
+            "application/json"
+        }
         _ => "application/octet-stream",
     };
     if mime == "application/octet-stream" && !bytes.contains(&0) {
@@ -725,7 +738,9 @@ fn format_agent_capture(capture: &Value) -> String {
         .into_iter()
         .flatten()
         .enumerate()
-        .filter(|(_, item)| item["kind"] != scrollable::PDF_THUMBNAIL_KIND);
+        .filter(|(_, item)| {
+            !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
+        });
     let mut heading = false;
     for (index, item) in attachments {
         if !heading {
@@ -1143,7 +1158,7 @@ fn handle(
                                         }
                                         item["uri"] = json!(uri);
                                         if let Some(path) = item["path"].as_str() {
-                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget, &mut dimension_budget) {
+                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget, &mut dimension_budget, item["kind"].as_str().unwrap_or_default()) {
                                                 for (key, value) in metadata.as_object().unwrap() {
                                                     item[key] = value.clone();
                                                 }
@@ -1153,7 +1168,12 @@ fn handle(
                                 }
                                 let mut files: Vec<Value> = capture["attachments"].as_array().into_iter().flatten()
                                     .enumerate().map(|(index, item)| {
-                                        let mut file = json!({"id":format!("attachment_{index}"),"kind":if item["kind"] == scrollable::PDF_THUMBNAIL_KIND { "thumbnail" } else { "original" },"uri":item["uri"]});
+                                        let kind = match item["kind"].as_str() {
+                                            Some(scrollable::PDF_THUMBNAIL_KIND) => "thumbnail",
+                                            Some(scrollable::IMAGE_COLORS_KIND) => "colors",
+                                            _ => "original",
+                                        };
+                                        let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});
                                         for key in ["sizeBytes", "mimeType", "checksum", "width", "height"] {
                                             if let Some(value) = item.get(key) { file[key] = value.clone(); }
                                         }

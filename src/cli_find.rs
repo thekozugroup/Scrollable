@@ -190,7 +190,9 @@ pub(super) fn summary(store: &Store, dates: &SourceDates, mut capture: Value) ->
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|item| item["kind"] != scrollable::PDF_THUMBNAIL_KIND)
+        .filter(|item| {
+            !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
+        })
         .count();
     let author_ids = dates.author_ids(id)?;
     let fields = capture.as_object_mut().context("capture object")?;
@@ -254,7 +256,9 @@ fn files(capture: &Value) -> Vec<Value> {
         .into_iter()
         .flatten()
         .enumerate()
-        .filter(|(_, item)| item["kind"] != scrollable::PDF_THUMBNAIL_KIND)
+        .filter(|(_, item)| {
+            !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
+        })
         .map(|(index, item)| {
             let mut file = item.clone();
             file["id"] = json!(index.to_string());

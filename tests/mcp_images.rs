@@ -291,3 +291,97 @@ fn packaged_preview_protocol_handles_mixed_results_limits_and_confinement() -> R
     assert_eq!(invalid["result"]["isError"], false);
     Ok(())
 }
+
+#[test]
+fn imported_resurf_palette_is_readable_and_survives_replication() -> Result<()> {
+    use sha2::{Digest, Sha256};
+
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("resurf");
+    let directory = source.join("Library/2026/12/cap_Colors");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(directory.join("files"))?;
+    fs::create_dir_all(&shared)?;
+    fs::write(
+        shared.join("vault.json"),
+        br#"{"schemaVersion":1,"vaultId":"vault_QA","app":{"minimumSupportedVersion":"2.0.0"}}"#,
+    )?;
+    let palette_path = directory.join("files/colors.json");
+    let palette =
+        br#"[{"red":142,"green":101,"blue":168,"coverage":0.5,"population":300,"kind":"muted"}]"#;
+    fs::write(directory.join("files/original.png"), PNG)?;
+    fs::write(&palette_path, palette)?;
+    fs::write(
+        directory.join("capture.json"),
+        serde_json::to_vec(&json!({
+            "schemaVersion":1,"id":"cap_Colors","type":"image","title":"Copper image",
+            "createdAt":"2026-12-03T20:50:37.585Z","state":{},"organization":{},"content":{},
+            "files":[
+                {"kind":"original","path":"files/original.png","sizeBytes":PNG.len(),
+                 "checksum":format!("sha256:{:x}", Sha256::digest(PNG))},
+                {"kind":"colors","path":"files/colors.json","sizeBytes":palette.len()}
+            ]
+        }))?,
+    )?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let exchange = root.path().join("exchange");
+    fs::create_dir(&exchange)?;
+    let replica = root.path().join("replica");
+    store.call("sync", &json!({"path":exchange}))?;
+    Store::open(&replica)?.call("sync", &json!({"path":exchange}))?;
+    let helper = Path::new(env!("CARGO_BIN_EXE_scrollable"));
+    for copy in [&vault, &backup, &replica] {
+        let response = call(
+            helper,
+            copy,
+            "scrollable_get",
+            json!({"ids":["cap_Colors"]}),
+        )?;
+        let capture = &response["result"]["structuredContent"]["data"]["items"][0]["capture"];
+        assert_eq!(capture["fileCount"], 2);
+        assert_eq!(capture["files"][0]["kind"], "original");
+        let colors = &capture["files"][1];
+        assert_eq!(colors["kind"], "colors");
+        assert_eq!(colors["mimeType"], "application/json");
+        assert_eq!(colors["sizeBytes"], palette.len());
+        assert_eq!(
+            colors["checksum"],
+            format!("sha256:{:x}", Sha256::digest(palette))
+        );
+        let read = call(
+            helper,
+            copy,
+            "scrollable_read",
+            json!({"uri":colors["uri"],"size":0}),
+        )?;
+        let resource = &read["result"]["content"][0]["resource"];
+        assert_eq!(resource["mimeType"], "application/json");
+        assert_eq!(
+            resource["blob"],
+            "W3sicmVkIjoxNDIsImdyZWVuIjoxMDEsImJsdWUiOjE2OCwiY292ZXJhZ2UiOjAuNSwicG9wdWxhdGlvbiI6MzAwLCJraW5kIjoibXV0ZWQifV0="
+        );
+    }
+
+    let csv = root.path().join("csv");
+    assert_eq!(
+        store.call("csv_export", &json!({"path":csv}))?["exported"],
+        1
+    );
+    assert_eq!(fs::read(csv.join("assets/1.png"))?, PNG);
+    let update = store.call("update", &json!({"id":"cap_Colors","title":"Edited"}))?;
+    assert_eq!(update["attachments"].as_array().unwrap().len(), 2);
+    let mut changed = palette.to_vec();
+    let red = changed.iter_mut().find(|byte| **byte == b'4').unwrap();
+    *red = b'5';
+    fs::write(&palette_path, changed)?;
+    assert_eq!(store.call("resurf_import", &args)?["invalid"], 1);
+    assert_eq!(store.call("read", &json!({"id":"cap_Colors"}))?, update);
+    Ok(())
+}

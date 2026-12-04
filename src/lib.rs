@@ -39,6 +39,11 @@ mod agent_write;
 mod annotations;
 mod attachments;
 pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
+pub const IMAGE_COLORS_KIND: &str = "image_colors";
+
+pub fn is_derived_attachment(kind: &str) -> bool {
+    matches!(kind, PDF_THUMBNAIL_KIND | IMAGE_COLORS_KIND)
+}
 mod authors;
 mod backup;
 mod handoffs;
@@ -132,7 +137,7 @@ impl Capture {
     fn original_attachments(&self) -> impl Iterator<Item = &attachments::Attachment> {
         self.attachments
             .iter()
-            .filter(|file| file.kind != PDF_THUMBNAIL_KIND)
+            .filter(|file| !is_derived_attachment(&file.kind))
     }
 }
 
@@ -872,8 +877,8 @@ impl Store {
             for item in supplied {
                 attachments::validate_kind(&item.kind)?;
                 ensure!(
-                    item.kind != PDF_THUMBNAIL_KIND,
-                    "PDF thumbnail is a reserved attachment role"
+                    !is_derived_attachment(&item.kind),
+                    "derived attachment role is reserved"
                 );
                 ensure!(
                     item.kind != note_inline_image::KIND,

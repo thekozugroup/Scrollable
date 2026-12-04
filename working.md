@@ -588,3 +588,7 @@ The downloaded helper passed packaged MCP and replica suites. The native media f
 The native Preview 29 updater found and downloaded Preview 30. Finder and Apple Archive Utility preserved quarantine. Finder started the extracted process, but a usable Library window was never observed, and Gatekeeper assessment rejected the app. No security settings were changed. Build 144 Settings lists Quick Capture, Screenshot and Voice shortcuts, but no dedicated Color shortcut. The app-targeted Quick Capture key did not open its global panel. [Updater QA](docs/qa/updates.md#preview-29-to-preview-30-native-download-and-launch)
 
 The canonical app and all three registered extensions are under `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (38,456 KiB allocated). CleanOS verified removal of the Preview 31 build and QA tree, measured at 1,061,156 KiB before cleanup.
+
+## Imported image color palettes
+
+Rust now keeps the bounded color JSON from new native imports in the vault and exposes it to agents through MCP Get and Read. In the paired synthetic backup, all six palettes matched build 144 on JSON MIME type, reported size and original bytes. The test covers backup, local replicas, unchanged retry, changed-source rejection and CSV's original image. Existing imports keep their prior captured data. The full Rust suite passed 174 tests with three opt-in tests ignored. Strict Clippy passed. **38/52 fixed checks pass (73%)**. [Palette QA](docs/qa/mcp-attachment-metadata.md#imported-image-palettes)

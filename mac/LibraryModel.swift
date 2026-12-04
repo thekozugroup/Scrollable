@@ -6,7 +6,7 @@ struct PostAttachment: Codable, Equatable {
     let kind: String
     var original_filename: String?
 
-    var isOriginal: Bool { kind != "pdf_thumbnail" }
+    var isOriginal: Bool { kind != "pdf_thumbnail" && kind != "image_colors" }
 
     var fileURL: URL? {
         guard path.hasPrefix("/") else { return nil }

@@ -9,6 +9,7 @@ use std::path::Component;
 
 const MAX_JSON: u64 = 16 * 1024 * 1024;
 const MAX_THUMBNAIL: u64 = 8 * 1024 * 1024;
+const MAX_COLORS: u64 = 16 * 1024;
 const MAX_NOTE: u64 = 32 * 1024 * 1024;
 
 type Fields = Map<String, Value>;
@@ -23,6 +24,7 @@ struct Record {
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
     thumbnail: Option<(Vec<u8>, String)>,
+    colors: Option<(Vec<u8>, String)>,
     legacy_fingerprint: String,
     fingerprint: String,
     source_dates: String,
@@ -124,27 +126,27 @@ impl Store {
             );
         }
         let mut files = Vec::new();
-        if let Some((bytes, _)) = &record.thumbnail {
-            let mut thumbnail = tempfile::Builder::new()
-                .suffix(".png")
+        for (sidecar, role, suffix, name) in [
+            (&record.thumbnail, PDF_THUMBNAIL_KIND, ".png", "thumb.png"),
+            (&record.colors, IMAGE_COLORS_KIND, ".json", "colors.json"),
+        ] {
+            let Some((bytes, _)) = sidecar else { continue };
+            let mut file = tempfile::Builder::new()
+                .suffix(suffix)
                 .tempfile_in(&self.files)?;
-            std::io::Write::write_all(thumbnail.as_file_mut(), bytes)?;
-            thumbnail.as_file().sync_all()?;
+            std::io::Write::write_all(file.as_file_mut(), bytes)?;
+            file.as_file().sync_all()?;
             File::open(&self.files)?.sync_all()?;
             files.push((
-                "pdf".to_owned(),
+                required(record.fields.as_object().context("capture fields")?, "kind")?.to_owned(),
                 attachment
                     .take()
-                    .context("PDF thumbnail requires an original")?,
+                    .context("derived file requires an original")?,
                 record.fields["original_filename"]
                     .as_str()
                     .map(str::to_owned),
             ));
-            files.push((
-                PDF_THUMBNAIL_KIND.to_owned(),
-                thumbnail,
-                Some("thumb.png".to_owned()),
-            ));
+            files.push((role.to_owned(), file, Some(name.to_owned())));
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         if check_identity(&tx, vault, &record)? {
@@ -340,6 +342,7 @@ fn parse_record(
     let mut asset_hash = None;
     let mut original_filename = None;
     let mut thumbnail = None;
+    let mut colors = None;
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -367,10 +370,30 @@ fn parse_record(
                 verify_file(record, &resolved, &hash)?;
             }
             thumbnail = Some((bytes, hash));
+        } else if (kind, role, path) == ("image", "colors", "files/colors.json") {
+            let mut bytes = Vec::new();
+            super::replica::regular_file(&resolved)?
+                .take(MAX_COLORS + 1)
+                .read_to_end(&mut bytes)?;
+            ensure!(
+                bytes.len() as u64 <= MAX_COLORS,
+                "image colors file is too large"
+            );
+            let value: Value =
+                serde_json::from_slice(&bytes).context("invalid image colors JSON")?;
+            ensure!(value.is_array(), "image colors must be an array");
+            let hash = format!("{:x}", Sha256::digest(&bytes));
+            ensure!(
+                record["sizeBytes"].as_u64() == Some(bytes.len() as u64),
+                "image colors size mismatch"
+            );
+            if !record["checksum"].is_null() {
+                verify_file(record, &resolved, &hash)?;
+            }
+            colors = Some((bytes, hash));
         } else if matches!(
             (kind, role, path),
-            ("image", "colors", "files/colors.json")
-                | ("image", "ocr", "files/ocr.txt")
+            ("image", "ocr", "files/ocr.txt")
                 | ("pdf", "extractedText", "files/extracted-text.txt")
         ) {
             // Build 144 lists these regenerable sidecars without requiring a checksum.
@@ -505,7 +528,7 @@ fn parse_record(
     }
     let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
     let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
-    let fingerprint = if let Some((_, hash)) = &thumbnail {
+    let fingerprint = if let Some((_, hash)) = thumbnail.as_ref().or(colors.as_ref()) {
         format!(
             "{:x}",
             Sha256::digest(serde_json::to_vec(&(&legacy_fingerprint, hash))?)
@@ -529,6 +552,7 @@ fn parse_record(
         comments,
         source_dates,
         thumbnail,
+        colors,
         legacy_fingerprint,
         fingerprint,
     })
