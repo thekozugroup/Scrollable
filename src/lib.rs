@@ -47,6 +47,7 @@ mod organization;
 mod reader_articles;
 mod replica;
 mod resurf_import;
+mod social_post;
 mod stacks;
 mod submissions;
 pub use submissions::LocalSubmission;
@@ -346,6 +347,7 @@ impl Store {
             "read" => serde_json::to_value(self.read(&self.db, required(args, "id")?)?)
                 .map_err(Into::into),
             "submit_once" => self.submit_once(args),
+            "save_social_post" => self.save_social_post(args),
             "save_or_organize_link" => self.save_or_organize_link(args),
             "save_voice" => {
                 let capture = self.write("save", args)?;
