@@ -10,7 +10,7 @@ Development Mac with Apple silicon and macOS 27.2. Resurf 2.16.0 build 144 and S
 | Get one note with content | 14.56 | 16.40 | 5.96 | 6.69 |
 | List a page of two captures | 12.69 | 13.89 | 5.95 | 6.81 |
 
-These measurements include process startup and the products’ different result envelopes. They cover a warm-filesystem, two-item CLI workload. Large-vault timings, native interaction latency, and sustained MCP latency need separate paired fixtures.
+These measurements include process startup and the products’ different result envelopes. They cover a warm-filesystem, two-item CLI workload. Large-vault timings and native interaction latency need separate paired fixtures.
 
 ## Persistent MCP baseline on December 4, 2026
 

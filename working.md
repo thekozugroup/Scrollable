@@ -6,12 +6,12 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 58 | Next verification |
+| Area | Preview 59 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Close remaining response and handoff differences |
-| CLI command availability | 26/31 · 84% | Open, capture open, reveal, installer and completions |
+| CLI command availability | 29/31 · 94% | CLI installer and shell completions |
 | Retrieval | 3/4 · 75% | Resolve the remaining meaning-search corpus mismatch |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
@@ -908,3 +908,11 @@ The 12,646,280-byte archive matched an independent download and the GitHub SHA-2
 The 12,674,454-byte archive matched an independent download and GitHub's SHA-256 `9ae0e31b442d22d3203445e6b78530dc01351285bdf01ef659ddc9625946a663`. Seven universal executables, packaged vault identity, MCP, and local replicas passed. The suite passed 197 Rust tests with three ignored. The final CLI suite and strict Clippy passed. All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (42,876 KiB allocated). CleanOS verified removal of the build, superseded app, reference and candidate test vaults, archives and scratch directory.
 
 **39/52 fixed checks pass (75%).** Vault identity closes a CLI gap outside the fixed sample. Build 144’s `capture open` and `capture reveal` both return `interaction_required` in non-interactive mode without `--allow-ui`. With `--allow-ui`, a missing capture returns `not_found`. Scrollable’s existing app URL still uses the active vault, so the CLI needs a vault-bound delivery path and a two-vault native comparison. [Acceptance sample](docs/qa/acceptance.md) · [Reference CLI inventory](docs/reference-cli-inventory.md)
+
+## Preview 59 vault-aware open, reveal, and performance baseline
+
+[Download Preview 59](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.59). Commits `e097865` and `18bc509` add CLI open and reveal and bind reader delivery to the bundled app and selected database. The native reader opened the correct title and body from the second library when both contained the same capture ID. Dismissing it returned to the original library. Finder selected the managed primary file and its bytes matched. Scrollable uses the shared attachments directory for folder reveal. Rust Anything matched 4/4 projected open and reveal errors against Build 144. [CLI QA](docs/qa/cli.md#capture-open-and-reveal)
+
+The 12,735,735-byte archive matched an independent download and GitHub SHA-256 `cfa23c4c0bfe53652d813d5586f896027e116584a86f504576b8cc6129a750ee`. All seven universal executables, packaged MCP and local replicas passed. Rust passed 198 tests with three ignored, and final strict Clippy passed. All three extensions registered from `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` (43,104 KiB allocated). CleanOS verified removal of the temporary apps, test libraries, replay tool, release archives and build scratch.
+
+**39/52 fixed checks pass (75%). CLI availability is 29/31 (94%).** On the two-item performance baseline, Scrollable Preview 58 median CLI word search took 6.27 ms against 17.79 ms in Build 144. Persistent MCP Find took 0.30 ms against 3.38 ms. Larger libraries and screen responsiveness remain unmeasured. [Performance](docs/qa/performance.md) · [Acceptance sample](docs/qa/acceptance.md)
