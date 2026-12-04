@@ -849,10 +849,18 @@ impl Store {
             "cli_updated_asc" => "(SELECT updated_at FROM capture_history WHERE capture_id = c.id) ASC, c.id ASC",
             "cli_opened" => "(SELECT opened_at FROM capture_history WHERE capture_id = c.id) DESC NULLS LAST, c.id ASC",
             "cli_opened_asc" => "(SELECT opened_at FROM capture_history WHERE capture_id = c.id) ASC NULLS FIRST, c.id ASC",
-            "cli_created" => concat!("c.created_at DESC, ",
-                "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) DESC, c.seq DESC"),
-            "cli_created_asc" => concat!("c.created_at ASC, ",
-                "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) ASC, c.seq ASC"),
+            "cli_created" | "cli_created_asc" => {
+                let ascending = sort == "cli_created_asc";
+                let has_imports = self.db.query_row("SELECT EXISTS(SELECT 1 FROM resurf_imports)", [], |row| row.get::<_, bool>(0))?;
+                match (ascending, has_imports) {
+                    (false, false) => "c.created_at DESC, c.seq DESC",
+                    (true, false) => "c.created_at ASC, c.seq ASC",
+                    (false, true) => concat!("c.created_at DESC, ",
+                        "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) DESC, c.seq DESC"),
+                    (true, true) => concat!("c.created_at ASC, ",
+                        "coalesce((SELECT unixepoch(json_extract(source_dates,'$.createdAt'),'subsec') FROM resurf_imports WHERE capture_id = c.id), c.created_at) ASC, c.seq ASC"),
+                }
+            }
             "oldest" => "c.created_at ASC, c.seq ASC",
             "title" => "c.title COLLATE NOCASE ASC, c.seq ASC",
             "title_desc" => "c.title COLLATE NOCASE DESC, c.seq ASC",
