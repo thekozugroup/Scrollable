@@ -1,11 +1,13 @@
-import Foundation
-import AVFoundation
+import AppKit
+import AVKit
+import SwiftUI
 import CoreVideo
 
 @main
 struct MovieResumeFixture {
     @MainActor static func main() async throws {
-        precondition(CommandLine.arguments.count == 2)
+        precondition(CommandLine.arguments.count == 3)
+        precondition(NSApplication.shared.setActivationPolicy(.prohibited))
         let movie = URL(fileURLWithPath: CommandLine.arguments[1])
         let writer = try AVAssetWriter(outputURL: movie, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
@@ -30,34 +32,143 @@ struct MovieResumeFixture {
         precondition(duration >= 15 && duration <= 25)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         precondition(!tracks.isEmpty)
-        let playback = MediaPlayback(file: movie, autoplay: true)
-        let player = playback.player
-        precondition(player.rate > 0 || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
-        for _ in 0..<100 where player.currentItem?.status != .readyToPlay {
-            try await Task.sleep(nanoseconds: 50_000_000)
+        let vault = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+        let model = LibraryModel()
+        precondition(model.vault.standardizedFileURL == vault.standardizedFileURL)
+        let saved = try await VaultRPC.call("save", [
+            "title": "Synthetic movie", "kind": "video", "file": movie.path
+        ], vault: vault)
+        let capture = try JSONDecoder().decode(Capture.self, from: saved)
+        let listed = try await VaultRPC.call("list", [:], vault: vault)
+        model.items = try JSONDecoder().decode([Capture].self, from: listed)
+        precondition(model.items.map(\.id) == [capture.id])
+
+        let window = NSPanel(
+            contentRect: NSRect(x: -3000, y: -3000, width: 720, height: 520),
+            styleMask: [.titled, .closable, .nonactivatingPanel],
+            backing: .buffered, defer: false
+        )
+        precondition(!window.isVisible && !window.isKeyWindow)
+        defer { window.contentView = nil; window.close() }
+
+        let state = ReaderState()
+        let host = NSHostingView(rootView: ReaderFixtureView(state: state, model: model, item: capture))
+        window.contentView = host
+        state.open = true
+        let initial = try await mountedPlayer(in: host)
+        precondition(initial.player.currentTime().seconds < 1)
+        try await wait("initial playback") {
+            initial.player.timeControlStatus == .playing && initial.player.currentTime().seconds > 0.1
         }
-        precondition(player.currentItem?.status == .readyToPlay)
-        let ok = await player.seek(to: CMTime(seconds: 5, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        precondition(ok)
-        player.pause()
+        if let pause = control("Pause", in: initial.view), pause.accessibilityPerformPress() {
+            print("pause via AVKit accessibility action")
+        } else {
+            initial.player.pause()
+            print("pause via mounted AVPlayer API")
+        }
+        try await wait("paused playback") { initial.player.timeControlStatus == .paused }
+        let atFive = await initial.player.seek(to: CMTime(seconds: 5, preferredTimescale: 600),
+                                               toleranceBefore: .zero, toleranceAfter: .zero)
+        precondition(atFive && abs(initial.player.currentTime().seconds - 5) < 0.1)
+        if let forward = control("Forward 10 seconds", in: host), forward.accessibilityPerformPress() {
+            print("skip via SwiftUI accessibility action")
+        } else {
+            let sought = await initial.player.seek(to: CMTime(seconds: 15, preferredTimescale: 600),
+                                                   toleranceBefore: .zero, toleranceAfter: .zero)
+            precondition(sought)
+            print("skip via mounted AVPlayer API")
+        }
+        try await wait("paused at 15 seconds") {
+            abs(initial.player.currentTime().seconds - 15) < 0.2 && initial.player.rate == 0
+        }
+        precondition(initial.player.timeControlStatus == .paused)
+        print("first reader paused at \(initial.player.currentTime().seconds) seconds")
+
+        state.open = false
+        try await wait("reader unmounted") {
+            host.layoutSubtreeIfNeeded()
+            return playerView(in: host) == nil && initial.view.player == nil && initial.player.rate == 0
+        }
+        precondition(!window.isVisible && !window.isKeyWindow)
+        state.open = true
+        let reopened = try await mountedPlayer(in: host)
+        precondition(reopened.view !== initial.view && reopened.player !== initial.player)
+        let reopenedStart = reopened.player.currentTime().seconds
+        precondition(reopenedStart >= 0 && reopenedStart < 0.5)
+        try await wait("reopened autoplay") {
+            reopened.player.timeControlStatus == .playing && reopened.player.currentTime().seconds > reopenedStart + 0.1
+        }
+        precondition(!window.isVisible && !window.isKeyWindow)
+        print("reopened reader started at \(reopenedStart) seconds and advanced to \(reopened.player.currentTime().seconds) while playing")
+        state.open = false
+        try await wait("reopened reader unmounted") {
+            host.layoutSubtreeIfNeeded()
+            return playerView(in: host) == nil && reopened.view.player == nil && reopened.player.rate == 0
+        }
+
+        // Preserve the direct skip and clamp checks when hidden-window actions are unavailable.
+        let playback = MediaPlayback(file: movie, autoplay: false)
+        try await wait("skip fixture ready") { playback.player.currentItem?.status == .readyToPlay }
+        let atFiveForSkip = await playback.player.seek(to: CMTime(seconds: 5, preferredTimescale: 600),
+                                                     toleranceBefore: .zero, toleranceAfter: .zero)
+        precondition(atFiveForSkip)
         playback.skip(10)
-        try await Task.sleep(nanoseconds: 300_000_000)
-        precondition(abs(player.currentTime().seconds - 15) < 0.2 && player.rate == 0)
-        playback.skip(-15)
-        try await Task.sleep(nanoseconds: 300_000_000)
-        precondition(player.currentTime().seconds < 0.2 && player.rate == 0)
-        playback.skip(-15)
-        try await Task.sleep(nanoseconds: 300_000_000)
-        precondition(player.currentTime().seconds < 0.2)
+        try await wait("ten-second skip") { abs(playback.player.currentTime().seconds - 15) < 0.2 }
+        precondition(playback.player.rate == 0)
+        playback.skip(-100)
+        try await wait("clamp to start") { playback.player.currentTime().seconds < 0.2 }
         playback.skip(100)
-        try await Task.sleep(nanoseconds: 300_000_000)
-        precondition(abs(player.currentTime().seconds - duration) < 0.2)
-        let reopened = MediaPlayback(file: movie, autoplay: true)
-        let fresh = reopened.player
-        precondition(fresh.currentTime().seconds < 0.2)
-        precondition(fresh.rate > 0 || fresh.timeControlStatus == .waitingToPlayAtSpecifiedRate)
-        let formatted = MediaPlayback.time(65)
-        precondition(formatted == "1:05")
-        print("movie autoplay, paused skips, bounds and fresh reopen passed")
+        try await wait("clamp to end") { abs(playback.player.currentTime().seconds - duration) < 0.2 }
+        precondition(MediaPlayback.time(65) == "1:05")
+    }
+
+    @MainActor private static func mountedPlayer(in host: NSView) async throws -> (view: AVPlayerView, player: AVPlayer) {
+        try await wait("AVKit view mounted") {
+            host.layoutSubtreeIfNeeded()
+            return playerView(in: host)?.player != nil
+        }
+        let view = playerView(in: host)!
+        return (view, view.player!)
+    }
+
+    private static func playerView(in view: NSView) -> AVPlayerView? {
+        (view as? AVPlayerView) ?? view.subviews.lazy.compactMap { playerView(in: $0) }.first
+    }
+
+    @MainActor private static func control(
+        _ title: String, in element: Any, depth: Int = 0
+    ) -> (any NSAccessibilityProtocol)? {
+        guard depth < 32, let ax = element as? any NSAccessibilityProtocol else { return nil }
+        if ax.accessibilityLabel() == title { return ax }
+        return ax.accessibilityChildren()?.lazy.compactMap {
+            control(title, in: $0, depth: depth + 1)
+        }.first
+    }
+
+    @MainActor private static func wait(_ label: String, until predicate: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !predicate() {
+            guard ContinuousClock.now < deadline else { throw LibraryFailure("Timed out: \(label)") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+@MainActor
+private final class ReaderState: ObservableObject {
+    @Published var open = false
+}
+
+private struct ReaderFixtureView: View {
+    @ObservedObject var state: ReaderState
+    let model: LibraryModel
+    let item: Capture
+
+    var body: some View {
+        if state.open {
+            CaptureReader(item: item).environmentObject(model)
+        } else {
+            Color.clear
+        }
     }
 }
