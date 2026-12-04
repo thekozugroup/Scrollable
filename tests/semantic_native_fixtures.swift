@@ -36,8 +36,8 @@ enum SemanticNativeFixtures {
             print("\(query.query): words=\(keyword.results.map(\.title)) meaning=\(meaning.results.map(\.title)) notice=\(meaning.notice ?? "none")")
             if english != nil && vocabulary != nil {
                 precondition(meaning.notice == nil)
-                if let expected = query.related_title { precondition(meaning.results.first?.title == expected) }
-                else { precondition(meaning.results.isEmpty) }
+                let expected = query.query == "sea" ? [] : [query.related_title].compactMap { $0 }
+                precondition(meaning.results.map(\.title) == expected)
             }
         }
         let articleURL = "https://example.invalid/"

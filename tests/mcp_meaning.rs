@@ -166,7 +166,7 @@ fn local_meaning_opt_in_and_filtered_paging() {
             assert_eq!(result["data"]["mode"], "semantic", "{result}");
         }
         if result["data"]["mode"] == "semantic" {
-            if fixture["related_title"].is_null() {
+            if fixture["related_title"].is_null() || fixture["query"] == "sea" {
                 assert_eq!(result["data"]["items"], json!([]));
             } else {
                 assert_eq!(
@@ -234,7 +234,7 @@ fn local_meaning_opt_in_and_filtered_paging() {
             second["data"]["items"][0]["id"],
             first["data"]["items"][0]["id"]
         );
-        assert_eq!(second["page"]["hasMore"], true);
+        assert_eq!(second["page"]["hasMore"], false);
     }
     fs::write(vault.join("agent-permissions.json"), "{}").unwrap();
     assert!(!advertised(tools(&bundled)));

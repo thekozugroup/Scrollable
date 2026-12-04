@@ -93,3 +93,25 @@ The production candidate ranker was fed the same six records with an isolated ca
 The packaged Preview 31 meaning helper replayed the six recovered Markdown bodies after their hashes were verified. The six single-word results reproduced the earlier measurements, including the two results for `bike`. Five additional phrase probes each returned all six notes. Forest paths, Railway commute and Kitchen notebook ranked first for `forest walk`, `train journey` and `tomato cooking`, respectively. Night astronomy ranked first for both `bike repair` and the negative control `volcanic eruption`. This is candidate-only evidence of low selectivity in the positive-score cutoff for this corpus.
 
 A new paired run needs the same verified title fields and body hashes in the reference index. Run these 11 queries in both apps with Words Only and meaning search enabled. Record ordered hits and meaning attribution. Keep the reference threshold at its observed 0.75. Compare the candidate's word and sentence scores after collecting the paired results. No ranking change or acceptance credit follows from the candidate-only run.
+
+### Build 144 live rerun with six complete notes
+
+Build 144 read six synthetic notes with EmbeddingGemma 2 and a threshold of 0.75. Each note had an empty title field and stored its label as the first Markdown line. A disposable native backup provided the exact six active note bodies through the public CLI. All six had a trailing newline. The copied vault returned `not_ready` for semantic CLI search, so the enabled reference observations come from the live Library. Words Only was measured against the backup. Its two hits were Harbor crossing for `ocean` and Careful repair for `bicycle`.
+
+| Query | Build 144 Library | Scrollable before change, top result and count | Scrollable updated ranker |
+| --- | --- | --- | --- |
+| `sea` | None | Harbor crossing (1) | None |
+| `bike` | Careful repair, by meaning | Careful repair (3) | Careful repair |
+| `woodland` | One meaning result | Forest paths (1) | Forest paths |
+| `volcano` | None | None | None |
+| `ocean` | Harbor crossing | Harbor crossing (1) | Harbor crossing |
+| `bicycle` | Careful repair | Careful repair (1) | Careful repair |
+| `forest walk` | Forest paths, by meaning | Forest paths (6) | Forest paths |
+| `train journey` | Railway commute, by meaning | Railway commute (6) | Railway commute |
+| `tomato cooking` | Kitchen notebook, by meaning | Kitchen notebook (6) | Kitchen notebook |
+| `bike repair` | Careful repair, by meaning | Careful repair (6) | Careful repair |
+| `volcanic eruption` | None | Night astronomy (6) | None |
+
+Scrollable applies a minimum score to Apple word embeddings. It also requires a stronger Apple sentence score, or supporting word evidence for a borderline sentence score. The cutoffs were measured on this English corpus. The updated Swift helper agreed with all eleven reference result counts on the exact stored bytes. Ten query outputs were checked for both count and result identity, including the three empty results. The earlier six-note oracle used different, incomplete bodies and is still tracked above. The reference model, non-English behavior and large-library recall require separate verification.
+
+After the check, the downloaded reference model was removed, **Use in library search** was restored to off, and the synthetic captures were moved to recoverable Trash. The reference Library showed zero active captures.

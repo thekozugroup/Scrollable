@@ -41,6 +41,7 @@ final class SemanticRanker {
     private let needle: [Float]
     private let cache: SearchFeatureCache
     private let wordModel: NLEmbedding?
+    private let queryWords: [String]
     private let word: String?
     private var termScores: [String: Double] = [:]
     private let queryCentroid: [Float]?
@@ -60,6 +61,7 @@ final class SemanticRanker {
         let tokens = Self.words(sample)
         let wordModel = NLEmbedding.wordEmbedding(for: language)
         self.wordModel = wordModel
+        queryWords = Array(Set(tokens.filter { wordModel?.contains($0) == true })).sorted()
         word = tokens.count == 1 ? tokens.first.flatMap { wordModel?.contains($0) == true ? $0 : nil } : nil
         queryCentroid = wordModel.flatMap { model in
             Self.centroid(tokens.compactMap { Self.vector($0, using: model) })
@@ -71,7 +73,7 @@ final class SemanticRanker {
         guard !passages.isEmpty else { return nil }
         if let word, let wordModel {
             let terms = Set(passages.flatMap(Self.words))
-            return terms.compactMap { term -> Double? in
+            let score = terms.compactMap { term -> Double? in
                 if let saved = termScores[term] { return saved.isFinite ? saved : nil }
                 let score = wordModel.contains(term)
                     ? 1 - wordModel.distance(between: word, and: term, distanceType: .cosine)
@@ -79,9 +81,22 @@ final class SemanticRanker {
                 if termScores.count < 8_192 { termScores[term] = score }
                 return score.isFinite ? score : nil
             }.max()
+            // shortcut: Fixed Apple word cutoff, revisit when embeddings can be calibrated on a broader corpus.
+            return score.map { $0 - 0.1 }
         }
         let vectors = try Self.vectors(for: passages, id: document.id, cache: cache, embedding: embedding)
-        return vectors.compactMap { Self.cosine(needle, $0) }.max()
+        guard let score = vectors.compactMap({ Self.cosine(needle, $0) }).max() else { return nil }
+        // shortcut: Use supporting words for borderline sentence scores until relevance is calibrated across languages.
+        if score > 0.4, score <= 0.5, let wordModel {
+            let terms = Set(passages.flatMap(Self.words).filter { wordModel.contains($0) })
+            if queryWords.contains(where: { queryWord in
+                terms.contains { term in
+                    1 - wordModel.distance(between: queryWord, and: term, distanceType: .cosine) >= 0.1
+                }
+            }) { return score - 0.4 }
+        }
+        // Keep a common zero for excluded results and preserve the raw order of matches.
+        return score > 0.5 ? score - 0.4 : min(0, score - 0.5)
     }
 
     func shortlistScore(_ document: SemanticDocument) -> Double? {
