@@ -111,3 +111,7 @@ Three persistent MCP helpers each opened the same imported link. Five warm-ups p
 | Preview 68 | 0.44 ms | 0.55 ms | 21,461 |
 
 The earlier build omitted the saved reader sections on this trashed link. The measurement covers one capture and includes the JSON-RPC exchange. [Capture comparison](agent-handoffs.md#capture-and-selection-media-context-in-preview-68)
+
+## Warm reopen of a saved image Smart Space
+
+Build 144 and Scrollable Preview 72 reopened the saved **Like this** Smart Space in a three-image library on the same Mac. One end-to-end observation for each app ran from the automated sidebar click through receipt of its accessibility snapshot. Build 144 took 500 ms and Preview 72 took 651 ms. Both snapshots contained the same two results in the same order. These timings include input and accessibility overhead. A repeated native latency benchmark and isolated ranking times remain open. [Fixture and results](similar-inspector.md#image-ranks-and-saved-like-this-filters)
