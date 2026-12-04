@@ -115,3 +115,15 @@ The earlier build omitted the saved reader sections on this trashed link. The me
 ## Warm reopen of a saved image Smart Space
 
 Build 144 and Scrollable Preview 72 reopened the saved **Like this** Smart Space in a three-image library on the same Mac. One end-to-end observation for each app ran from the automated sidebar click through receipt of its accessibility snapshot. Build 144 took 500 ms and Preview 72 took 651 ms. Both snapshots contained the same two results in the same order. These timings include input and accessibility overhead. A repeated native latency benchmark and isolated ranking times remain open. [Fixture and results](similar-inspector.md#image-ranks-and-saved-like-this-filters)
+
+## Find excerpts in Preview 73
+
+One lexical query returned one note from each disposable 15-note vault. Each product used a persistent stdio MCP process. The test alternated the starting product, ran five warm-ups and 30 measurements per mode, and timed JSON-RPC serialization through response parsing. A release-mode universal app build was running concurrently. Times are milliseconds. The p95 is the 29th ordered sample.
+
+| Request | Build 144 median / p95 | Preview 72 median / p95 | Preview 73 median / p95 |
+| --- | ---: | ---: | ---: |
+| Brief | 3.903 / 4.200 | 0.376 / 0.477 | 0.395 / 0.475 |
+| Summary | 4.614 / 4.946 | 0.832 / 0.963 | 0.824 / 0.917 |
+| Context | 5.400 / 5.911 | 0.882 / 0.951 | 0.846 / 0.974 |
+
+The candidate timing uses the optimized arm64 helper from the release build. Larger pages, long-document throughput, and cold-start latency are separate measurements. [Projection evidence](find-excerpts.md)

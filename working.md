@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 72 | Next verification |
+| Area | Preview 73 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1043,3 +1043,13 @@ The 13,070,677-byte release ZIP matched a separate GitHub download and published
 The 13,081,339-byte release matched a separate GitHub download and published SHA-256 `e279f80b2b29bf38b644449b633ea2d61d14f8cc86c3c8c646c6616cfe9de656`. All seven universal executables passed strict verification. Rust passed 207 tests with three ignored. Strict Clippy, native Library search, packaged MCP, and local replica checks passed. The canonical app occupies 44,172 KiB and registers all three extensions. The task-owned build, download, cache, and vault paths are gone. Free space increased by 2,096,476 KiB between the immediately preceding and following measurements.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** These Smart Space comparisons fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 73 lexical Find projections
+
+[Download Preview 73](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.73). Commit `8517aec` improves match labels and excerpts in CLI and MCP Find. The packaged helper matched all 84 projected rank, mode, field, and excerpt results against Build 144 across brief, summary, and context. Preview 72 matched 15. Reported terms and total counts also matched in all cases. Alternatives remained empty, and full payloads and enabled semantic modes stay open. [Find QA](docs/qa/find-excerpts.md)
+
+For the one-hit warm MCP context benchmark, median latency was 0.846 ms in Preview 73, 0.882 ms in Preview 72, and 5.400 ms in Build 144. A universal build ran in the background, and the workload used 15 synthetic notes. [Performance](docs/qa/performance.md#find-excerpts-in-preview-73)
+
+The 13,364,596-byte release matched a separate GitHub download and published SHA-256 `b982262b201e3f19842a6e62b9179056079cd03e4eafb27eb0692814572aab95`. All seven universal executables passed strict verification. Rust passed 208 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app occupies 44,836 KiB and registers all three extensions. The task-owned synthetic vaults, build, benchmark code, and duplicate downloads were removed. Free space increased by 2,048,616 KiB between the immediately preceding and following checks.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** These additional Find projections are outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
