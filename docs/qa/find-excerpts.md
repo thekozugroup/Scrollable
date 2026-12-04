@@ -53,3 +53,7 @@ The calibration fixture used 19 synthetic solid-color PNGs and one note containi
 | MCP Find | 21/144 | 141/144 |
 
 An independent second fixture used 19 other swatches. Preview 76 matched the ordered captures for 29/42 named and hex queries, up from 0/42. Differences included some reds, browns, pale blues, and violets. Scrollable uses its own sRGB anchors and Oklab hue, chroma, and distance thresholds. The native color control and explicit MCP color field keep their existing hex behavior. Punctuation matching still differs for `yellow.swatch`, and native Library keyboard routing for named text queries remains open. [Oklab specification](https://www.w3.org/TR/css-color-4/#ok-lab)
+
+### Literal text and separators
+
+A separate 15-note fixture varied the same terms across spaces, periods, hyphens, plus signs, underscores and slashes. Build 144 treated unquoted commas and semicolons as term separators. It treated the other punctuation as literal within the term. Quoted `"swatch core"` matched only the note containing that exact contiguous text. Unquoted `swatch core` matched all seven notes, including the one containing `swatchcore`. Composed and decomposed accents differed in the lexical results. These observations define a follow-up corpus for replacing the current token-prefix behavior.
