@@ -19,3 +19,11 @@ A matching digest verifies the bytes against GitHub’s release metadata. It doe
 - The packaged preview’s native Check for Updates menu opened a window displaying its actual build version. A live release check reported it current. Replacing an installed app through Finder remains unverified.
 
 The [publisher update guide](https://resurf.so/guides/updates) informed the menu location. The [GitHub release API](https://docs.github.com/en/rest/releases/releases#list-releases) supplies the public release metadata.
+
+## Reference and installation assessment
+
+The [Resurf update guide](https://resurf.so/guides/updates) describes automatic downloads, installation on quit or restart, and a manual Check for Updates entry. Scrollable currently provides manual discovery and a verified download; it does not install or restart automatically.
+
+On December 3, 2026, GitHub release metadata identified preview 12's universal ZIP as 10,112,327 bytes with SHA-256 `abf1c0d72306f20f0105e7a4a621937b365c7f6e6a84c898d40442f39a26c9d3`. A disposable download matched that digest. The extracted app identified itself as `org.thekozugroup.Scrollable`, build 12; `codesign --verify --deep --strict` passed, but the signature was ad hoc with no team identifier and `spctl --assess --type execute` returned `rejected`. This was an assessment of the extracted release, not a launch attempt or an ordinary-user installation. The downloaded ZIP in this command-line check did not acquire browser quarantine; the in-app downloader applies quarantine separately.
+
+A matching GitHub digest proves the artifact matches the release metadata, not a separately authenticated developer identity. The observed ad-hoc signing and failed system assessment do not support claiming a safe unattended replacement and restart under normal macOS policy. The supported preview flow therefore keeps installation explicit: extract into a separate folder and retain the old app until the new copy opens. No Gatekeeper or quarantine setting was changed. An ordinary-user upgrade through the app and Finder remains unverified; it requires a GUI lease and a normally downloaded, quarantined release. Developer ID signing and notarization, plus a verified rollback design, are prerequisites to evaluating automatic replacement without weakening system protections.

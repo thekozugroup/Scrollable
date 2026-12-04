@@ -23,8 +23,8 @@ struct UpdateWindow: View {
                 ProgressView(status)
             } else if let saved {
                 Text("Verified archive saved.").font(.headline)
-                Text("Quit Scrollable. Extract the ZIP in Finder, move the new Scrollable.app to a local folder you choose, and open it. Your library stays in its current folder.")
-                Text("Preview builds are ad-hoc signed. macOS may block launch under your current security settings.")
+                Text("Quit Scrollable, then extract the ZIP in Finder. Keep your current app in place and move the new Scrollable.app to a separate local folder. Open the new app before removing the old copy. Your library stays in its current folder.")
+                Text("Preview builds are ad-hoc signed and not notarized. macOS may block the new app. If it does, keep using your current copy.")
                     .foregroundStyle(.secondary)
                 Button("Show Archive in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([saved])
