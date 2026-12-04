@@ -614,10 +614,10 @@ pub(super) const SKILL: &str = concat!(
 
 fn capture_markdown(store: &Store, id: &str) -> Result<String> {
     let capture = store.call("agent_read", &json!({"id":id}))?;
-    Ok(format_agent_capture(&capture))
+    Ok(format_agent_capture(&capture, &capture["annotations"]))
 }
 
-fn format_agent_capture(capture: &Value) -> String {
+fn format_agent_capture(capture: &Value, annotations: &Value) -> String {
     let id = capture["id"].as_str().unwrap_or("");
     let state = if capture["trashed"] == true {
         "Trash"
@@ -658,6 +658,45 @@ fn format_agent_capture(capture: &Value) -> String {
     if let Some(article) = capture["reader_article"]["text"].as_str() {
         text.push_str(&format!("\n\n### Reader article\n\n{article}"));
     }
+    let attachments = capture["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, item)| item["kind"] != scrollable::PDF_THUMBNAIL_KIND);
+    let mut heading = false;
+    for (index, item) in attachments {
+        if !heading {
+            text.push_str("\n\n### Attachments");
+            heading = true;
+        }
+        let name = item["original_filename"].as_str().unwrap_or("Attachment");
+        text.push_str(&format!(
+            "\n- {}: scrollable://file/{id}/attachment/{index}",
+            json!(name)
+        ));
+    }
+    if let Some(entries) = annotations.as_array().filter(|items| !items.is_empty()) {
+        text.push_str("\n\n### Highlights and comments");
+        for entry in entries {
+            let kind = entry["kind"].as_str().unwrap_or("annotation");
+            text.push_str(&format!("\n- {kind}"));
+            for (field, label) in [
+                ("page", "page (zero-based)"),
+                ("start", "start"),
+                ("length", "length"),
+                ("quote", "quote"),
+                ("text", "text"),
+            ] {
+                if let Some(value) = entry
+                    .get(field)
+                    .filter(|value| !value.is_null() && value.as_str() != Some(""))
+                {
+                    text.push_str(&format!("; {label}: {value}"));
+                }
+            }
+        }
+    }
     text
 }
 
@@ -690,7 +729,10 @@ fn handoff_markdown(
                     ));
                     continue;
                 }
-                text.push_str(&format_agent_capture(&item["capture"]));
+                text.push_str(&format_agent_capture(
+                    &item["capture"],
+                    &item["capture"]["annotations"],
+                ));
             }
             Ok(text)
         }
@@ -1065,11 +1107,6 @@ fn handle(
                                     }).collect();
                                 capture["fileCount"] = json!(files.len());
                                 capture["files"] = json!(files);
-                                if let Ok(annotations) =
-                                    store.call("annotations", &json!({"id":capture_id}))
-                                {
-                                    capture["annotations"] = annotations;
-                                }
                                 items.push(json!({"id":capture_id,"ok":true,"capture":capture}))
                             }
                             Err(_) if arguments["require_all"] == true => {

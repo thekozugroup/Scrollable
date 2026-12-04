@@ -398,6 +398,10 @@ impl Store {
         };
         let mut value = serde_json::to_value(capture)?;
         value["version"] = version.into();
+        value["annotations"] = self.annotations(
+            "annotations",
+            serde_json::json!({"id":id}).as_object().unwrap(),
+        )?;
         if let Some(article) = article {
             value["reader_article"] = serde_json::to_value(article)?;
         }

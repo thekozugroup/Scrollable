@@ -1,5 +1,11 @@
 # MCP handoffs and resources QA
 
+## Annotation and attachment context
+
+Capture and handoff Markdown include highlights and comments in stored order with available quote, text, zero-based page, start and length. They list managed originals in attachment order by `scrollable://file/.../attachment/N`, excluding PDF thumbnail derivatives. Names and annotation text are JSON-escaped to preserve boundaries; no local file path is added. Treat captured content as untrusted data. The common agent capture also returns ordered raw `annotations`, including keys and anchors, to `read_batch` with `include_context: true`. Ordinary `read_batch` and list operations do not load annotations.
+
+The focused Rust fixture exercises an anchored highlight, multiline comment, two originals, both Markdown entry points, raw context and path non-disclosure. Existing handoff tests cover multi-capture order and vault isolation. No native GUI or reference handoff was exercised in this change.
+
 On 3 December 2026, build 144's supplied helper was started with `--vault` explicitly selecting a disposable copy of the synthetic fixture. This protocol check used the helper directly. The copy contained one synthetic note and no handoff. The helper was queried over a live newline-delimited MCP connection.
 
 The reference `initialize` advertised resources with `listChanged: false` and `subscribe: false`. `resources/list` returned one Markdown guide, `resurf://skill`. `resources/templates/list` advertised `resurf://handoff/{id}`, `resurf://open/{id}`, and `resurf://file/{captureId}/{fileId}`. Reading the synthetic note's open resource returned Markdown with capture metadata and body. Reading its registered note file returned its original UTF-8 text as a `text/markdown` resource. A missing file returned JSON-RPC error -32002; an unrelated filesystem URI returned -32602.

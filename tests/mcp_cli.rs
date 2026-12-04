@@ -20,6 +20,65 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn capture_and_handoff_markdown_include_annotations_and_managed_originals() {
+    let vault = tempfile::tempdir().unwrap();
+    let sources = tempfile::tempdir().unwrap();
+    let first = sources.path().join("first.png");
+    let second = sources.path().join("second.pdf");
+    std::fs::write(&first, b"synthetic image").unwrap();
+    std::fs::write(&second, b"synthetic document").unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let capture = store.call("save", &json!({"title":"Annotated","kind":"post","attachments":[{"path":first,"kind":"image"},{"path":second,"kind":"pdf"}]})).unwrap();
+    let id = capture["id"].as_str().unwrap();
+    store.call("add_annotation", &json!({"id":id,"kind":"highlight","text":"","quote":"quoted phrase","page":70,"start":12,"length":13})).unwrap();
+    store
+        .call(
+            "add_annotation",
+            &json!({"id":id,"kind":"comment","text":"A comment\nnext line"}),
+        )
+        .unwrap();
+    let handoff = store.call("create_handoff", &json!({"ids":[id]})).unwrap();
+    let batch = store
+        .call("read_batch", &json!({"ids":[id],"include_context":true}))
+        .unwrap();
+    assert_eq!(batch[0]["annotations"][0]["quote"], "quoted phrase");
+    assert_eq!(batch[0]["annotations"][0]["page"], 70);
+    assert!(batch[0]["annotations"][0]["key"].is_string());
+    assert_eq!(batch[0]["annotations"][1]["text"], "A comment\nnext line");
+    let ordinary = store.call("read_batch", &json!({"ids":[id]})).unwrap();
+    assert!(ordinary[0].get("annotations").is_none());
+    drop(store);
+    let path = vault.path().to_str().unwrap();
+    let read = |uri: &str| -> String {
+        let request =
+            json!({"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":uri}})
+                .to_string();
+        let response: Value =
+            serde_json::from_slice(&run(&["mcp", "serve", "--vault", path], &request).stdout)
+                .unwrap();
+        response["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let capture_text = read(&format!("scrollable://open/{id}"));
+    let handoff_text = read(handoff["uri"].as_str().unwrap());
+    for text in [&capture_text, &handoff_text] {
+        assert!(
+            text.contains("quoted phrase")
+                && text.contains("page (zero-based): 70")
+                && text.contains("start: 12")
+                && text.contains("length: 13")
+        );
+        assert!(text.contains("A comment\\nnext line"));
+        assert!(text.contains(&format!("scrollable://file/{id}/attachment/0")));
+        assert!(text.contains(&format!("scrollable://file/{id}/attachment/1")));
+        assert!(!text.contains(path) && !text.contains(sources.path().to_str().unwrap()));
+    }
+    assert!(handoff_text.contains(&capture_text));
+}
+
+#[test]
 fn mcp_attachment_metadata_is_bounded_and_matches_original_bytes() {
     use sha2::{Digest, Sha256};
     let vault = tempfile::tempdir().unwrap();
