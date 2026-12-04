@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 enum LinkCoverSource: String {
     static let preference = "library.linkCoverSource"
@@ -25,16 +24,7 @@ enum LinkCoverSource: String {
     static func image(in capture: Capture, preferred: Self) -> String? {
         let alternate: Self = preferred == .screenshot ? .page : .screenshot
         let override = capture.link_cover.flatMap(Self.init(rawValue:))
-        return [override, .custom, preferred, alternate].compactMap { $0?.image(in: capture) }.first
-    }
-
-    static func chooseImage() -> URL? {
-        let picker = NSOpenPanel()
-        picker.allowedContentTypes = [.image]
-        picker.canChooseDirectories = false
-        picker.allowsMultipleSelection = false
-        picker.prompt = "Use Image"
-        return picker.runModal() == .OK ? picker.url : nil
+        return [.custom, override, preferred, alternate].compactMap { $0?.image(in: capture) }.first
     }
 
     static func upload(_ url: URL) async throws -> Data {

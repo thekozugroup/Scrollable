@@ -48,6 +48,7 @@ pub const VIDEO_PREVIEW_METADATA_KIND: &str = "video_preview_metadata";
 
 pub fn is_derived_attachment(kind: &str) -> bool {
     is_link_cover(kind)
+        || kind == LINK_FAVICON_KIND
         || matches!(
             kind,
             PDF_THUMBNAIL_KIND
@@ -65,7 +66,9 @@ mod color_search;
 mod handoffs;
 mod link_capture;
 mod link_cover;
-pub use link_cover::{is_link_cover, preferred_link_cover, MAX_CAPTURE_ATTACHMENTS};
+pub use link_cover::{
+    is_link_cover, preferred_link_cover, LINK_FAVICON_KIND, MAX_CAPTURE_ATTACHMENTS,
+};
 use link_cover::{link_cover_position, LinkCover};
 mod note_inline_image;
 mod organization;
@@ -485,10 +488,11 @@ impl Store {
             attachment.path = self.files.join(&attachment.path);
         }
         if let Some(path) = &file {
-            if attachments
-                .iter()
-                .all(|item| item.kind == note_inline_image::KIND || is_link_cover(&item.kind))
-            {
+            if attachments.iter().all(|item| {
+                item.kind == note_inline_image::KIND
+                    || is_link_cover(&item.kind)
+                    || item.kind == LINK_FAVICON_KIND
+            }) {
                 attachments.insert(
                     0,
                     attachments::Attachment {
@@ -1169,9 +1173,9 @@ impl Store {
                 "use attachments to replace a multi-file capture"
             );
             tx.execute("DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)
-                        AND (? OR (kind != ? AND kind NOT IN (?, ?, ?)))",
+                        AND (? OR (kind != ? AND kind NOT IN (?, ?, ?, ?)))",
                 params![id, imported.is_some(), note_inline_image::KIND,
-                    LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind()])?;
+                    LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind(), LINK_FAVICON_KIND])?;
 
             capture.file = attachment.map(|file| file.path().to_path_buf());
             let original_filename = if attachment.is_some() {

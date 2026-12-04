@@ -711,7 +711,8 @@ impl Store {
                                             &replica,
                                             &item.asset,
                                             item.kind == note_inline_image::KIND
-                                                || is_link_cover(&item.kind),
+                                                || is_link_cover(&item.kind)
+                                                || item.kind == super::LINK_FAVICON_KIND,
                                         )?,
                                         item.asset.original_filename.clone(),
                                     ))
@@ -1076,6 +1077,18 @@ impl Revision {
             );
         }
         if let Some(assets) = &payload.assets {
+            let favicons = assets
+                .iter()
+                .filter(|item| item.kind == super::LINK_FAVICON_KIND)
+                .collect::<Vec<_>>();
+            ensure!(
+                favicons.len() <= 1
+                    && (favicons.is_empty()
+                        || (reader_articles::link_kind(&payload.kind)
+                            && payload.url.is_some()
+                            && favicons[0].asset.extension == "png")),
+                "invalid replica favicon"
+            );
             let mut covers = HashSet::new();
             for item in assets.iter().filter(|item| is_link_cover(&item.kind)) {
                 ensure!(
@@ -1098,7 +1111,8 @@ impl Revision {
             ensure!(
                 payload.asset.is_none()
                     && !assets.is_empty()
-                    && assets.len() - inline - covers.len() <= super::attachments::MAX_ATTACHMENTS,
+                    && assets.len() - inline - covers.len() - favicons.len()
+                        <= super::attachments::MAX_ATTACHMENTS,
                 "invalid replica attachment set"
             );
             for item in assets {

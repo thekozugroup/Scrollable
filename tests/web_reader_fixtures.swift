@@ -84,6 +84,16 @@ struct WebReaderFixtures {
         precondition(captured.file == nil)
         precondition(captured.link_cover == "page")
         precondition(LinkCoverSource.image(in: captured, preferred: .screenshot)?.hasSuffix(".png") == true)
+        let overlaid = try rpc("set_link_cover", ["id": saved["id"]!, "source_url": source.absoluteString,
+                                                 "images": ["custom": imagePath.path]], helper: helper, vault: vault)
+        let custom = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: overlaid))
+        precondition(custom.link_cover == "page")
+        precondition(LinkCoverSource.image(in: custom, preferred: .page) == LinkCoverSource.custom.image(in: custom))
+        let reset = try rpc("set_link_cover", ["id": saved["id"]!, "source_url": source.absoluteString,
+                                              "mode": NSNull(), "images": ["custom": NSNull()]], helper: helper, vault: vault)
+        let fallback = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: reset))
+        precondition(fallback.link_cover == nil && LinkCoverSource.custom.image(in: fallback) == nil)
+        precondition(LinkCoverSource.image(in: fallback, preferred: .screenshot) == LinkCoverSource.page.image(in: fallback))
         precondition(LinkTitleVisibility.always.visible(layoutShowsNames: false))
         precondition(!LinkTitleVisibility.hidden.visible(layoutShowsNames: true))
         print("Page image, website screenshot, and typed cover selection passed")

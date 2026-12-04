@@ -195,6 +195,7 @@ pub(super) fn get_previews(id: Value, mut value: Value, vault: &Path, size: u64)
             scrollable::preferred_link_cover(item["capture"]["link_cover"].as_str(), attachments);
         for (index, attachment) in attachments.iter().enumerate() {
             if attachment["kind"] == scrollable::PDF_THUMBNAIL_KIND
+                || attachment["kind"] == scrollable::LINK_FAVICON_KIND
                 || (attachment["kind"]
                     .as_str()
                     .is_some_and(scrollable::is_link_cover)

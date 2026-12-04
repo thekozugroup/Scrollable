@@ -44,7 +44,7 @@ fn cover_slots_selection_and_url_changes_are_atomic() -> Result<()> {
     assert_eq!(selected(&covered), Some(&json!("link_cover_custom")));
     let selected_page = set(json!({"mode":"page"}))?;
     assert_eq!(selected_page["link_cover"], "page");
-    assert_eq!(selected(&selected_page), Some(&json!("link_cover_page")));
+    assert_eq!(selected(&selected_page), Some(&json!("link_cover_custom")));
     assert!(selected_page["updated_at"].as_i64() > covered["updated_at"].as_i64());
     let default = set(json!({"mode":null}))?;
     assert_eq!(selected(&default), Some(&json!("link_cover_custom")));

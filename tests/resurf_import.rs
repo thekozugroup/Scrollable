@@ -10,6 +10,184 @@ fn write_json(path: &Path, json: &Value) -> Result<()> {
 }
 
 #[test]
+fn imports_private_build144_screenshot_when_supplied() -> Result<()> {
+    let Some(source) = std::env::var_os("SCROLLABLE_BUILD144_COVER_VAULT") else {
+        return Ok(());
+    };
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let source = std::path::PathBuf::from(source);
+    let args = json!({"path":source});
+    let preview = store.call("resurf_preview", &args)?;
+    assert_eq!(preview["valid"], 1, "{preview}");
+    let result = store.call("resurf_import", &args)?;
+    assert_eq!(result["imported"], 1, "{result}");
+    let item = store.call("read", &json!({"id":"cap_85A2EEC30A51429BB6EC"}))?;
+    assert_eq!(item["link_cover"], "screenshot");
+    assert!(item["file"].is_null());
+    for kind in ["link_cover_screenshot", "link_favicon"] {
+        assert!(item["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["kind"] == kind));
+    }
+    Ok(())
+}
+
+#[test]
+fn imports_private_build144_custom_cover_when_supplied() -> Result<()> {
+    let Some(source) = std::env::var_os("SCROLLABLE_BUILD144_CUSTOM_VAULT") else {
+        return Ok(());
+    };
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let source = std::path::PathBuf::from(source);
+    let args = json!({"path":source});
+    let preview = store.call("resurf_preview", &args)?;
+    assert_eq!(preview["valid"], 1, "{preview}");
+    let result = store.call("resurf_import", &args)?;
+    assert_eq!(result["imported"], 1, "{result}");
+    let item = store.call("read", &json!({"id":"cap_785DC25FC2BB49649C51"}))?;
+    assert_eq!(item["link_cover"], "screenshot");
+    assert!(item["file"].is_null());
+    for kind in [
+        "link_cover_screenshot",
+        "link_cover_custom",
+        "link_cover_page",
+    ] {
+        assert!(item["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["kind"] == kind));
+    }
+    let source_capture = source.join("Library/2026/12/cap_785DC25FC2BB49649C51");
+    let metadata: Value = serde_json::from_slice(&fs::read(source_capture.join("capture.json"))?)?;
+    for (source_kind, target_kind) in [
+        ("ogImage", "link_cover_page"),
+        ("heroImage", "link_cover_screenshot"),
+        ("customCover", "link_cover_custom"),
+    ] {
+        let original = metadata["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["kind"] == source_kind)
+            .unwrap();
+        let target = item["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["kind"] == target_kind)
+            .unwrap();
+        assert_eq!(
+            fs::read(source_capture.join(original["path"].as_str().unwrap()))?,
+            fs::read(target["path"].as_str().unwrap())?
+        );
+        assert_eq!(target["original_filename"], original["originalFilename"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    let capture = source.join("Library/2026/12/cap_Link");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir_all(capture.join("files"))?;
+    write_json(
+        &shared.join("vault.json"),
+        &json!({"schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}}),
+    )?;
+    let png = |path: &Path, value| -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+            encoder.set_color(png::ColorType::Grayscale);
+            encoder.write_header()?.write_image_data(&[value])?;
+        }
+        fs::write(path, &bytes)?;
+        Ok(bytes)
+    };
+    let hero = png(&capture.join("files/page-snapshot-123.png"), 45)?;
+    let favicon = png(&capture.join("files/favicon.png"), 90)?;
+    let row = json!({"schemaVersion":1,"id":"cap_Link","type":"link","title":"Link","createdAt":"2026-12-03T20:50:37.585Z","source":{"url":"https://example.invalid/"},"state":{"deletedAt":"2026-12-03T20:50:37.585Z"},"organization":{},"content":{"coverSource":"screenshot"},"files":[
+        {"id":"file_favicon","kind":"favicon","mimeType":"image/png","path":"files/favicon.png","sizeBytes":favicon.len()},
+        {"id":"file_page_snapshot","kind":"heroImage","mimeType":"image/png","path":"files/page-snapshot-123.png","originalFilename":"page-snapshot.png","width":1,"height":1,"sizeBytes":hero.len()}
+    ]});
+    write_json(&capture.join("capture.json"), &row)?;
+    let store = Store::open(&root.path().join("destination"))?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_preview", &args)?["valid"], 1);
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let item = store.call("read", &json!({"id":"cap_Link"}))?;
+    assert!(item["file"].is_null());
+    assert_eq!(item["link_cover"], "screenshot");
+    for (kind, bytes) in [("link_cover_screenshot", &hero), ("link_favicon", &favicon)] {
+        let attachment = item["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["kind"] == kind)
+            .unwrap();
+        assert_eq!(fs::read(attachment["path"].as_str().unwrap())?, *bytes);
+        if kind == "link_favicon" {
+            assert!(attachment["original_filename"].is_null());
+        }
+    }
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    let local = store.call(
+        "update",
+        &json!({"id":"cap_Link","title":"Keep local edit"}),
+    )?;
+    let old = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&(
+            &row,
+            Option::<String>::None,
+            Option::<String>::None,
+            Vec::<String>::new()
+        ))?)
+    );
+    let db = rusqlite::Connection::open(root.path().join("destination/scrollable.sqlite3"))?;
+    db.execute(
+        "UPDATE resurf_imports SET fingerprint = ? WHERE source_id = 'cap_Link'",
+        [&old],
+    )?;
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(store.call("read", &json!({"id":"cap_Link"}))?, local);
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let exchange = root.path().join("exchange");
+    fs::create_dir(&exchange)?;
+    let replica = Store::open(&root.path().join("replica"))?;
+    store.call("sync", &json!({"path":exchange}))?;
+    replica.call("sync", &json!({"path":exchange}))?;
+    for copy in [Store::open(&backup)?, replica] {
+        let item = copy.call("read", &json!({"id":"cap_Link"}))?;
+        assert!(item["file"].is_null());
+        for (kind, bytes) in [("link_cover_screenshot", &hero), ("link_favicon", &favicon)] {
+            let attachment = item["attachments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["kind"] == kind)
+                .unwrap();
+            assert_eq!(fs::read(attachment["path"].as_str().unwrap())?, *bytes);
+        }
+    }
+    assert_eq!(fs::read(capture.join("files/favicon.png"))?, favicon);
+    let mut malformed = row.clone();
+    malformed["files"][1]["width"] = json!(2);
+    write_json(&capture.join("capture.json"), &malformed)?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    Ok(())
+}
+
+#[test]
 fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result<()> {
     let root = tempfile::tempdir()?;
     let fixture = root.path().join("resurf");

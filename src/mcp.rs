@@ -1187,6 +1187,10 @@ fn handle(
                                             Some(scrollable::PDF_TEXT_KIND) => "extractedText",
                                             Some(scrollable::VIDEO_PREVIEW_STRIP_KIND) => "previewStrip",
                                             Some(scrollable::VIDEO_PREVIEW_METADATA_KIND) => "previewStripMeta",
+                                            Some(scrollable::LINK_FAVICON_KIND) => "favicon",
+                                            Some("link_cover_page") => "ogImage",
+                                            Some("link_cover_screenshot") => "heroImage",
+                                            Some("link_cover_custom") => "customCover",
                                             Some(kind) if scrollable::is_link_cover(kind) => kind,
                                             _ => "original",
                                         };
@@ -1258,14 +1262,17 @@ fn handle(
                                 if attachment["mimeType"].is_string() {
                                     block["mimeType"] = attachment["mimeType"].clone();
                                 }
-                                block["name"] = if attachment["kind"]
-                                    .as_str()
-                                    .is_some_and(scrollable::is_link_cover)
-                                {
-                                    json!("Link cover")
-                                } else {
-                                    json!("Original attachment")
-                                };
+                                block["name"] =
+                                    if attachment["kind"] == scrollable::LINK_FAVICON_KIND {
+                                        json!("Favicon")
+                                    } else if attachment["kind"]
+                                        .as_str()
+                                        .is_some_and(scrollable::is_link_cover)
+                                    {
+                                        json!("Link cover")
+                                    } else {
+                                        json!("Original attachment")
+                                    };
                             }
                         }
                         return Some(response);

@@ -24,6 +24,8 @@ New imports preserve highlight and anchored comment text. For PDF annotations, S
 
 Saved link reader text becomes searchable offline content and stays separate from the user's note. The importer validates the registered HTML, Markdown and metadata sidecars. The current Reader uses plain text and the saved source URL. Product price metadata, HTML styling and original redirect destination are outside this transfer.
 
+Preview 44 preserves the four PNG roles observed in Build 144 backups: page screenshot, Open Graph page image, custom cover, and favicon. It validates each role, path, size, recorded dimensions and supplied checksum. Cover files remain separate from original attachments. MCP Get uses the same role names and Read can return the original PNG bytes. A custom cover displays first. The imported screenshot selection stays available underneath it. An unchanged repeat import skips the capture. [Paired cover QA](qa/web-reader-redirect.md#native-backup-cover-import)
+
 ## Evidence and regression
 
 The private synthetic `build144-mixed-backup.zip` contains nine records. Baseline preview accepted one and rejected eight: one PDF for its derived files, six images for color swatches, and one note for a missing title. The revised importer previews nine valid with zero destination captures, then imports nine with no skips or errors. Three are active and six are in Trash. A second import skips all nine.

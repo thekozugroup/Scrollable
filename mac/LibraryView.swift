@@ -64,6 +64,8 @@ struct LibraryView: View {
     @State private var previousSmartFilters: SmartSpace.Filters?
     @State private var editingDates = false
     @State private var editingColor = false
+    @State private var choosingLinkCover = false
+    @State private var linkCoverTarget: (capture: Capture, library: UUID)?
     @State private var colorDraft = ""
     @State private var fromDate = Date()
     @State private var throughDate = Date()
@@ -456,6 +458,17 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $editingDates) { dateRangeSheet }
         .sheet(isPresented: $editingColor) { colorFilterSheet }
+        .fileImporter(isPresented: $choosingLinkCover, allowedContentTypes: [.png, .jpeg, .tiff, .heic]) { result in
+            guard let target = linkCoverTarget else { return }
+            linkCoverTarget = nil
+            guard target.library == model.spaceDragLibrary else { return }
+            switch result {
+            case .success(let file):
+                model.changeLinkCover(target.capture, image: .custom) { try await LinkCoverSource.upload(file) }
+            case .failure(let error):
+                model.error = error.localizedDescription
+            }
+        }
         .confirmationDialog("Delete Smart Space?", isPresented: Binding(
             get: { smartSpaceToDelete != nil }, set: { if !$0 { smartSpaceToDelete = nil } }
         ), titleVisibility: .visible, presenting: smartSpaceToDelete) { view in
@@ -2487,6 +2500,10 @@ struct LibraryView: View {
         Group {
             if LinkCoverSource.supported(item), let path = LinkCoverSource.image(in: item, preferred: preferredLinkCover) {
                 CaptureThumbnail(path: path, version: nil).id(path)
+            } else if LinkCoverSource.supported(item),
+                      let icon = item.attachments?.first(where: { $0.kind == "link_favicon" })?.fileURL?.path {
+                CaptureThumbnail(path: icon, version: nil).frame(width: 32, height: 32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if item.kind == "video", let path = item.file {
                 LibraryVideoPreview(file: URL(fileURLWithPath: path), mode: videoHover, attachments: item.attachments ?? [])
                     .id(path)
@@ -2531,8 +2548,12 @@ struct LibraryView: View {
                         Menu {
                             linkCoverActions(item, source: source)
                         } label: {
-                            preview(item).frame(height: 140).clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            ZStack {
+                                preview(item).accessibilityHidden(true)
+                                Text("Change cover").hidden().accessibilityHidden(false)
+                            }
+                            .frame(height: 140).clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
@@ -2679,27 +2700,25 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func linkCoverActions(_ item: Capture, source: URL) -> some View {
-        Button("Upload image…") {
-            if let file = LinkCoverSource.chooseImage() {
-                model.changeLinkCover(item, selection: .custom, image: .custom) {
-                    try await LinkCoverSource.upload(file)
-                }
-            }
+        let hasCustom = LinkCoverSource.custom.image(in: item) != nil
+        Button(hasCustom ? "Replace image…" : "Upload image…") {
+            linkCoverTarget = (item, model.spaceDragLibrary)
+            choosingLinkCover = true
         }
         Divider()
-        Button("Use default") { model.changeLinkCover(item, useDefault: true) }
-        ForEach([LinkCoverSource.page, .screenshot, .custom], id: \.self) { kind in
+        Button("Use default") { model.changeLinkCover(item, useDefault: true, clearCustom: true) }
+        ForEach([LinkCoverSource.screenshot, .page], id: \.self) { kind in
             if kind.image(in: item) != nil {
                 Button {
-                    model.changeLinkCover(item, selection: kind)
+                    model.changeLinkCover(item, selection: kind, clearCustom: true)
                 } label: {
-                    if item.link_cover == kind.rawValue { Label(kind.label, systemImage: "checkmark") }
+                    if !hasCustom && item.link_cover == kind.rawValue { Label(kind.label, systemImage: "checkmark") }
                     else { Text(kind.label) }
                 }
             }
         }
-        if LinkCoverSource.custom.image(in: item) != nil {
-            Button("Remove custom image", role: .destructive) {
+        if hasCustom {
+            Button("Remove custom cover", role: .destructive) {
                 model.changeLinkCover(item, useDefault: item.link_cover == LinkCoverSource.custom.rawValue,
                                       image: .custom)
             }
@@ -2713,7 +2732,9 @@ struct LibraryView: View {
             }
         }
         Button(LinkCoverSource.screenshot.image(in: item) == nil ? "Take screenshot" : "Retake screenshot") {
-            model.changeLinkCover(item, image: .screenshot) { try await LiveWebSurface.screenshot(of: source) }
+            model.changeLinkCover(item, selection: .screenshot, image: .screenshot, clearCustom: true) {
+                try await LiveWebSurface.screenshot(of: source)
+            }
         }
     }
 

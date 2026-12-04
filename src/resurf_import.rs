@@ -29,6 +29,9 @@ struct Record {
     text: Option<(Vec<u8>, String)>,
     video_sidecars: Vec<VideoSidecar>,
     reader_article: Option<ReaderArticle>,
+    link_images: Vec<(&'static str, Vec<u8>, String, Option<String>)>,
+    cover_mode: Option<&'static str>,
+    fingerprint_before_link_images: String,
     legacy_fingerprint: String,
     fingerprint_without_text: String,
     fingerprint: String,
@@ -163,6 +166,12 @@ impl Store {
                         (*role, *suffix, *name, bytes.as_slice())
                     }),
             )
+            .chain(
+                record
+                    .link_images
+                    .iter()
+                    .map(|(role, bytes, _, _)| (*role, ".png", "image.png", bytes.as_slice())),
+            )
         {
             if let Some(original) = attachment.take() {
                 files.push((
@@ -179,7 +188,15 @@ impl Store {
             std::io::Write::write_all(file.as_file_mut(), bytes)?;
             file.as_file().sync_all()?;
             File::open(&self.files)?.sync_all()?;
-            files.push((role.to_owned(), file, Some(name.to_owned())));
+            let original_name = match record
+                .link_images
+                .iter()
+                .find(|(kind, _, _, _)| *kind == role)
+            {
+                Some((_, _, _, original_name)) => original_name.clone(),
+                None => Some(name.to_owned()),
+            };
+            files.push((role.to_owned(), file, original_name));
         }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         if check_identity(&tx, vault, &record)? {
@@ -208,6 +225,12 @@ impl Store {
         )?;
         if !files.is_empty() {
             self.write_attachment_set(&tx, &record.id, &files, false)?;
+        }
+        if let Some(mode) = record.cover_mode {
+            tx.execute(
+                "UPDATE captures SET link_cover = ? WHERE id = ?",
+                params![mode, record.id],
+            )?;
         }
         if let Some(article) = &record.reader_article {
             super::reader_articles::write_reader_article(&tx, &record.id, article)?;
@@ -258,6 +281,7 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<bool>
     if let Some(previous) = previous {
         ensure!(
             previous == record.fingerprint
+                || previous == record.fingerprint_before_link_images
                 || previous == record.fingerprint_without_text
                 || previous == record.legacy_fingerprint,
             "source record changed after import; existing capture preserved"
@@ -370,6 +394,9 @@ fn parse_record(
         content.keys().all(
             |key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")
                 || (kind == "link"
+                    && key == "coverSource"
+                    && matches!(content[key].as_str(), Some("screenshot")))
+                || (kind == "link"
                     && key == "productPrice"
                     && (content[key].is_object() || content[key].is_null()))
         ),
@@ -388,6 +415,7 @@ fn parse_record(
     let mut video_sidecars = Vec::new();
     let mut reader_text = None;
     let mut reader_hashes = Vec::new();
+    let mut link_images = Vec::new();
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
         let role = record["kind"].as_str().context("missing file role")?;
@@ -430,6 +458,62 @@ fn parse_record(
             let value = std::str::from_utf8(&bytes).context("extracted text must be UTF-8")?;
             ensure!(!value.contains('\0'), "extracted text contains NUL");
             text = Some((bytes, hash));
+        } else if kind == "link"
+            && ((role == "heroImage"
+                && record["id"] == "file_page_snapshot"
+                && path.starts_with("files/page-snapshot-")
+                && path.ends_with(".png"))
+                || (role == "favicon"
+                    && record["id"] == "file_favicon"
+                    && path == "files/favicon.png")
+                || (role == "ogImage"
+                    && record["id"] == "file_og_image"
+                    && path == "files/og-image.png")
+                || (role == "customCover"
+                    && record["id"] == "file_custom_cover"
+                    && path == "files/custom-cover.png"))
+        {
+            let image_kind = match role {
+                "favicon" => LINK_FAVICON_KIND,
+                "ogImage" => LinkCover::Page.kind(),
+                "customCover" => LinkCover::Custom.kind(),
+                _ => LinkCover::Screenshot.kind(),
+            };
+            ensure!(
+                !link_images
+                    .iter()
+                    .any(|(kind, _, _, _)| *kind == image_kind),
+                "duplicate link image"
+            );
+            ensure!(
+                record["mimeType"] == "image/png",
+                "invalid link image MIME type"
+            );
+            let bytes =
+                super::note_inline_image::png_bytes(super::replica::regular_file(&resolved)?)?;
+            ensure!(
+                record["sizeBytes"].as_u64() == Some(bytes.len() as u64),
+                "link image size mismatch"
+            );
+            let hash = format!("{:x}", Sha256::digest(&bytes));
+            if !record["checksum"].is_null() {
+                verify_file(record, &resolved, &hash)?;
+            }
+            for (key, offset) in [("width", 16), ("height", 20)] {
+                if !record[key].is_null() {
+                    ensure!(
+                        record[key].as_u64()
+                            == Some(
+                                u32::from_be_bytes(bytes[offset..offset + 4].try_into()?) as u64
+                            ),
+                        "link image dimension mismatch"
+                    );
+                }
+            }
+            let name =
+                super::attachments::validate_display_name(optional(record, "originalFilename")?)?
+                    .map(str::to_owned);
+            link_images.push((image_kind, bytes, hash, name));
         } else if let Some(sidecar) = video_sidecar(kind, role, path, record, &resolved)? {
             video_sidecars.push(sidecar);
         } else if matches!(
@@ -685,6 +769,17 @@ fn parse_record(
             Sha256::digest(serde_json::to_vec(&(&fingerprint, reader_hashes))?)
         );
     }
+    let fingerprint_before_link_images = fingerprint.clone();
+    if !link_images.is_empty() {
+        let hashes = link_images
+            .iter()
+            .map(|(kind, _, hash, _)| (*kind, hash))
+            .collect::<Vec<_>>();
+        fingerprint = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&fingerprint, hashes))?)
+        );
+    }
     let source_dates =
         serde_json::json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"]})
@@ -705,6 +800,9 @@ fn parse_record(
         text,
         video_sidecars,
         reader_article,
+        cover_mode: (data["content"]["coverSource"] == "screenshot").then_some("screenshot"),
+        link_images,
+        fingerprint_before_link_images,
         legacy_fingerprint,
         fingerprint_without_text,
         fingerprint,

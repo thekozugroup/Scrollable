@@ -7,7 +7,7 @@ struct PostAttachment: Codable, Equatable {
     var original_filename: String?
 
     var isOriginal: Bool {
-        !kind.hasPrefix("link_cover_") && !["pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
+        !kind.hasPrefix("link_cover_") && !["link_favicon", "pdf_thumbnail", "image_colors", "image_ocr", "pdf_extracted_text",
           "video_thumbnail", "video_preview_strip", "video_preview_metadata"].contains(kind)
     }
 
@@ -635,12 +635,13 @@ final class LibraryModel: ObservableObject {
     }
 
     func changeLinkCover(_ item: Capture, selection: LinkCoverSource? = nil, useDefault: Bool = false,
-                         image: LinkCoverSource? = nil,
+                         image: LinkCoverSource? = nil, clearCustom: Bool = false,
                          load: (() async throws -> Data)? = nil) {
         let target = vault, library = spaceDragLibrary
         Task {
             do {
                 var images: [LinkCoverSource: Data?] = [:]
+                if clearCustom { images.updateValue(nil, forKey: .custom) }
                 if let image { images.updateValue(try await load?(), forKey: image) }
                 let mode: Any? = useDefault ? NSNull() : selection?.rawValue
                 try await saveLinkCover(item, mode: mode, images: images, in: target, library: library)

@@ -33,7 +33,9 @@ impl LinkCover {
 }
 
 pub const MAX_CAPTURE_ATTACHMENTS: usize =
-    attachments::MAX_ATTACHMENTS + 1 + LinkCover::SOURCES.len();
+    attachments::MAX_ATTACHMENTS + 2 + LinkCover::SOURCES.len();
+
+pub const LINK_FAVICON_KIND: &str = "link_favicon";
 
 pub fn is_link_cover(kind: &str) -> bool {
     link_cover_position(kind).is_some()
@@ -52,11 +54,13 @@ pub fn preferred_link_cover(mode: Option<&str>, attachments: &[Value]) -> Option
             .iter()
             .position(|item| item["kind"] == source.kind())
     };
-    LinkCover::SOURCES
-        .into_iter()
-        .find(|source| Some(source.name()) == mode)
-        .and_then(find)
-        .or_else(|| LinkCover::SOURCES.into_iter().find_map(find))
+    find(LinkCover::Custom).or_else(|| {
+        LinkCover::SOURCES
+            .into_iter()
+            .find(|source| Some(source.name()) == mode)
+            .and_then(find)
+            .or_else(|| LinkCover::SOURCES.into_iter().find_map(find))
+    })
 }
 
 impl Store {
@@ -161,8 +165,8 @@ impl Store {
     pub(super) fn clear_link_cover(&self, tx: &Transaction<'_>, id: &str) -> Result<()> {
         tx.execute(
             "DELETE FROM capture_attachments WHERE capture = (SELECT seq FROM captures WHERE id = ?)
-             AND kind IN (?, ?, ?)",
-            params![id, LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind()],
+             AND kind IN (?, ?, ?, ?)",
+            params![id, LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind(), LINK_FAVICON_KIND],
         )?;
         tx.execute(
             "UPDATE captures SET link_cover = NULL WHERE id = ? AND link_cover IS NOT NULL",

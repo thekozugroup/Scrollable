@@ -430,11 +430,11 @@ fn link_covers_have_derived_labels_and_readable_indexed_uris() -> Result<()> {
     let capture = &reply["result"]["structuredContent"]["data"]["items"][0]["capture"];
     assert!(capture.get("attachment_uri").is_none());
     assert_eq!(capture["fileCount"], 2);
-    assert_eq!(capture["files"][0]["kind"], "link_cover_custom");
-    assert_eq!(capture["files"][1]["kind"], "link_cover_page");
+    assert_eq!(capture["files"][0]["kind"], "customCover");
+    assert_eq!(capture["files"][1]["kind"], "ogImage");
     assert_eq!(capture["files"][1]["mimeType"], "image/png");
     assert_eq!(capture["files"][1]["width"], 1);
-    let uri = &capture["files"][1]["uri"];
+    let uri = &capture["files"][0]["uri"];
     let read = call(
         helper,
         &vault,

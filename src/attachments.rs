@@ -34,9 +34,9 @@ impl Store {
             row.get(0)
         })?;
         tx.execute(
-            "DELETE FROM capture_attachments WHERE capture = ? AND (? OR (kind != ? AND kind NOT IN (?, ?, ?)))",
+            "DELETE FROM capture_attachments WHERE capture = ? AND (? OR (kind != ? AND kind NOT IN (?, ?, ?, ?)))",
             params![seq, replace_inline_image, note_inline_image::KIND,
-                LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind()],
+                LinkCover::Custom.kind(), LinkCover::Page.kind(), LinkCover::Screenshot.kind(), LINK_FAVICON_KIND],
         )?;
         let mut position = 0;
         for (kind, file, original) in files {
@@ -48,6 +48,8 @@ impl Store {
                 .context("invalid managed file name")?;
             let reserved = if kind == note_inline_image::KIND {
                 Some(MAX_ATTACHMENTS)
+            } else if kind == LINK_FAVICON_KIND {
+                Some(MAX_CAPTURE_ATTACHMENTS - 1)
             } else {
                 link_cover_position(kind)
             };
@@ -59,9 +61,9 @@ impl Store {
                 position += 1;
             }
         }
-        let primary_file = files
-            .iter()
-            .find(|(kind, _, _)| kind != note_inline_image::KIND && !is_link_cover(kind));
+        let primary_file = files.iter().find(|(kind, _, _)| {
+            kind != note_inline_image::KIND && !is_link_cover(kind) && kind != LINK_FAVICON_KIND
+        });
         let primary = primary_file
             .and_then(|(_, file, _)| file.path().file_name())
             .and_then(|name| name.to_str());
