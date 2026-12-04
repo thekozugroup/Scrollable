@@ -39,7 +39,7 @@ struct CaptureReceipt: Equatable {
 @MainActor
 final class CaptureReceiptSession: ObservableObject {
     enum Input: Equatable {
-        case pin, tags([String]), space(String), newSpace(String), reminder(Date), note(String)
+        case pin, tags([String]), space(String), newSpace(String), reminder(Date), note(String), rename(String)
 
         static func parse(_ text: String, spaces: [LibraryModel.SpaceAppearance], now: Date = .now) -> Self? {
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -86,6 +86,9 @@ final class CaptureReceiptSession: ObservableObject {
     @Published private(set) var destination: String?
     @Published private(set) var destinationSpace: String?
     @Published private(set) var isPinned: Bool
+    @Published private(set) var title: String
+    @Published private(set) var editingTitle = false
+    @Published var titleDraft = ""
     @Published private(set) var canUndo = false
     @Published private(set) var failure: String?
     private var undoPatches: [[String: Any]] = []
@@ -97,14 +100,31 @@ final class CaptureReceiptSession: ObservableObject {
         destination = receipt.destination
         destinationSpace = receipt.destinationSpace
         isPinned = receipt.pinned
+        title = receipt.title
     }
 
     var isCurrentLibrary: Bool { model.vault == receipt.vault && model.spaceDragLibrary == receipt.library }
+    var canRename: Bool { receipt.batchIDs.isEmpty && !busy && !inTrash && isCurrentLibrary }
+
+    func startRename() -> Bool {
+        guard canRename, !editingTitle else { return false }
+        failure = nil
+        titleDraft = title
+        editingTitle = true
+        return true
+    }
+
+    func endRename() {
+        editingTitle = false
+        titleDraft = ""
+        failure = nil
+    }
 
     func close() { active = false }
 
     func apply(_ input: Input) async -> Bool {
-        await run {
+        if case .rename = input, !canRename { return false }
+        return await run {
             let captures = try await read()
             guard captures.allSatisfy({ !$0.trashed }) else { throw LibraryFailure("A capture is in Trash.") }
             let pin = !captures.allSatisfy(\.favorite)
@@ -126,6 +146,14 @@ final class CaptureReceiptSession: ObservableObject {
                             ["triage": capture.triage, "due_at": capture.due_at as Any? ?? NSNull()])
                 case .note(let text):
                     return (["user_note": text], ["user_note": capture.user_note as Any? ?? NSNull()])
+                case .rename(let name):
+                    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty, name.utf8.count <= 4096,
+                          name.rangeOfCharacter(from: CharacterSet.controlCharacters.union(.newlines)) == nil else {
+                        throw LibraryFailure("Enter a title between 1 and 4096 bytes on one line.")
+                    }
+                    guard capture.title == title else { throw LibraryFailure("The title changed. Reopen the capture to edit the current title.") }
+                    return (["title": name], ["title": capture.title])
                 }
             }
             try await update(zip(captures, edits).map { try patch($1.0, for: $0) }, undo: edits.map { $0.1 })
@@ -181,6 +209,7 @@ final class CaptureReceiptSession: ObservableObject {
         let updated = try JSONDecoder().decode([Capture].self, from: data)
         guard active, isCurrentLibrary else { return }
         if let first = updated.first {
+            title = first.title
             destination = first.triage == "later" ? "Later" : first.space
             destinationSpace = first.triage == "later" ? nil : first.space_ids?.first
         }
@@ -224,6 +253,12 @@ final class CaptureReceiptController {
         panel.onDismiss = { [weak self] in self?.dismiss() }
         let session = CaptureReceiptSession(receipt, model: model)
         self.session = session
+        panel.onEscape = {
+            guard session.editingTitle else { return false }
+            if !session.busy { session.endRename() }
+            return true
+        }
+        panel.onUpArrow = { session.startRename() }
         panel.contentView = NSHostingView(rootView: CaptureReceiptView(
             session: session, close: { [weak self] in
                 if self?.presented == presentation { self?.dismiss() }
@@ -250,6 +285,8 @@ final class CaptureReceiptController {
         session = nil
         presented = nil
         panel.onDismiss = nil
+        panel.onEscape = nil
+        panel.onUpArrow = nil
         panel.close()
         panel.contentView = nil
     }
@@ -267,6 +304,7 @@ private struct CaptureReceiptView: View {
     let close: () -> Void
     let open: () -> Void
     @FocusState private var inputFocused: Bool
+    @FocusState private var titleFocused: Bool
     @State private var input = ""
     @State private var hovered = false
     @State private var newSpace = false
@@ -291,7 +329,18 @@ private struct CaptureReceiptView: View {
             }
             .font(.headline)
             HStack {
-                Text(session.receipt.title).lineLimit(1)
+                if session.editingTitle {
+                    TextField("Capture title", text: $session.titleDraft)
+                        .focused($titleFocused)
+                        .onSubmit(saveTitle)
+                } else if session.canRename {
+                    Button { _ = session.startRename() } label: { Text(session.title).lineLimit(1) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Rename capture: \(session.title)")
+                        .help("Rename capture (↑)")
+                } else {
+                    Text(session.title).lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 if let detail = session.receipt.detail { Text(detail).fixedSize() }
             }
@@ -299,6 +348,7 @@ private struct CaptureReceiptView: View {
             if !session.inTrash {
                 TextField(newSpace ? "New Space name" : "Space, note or tag", text: $input)
                     .focused($inputFocused)
+                    .disabled(session.editingTitle)
                     .onChange(of: input) { _, _ in inputError = nil }
                     .onSubmit(submit)
                 HStack {
@@ -324,6 +374,7 @@ private struct CaptureReceiptView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
+                .disabled(session.editingTitle)
             } else {
                 Button("Put Back", action: undo).keyboardShortcut("z")
             }
@@ -333,6 +384,15 @@ private struct CaptureReceiptView: View {
         .frame(width: 430)
         .disabled(session.busy)
         .onAppear { inputFocused = session.receipt.persistent }
+        .onChange(of: session.editingTitle) { _, editing in
+            if editing {
+                inputFocused = false
+                titleFocused = true
+            } else {
+                titleFocused = false
+                inputFocused = true
+            }
+        }
         .onHover { hovered = $0 }
         .task(id: autoClose) {
             guard autoClose else { return }
@@ -342,7 +402,13 @@ private struct CaptureReceiptView: View {
     }
 
     private var autoClose: Bool {
-        !session.receipt.persistent && !hovered && !inputFocused && !session.canUndo && !session.busy && session.failure == nil
+        !session.receipt.persistent && !hovered && !inputFocused && !session.editingTitle && !session.canUndo && !session.busy && session.failure == nil
+    }
+
+    private func saveTitle() {
+        Task {
+            if await session.apply(.rename(session.titleDraft)) { session.endRename() }
+        }
     }
 
     private func submit() {

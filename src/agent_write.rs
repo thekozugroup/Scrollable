@@ -45,6 +45,7 @@ impl Store {
                 args.keys().all(|key| matches!(
                     key.as_str(),
                     "id" | "if_version"
+                        | "title"
                         | "favorite"
                         | "tags"
                         | "add_tags"
@@ -59,6 +60,15 @@ impl Store {
                 )),
                 "unsupported receipt update"
             );
+            if args.contains_key("title") {
+                let title = required(args, "title")?;
+                ensure!(
+                    title.len() <= 4096
+                        && !title.chars().any(|character| character.is_control()
+                            || matches!(character, '\u{2028}' | '\u{2029}')),
+                    "receipt title must fit on one line and contain at most 4096 bytes"
+                );
+            }
         }
         let create = op == "agent_create";
         if !create {

@@ -507,3 +507,9 @@ The current source adds Untagged, Unopened, Has Note, Has Comments, Has Reminder
 ## Preview 27 release
 
 [Download Preview 27](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.27). Tag `d310af2` includes `0f5f235` for saved status and date filters. The 11,360,191-byte ZIP matched the upload, GitHub and the production updater download from Preview 26. SHA-256 is `35703459c9dbb86ff402ebd0d23ddd148b1e28ae597ff7c33ca4c76d8f2ab40c`. All seven universal executables passed strict signature validation. The downloaded helper passed the packaged MCP and local replica checks. It reapplied the saved foreground fixture to list, count and selection. The Rust suite passed 166 tests and the native capture fixtures passed. The canonical bundle occupies 37,296 KiB and uses ad-hoc signing. The fixed sample remains **38/52 (73%)**.
+
+The three extensions registered at the canonical bundle. CleanOS verified removal of Preview 27 build and test scratch, which measured 1,951,684 KiB before cleanup.
+
+## Receipt title editing
+
+The source app now edits a single capture's title directly from its receipt. The foreground test opened the editor by click and with Up while the receipt input had focus. Return committed the edit and Escape canceled without dismissing the receipt. The native fixture passed undo and stale-edit checks against the versioned Rust write. Build 144's release notes describe the shortcut, but its live rename and cancellation remain open. **38/52 fixed checks pass (73%)**. [Receipt QA](docs/qa/reference-receipt.md#title-editing)

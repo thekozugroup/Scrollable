@@ -49,6 +49,8 @@ enum GlobalCaptureAction: String, CaseIterable {
 final class GlobalCapturePanel: NSPanel {
     var onBack: (() -> Void)?
     var onDismiss: (() -> Void)?
+    var onEscape: (() -> Bool)?
+    var onUpArrow: (() -> Bool)?
     var onCommandReturn: (() -> Void)?
     var onPickerKey: ((Character) -> Bool)?
     init(content: NSView, isDraft: Bool = false) {
@@ -71,6 +73,7 @@ final class GlobalCapturePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     override func cancelOperation(_ sender: Any?) {
+        if onEscape?() == true { return }
         if let onBack { onBack() } else { orderOut(sender); onDismiss?() }
     }
 
@@ -79,6 +82,8 @@ final class GlobalCapturePanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if event.keyCode == 53 && flags.isEmpty && onEscape?() == true { return }
+            if event.keyCode == 126 && flags.subtracting([.numericPad, .function]).isEmpty && onUpArrow?() == true { return }
             if event.keyCode == 36, flags == .command, let onCommandReturn {
                 onCommandReturn()
                 return

@@ -27,3 +27,9 @@ The candidate note receipt includes the note type and a word count. The controls
 The downloaded build, launched with a disposable vault, showed **Saved to Inbox** and **Note · 3 words** after saving the same synthetic body as the build 144 standalone receipt. Accessibility exposed the expected controls. The Library receipt dismissed before the tag interaction. The bundled helper found one Inbox note containing the original body and no tag.
 
 A second run opened standalone Quick Capture from onboarding's **Try it** button. The persistent receipt accepted `#qareceiptcedar` and **QA receipt annotation**, and Pin changed to Unpin. Its reminder menu included **Tomorrow**, **This weekend**, **Next week**, and the time-dependent **Later today** entry. The menu closed without setting a reminder. After Dismiss, the packaged helper confirmed the unchanged original body, the separate capture note and tag, and the pinned Inbox state. The synthetic vault and isolated preferences were removed. Build 144's inline suggestions and the exact panel geometry remain open.
+
+## Title editing
+
+The Resurf 2.16.0 release notes describe editing a capture title from its saved receipt with Up. A Library note save in build 144 showed no receipt. A second check could not open the standalone capture picker through the available global shortcut or menu controls. Reference rename and cancellation therefore remain unverified. [Resurf release history](https://resurf.so/changelogs)
+
+Scrollable has a title control on single-capture receipts. In separate foreground runs, clicking the title and pressing Up from the receipt input both opened the editor. Return saved the title. Escape canceled a second edit and kept the receipt open. A new Rust helper process read back both changed titles and the intact original note body. The fixture also verifies undo and a stale title edit. Group receipts keep their group title.
