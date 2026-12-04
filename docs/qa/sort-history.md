@@ -22,3 +22,9 @@ The independent tests verify persistent history after reopen, real edits, duplic
 CSV export writes the update timestamp with millisecond precision. CSV import and replica apply restore the supplied update timestamp after writing capture content and relationships. Older records without an update timestamp use creation time for new captures and normal edit tracking for existing captures. Open history stays local and survives incoming updates. Replica revisions and their retry checks still track content changes independently of open history.
 
 CSV and replica transfer preserve the updated timestamp in milliseconds. Open history is local to each Mac. Preview 7 reads earlier formats. Preview 6 uses a strict replica parser and does not understand the new updated timestamp on published records. Upgrade all peers before syncing a Preview 7 vault. The full database backup retains local open history.
+
+## Resurf 2.16.0 CLI follow-up
+
+The installed build 144 helper and Scrollable matched capture ID order in 24 grouped Find and List cases. The cases crossed two date fields, two directions and three scopes over cursor pages of disposable synthetic vaults. Tied dates used ascending capture IDs. Ascending open time put unopened captures first, and descending put them last. Scrollable applies that order in its grouped CLI while the native and MCP sort rules stay as documented above. Restart a history-sort cursor issued before this change at page one.
+
+New 2.x vault imports retain `lastOpenedAt` in local history when supplied. Scrollable exposes it as `openedAt`. Earlier imports gain no timestamp from this change. The Rust regression verifies the imported milliseconds, tied order, tag filtering and paging.

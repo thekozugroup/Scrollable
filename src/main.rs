@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault stats | list\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -84,7 +84,7 @@ fn run() -> Result<()> {
             "--json" if command != "rpc" && command != "mcp" => {}
             "--stdin" if command == "note" => stdin = true,
             "--title" | "--body" | "--space" | "--tag" | "--type" | "--limit" | "--offset"
-            | "--preference" | "--scope" => {
+            | "--preference" | "--scope" | "--sort" | "--order" => {
                 let value = args
                     .next()
                     .with_context(|| format!("{arg} requires a value"))?;
@@ -184,6 +184,15 @@ fn run() -> Result<()> {
             }
             if let Some(q) = positional.first() {
                 fields.insert("query".into(), json!(q));
+            }
+            if let Some(sort) = fields.remove("sort") {
+                let order = fields.remove("order");
+                let ascending = ascending_order(order.as_ref().and_then(Value::as_str))?;
+                let sort = history_sort(sort.as_str(), ascending, true)
+                    .context("--sort expects updated or opened")?;
+                fields.insert("sort".into(), json!(sort));
+            } else {
+                ensure!(!fields.contains_key("order"), "--order requires --sort");
             }
             "list"
         }
@@ -704,9 +713,9 @@ fn execute_compat(
     let mut page = Value::Null;
     let mut error = None;
     let compact = options.remove("compact").is_some();
-    let is_read_json =
-        explicit_json && matches!(command, "capture.find" | "capture.get" | "capture.list");
-    let dates = is_read_json
+    let needs_dates = command == "capture.find"
+        || explicit_json && matches!(command, "capture.get" | "capture.list");
+    let dates = needs_dates
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
     let failure = |code: &str, message: &str| {
@@ -791,7 +800,8 @@ fn execute_compat(
             } else {
                 resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
-            let (captures, pagination) = list_compat(&store, options)?;
+            let (captures, pagination) =
+                list_rows(&store, options, None, command == "capture.list")?;
             if paths {
                 let lines = primary_paths(&captures)?;
                 return Ok((json!(lines), Value::Null, None));
@@ -1146,14 +1156,41 @@ fn public_triage(fields: &mut Map<String, Value>) {
     }
 }
 
-fn list_compat(store: &Store, options: Map<String, Value>) -> Result<(Vec<Value>, Value)> {
-    list_with_matches(store, options, None)
+fn ascending_order(order: Option<&str>) -> Result<bool> {
+    match order {
+        None | Some("desc") => Ok(false),
+        Some("asc") => Ok(true),
+        _ => bail!("--order expects asc or desc"),
+    }
+}
+
+fn history_sort(sort: Option<&str>, ascending: bool, grouped: bool) -> Option<&'static str> {
+    match (sort, ascending, grouped) {
+        (Some("updated"), false, true) => Some("cli_updated"),
+        (Some("updated"), true, true) => Some("cli_updated_asc"),
+        (Some("opened"), false, true) => Some("cli_opened"),
+        (Some("opened"), true, true) => Some("cli_opened_asc"),
+        (Some("updated"), false, false) => Some("updated"),
+        (Some("updated"), true, false) => Some("updated_asc"),
+        (Some("opened"), false, false) => Some("opened"),
+        (Some("opened"), true, false) => Some("opened_asc"),
+        _ => None,
+    }
 }
 
 fn list_with_matches(
     store: &Store,
+    options: Map<String, Value>,
+    matched: Option<&mut dyn FnMut(&Value)>,
+) -> Result<(Vec<Value>, Value)> {
+    list_rows(store, options, matched, false)
+}
+
+fn list_rows(
+    store: &Store,
     mut options: Map<String, Value>,
     mut matched: Option<&mut dyn FnMut(&Value)>,
+    grouped: bool,
 ) -> Result<(Vec<Value>, Value)> {
     let limit = options
         .remove("limit")
@@ -1178,18 +1215,10 @@ fn list_with_matches(
         "sort must be created, relevance, updated, or opened"
     );
     let order = options.remove("order");
-    let sort = match order.as_ref().and_then(Value::as_str) {
-        None | Some("desc") => "newest",
-        Some("asc") => "oldest",
-        _ => bail!("--order expects asc or desc"),
-    };
-    let sort = match (options_sort.as_ref().and_then(Value::as_str), sort) {
-        (Some("updated"), "newest") => "updated",
-        (Some("updated"), _) => "updated_asc",
-        (Some("opened"), "newest") => "opened",
-        (Some("opened"), _) => "opened_asc",
-        (_, sort) => sort,
-    };
+    let ascending = ascending_order(order.as_ref().and_then(Value::as_str))?;
+    let sort_field = options_sort.as_ref().and_then(Value::as_str);
+    let history_sort = history_sort(sort_field, ascending, grouped);
+    let sort = history_sort.unwrap_or(if ascending { "oldest" } else { "newest" });
     if options.get("query").is_some() && sort == "newest" && explicit_sort && explicit_is_relevance
     {
         options.insert("sort".into(), json!("relevance"));
@@ -1222,7 +1251,7 @@ fn list_with_matches(
 
     options.remove("canonical_filters");
     let mut all_states = options.remove("all_states").is_some();
-    if all_states && matches!(sort, "updated" | "updated_asc" | "opened" | "opened_asc") {
+    if all_states && history_sort.is_some() {
         options.insert("scope".into(), json!("any_state"));
         all_states = false;
     }

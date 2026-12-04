@@ -196,3 +196,99 @@ fn v11_migration_backfills_created_dates_and_keeps_unopened_order() {
     assert_eq!(ids("opened"), ["a", "b", "c"]);
     assert_eq!(ids("opened_asc"), ["b", "a", "c"]);
 }
+
+#[test]
+fn grouped_history_sorts_nulls_and_ties_before_paging() {
+    let scratch = tempfile::tempdir().unwrap();
+    let vault = scratch.path();
+    let store = Store::open(vault).unwrap();
+    for title in ["Tie A", "Unopened", "Tie Z", "Outside"] {
+        store.call("save", &json!({"title":title,"body":"historyprobe","tags": if title == "Outside" {vec![]} else {vec!["qa"]}})).unwrap();
+    }
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3")).unwrap();
+    db.execute_batch(
+        "UPDATE captures SET trashed = 1 WHERE title = 'Tie Z';
+         UPDATE capture_history SET updated_at = 800, opened_at = 900;
+         UPDATE capture_history SET updated_at = 700, opened_at = NULL
+         WHERE capture_id = (SELECT id FROM captures WHERE title = 'Unopened');",
+    )
+    .unwrap();
+    let mut ties: Vec<_> = store
+        .call("list", &json!({"scope":"any_state"}))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["title"].as_str().unwrap().starts_with("Tie"))
+        .map(|row| {
+            (
+                row["id"].as_str().unwrap().to_owned(),
+                row["title"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    ties.sort();
+    for command in [
+        vec!["capture", "list"],
+        vec!["capture", "find", "historyprobe"],
+    ] {
+        for sort in ["opened", "updated"] {
+            for order in ["asc", "desc"] {
+                let mut args = command.clone();
+                args.extend([
+                    "--json",
+                    "--tag",
+                    "qa",
+                    "--all-states",
+                    "--sort",
+                    sort,
+                    "--order",
+                    order,
+                    "--limit",
+                    "2",
+                ]);
+                let first = cli(vault, &args, "");
+                assert_eq!(first["page"]["total"], 3);
+                args.extend(["--cursor", first["page"]["nextCursor"].as_str().unwrap()]);
+                let next = cli(vault, &args, "");
+                let rows = |result: Value| {
+                    let data = &result["data"];
+                    data.get("items")
+                        .unwrap_or(&data["captures"])
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|row| {
+                            row.get("capture").unwrap_or(row)["title"]
+                                .as_str()
+                                .unwrap()
+                                .to_owned()
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let mut expected = vec![ties[0].1.as_str(), ties[1].1.as_str()];
+                expected.insert(if order == "asc" { 0 } else { 2 }, "Unopened");
+                assert_eq!(
+                    rows(first)
+                        .into_iter()
+                        .chain(rows(next))
+                        .collect::<Vec<_>>(),
+                    expected
+                );
+            }
+        }
+    }
+    let legacy = cli(
+        vault,
+        &[
+            "find",
+            "historyprobe",
+            "--scope",
+            "trash",
+            "--sort",
+            "opened",
+        ],
+        "",
+    );
+    assert_eq!(legacy[0]["title"], "Tie Z");
+}

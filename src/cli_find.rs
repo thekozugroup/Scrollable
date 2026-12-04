@@ -1,5 +1,5 @@
 //! Build 144-shaped read output assembled from Scrollable's local fields.
-use super::{capture_comments, capture_output, list_with_matches, Map, Result, Store, Value};
+use super::{capture_comments, capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -106,7 +106,7 @@ pub(super) fn execute(
             *spaces.entry(space.to_owned()).or_insert(0) += 1;
         }
     };
-    let (rows, page) = list_with_matches(store, options, (!paths).then_some(&mut accumulate))?;
+    let (rows, page) = list_rows(store, options, (!paths).then_some(&mut accumulate), true)?;
     if paths {
         return Ok((json!(super::primary_paths(&rows)?), Value::Null, None));
     }

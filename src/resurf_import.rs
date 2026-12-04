@@ -17,6 +17,7 @@ struct Record {
     id: String,
     created: i64,
     updated: i64,
+    opened: Option<i64>,
     fields: Value,
     memberships: Vec<(String, String)>,
     primary: Option<PathBuf>,
@@ -180,6 +181,12 @@ impl Store {
             )?;
         }
         Self::restore_capture_timestamp(&tx, &record.id, record.updated)?;
+        if let Some(opened) = record.opened {
+            tx.execute(
+                "UPDATE capture_history SET opened_at = ? WHERE capture_id = ?",
+                params![opened, record.id],
+            )?;
+        }
         tx.execute(
             "INSERT INTO resurf_imports VALUES (?,?,?,?,?)",
             params![
@@ -249,6 +256,8 @@ fn parse_record(
     let updated = parse_date(&data["updatedAt"], "updatedAt")?
         .unwrap_or(created)
         .timestamp_millis();
+    let opened =
+        parse_date(&data["lastOpenedAt"], "lastOpenedAt")?.map(|date| date.timestamp_millis());
     let state = object(&data["state"], "state")?;
     for key in ["archivedAt", "pinnedAt", "deletedAt", "laterAt", "returnAt"] {
         date(&data["state"][key], key)?;
@@ -512,6 +521,7 @@ fn parse_record(
         id: id.to_owned(),
         created: created.timestamp(),
         updated,
+        opened,
         fields,
         memberships: ids.into_iter().zip(spaces.into_iter().cloned()).collect(),
         primary,

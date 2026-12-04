@@ -34,6 +34,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let time = "2026-12-03T20:50:37.585Z";
     let row = json!({
         "schemaVersion":1,"id":"cap_A","type":"note","title":"Origin","description":"Separate summary","userNote":"QA receipt annotation","createdAt":time,"updatedAt":"2026-12-03T15:50:42.987-05:00",
+        "lastOpenedAt":time,
         "state":{"archivedAt":time,"pinnedAt":time,"deletedAt":time},
         "organization":{"spaceIds":["space_A","space_B"],"primarySpaceId":"space_B","tags":["qa"]},
         "content":{"notePath":"note.md"},
@@ -62,6 +63,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
     assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
     let imported = store.call("read", &json!({"id":"cap_A"}))?;
+    assert_eq!(imported["opened_at"], 1796331037585_i64);
     assert_eq!(imported["body"], "# Original note\n");
     assert_eq!(imported["description"], "Separate summary");
     assert_eq!(imported["user_note"], "QA receipt annotation");
