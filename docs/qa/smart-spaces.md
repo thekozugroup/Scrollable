@@ -24,4 +24,6 @@ In the Build 144 Library, typing `yel` offered Yellow before the text search act
 
 Preview 78 uses a separate native color suggestion list and stores applied names in Rust-backed Smart Space filters. Its alias suggestion is clickable. Direct CLI and MCP color queries retain their independently tested rules. Exact command-palette ordering, multiple active color chips, and color-ranking boundaries remain open.
 
+The packaged Preview 77 offered no named action for `yel`. Preview 78 accepted Return, showed the single yellow PNG, retained the chip through Escape, and restored all four captures when cleared. Clicking Gray from `grey` selected the gray PNG. The quoted query returned the text note, and compound and abbreviated hex input offered no named or hex action. Clicking a full hex action selected the yellow PNG. The Rust regression also checked named-color Smart Space persistence and Select All.
+
 The signed Preview 34 UI used the same two synthetic PNGs. Return applied the coral hex suggestion, Escape left the chip visible, and clearing it restored both images. Filters → Color applied navy. Saving that filter as a Smart Space reopened the navy-only result with the same chip. The downloaded build's MCP Find returned just Coral for the coral hex on the same fixture.

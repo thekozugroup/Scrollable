@@ -6,7 +6,7 @@ Target: reproduce the observable macOS screens and functions of Resurf 2.16.0 (1
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 77 | Next verification |
+| Area | Preview 78 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1086,3 +1086,11 @@ The independent GitHub download matched the uploaded 13,394,042-byte ZIP and pub
 The independent GitHub download matched the uploaded 13,392,015-byte ZIP and published SHA-256 `cc8e6009bf20bfb6b9003c474feb2b3c1b7ed7ed66363926fe3076870e8e2f76`. All seven universal executables passed strict verification. Rust passed 210 tests with three ignored. Strict Clippy, packaged MCP and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 44,904 KiB and has three registered extensions. CleanOS verified removal of test vaults, scripts, build products, release copies and the superseded app. Available space increased by 2,312,624 KiB between the checks immediately before and after cleanup.
 
 **Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The new literal cases fall outside the fixed sample. Native input and rendering, color ranking, semantic alternatives, and first-run interaction remain open. E-Means remains queued after parity. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 78 native color actions
+
+[Download Preview 78](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.78). Commits `3fa3f98` and `30794f8` add native named and hex color suggestions, Return on a canonical suggestion, a removable color chip, and persisted named-color Smart Space filters. Build 144 and the packaged Preview 78 accepted the tested prefix and retained the active chip after Escape. The candidate also selected the expected PNGs from a four-item fixture and restored all four when cleared. Median Yellow action time in an empty Library was 342 ms in Build 144 and 509 ms in Preview 78. [Native QA](docs/qa/smart-spaces.md#named-color-actions) · [Performance](docs/qa/performance.md#native-yellow-search-action)
+
+The independent download matched the uploaded 13,427,031-byte ZIP and published SHA-256 `4f6ea3a01943cd3d76a15cbc8e6852ec1effff003c79599275fad1950706539e`. All seven universal executables passed strict verification. Rust passed 211 tests with three ignored. Strict Clippy, packaged MCP, and local replica checks passed. The canonical app at `/Users/michaelwong/Developer/Scrollable/dist/Scrollable.app` occupies 45,072 KiB. Its three extensions remain registered after removing the temporary app registrations. CleanOS verified removal of the test app, vaults, build files, scripts, release copies and superseded bundle. Available space increased by 2,103,816 KiB between the checks immediately before and after cleanup.
+
+**Fixed sample 39/52 (75%), native workflows 24/28 (86%), CLI availability 31/31 (100%), MCP sample 4/4 (100%).** The native color action falls outside the fixed sample. The command palette's exact row order and text-query persistence, multiple active color chips, and exact ranking remain open. [Acceptance sample](docs/qa/acceptance.md)

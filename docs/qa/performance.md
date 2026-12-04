@@ -174,3 +174,7 @@ All three helpers received the same 1,500 generated notes. The Build 144 vault r
 | Two-character term, zero matches in generated notes | 54.350 / 56.736 (two qualification notes) | 0.315 / 0.378 | 2.300 / 2.392 |
 
 The index rebuild took 0.565 s in Build 144, 0.010 s in Preview 76, and 0.014 s in Preview 77. On the identical Scrollable fixtures, SQLite attributed 442,368 bytes to lexical indexes in Preview 76 and 901,120 bytes in Preview 77. The short-term scan cost is visible even with zero generated matches. [Projection evidence](find-excerpts.md#literal-matching-in-preview-77)
+
+## Native Yellow search action
+
+The accessibility harness entered `yel`, waited for the Yellow action, clicked it, and waited for the applied chip. Six iterations ran in Build 144 and six in Preview 78, each with an empty Library. Median elapsed time was 342 ms in Build 144 and 509 ms in Preview 78. The timing includes accessibility traversal, automation, and the candidate's scheduled refresh. In a separate Preview 78 run with three PNGs and a text note, waiting for the sole yellow card took 707 ms median. [Native search evidence](smart-spaces.md#named-color-actions)
