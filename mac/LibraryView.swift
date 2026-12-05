@@ -2567,14 +2567,14 @@ struct LibraryView: View {
                     }.pickerStyle(.segmented)
                 } else {
                     displaySlider("Size", value: tileScale, range: LibraryWallGeometry.tilePercentRange,
-                                  step: 1, unit: "%", accessibilityLabel: "Tile size", accessibilityUnit: "percent")
+                                  roundsPointerValue: false, unit: "%", accessibilityLabel: "Tile size", accessibilityUnit: "percent")
                     displaySwitch("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
                     displaySwitch("Show file type", isOn: $showFileType)
                 }
                 if currentLayout.usesAdjustableGap {
                     displaySlider("Gap", value: Binding(get: { LibraryWallGeometry.tileSpacing(tileGap) },
                                                         set: { tileGap = $0 }),
-                                  range: LibraryWallGeometry.tileGapRange, step: 2, unit: " pt",
+                                  range: LibraryWallGeometry.tileGapRange, roundsPointerValue: true, unit: " pt",
                                   accessibilityLabel: "Tile spacing", accessibilityUnit: "points")
                 }
             }
@@ -2587,11 +2587,11 @@ struct LibraryView: View {
     }
 
     private func displaySlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>,
-                               step: Double, unit: String, accessibilityLabel: String, accessibilityUnit: String) -> some View {
+                               roundsPointerValue: Bool, unit: String, accessibilityLabel: String, accessibilityUnit: String) -> some View {
         HStack {
             Text(label).foregroundStyle(.secondary).accessibilityHidden(true)
             Spacer(minLength: 10)
-            LibraryDisplaySlider(value: value, range: range, step: step, unit: unit,
+            LibraryDisplaySlider(value: value, range: range, roundsPointerValue: roundsPointerValue, unit: unit,
                                  label: accessibilityLabel, accessibilityUnit: accessibilityUnit)
         }
     }

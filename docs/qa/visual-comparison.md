@@ -328,3 +328,7 @@ The Build 144 Accessibility controls expose Size from 60% through 220% and Gap f
 ### Display Gap range in Preview 205
 
 The shared range for the Display panel, Appearance settings, and library wall is now 8–48 points. Older saved values of 4 or 6 display and lay out at 8. Values already inside the range keep their spacing. The wall fixture verifies the limit handling and the existing Grid and Justified geometry. Build 144 advanced Gap from 32 to 36 with one Accessibility increment, then returned to 32. Preview 205 still uses two-point increments.
+
+### Display pointer and Accessibility input in Preview 206
+
+At 53.2% of the slider width, Build 144 and Scrollable both set Size to 145.12% and Gap to 29 points. Native Accessibility moved Size from 100% to 116% in both apps and Gap from 32 to 36 points. It also moved Gap from 29 to 33, clamped 47 to 48, and stopped at 8 on decrement. Scrollable keeps its existing hardware arrow-key steps. Directly focusing Build 144's slider and sending left and right keys produced no change, so hardware-key parity remains unverified. This comparison does not cover the separate Appearance settings sliders.

@@ -93,7 +93,7 @@ struct LibraryLayoutTile: View {
 struct LibraryDisplaySlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
-    let step: Double
+    let roundsPointerValue: Bool
     let unit: String
     let label: String
     let accessibilityUnit: String
@@ -123,17 +123,20 @@ struct LibraryDisplaySlider: View {
             .frame(width: width, height: 22)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                let offset = min(1, max(0, drag.location.x / width)) * (range.upperBound - range.lowerBound)
-                set(range.lowerBound + (offset / step).rounded() * step)
+                let fraction = min(1, max(0, drag.location.x / width))
+                let target = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
+                set(roundsPointerValue ? target.rounded() : target)
             })
             .focusable()
-            .onKeyPress(.leftArrow) { set(value - step); return .handled }
-            .onKeyPress(.rightArrow) { set(value + step); return .handled }
+            .onKeyPress(.leftArrow) { set(value - keyboardStep); return .handled }
+            .onKeyPress(.rightArrow) { set(value + keyboardStep); return .handled }
             .accessibilityRepresentation {
-                Slider(value: $value, in: range, step: step) { Text(label) }
+                Slider(value: $value, in: range) { Text(label) }
                     .accessibilityValue("\(number) \(accessibilityUnit)")
             }
     }
+
+    private var keyboardStep: Double { roundsPointerValue ? 2 : 1 }
 
     private func set(_ proposed: Double) {
         value = min(range.upperBound, max(range.lowerBound, proposed))
