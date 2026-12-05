@@ -1,10 +1,10 @@
 import Foundation
 
 enum LibraryWallGeometry {
-    static let gridInset: CGFloat = 32
     static let gridAspect: CGFloat = 4 / 3
     static let gridCaptionHeight: CGFloat = 28
     static let tilePercentRange = 60.0...220.0
+    static let tileGapRange = 4.0...44.0
 
     static func listRowHeight(compact: Bool) -> CGFloat { compact ? 44 : 76 }
 
@@ -35,9 +35,15 @@ enum LibraryWallGeometry {
         return clampedTilePercent(percent * min(magnification, 4))
     }
 
+    static func tileSpacing(_ gap: CGFloat) -> CGFloat {
+        gap.isFinite ? min(tileGapRange.upperBound, max(tileGapRange.lowerBound, gap)) : 32
+    }
+
     static func gridColumns(containerWidth: CGFloat, scale: CGFloat, gap: CGFloat) -> (count: Int, width: CGFloat) {
-        let width = max(1, containerWidth - 2 * gridInset)
-        let minimum = 220 * scale / 100
+        let gap = tileSpacing(gap)
+        let containerWidth = containerWidth.isFinite ? min(containerWidth, 16_384) : 360
+        let width = max(1, containerWidth - 2 * gap)
+        let minimum = 220 * clampedTilePercent(scale) / 100
         let count = max(1, Int((width + gap) / (minimum + gap)))
         return (count, (width - CGFloat(count - 1) * gap) / CGFloat(count))
     }

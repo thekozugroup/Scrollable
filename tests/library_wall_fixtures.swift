@@ -80,7 +80,7 @@ struct LibraryWallFixtures {
         precondition(masonry[2].minX == masonry[0].minX && abs(masonry[2].minY - masonry[0].maxY - 20) < 0.001)
         let grid = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 32)
         precondition(grid.count == 4 && grid.width == 224)
-        let inset = LibraryWallGeometry.gridInset
+        let inset = LibraryWallGeometry.tileSpacing(32)
         let coverHeight = grid.width / LibraryWallGeometry.gridAspect
         let positions = (0..<grid.count).map { 224 + inset + CGFloat($0) * (grid.width + 32) }
         precondition(positions == [256, 512, 768, 1024])
@@ -90,6 +90,10 @@ struct LibraryWallFixtures {
         precondition(wide.count == 5 && abs(wide.width - 262.4) < 0.001)
         let narrow = LibraryWallGeometry.gridColumns(containerWidth: 500, scale: 180, gap: 32)
         precondition(narrow.count == 1 && narrow.width == 436)
+        let adjusted = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 20)
+        precondition(adjusted.count == 4 && adjusted.width == 239)
+        precondition(2 * LibraryWallGeometry.tileSpacing(20) + 3 * 20 + 4 * adjusted.width == 1056)
+        precondition(LibraryWallGeometry.tileSpacing(.nan) == 32)
         print("Library wall fixtures passed")
     }
 

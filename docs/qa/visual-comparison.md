@@ -119,3 +119,9 @@ Scrollable uses the same Rust intersection as its CLI, with independent tag togg
 Both apps opened the same saved Author and tag view from a Build 144 backup. The saved view returned zero. Removing the tag as an unsaved change showed the same one synthetic quote. The Display control exposed Grid, Masonry, Justified, List, Size, Gap, and Show names in both apps. Selecting Masonry and Justified respectively kept the quote visible with Display open. Build 144 used buttons to select layouts and Scrollable used radio controls. Revert restored the tag and returned both views to zero results.
 
 This comparison used live accessibility trees. A one-quote view establishes control availability and result continuity across layout changes. Matched-size screenshots and multi-card layout geometry remain open.
+
+## Adjustable wall margins in Preview 168
+
+With the known reference quote visible and the Display popover open, lowering Gap from 32 to 20 moved the first Masonry card approximately 12 points left and 12 points up at the same window size. At 20, the first Grid, Masonry, and Justified covers all started about 20 points from their wall edges. Reopening List showed its two density choices. The reference returned to Grid, the original 32-point gap, and the saved Author and tag rule.
+
+Scrollable used 32-point Grid margins and 14-point Masonry and Justified margins regardless of the slider. Preview 168 uses the saved Gap for all three wall modes, both around the wall and between cards. The Display slider shows the current spacing in points. Grid still fits complete columns into the available width. List retains its own insets and density. Full multi-card matching remains open because the reference image Smart Space exited with a Swift assertion when opened in this session.

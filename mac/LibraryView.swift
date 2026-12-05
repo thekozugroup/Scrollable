@@ -2064,7 +2064,12 @@ struct LibraryView: View {
             if currentLayout.usesAdjustableGap {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
-                    Slider(value: $tileGap, in: 4...44, step: 2) { Text("Tile spacing") }
+                    HStack {
+                        Slider(value: $tileGap, in: LibraryWallGeometry.tileGapRange, step: 2) { Text("Tile spacing") }
+                        Text("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) pt")
+                            .monospacedDigit()
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
@@ -2080,6 +2085,7 @@ struct LibraryView: View {
         let mode = layout.wrappedValue
         let items = visibleCaptures
         let tilePercent = LibraryWallGeometry.pinchZoomPercent(from: tileScale.wrappedValue, magnification: tileMagnification)
+        let wallGap = LibraryWallGeometry.tileSpacing(tileGap)
         let counts = showStacks ? stackCounts : [:]
         let metadataPaths = model.loading ? [] : items.compactMap { $0.kind == "image" ? $0.file : nil }
         return Group {
@@ -2097,14 +2103,14 @@ struct LibraryView: View {
                                 }
                             case .grid:
                                 let grid = LibraryWallGeometry.gridColumns(
-                                    containerWidth: geometry.size.width, scale: tilePercent, gap: tileGap
+                                    containerWidth: geometry.size.width, scale: tilePercent, gap: wallGap
                                 )
-                                let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: tileGap), count: grid.count)
-                                LazyVGrid(columns: columns, spacing: tileGap) {
+                                let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: wallGap), count: grid.count)
+                                LazyVGrid(columns: columns, spacing: wallGap) {
                                     ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                                 }
                             case .masonry, .justified:
-                                CaptureWall(justified: mode == .justified, tileSize: LibraryWallGeometry.tileSize(for: tilePercent), gap: tileGap) {
+                                CaptureWall(justified: mode == .justified, tileSize: LibraryWallGeometry.tileSize(for: tilePercent), gap: wallGap) {
                                     ForEach(items) { item in
                                         captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0)
                                             .layoutValue(key: CaptureAspect.self, value: aspect(item))
@@ -2117,8 +2123,8 @@ struct LibraryView: View {
                                 Button("Load More") { Task { await model.loadMore() } }
                             }
                         }
-                        .padding(.horizontal, mode == .grid ? LibraryWallGeometry.gridInset : 14)
-                        .padding(.vertical, mode == .grid ? LibraryWallGeometry.gridInset : mode == .list ? 0 : 14)
+                        .padding(.horizontal, mode == .list ? 14 : wallGap)
+                        .padding(.vertical, mode == .list ? 0 : wallGap)
                     }
                     .simultaneousGesture(MagnifyGesture()
                         .updating($tileMagnification) { value, magnification, _ in magnification = value.magnification }
