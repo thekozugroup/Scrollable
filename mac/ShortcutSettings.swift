@@ -218,7 +218,7 @@ private struct ShortcutKeyMonitor: NSViewRepresentable {
             stopMonitoring()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window else { return event }
+                guard let self, self.window?.isVisible == true, NSApp.isActive else { return event }
                 if event.isARepeat { return nil }
                 return onEvent?(event) == true ? nil : event
             }
