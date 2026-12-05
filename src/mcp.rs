@@ -1735,13 +1735,60 @@ fn handle(
                             Ok(mut capture) => {
                                 let receipt = match dates.for_capture(capture_id) {
                                     Ok(receipt) => receipt,
-                                    Err(error) => return Some(structured_error(id, "capture.get", "internal_error", &error.to_string())),
+                                    Err(error) => {
+                                        return Some(structured_error(
+                                            id,
+                                            "capture.get",
+                                            "internal_error",
+                                            &error.to_string(),
+                                        ))
+                                    }
                                 };
                                 let fields = capture.as_object_mut().unwrap();
                                 super::public_triage(fields);
+                                fields.insert(
+                                    "uri".into(),
+                                    json!(format!("scrollable://open/{capture_id}")),
+                                );
+                                for (stored, public) in [
+                                    ("kind", "type"),
+                                    ("favorite", "pinned"),
+                                    ("trashed", "deleted"),
+                                ] {
+                                    if let Some(value) = fields.get(stored).cloned() {
+                                        fields.insert(public.into(), value);
+                                    }
+                                }
+                                for (stored, public) in [
+                                    ("created_at", "createdAt"),
+                                    ("updated_at", "updatedAt"),
+                                    ("opened_at", "openedAt"),
+                                ] {
+                                    let date = if stored == "created_at" {
+                                        fields.get(stored).and_then(super::capture_created_date)
+                                    } else {
+                                        fields.get(stored).and_then(super::history_date)
+                                    };
+                                    if let Some(date) = date {
+                                        fields.insert(public.into(), date);
+                                    }
+                                }
+                                let created = fields.get("created_at").and_then(Value::as_i64);
+                                super::cli_find::add_source_dates(
+                                    fields,
+                                    receipt.as_ref(),
+                                    created,
+                                );
                                 super::cli_find::add_source_fields(fields, receipt.as_ref());
-                                if let Err(e) = super::cli_find::add_space_ids( capture.as_object_mut().unwrap()) {
-                                    return Some(structured_error(id, "capture.get", "internal_error", &e.to_string()));
+                                if let Err(e) =
+                                    super::cli_find::add_space_ids(capture.as_object_mut().unwrap())
+                                {
+                                    return Some(structured_error(
+                                        id,
+                                        "capture.get",
+                                        "internal_error",
+                                        &e.to_string(),
+                                    ));
                                 }
                                 if capture["file"].is_string() {
                                     capture["attachment_uri"] =
@@ -1749,13 +1796,24 @@ fn handle(
                                 }
                                 if let Some(items) = capture["attachments"].as_array_mut() {
                                     for (index, item) in items.iter_mut().enumerate() {
-                                        let uri = format!("scrollable://file/{capture_id}/attachment/{index}");
-                                        if item["path"].as_str().is_some_and(|path| images::is_pdf(Path::new(path))) {
+                                        let uri = format!(
+                                            "scrollable://file/{capture_id}/attachment/{index}"
+                                        );
+                                        if item["path"]
+                                            .as_str()
+                                            .is_some_and(|path| images::is_pdf(Path::new(path)))
+                                        {
                                             item["preview_uri"] = json!(format!("{uri}/preview"));
                                         }
                                         item["uri"] = json!(uri);
                                         if let Some(path) = item["path"].as_str() {
-                                            if let Ok(metadata) = attachment_metadata(vault, Path::new(path), &mut metadata_budget, &mut dimension_budget, item["kind"].as_str().unwrap_or_default()) {
+                                            if let Ok(metadata) = attachment_metadata(
+                                                vault,
+                                                Path::new(path),
+                                                &mut metadata_budget,
+                                                &mut dimension_budget,
+                                                item["kind"].as_str().unwrap_or_default(),
+                                            ) {
                                                 for (key, value) in metadata.as_object().unwrap() {
                                                     item[key] = value.clone();
                                                 }
@@ -1778,34 +1836,56 @@ fn handle(
                                         "mimeType":"text/markdown","sizeBytes":body.len(),"originalFilename":"note.md"});
                                     if body.len() as u64 <= metadata_budget {
                                         metadata_budget -= body.len() as u64;
-                                        note["checksum"] = json!(format!("sha256:{:x}", Sha256::digest(body.as_bytes())));
+                                        note["checksum"] = json!(format!(
+                                            "sha256:{:x}",
+                                            Sha256::digest(body.as_bytes())
+                                        ));
                                     }
                                     files.push(note);
                                 }
+                                let comments = capture["annotations"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .filter(|annotation| annotation["kind"] == "comment")
+                                    .count();
+                                capture["commentCount"] = json!(comments);
                                 capture["fileCount"] = json!(files.len());
                                 capture["files"] = json!(files);
                                 items.push(json!({"id":capture_id,"ok":true,"capture":capture}))
                             }
-                            Err(_) if arguments["require_all"] == true => {
-                                return Some(structured_error(id, "capture.get", "not_found", &format!("No capture with the ID ‘{capture_id}’ exists in this vault.")));
+                            Err(error)
+                                if matches!(
+                                    error.downcast_ref::<rusqlite::Error>(),
+                                    Some(rusqlite::Error::QueryReturnedNoRows)
+                                ) =>
+                            {
+                                let missing = super::capture_get_missing(capture_id);
+                                if arguments["require_all"] == true {
+                                    let mut value =
+                                        envelope("capture.get", Value::Null, Value::Null);
+                                    value.as_object_mut().unwrap().remove("data");
+                                    value["ok"] = json!(false);
+                                    value["error"] = missing;
+                                    return Some(structured(id, value));
+                                }
+                                items.push(json!({"id":capture_id,"ok":false,"error":missing}));
                             }
-                            Err(_) => items.push(json!({"id":capture_id,"ok":false,"error":{"code":"not_found","message":format!("No capture with the ID ‘{capture_id}’ exists in this vault."),"retryable":false,"details":{"id":capture_id}}})),
+                            Err(error) => {
+                                return Some(structured_error(
+                                    id,
+                                    "capture.get",
+                                    "internal_error",
+                                    &error.to_string(),
+                                ));
+                            }
                         }
                     }
-                    let failures = items.iter().filter(|item| item["ok"] == false).count();
-                    let missing = items
-                        .iter()
-                        .find(|item| item["ok"] == false)
-                        .map(|item| item["error"].clone());
+                    let missing = super::capture_get_batch_error(&items);
                     let mut value = envelope("capture.get", json!({"items":items}), Value::Null);
                     if let Some(error) = missing {
                         value["ok"] = json!(false);
-                        value["error"] = if include_images && failures < ids.len() {
-                            json!({"code":"partial_failure","message":format!("{failures} capture(s) were not found"),
-                                "retryable":false,"details":{"failedCount":failures}})
-                        } else {
-                            error
-                        };
+                        value["error"] = error;
                     }
                     if include_images {
                         let mut response = images::get_previews(id, value, vault, size);

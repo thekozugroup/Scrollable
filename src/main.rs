@@ -438,7 +438,6 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let mut explicit_json = false;
     let mut markdown = false;
     let mut pretty_search = false;
-    let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
         let value = |args: &mut std::slice::Iter<'_, String>| {
@@ -516,7 +515,6 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 }
                 ensure!(format == "json", "unsupported output format");
                 explicit_json = true;
-                compatible_json_status = true;
                 continue;
             }
             "--version" if index || vault_current || ui => {
@@ -888,7 +886,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         Some("invalid_input") if ui => 2,
         Some("invalid_input") if explicit_json && json_read(command) => 2,
         Some("vault_unavailable") if index || vault_current || ui => 7,
-        Some("partial_failure") if command == "capture.get" && compatible_json_status => 6,
+        Some("partial_failure") if command == "capture.get" && explicit_json => 6,
         _ => 1,
     };
     let failed = error.is_some();
@@ -1244,7 +1242,7 @@ fn execute_compat(
                             }) =>
                     {
                         let missing = if explicit_json {
-                            json!({"code":"not_found","message":format!("No capture with the ID “{id}” exists in this vault."),"details":{"id":id},"retryable":false})
+                            capture_get_missing(id)
                         } else {
                             json!({"code":"not_found","message":"Capture not found"})
                         };
@@ -1260,15 +1258,12 @@ fn execute_compat(
                     Err(error) => return Err(error),
                 }
             }
-            if explicit_json && failed == items.len() && failed > 0 {
-                error = Some(items[0]["error"].clone());
+            if explicit_json {
+                error = capture_get_batch_error(&items);
             } else if failed > 0 {
-                error = Some(if explicit_json {
-                    json!({"code":"partial_failure","details":{"failedCount":failed},
-                        "message":format!("{failed} of the requested items failed. Per-item results are in data."),"retryable":false})
-                } else {
-                    json!({"code":"partial_failure","message":format!("{failed} capture(s) were not found"),"retryable":false})
-                });
+                error = Some(
+                    json!({"code":"partial_failure","message":format!("{failed} capture(s) were not found"),"retryable":false}),
+                );
             }
             json!({"items":items})
         }
@@ -1471,10 +1466,48 @@ fn attachment_kind(path: &Path) -> &'static str {
     }
 }
 
+fn capture_get_missing(id: &str) -> Value {
+    json!({"code":"not_found","message":format!("No capture with the ID “{id}” exists in this vault."),
+        "details":{"id":id},"retryable":false})
+}
+
+fn capture_get_batch_error(items: &[Value]) -> Option<Value> {
+    let failed = items.iter().filter(|item| item["ok"] == false).count();
+    match failed {
+        0 => None,
+        1 if items.len() == 1 => Some(items[0]["error"].clone()),
+        _ => {
+            let (code, message) = if failed == items.len() {
+                (
+                    "not_found",
+                    format!("All {failed} requested items failed. Per-item results are in data."),
+                )
+            } else {
+                (
+                    "partial_failure",
+                    format!(
+                        "{failed} of the requested items failed. Per-item results are in data."
+                    ),
+                )
+            };
+            Some(
+                json!({"code":code,"message":message,"retryable":false,"details":{"failedCount":failed}}),
+            )
+        }
+    }
+}
+
 fn history_date(value: &Value) -> Option<Value> {
     let timestamp = chrono::DateTime::from_timestamp_millis(value.as_i64()?)?;
     Some(json!(
         timestamp.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    ))
+}
+
+fn capture_created_date(value: &Value) -> Option<Value> {
+    let timestamp = chrono::DateTime::from_timestamp(value.as_i64()?, 0)?;
+    Some(json!(
+        timestamp.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
     ))
 }
 
@@ -1492,11 +1525,8 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
     ] {
         if let Some(mut value) = fields.remove(from) {
             if from == "created_at" {
-                if let Some(timestamp) = value
-                    .as_i64()
-                    .and_then(|time| chrono::DateTime::from_timestamp(time, 0))
-                {
-                    value = json!(timestamp.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+                if let Some(date) = capture_created_date(&value) {
+                    value = date;
                 }
             }
             if matches!(from, "updated_at" | "opened_at") {

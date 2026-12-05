@@ -513,7 +513,21 @@ fn summary_with_annotations(
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
     add_source_fields(fields, original.as_ref());
-    if let Some(original) = original {
+    add_source_dates(fields, original.as_ref(), created);
+    fields.insert("commentCount".into(), json!(count));
+    fields.insert("fileCount".into(), json!(file_count));
+    add_space_ids(fields)?;
+    fields.insert("authorIds".into(), json!(author_ids));
+    fields.retain(|_, value| !value.is_null());
+    Ok(capture)
+}
+
+pub(super) fn add_source_dates(
+    fields: &mut Map<String, Value>,
+    receipt: Option<&Value>,
+    created: Option<i64>,
+) {
+    if let Some(original) = receipt {
         for (source, target) in [("createdAt", "createdAt"), ("updatedAt", "sourceUpdatedAt")] {
             if let Some(date) = original[source]
                 .as_str()
@@ -531,12 +545,6 @@ fn summary_with_annotations(
             }
         }
     }
-    fields.insert("commentCount".into(), json!(count));
-    fields.insert("fileCount".into(), json!(file_count));
-    add_space_ids(fields)?;
-    fields.insert("authorIds".into(), json!(author_ids));
-    fields.retain(|_, value| !value.is_null());
-    Ok(capture)
 }
 
 pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option<&Value>) {

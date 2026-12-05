@@ -253,6 +253,25 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
         let mut response: Value = serde_json::from_slice(&result.stdout)?;
         Ok(response["data"]["items"][0]["capture"].take())
     };
+    let mcp_get = |id: &str| -> Result<Value> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        let mut server = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["mcp", "serve", "--vault"])
+            .arg(&destination)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"scrollable_get","arguments":{"ids":[id]}}});
+        writeln!(server.stdin.take().unwrap(), "{request}")?;
+        let output = server.wait_with_output()?;
+        assert!(output.status.success());
+        let mut response: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(response["result"]["isError"], false);
+        Ok(response["result"]["structuredContent"]["data"]["items"][0]["capture"].take())
+    };
     let args = json!({"path":fixture});
     let preview = store.call("resurf_preview", &args)?;
     assert_eq!(preview["valid"], 1);
@@ -285,10 +304,39 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(summary["source"]["domain"], "example.invalid");
     assert_eq!(summary["source"]["metadata"], source_metadata);
     assert_eq!(summary["deviceName"], "Fixture Mac");
+    let agent = mcp_get("cap_A")?;
+    for key in [
+        "type",
+        "pinned",
+        "deleted",
+        "uri",
+        "createdAt",
+        "updatedAt",
+        "openedAt",
+        "source",
+        "commentCount",
+    ] {
+        assert_eq!(agent[key], summary[key], "{key}");
+    }
+    assert_eq!(agent["createdAt"], time);
+    assert_eq!(agent["sourceUpdatedAt"], "2026-12-03T20:50:42.987Z");
+    assert_eq!(agent["created_at"], imported["created_at"]);
+    assert_eq!(agent["body"], imported["body"]);
+    let native = store.call(
+        "save",
+        &json!({"title":"Local only","body":"A synthetic local note"}),
+    )?;
+    assert!(mcp_get(native["id"].as_str().unwrap())?
+        .get("sourceUpdatedAt")
+        .is_none());
     let local = store.call("agent_update",
         &json!({"id":"cap_A","title":"Keep edit","url":"https://NEW.invalid:9443/a","source_app":"Edited Studio"}))?;
     assert!(local["updated_at"].as_i64() > imported["updated_at"].as_i64());
     let overwritten = get(&destination)?;
+    let agent = mcp_get("cap_A")?;
+    assert_eq!(agent["updatedAt"], overwritten["updatedAt"]);
+    assert_eq!(agent["updated_at"], local["updated_at"]);
+    assert_eq!(agent["sourceUpdatedAt"], "2026-12-03T20:50:42.987Z");
     assert_eq!(overwritten["source"]["domain"], "NEW.invalid");
     assert_eq!(overwritten["source"]["app"], "Edited Studio");
     assert_eq!(overwritten["source"]["metadata"], source_metadata);

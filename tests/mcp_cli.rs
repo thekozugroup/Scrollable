@@ -1271,13 +1271,37 @@ fn prefixed_pagination_envelopes_and_open_uris() {
             .unwrap()
             .contains("test body"));
     }
-    assert_eq!(
-        call(
+    for include_images in [false, true] {
+        let mixed = call(
             "scrollable_get",
-            json!({"ids":["missing"],"require_all":true})
-        )["result"]["structuredContent"]["error"]["code"],
-        "not_found"
-    );
+            json!({"ids":[ids[0],"missing"],"include_images":include_images}),
+        );
+        assert_eq!(mixed["result"]["isError"], true);
+        let mixed = &mixed["result"]["structuredContent"];
+        assert_eq!(mixed["error"]["code"], "partial_failure");
+        assert_eq!(mixed["error"]["details"]["failedCount"], 1);
+        assert_eq!(mixed["data"]["items"][0]["id"], ids[0]);
+        assert_eq!(
+            mixed["data"]["items"][1]["error"]["details"]["id"],
+            "missing"
+        );
+        let all = call(
+            "scrollable_get",
+            json!({"ids":["missing","also-missing"],"include_images":include_images}),
+        );
+        let all = &all["result"]["structuredContent"];
+        assert_eq!(all["error"]["code"], "not_found");
+        assert_eq!(all["error"]["details"]["failedCount"], 2);
+        assert_eq!(all["data"]["items"].as_array().unwrap().len(), 2);
+        let required = call(
+            "scrollable_get",
+            json!({"ids":[ids[0],"missing"],"require_all":true,"include_images":include_images}),
+        );
+        let required = &required["result"]["structuredContent"];
+        assert_eq!(required["error"]["code"], "not_found");
+        assert_eq!(required["error"]["details"]["id"], "missing");
+        assert!(required.get("data").is_none());
+    }
     assert_eq!(
         call("scrollable_read", json!({"uri":"resurf://open/missing"}))["result"]["isError"],
         true

@@ -1477,7 +1477,7 @@ fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
     ];
     let partial = run(&vault, &args);
     assert_eq!(partial.status.code(), Some(6));
-    let legacy_json = run(
+    let shorthand_json = run(
         &vault,
         &[
             "capture",
@@ -1491,9 +1491,9 @@ fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
             "context",
         ],
     );
-    assert_eq!(legacy_json.status.code(), Some(1));
+    assert_eq!(shorthand_json.status.code(), Some(6));
     assert_eq!(
-        json_output(&legacy_json)["data"],
+        json_output(&shorthand_json)["data"],
         json_output(&partial)["data"]
     );
     let value = json_output(&partial);
@@ -1523,6 +1523,12 @@ fn get_batch_preserves_order_and_distinguishes_partial_and_required_results() {
         run(&vault, &["get", "missing", "--json"]).status.code(),
         Some(3)
     );
+    let all_missing = run(&vault, &["get", "missing", "also-missing", "--json"]);
+    assert_eq!(all_missing.status.code(), Some(3));
+    let all_missing = json_output(&all_missing);
+    assert_eq!(all_missing["error"]["code"], "not_found");
+    assert_eq!(all_missing["error"]["details"]["failedCount"], 2);
+    assert_eq!(all_missing["data"]["items"].as_array().unwrap().len(), 2);
 
     let bad = run(&vault, &["get", a, "--include", "unknown", "--json"]);
     assert_eq!(bad.status.code(), Some(2));
