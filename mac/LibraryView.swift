@@ -2529,17 +2529,23 @@ struct LibraryView: View {
             HStack {
                 Text("Layout").foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Use everywhere") {
+                Button {
                     defaultLayout = currentLayout.rawValue
                     savedLayouts = Data()
+                } label: {
+                    Text("Use everywhere")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(.primary.opacity(0.08), in: Capsule())
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             .frame(height: 46)
             Divider()
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 12) {
                 ForEach(LibraryLayout.allCases, id: \.self) { choice in
                     Button {
                         layout.wrappedValue = choice
