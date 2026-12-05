@@ -135,6 +135,36 @@ pub(super) fn capture_list(data: &Value, page: &Value) -> String {
     output
 }
 
+pub(super) fn capture_search(data: &Value, pretty: bool) -> String {
+    let mut output = String::new();
+    for item in entries(&data["results"]) {
+        let capture = &item["capture"];
+        let id = word(&capture["id"], "");
+        let title = word(&capture["title"], "Untitled");
+        let kind = word(&capture["type"], "capture");
+        let excerpt = item["snippet"].as_str();
+        if pretty {
+            write!(output, "{}. {title}  [{id}, {kind}]", item["rank"]).unwrap();
+            if let Some(excerpt) = excerpt {
+                write!(output, "\n   {excerpt}").unwrap();
+            }
+        } else {
+            write!(output, "- `{id}` **{title}** — {kind}").unwrap();
+            if let Some(excerpt) = excerpt {
+                write!(output, ": {excerpt}").unwrap();
+            }
+        }
+        output.push('\n');
+    }
+    if output.is_empty() {
+        output.push_str("No captures matched.\n");
+    }
+    if let Some(note) = data["meaning"]["note"].as_str() {
+        writeln!(output, "\n{note}").unwrap();
+    }
+    output
+}
+
 pub(super) fn capture_find(data: &Value, page: &Value, warnings: &[Value]) -> String {
     let interpretation = &data["interpretation"];
     let mut output = String::from("## Find interpretation\n\n");

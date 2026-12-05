@@ -329,7 +329,7 @@ fn compatibility_usage(command: &str) -> &str {
         "capture.reveal" => "capture reveal ID [--allow-ui] [--file primary] [--format pretty|md|json]",
         "capture.pin" => "capture pin ID",
         "capture.unpin" => "capture unpin ID",
-        "capture.search" => "capture search QUERY [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc]",
+        "capture.search" => "capture search QUERY [--words-only] [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc] [--md | --format pretty|md|json]",
         "comment.add" => "comment add ID --text TEXT",
         "comment.list" => "comment list ID",
         "space.create" => "space create NAME [--color COLOR] [--icon ICON]",
@@ -349,6 +349,7 @@ fn json_read(command: &str) -> bool {
         "capture.find"
             | "capture.list"
             | "capture.get"
+            | "capture.search"
             | "link.read"
             | "index.status"
             | "index.rebuild"
@@ -359,7 +360,10 @@ fn json_read(command: &str) -> bool {
 }
 
 fn markdown_capture_read(command: &str) -> bool {
-    matches!(command, "capture.get" | "capture.list" | "capture.find")
+    matches!(
+        command,
+        "capture.get" | "capture.list" | "capture.find" | "capture.search"
+    )
 }
 
 fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
@@ -428,6 +432,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let creates_note = command == "capture.note";
     let mut explicit_json = false;
     let mut markdown = false;
+    let mut pretty_search = false;
     let mut compatible_json_status = false;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
@@ -459,7 +464,10 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--json" => {
-                ensure!(!markdown, "output options are mutually exclusive");
+                ensure!(
+                    !markdown && !pretty_search,
+                    "output options are mutually exclusive"
+                );
                 explicit_json = true;
                 continue;
             }
@@ -469,7 +477,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--non-interactive" | "--no-color" | "--verbose" => continue,
             "--md" if markdown_capture_read(command) => {
                 ensure!(
-                    !explicit_json && !markdown,
+                    !explicit_json && !markdown && !pretty_search,
                     "output options are mutually exclusive"
                 );
                 markdown = true;
@@ -481,10 +489,18 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             }
             "--format" => {
                 let format = value(&mut args)?;
-                ensure!(!markdown, "output options are mutually exclusive");
+                ensure!(
+                    !markdown && !pretty_search,
+                    "output options are mutually exclusive"
+                );
                 if markdown_capture_read(command) && format == "md" {
                     ensure!(!explicit_json, "output options are mutually exclusive");
                     markdown = true;
+                    continue;
+                }
+                if command == "capture.search" && format == "pretty" {
+                    ensure!(!explicit_json, "output options are mutually exclusive");
+                    pretty_search = true;
                     continue;
                 }
                 if (command == "link.read" || index || vault_current || ui)
@@ -512,7 +528,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--compact" if groups || command == "capture.get" => "compact",
             "--compact" => continue,
             "--paths" if groups => "paths",
-            "--words-only" if command == "capture.find" => "words_only",
+            "--words-only" if matches!(command, "capture.find" | "capture.search") => "words_only",
             "--include-context" if command == "capture.find" => {
                 set(&mut options, "include", json!("context"))?;
                 continue;
@@ -651,7 +667,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     }
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
-    if markdown {
+    if markdown || pretty_search {
         ensure!(
             !options.contains_key("paths"),
             "--paths cannot be combined with Markdown output"
@@ -700,7 +716,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         &vault,
         options,
         &positional,
-        explicit_json || markdown,
+        explicit_json || markdown || pretty_search,
         public_update,
         &mut warnings,
     ) {
@@ -734,7 +750,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         && error
             .as_ref()
             .is_some_and(|error| error["code"] == "invalid_usage");
-    if markdown || find_usage_error {
+    if markdown || pretty_search || find_usage_error {
         let output = if find_usage_error {
             None
         } else {
@@ -745,6 +761,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 "capture.list" if error.is_none() => Some(cli_markdown::capture_list(&data, &page)),
                 "capture.find" if error.is_none() => {
                     Some(cli_markdown::capture_find(&data, &page, &warnings))
+                }
+                "capture.search" if error.is_none() => {
+                    Some(cli_markdown::capture_search(&data, pretty_search))
                 }
                 _ => None,
             }
@@ -1000,7 +1019,7 @@ fn execute_compat(
     let mut error = None;
     let compact = options.remove("compact").is_some();
     let needs_dates = command == "capture.find"
-        || explicit_json && matches!(command, "capture.get" | "capture.list");
+        || explicit_json && matches!(command, "capture.get" | "capture.list" | "capture.search");
     let dates = needs_dates
         .then(|| cli_find::SourceDates::open(&vault))
         .transpose()?;
@@ -1075,12 +1094,49 @@ fn execute_compat(
                 warnings,
             )
         }
-        "capture.list" | "capture.search" => {
-            if command == "capture.search" {
-                options.insert("query".into(), json!(positional[0]));
+        "capture.search" => {
+            let words_only = options.remove("words_only").is_some();
+            let query = positional[0].trim();
+            options.entry("limit").or_insert_with(|| json!(20));
+            if !query.is_empty() {
+                options.insert("query".into(), json!(query));
+                options.insert("find_sample".into(), json!(true));
             }
+            let list = list_rows(&store, options, false, true)?;
+            page = list.page;
+            let mut results = Vec::with_capacity(list.rows.len());
+            for (index, capture) in list.rows.into_iter().enumerate() {
+                let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
+                let mut item = cli_find::find_match(
+                    &capture,
+                    comments.map(String::as_str),
+                    (!query.is_empty()).then_some(query),
+                    false,
+                    list.offset + index as u64 + 1,
+                );
+                item["matchedBy"] = json!("words");
+                if query.is_empty() {
+                    if let Some(excerpt) = cli_find::browse_excerpt(&capture) {
+                        item["snippet"] = json!(excerpt);
+                    }
+                }
+                item["capture"] = if let Some(dates) = &dates {
+                    cli_find::find_summary(&store, dates, &capture)?
+                } else {
+                    capture_output(capture, false)
+                };
+                results.push(item);
+            }
+            let meaning = if words_only {
+                json!({"status":"words_only","found":0})
+            } else {
+                json!({"status":"not_ready","found":0,"note":"Search by meaning is unavailable in this CLI."})
+            };
+            json!({"results":results,"meaning":meaning})
+        }
+        "capture.list" => {
             let paths = options.remove("paths").is_some();
-            if explicit_json && command == "capture.list" {
+            if explicit_json {
                 options.insert("space_match".into(), json!("any"));
                 if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
                     return Ok((Value::Null, Value::Null, Some(error)));
@@ -1088,7 +1144,7 @@ fn execute_compat(
             } else {
                 resolve_spaces(&store, options.get_mut("spaces"), false)?;
             }
-            let list = list_rows(&store, options, false, command == "capture.list")?;
+            let list = list_rows(&store, options, false, true)?;
             let captures = list.rows;
             let pagination = list.page;
             if paths {
@@ -1099,21 +1155,14 @@ fn execute_compat(
             let captures = captures
                 .into_iter()
                 .map(|capture| capture_output(capture, false));
-            if command == "capture.search" {
-                let results: Vec<_> = captures
-                    .map(|capture| json!({"capture":capture,"matchedBy":"words"}))
-                    .collect();
-                json!({"results":results})
+            let captures = if explicit_json {
+                captures
+                    .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
+                    .collect::<Result<Vec<_>>>()?
             } else {
-                let captures = if explicit_json {
-                    captures
-                        .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
-                        .collect::<Result<Vec<_>>>()?
-                } else {
-                    captures.collect()
-                };
-                json!({"captures":captures})
-            }
+                captures.collect()
+            };
+            json!({"captures":captures})
         }
         "capture.get" => {
             let include = options.get("include").and_then(Value::as_str);

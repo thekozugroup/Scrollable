@@ -253,3 +253,11 @@ New cursors bind to the ordered capture IDs. SQLite reads the IDs, first-page re
 ### Saved notes, highlights, and attachment text
 
 Preview 65 matches the Build 144 projection for the stored capture note in the Find summary, and for comment and highlight text and markers in context. The fixture holds a separate original Markdown body, saved capture note, comment, and highlight. The CLI keeps its existing local annotation fields. Find context now lists OCR and extracted PDF text alongside their readable MCP resources. [Mixed-media comparison](mcp-attachment-metadata.md#find-context-in-preview-65)
+
+## Ranked Search in Preview 100
+
+The grouped command and `search` alias accept `--words-only`. Structured results add rank, match field, excerpt, and a meaning status. Explicit Markdown and pretty output use the same results. The default JSON envelope and Scrollable's cursor and offset options remain available. Scrollable reports `not_ready` for meaning on this command. The separate agent meaning tool and native Library setting retain their existing behavior.
+
+Build 144 created six synthetic notes in a disposable vault. Scrollable imported those records with the same IDs and subsecond creation times. The ordered projection compared IDs, rank, match mode, field and excerpt. All 16 structured cases matched, covering title hits, body hits, whitespace, no results, two limits, and the default and words-only modes. Twelve words-only Markdown and pretty outputs matched after trimming trailing whitespace. Both out-of-range limits returned exit 2 with the same `invalid_input` details. Rust Anything 5.1.1 replayed all eight projected Search cases successfully. Build 144 reports the capped returned count as the total. Scrollable reports the full match count so callers can continue on a cursor. Enabled Search meaning and complete capture metadata remain open.
+
+For queryless Find alternatives, Build 144 selected the first three entries in the measured filesystem enumeration rather than applying the primary sort. The same set and order appeared after building three vault copies in different insertion orders. CLI results were identical with no query, whitespace, ascending creation, and descending opened sort. The candidate uses its SQLite creation order. This probe establishes the difference on APFS and leaves the portable ordering rule open.

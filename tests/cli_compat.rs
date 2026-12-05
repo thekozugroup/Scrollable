@@ -325,6 +325,99 @@ fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
 }
 
 #[test]
+fn capture_search_reports_ranked_matches_and_words_only_status() {
+    use serde_json::json;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let store = scrollable::Store::open(vault).unwrap();
+    let body = store
+        .call(
+            "save",
+            &json!({"title":"Surface", "body":"The sample is cobalt."}),
+        )
+        .unwrap();
+    let title = store
+        .call(
+            "save",
+            &json!({"title":"Cobalt tile", "body":"A glazed ceramic."}),
+        )
+        .unwrap();
+    let words = success(
+        vault,
+        &[
+            "capture",
+            "search",
+            "cobalt",
+            "--words-only",
+            "--json",
+            "--limit",
+            "1",
+        ],
+    );
+    assert_eq!(
+        words["data"]["meaning"],
+        json!({"status":"words_only","found":0})
+    );
+    let item = &words["data"]["results"][0];
+    assert_eq!(item["capture"]["id"], title["id"]);
+    assert_eq!(item["rank"], 1);
+    assert_eq!(item["matchedField"], "Title");
+    assert_eq!(item["snippet"], "A glazed ceramic.");
+    let cursor = words["page"]["nextCursor"].as_str().unwrap();
+    let next = success(
+        vault,
+        &[
+            "capture",
+            "search",
+            "cobalt",
+            "--words-only",
+            "--json",
+            "--limit",
+            "1",
+            "--cursor",
+            cursor,
+        ],
+    );
+    let item = &next["data"]["results"][0];
+    assert_eq!(item["capture"]["id"], body["id"]);
+    assert_eq!(item["matchedField"], "Content");
+    assert_eq!(item["rank"], 2);
+    assert_eq!(
+        success(vault, &["search", "cobalt"])["data"]["meaning"]["status"],
+        "not_ready"
+    );
+
+    for (format, expected) in [
+        ("md", "**Cobalt tile** — note: A glazed ceramic."),
+        ("pretty", "1. Cobalt tile  ["),
+    ] {
+        let output = run(
+            vault,
+            &[
+                "capture",
+                "search",
+                "cobalt",
+                "--words-only",
+                "--format",
+                format,
+            ],
+        );
+        assert!(output.status.success());
+        let output = String::from_utf8(output.stdout).unwrap();
+        assert!(output.contains(expected));
+        assert!(output.contains("The sample is cobalt."));
+        assert!(!output.contains("Search by meaning"));
+    }
+    let invalid = run(
+        vault,
+        &["capture", "search", "cobalt", "--json", "--limit", "0"],
+    );
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(json_output(&invalid)["error"]["code"], "invalid_input");
+}
+
+#[test]
 fn ranked_find_alternatives_keep_vault_scope_and_omit_context() {
     use serde_json::json;
 

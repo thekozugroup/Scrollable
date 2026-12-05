@@ -200,3 +200,63 @@ A second reviewer classified numbered contact sheets without seeing the first la
 | Scrollable Composition | 4/12 | 12/32 | 0.364 |
 
 Scoring treats matches as relevant when they share a style across themes. It counts at most three possible hits per query. Scrollable's isolated ranker replay reproduced the original-label scores above. Composition led top-three nDCG under both label sets. The default remains Vision pending a second design collection. The second review uses the same 12 images, so the result measures label sensitivity within this collection.
+
+
+## Poster Parade holdout
+
+The Library of Congress [Poster Parade](https://www.loc.gov/free-to-use/poster-parade/) supplied 19 JPEGs outside the earlier WPA corpus. The fixture crosses sport, commercial products, travel, entertainment and public campaigns. Two reviewers labeled numbered contact sheets independently before any scoring and agreed on 17 images. Each query compared with the other 18. A relevant match shares a style across themes. Each query contributes at most three possible hits.
+
+| Review | Mode | Same style first | Cross-theme same style in top three | Style nDCG@3 | Same theme first |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Vision | 2/19 | 11/54 | 0.174 | 9/19 |
+| A | Composition | 3/19 | 13/54 | 0.218 | 6/19 |
+| B | Vision | 1/19 | 9/49 | 0.133 | 9/19 |
+| B | Composition | 3/19 | 12/49 | 0.226 | 6/19 |
+
+Composition improved cross-theme style rank under both reviews. Only 3 of 19 queries placed a same-style match first, so this set supports using Composition for layout exploration while keeping Vision for general visual matching. This is a candidate-only holdout. The earlier WPA table contains the paired Build 144 results. The thumbnails and distances came from the same Swift code used by the shipped agent and CLI helper, with its feature cache redirected to disposable scratch.
+
+| Theme | Catalog record | Scored JPEG | Review A / B | SHA-256 |
+| --- | --- | --- | --- | --- |
+| sport | [Join NSA, National Ski Association / Herbert Bayer.](https://www.loc.gov/resource/cph.3g04515/) | [JPEG 07](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/7.jpg) | layered / layered | `6d8bb202df4cbcd39f5f6862263b81f160676f0c16f11d44d1b83ca93a9e2bc2` |
+| sport | [Jantzen / Binder.](https://www.loc.gov/resource/cph.3g06298/) | [JPEG 08](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/8.jpg) | scene / scene | `e00ccc4022a3ad4d3e6e327b1f3e06ba087b075cb9d6e634a1b86ecc3945d3eb` |
+| public campaigns | [You--Buy a Liberty bond lest I perish / C.R. Macauley.](https://www.loc.gov/resource/cph.3g08032/) | [JPEG 09](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/9.jpg) | emblem / emblem | `025f3eb32c9083643dfc88ec3beee5298f2fccc22685a3d4ed51921cc54fa6d2` |
+| public campaigns | [Join the Navy, the service for fighting men / Babcock.](https://www.loc.gov/resource/cph.3g09568/) | [JPEG 10](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/10.jpg) | emblem / emblem | `6fac506e780f7482325bac5294a68dd5b3678e01a5dc7974d0f8180b11de98bd` |
+| public campaigns | [Gold zerschlächt Eisen. Bringt eurer Gold zur Goldankaufstelle...](https://www.loc.gov/resource/cph.3g11526/) | [JPEG 11](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/11.jpg) | layered / layered | `cee4b7998513e0086013c2222bc0788d3aaa27e10bd1141e85a6171b73d5cf65` |
+| products | [Pâtes aux œufs et aux légumes. Nouilles, macaronis. Ferrari, Opéra, Paris](https://www.loc.gov/resource/cph.3g12092/) | [JPEG 12](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/12.jpg) | layered / layered | `a75a98ace2066375a6092c3dfb574b1a2fae6e2d3aced68dd9b0174dc09deeff` |
+| entertainment | [Kellar in his latest mystery](https://www.loc.gov/resource/cph.3g12759/) | [JPEG 13](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/13.jpg) | emblem / layered | `3a3b291dff56a59345ec11f1aaba0e9c19671c787ad02f0da6f991132d59e458` |
+| products | [Aetna dynamite](https://www.loc.gov/resource/cph.3g13310/) | [JPEG 14](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/14.jpg) | layered / layered | `07ac7229af2b7882cfad55deaeec5ff550d15083b485e73ab867d995835ea338` |
+| travel | [Chicago, Braniff International Airways](https://www.loc.gov/resource/cph.3g13495/) | [JPEG 15](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/15.jpg) | layered / layered | `62bee140abf0d0a439c9e1b77dda9a5fae407f19620726c1731e1dbad6d549f6` |
+| sport | [Patin-bicyclette -- Richard-Choubersky / PAL.](https://www.loc.gov/resource/cph.3g13915/) | [JPEG 16](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/16.jpg) | scene / scene | `48a506e5b7c468db4b275ae82a225213b6dcab339a94c55d0951e8d1b58bd49e` |
+| public campaigns | [I want you for U.S. Army: nearest recruiting station / James Montgomery Flagg.](https://www.loc.gov/resource/ppmsc.03521/) | [JPEG 20](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/20.jpg) | emblem / emblem | `da01444b711acf6175e9b0f8291a4d02677b6f4579c4ca82e7f5b0de394fa65d` |
+| entertainment | [Edison's greatest marvel--The Vitascope](https://www.loc.gov/resource/ppmsc.03761/) | [JPEG 21](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/21.jpg) | scene / scene | `a70faaaba0f6b0e88d0a6f8cd130cc32eb865a8ec8f9cc9edb1f24f50d17c99b` |
+| travel | [Fly TWA New York / David.](https://www.loc.gov/resource/ds.06845/) | [JPEG 22](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/22.jpg) | scene / scene | `43bd62a6437b41ea92f77705e3cb1d2d675ff24dc1b957809e521dda7f8e9ef0` |
+| products | [Chocolat Klaus / L. Capiello.](https://www.loc.gov/resource/ppmsca.10085/) | [JPEG 23](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/23.jpg) | emblem / emblem | `266ae6db9b40233d1b145a9daa122ca1974bff3e5f47cb7064879eeede97a52a` |
+| travel | [Washington, D.C. - Braniff International Airways](https://www.loc.gov/resource/ds.11698/) | [JPEG 24](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/24.jpg) | layered / layered | `37d964292e1b802174ba8b58731756abf58a1920a972e12f622e7944c31a7784` |
+| products | [Lloyd J. Harriss Pies](https://www.loc.gov/resource/ppmsca.12815/) | [JPEG 25](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/25.jpg) | scene / scene | `68eb778ef9d90718bb40a0b6e81d8c2c7b312b17ebd9b5f61086f63995b9e9f2` |
+| public campaigns | [War gardens over the top. The seeds of victory insure...](https://www.loc.gov/resource/ppmsca.50988/) | [JPEG 29](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/29.jpg) | layered / emblem | `a6a057e7d9d249420fa937ca37032b0c79b9d89277d01a33e654fa4fca02623e` |
+| entertainment | [The Barnum and Bailey greatest show on earth](https://www.loc.gov/resource/ppmsca.54863/) | [JPEG 30](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/30.jpg) | scene / scene | `e939d7d166336296de5f28b45455623cdcb7860a73d685a02448ebc115481ec6` |
+| entertainment | [Forepaugh & Sells Brothers great shows consolidated...](https://www.loc.gov/resource/ppmsca.54904/) | [JPEG 31](https://www.loc.gov/static/portals/free-to-use/public-domain/poster-parade/31.jpg) | scene / scene | `a7a53e68ea2b3d39b0d034b1b7d6275783c06d2c47b500b4459fc8fdadf72427` |
+
+| Anchor | Vision top three | Composition top three |
+| --- | --- | --- |
+| 07 | 08, 22, 13 | 31, 14, 13 |
+| 08 | 07, 16, 31 | 16, 14, 24 |
+| 09 | 20, 16, 25 | 20, 11, 16 |
+| 10 | 20, 29, 13 | 23, 24, 21 |
+| 11 | 23, 16, 15 | 31, 20, 09 |
+| 12 | 31, 25, 23 | 31, 21, 30 |
+| 13 | 23, 31, 16 | 22, 31, 30 |
+| 14 | 16, 22, 15 | 08, 16, 24 |
+| 15 | 24, 16, 23 | 31, 09, 29 |
+| 16 | 15, 31, 23 | 08, 31, 24 |
+| 20 | 09, 24, 10 | 11, 09, 31 |
+| 21 | 29, 30, 16 | 22, 31, 30 |
+| 22 | 14, 07, 10 | 13, 21, 31 |
+| 23 | 15, 16, 11 | 10, 31, 24 |
+| 24 | 15, 20, 16 | 31, 10, 16 |
+| 25 | 12, 31, 20 | 24, 08, 16 |
+| 29 | 21, 10, 24 | 13, 31, 15 |
+| 30 | 31, 16, 21 | 31, 21, 22 |
+| 31 | 16, 30, 12 | 30, 21, 24 |
+
+The native ranking helper returned the same top three through CLI and MCP for all 38 mode and anchor combinations. Four additional cases agreed after filtering the candidate pool to explicit likes or dislikes, with both modes tested. These checks used a synthetic vault with the same 19 saved images.
