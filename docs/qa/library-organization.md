@@ -58,6 +58,8 @@ The published macOS shortcut guide describes selection mode and shortcuts for pi
 
 The installed Build 144 Trash view showed a separate Select Items mode. Selecting four previous synthetic images produced a four-item counter and a Restore Selection button. The supported Restore Selection action reduced Trash from 109 to 105. Build 144 exited during the subsequent populated Library and Inbox checks. The macOS log reported a duplicate capture key on each exit. The temporary restoration left those four synthetic records active in the reference library. Live comparison of the selection shortcuts and populated layouts remains open.
 
+A later backup exported directly from the reference app contained 112 records with 110 unique IDs. Two active images had older metadata-only records in a different calendar month. Build 144's public CLI listed seven active rows with five unique IDs from the extracted backup. Removing only the two older folders from a separate disposable copy made the CLI return five active rows with five unique IDs. The installed reference vault stayed untouched. The test recovered both images through Scrollable import. It did not launch Build 144's native Library against the repaired copy, so recovery of that native screen remains unverified. [Duplicate image import](../resurf-vault-import.md#image-records-duplicated-after-a-saved-date-move)
+
 ### Trash selection in Preview 138
 
 Build 144 opens the selection bar before any capture is checked. **Select All** selected all 105 discarded captures while 24 cards were available in the accessibility tree. The bar showed the total and enabled **Restore Selection**. Escape preserved the selection. **Done Selecting** dismissed it. The Trash inspector exposes **Restore All** and **Empty Trash**.
