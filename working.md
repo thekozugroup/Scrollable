@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 171 | Next verification |
+| Area | Preview 172 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1870,3 +1870,9 @@ Commit `133d6e3` records 18 unscored posters, two independent labels, and the to
 Commit `c5e3f35` uses a 220-point size target in both wall modes at 100%. A regular Space let Build 144 display the same six synthetic images that went into the Scrollable fixture. Both measured reference widths passed the Swift geometry check. The downloaded candidate rendered the expected columns and rows at its own window width, and the fixture verifies the panorama row safeguard. Equal-size live imagery and broader media coverage remain open. The one-Mac acceptance sample stays at 39/48 (81%). [Wall QA](docs/qa/visual-comparison.md#populated-wall-geometry-in-preview-171)
 
 The independently downloaded 14,754,881-byte archive matched SHA-256 `1c6382ea2a2e18c4ed92adcc3d171ee5f907b0724cca11dee0785c83f90ac6b8`. All seven signatures and architectures, packaged MCP, and local replicas passed. The three extensions registered from the 50,256 KiB canonical app. CleanOS verified removal of the disposable vault, input images, compiler output, archives and superseded bundle. Build 144's six synthetic captures remain in recoverable Trash. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.171)
+
+## Preview 172 file-type badges
+
+Commit `b55fddd` shows the primary file extension on the cover in Grid, Masonry and Justified. Build 144's live switch hid its PNG overlay while leaving the cover and filename in place. The downloaded candidate exposed PNG on the card in all three wall layouts, removed and restored it via the switch, and kept the saved date in List. The Display fixture passed. Its first invocation used the Command Line Tools SDK and failed to load SwiftUI macros. The Xcode invocation passed. The fixed checkpoint stays at 39/48 (81%). [Display QA](docs/qa/visual-comparison.md#file-badges-in-preview-172)
+
+The independently downloaded 14,757,772-byte archive matched SHA-256 `ee157782dfdaa0a7813a48a5bdf9cad0946529e35924b17ac982cea4bdf69d70`. All seven signatures and architectures, packaged MCP, and local replica checks passed. Three extensions registered from the 50,288 KiB canonical app. CleanOS verified removal of the synthetic files and vaults, compiler output, downloaded archives and superseded bundle. The single Resurf test PNG remains in recoverable Trash. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.172)
