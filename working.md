@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 115 | Next verification |
+| Area | Preview 116 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Restore a usable isolated Build 144 GUI for Library, onboarding, and controlled microphone checks |
@@ -1440,3 +1440,13 @@ The downloaded helper matched 40 Build 144 context projections, including exact 
 The 14,161,152-byte independently downloaded archive matched SHA-256 `946f9ae23f706b5fdf65199978958fc2409c8fc7ce618e62d12173f47208972e`. All seven universal executables passed strict verification. The 47,904 KiB canonical app registered three extensions. CleanOS verified removal of the task's code build output, disposable vaults, logs, replay tools, archives and previous local app. Available space increased by 1,012,568 KiB during cleanup.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** This release adds evidence outside the fixed sample. Reference metadata, live selection handoff, remaining screen comparisons, and distribution and physical sync checks remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 116 annotation and capture state in Get
+
+[Download Preview 116](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.116). Commit `8205944` includes highlights in the structured CLI and MCP Get annotation count and returns their distinct highlight flag, quote and PDF page. Compact CLI Get omits the array while retaining its count. MCP Get and CLI Get with context expose the local revision and lifecycle state. Verified imported timestamps are reported while the imported state remains current. [Paired Get checks](docs/reference-mcp-inventory.md#capture-metadata-and-annotations-in-preview-116)
+
+The independently downloaded release matched 51 selected Build 144 projections across 17 captures and three modes. Seventy-four targeted Rust tests, strict Clippy, packaged MCP and local replica checks passed. Rust Anything 5.1.1 matched four of four public CLI projections. Full wire responses still differ.
+
+The 14,166,227-byte archive matched SHA-256 `7d7ed25f1a898a0b44181da8ed1c82a717a7f3690434997d8f333ebf19e2af7d`. Seven universal executables passed strict verification. The 47,920 KiB canonical app registered its three extensions. CleanOS verified removal of the owned release builds, vaults, replay tooling, archive copies and superseded app. The independent native-reference guest task remains active for separate screen verification.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These Get checks add coverage outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)

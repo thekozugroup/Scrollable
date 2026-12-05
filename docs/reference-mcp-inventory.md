@@ -60,6 +60,14 @@ Build 144 emits default context for saved notes and supported text originals, pl
 
 The downloaded Scrollable build matched all 40 projected results across synthetic originals and three Build 144 backups, including five extra encoding and chunk-boundary cases. The projection included context completeness and each ordered section's kind, MIME type, byte count, availability, truncation, text and error code. A batch containing the same Unicode capture ID 50 times returned 4,000,000 excerpt bytes in both products. Scrollable limits each section to 256 KiB and each batch to 4 MiB of new excerpt text and 32 MiB of attachment validation reads. Managed links resolve through `files[].id` and `uri`. The new sections omit filesystem paths. Saved articles with only reader text can return that text as a local fallback.
 
+### Capture metadata and annotations in Preview 116
+
+Build 144 includes highlights in Get's `comments` array and `commentCount`. Compact CLI Get keeps the count and omits the array. Scrollable now follows those rules in structured CLI and MCP Get. The local annotation ID, original text, quote, highlight flag and PDF page are available to agents. Imported reference annotation IDs, text prefix and suffix, PDF rectangles and edit timestamps remain outside the projection.
+
+Get context includes capture state, the note's logical filename when present, and the Scrollable revision. Imported lifecycle dates are available while the capture retains the imported revision timestamp and its current state agrees. After a local edit, Get reports the current state and preserves the original update time as `sourceUpdatedAt`. The reference's remote upload flag and hosted open URL are vendor-specific.
+
+Seventeen captures from two backups and one disposable reference vault agreed on annotation count and the ordered text, quote, highlight flag and PDF page. The capture details also matched the saved lifecycle timestamps and the note filename where a managed note exists. The sample covered default MCP Get, CLI Get with context and compact CLI Get, for 51 paired projections. Local unpin and re-pin retained the live pin state without claiming the source pin timestamp as a local event.
+
 ### `resurf_read`
 
 - **Required:** `uri: s` (minimum length 1), described for handoff, open, HTTPS open URL, or registered file URI.
