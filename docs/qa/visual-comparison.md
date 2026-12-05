@@ -160,3 +160,9 @@ Build 144 showed Grid, Masonry, Justified and List in a two-by-two Display panel
 ## Main toolbar in Preview 176
 
 Build 144 groups Filter and Search, places AI Actions in a separate circle, and groups Assistant with Info. Back and Forward share an outlined capsule on the opposite side of the title. Scrollable uses the same grouping and order in its 52-point header. Opened Filter, focused Search, opened and dismissed AI Actions, and hid Info in the candidate's Starred view. The remaining gaps include the exact filter panel, Assistant-window confirmation, and same-size render comparison.
+
+## Inline Filter bar in Preview 177
+
+Build 144 opens Type, Tags, Color, Space and Add filter below the toolbar. Applying Note in Starred replaces the Type label with a removable selection and shows the filtered empty message. Removing it restores the unselected Type control. Tags opens a searchable picker. Add filter lists Author, Source, Meaning, Date, Status and Has.
+
+Scrollable exposes those entry points in the same order. In a synthetic vault, Command–Slash opened the bar. Applying Image hid the only note and showed the filtered empty message. Closing the bar kept the filter active, and removing the chip revealed the note again. A tag could be selected from the searchable picker and removed. Selecting an empty Space hid the note, and removing the Space restored it. Filter submenus still use native menus, Space selection uses the existing navigation route, and Meaning opens the separate search window. Article, Product, Voice note and Social categorization still needs paired fixtures.

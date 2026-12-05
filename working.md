@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 176 | Next verification |
+| Area | Preview 177 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1903,3 +1903,7 @@ The independently downloaded 15,012,480-byte release matched SHA-256 `0b9b2d5667
 The main header groups navigation and the five primary controls in the order measured in Build 144. The Starred view passed live Filter, Search focus, AI Actions and Info checks in the candidate. The exact Filter panel and Assistant-window confirmation remain open. The scoped sample stays at 39/47 (83%). [Visual comparison](docs/qa/visual-comparison.md#main-toolbar-in-preview-176)
 
 The independently downloaded 15,060,544-byte release matched SHA-256 `6a5249f71076c8dd02c92538c4a6043bd10c9d7c644e39e22912f53380ff75ce`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical local app occupies 51,892 KiB. CleanOS verified removal of the disposable vault, app builds, caches and archives. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.176)
+
+## Preview 177 inline Library Filter bar
+
+Matched the primary Filter bar order observed in Build 144. The packaged app passed live keyboard expansion, Type selection and removal, a filtered empty state, tag selection, and selecting and clearing an empty Space. Type category mapping, submenu presentation and inline Meaning remain open. The fixed one-Mac sample stays at 39/47 (83%). [Paired Filter QA](docs/qa/visual-comparison.md#inline-filter-bar-in-preview-177)

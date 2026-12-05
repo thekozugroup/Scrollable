@@ -75,6 +75,8 @@ struct LibraryView: View {
     private enum Directory { case spaces }
     @State private var directory: Directory?
     @State private var showingTagBrowser = false
+    @State private var filterBarOverride: Bool?
+    @State private var showingFilterTags = false
     @State private var collapsedAreas: Set<String> = []
     @State private var targetedSpaceArea: String?
     @State private var peekID: Capture.ID?
@@ -731,6 +733,8 @@ struct LibraryView: View {
             captureToRename = nil
             selectingCaptures = false
             showingTagBrowser = false
+            filterBarOverride = nil
+            showingFilterTags = false
             smartSpaceID = nil
             smartSpaceEditor = nil
             smartSpaceSave = nil
@@ -1021,14 +1025,14 @@ struct LibraryView: View {
     }
 
     private var tagBrowser: some View {
-        TagBrowser(tags: model.tags, activeTags: model.activeTags, toggle: toggleTag) { applyTags([]) }
+        TagBrowser(tags: model.tags, activeTags: model.activeTags, toggle: { toggleTag($0) }) { applyTags([]) }
     }
 
-    private func toggleTag(_ tag: String) {
+    private func toggleTag(_ tag: String, keepPickerOpen: Bool = true) {
         var tags = model.activeTags
         if let index = tags.firstIndex(of: tag) { tags.remove(at: index) }
         else { tags.append(tag) }
-        applyTags(tags.sorted(), keepPickerOpen: true)
+        applyTags(tags.sorted(), keepPickerOpen: keepPickerOpen)
     }
 
     private func applyTags(_ tags: [String], keepPickerOpen: Bool = false) {
@@ -1352,14 +1356,14 @@ struct LibraryView: View {
                 }
             }
             .frame(height: 52)
+            if directory == nil && filterBarVisible {
+                captureFilterBar
+            }
             if showingSearch {
                 searchField
                 if directory == nil {
                     searchKindChips
                 }
-            } else if directory == nil, let kind = model.kind {
-                searchKindChip(kind)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if directory == nil {
                 if let first = textCriteria.first {
@@ -1369,27 +1373,6 @@ struct LibraryView: View {
                 if model.useMeaningInLibrary, !model.query.isEmpty,
                    let counts = model.searchCounts, counts.meaning > 0 || model.resultSource != .all {
                     searchSourceFilters(counts)
-                }
-                if let swatch = model.color.flatMap({ CaptureSwatch(hex: $0) }) {
-                    colorFilterChip(swatch.hex, swatch: swatch) { model.color = nil }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if let name = model.namedColor {
-                    colorFilterChip(name.capitalized, swatch: nil) { model.namedColor = nil }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if let author = model.author {
-                    HStack(spacing: 6) {
-                        Button("Author: \(author)") { editingAuthor = true }
-                            .buttonStyle(.plain)
-                        Button("Clear Author Filter", systemImage: "xmark.circle.fill") { model.author = nil }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.quaternary, in: Capsule())
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let filter = model.relatedCaptureFilter {
                     HStack {
@@ -1645,21 +1628,6 @@ struct LibraryView: View {
             .accessibilityHidden(true)
     }
 
-    private func colorFilterChip(_ title: String, swatch: CaptureSwatch?, remove: @escaping () -> Void) -> some View {
-        Button(action: remove) {
-            HStack(spacing: 5) {
-                if let swatch { colorIndicator(swatch) }
-                Text("Color \(title)")
-                Image(systemName: "xmark")
-            }
-        }
-        .font(.caption)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .help("Remove color filter")
-        .accessibilityLabel("Remove color filter \(title)")
-    }
-
     private var colorFilterSheet: some View {
         let swatch = CaptureSwatch(hex: colorDraft.trimmingCharacters(in: .whitespacesAndNewlines))
         return VStack(alignment: .leading, spacing: 14) {
@@ -1733,7 +1701,14 @@ struct LibraryView: View {
             }
             HStack(spacing: 0) {
                 if directory == nil {
-                    filterMenu.frame(width: 31)
+                    Button { filterBarOverride = !filterBarVisible } label: {
+                        Label("Filter", systemImage: "line.3.horizontal.decrease")
+                            .foregroundStyle(filterBarVisible ? Color.accentColor : Color.secondary)
+                    }
+                    .frame(width: 31)
+                    .keyboardShortcut("/", modifiers: .command)
+                    .accessibilityAddTraits(filterBarVisible ? .isSelected : [])
+                    .help("Filter Captures")
                     toolbarDivider
                 }
                 if directory == nil && (selectingCaptures || model.scope == "trash") {
@@ -1819,47 +1794,136 @@ struct LibraryView: View {
         .foregroundStyle(.secondary)
     }
 
-    private var filterMenu: some View {
-        Menu {
-            Picker("Kind", selection: $model.kind) {
-                Text("Any Kind").tag(nil as String?)
-                ForEach(kinds, id: \.self) { Text($0.capitalized).tag(Optional($0)) }
-            }
-            Button("Author…") { editingAuthor = true }
-            Picker("Preference", selection: $model.preference) {
-                Text("Any Preference").tag(nil as String?)
-                ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
-            }
-            Button("Color…") {
-                colorDraft = model.color ?? ""
-                editingColor = true
-            }
-            Menu("Saved") {
-                Button("Any Date") { applyDateFilter(days: nil) }
-                Button("Today") { applyDateFilter(days: nil, today: true) }
-                ForEach([7, 30, 365], id: \.self) { days in
-                    Button("Last \(days) Days") { applyDateFilter(days: days) }
+    private var filterBarVisible: Bool {
+        filterBarOverride ?? (hasCaptureFilters || !model.activeTags.isEmpty || (smartSpaceID != nil && model.space != nil))
+    }
+
+    private var captureFilterBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                filterChip("Type", value: model.kind.map(filterKindName), icon: "square.stack.3d.up",
+                           clear: { model.kind = nil }) {
+                    Picker("Type", selection: $model.kind) {
+                        Text("Any Type").tag(nil as String?)
+                        ForEach(kinds, id: \.self) { Text(filterKindName($0)).tag(Optional($0)) }
+                    }
                 }
-                Button("Custom Range…") { startDateEditing() }
+                let tags = model.activeTags
+                HStack(spacing: 0) {
+                    Button { showingFilterTags.toggle() } label: {
+                        Label(tags.isEmpty ? "Tags" : tags.joined(separator: ", "), systemImage: "number")
+                    }
+                    .help("Filter by tags")
+                    .popover(isPresented: $showingFilterTags, arrowEdge: .bottom) {
+                        TagBrowser(tags: model.tags, activeTags: tags, toggle: { toggleTag($0, keepPickerOpen: false) }) { applyTags([]) }
+                    }
+                    if !tags.isEmpty { removeFilter("Tags") { applyTags([]) } }
+                }
+                .modifier(LibraryFilterChip(active: !tags.isEmpty))
+                filterChip("Color", value: model.color ?? model.namedColor?.capitalized,
+                           icon: "swatchpalette", clear: clearFilterColor) {
+                    ForEach(["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "gray", "black", "white"], id: \.self) { name in
+                        Button(name.capitalized) { model.color = nil; model.namedColor = name }
+                    }
+                    Button("Hex color…") { colorDraft = model.color ?? ""; editingColor = true }
+                }
+                filterChip("Space", value: model.space.map(model.spaceLabel), icon: "folder.fill",
+                           clear: { selectFilterSpace(nil) }) {
+                    if model.spaceRows.isEmpty { Text("No spaces") }
+                    ForEach(model.spaceRows, id: \.selector) { space in
+                        Button(model.spaceMenuLabel(space)) { selectFilterSpace(space.selector) }
+                    }
+                }
+                extraFilterChips
+                addFilterMenu
+                if hasCaptureFilters || !tags.isEmpty || (smartSpaceID != nil && model.space != nil) {
+                    Button("Clear filters", systemImage: "xmark.circle", action: clearVisibleFilters)
+                        .modifier(LibraryFilterChip(active: false))
+                }
             }
-            Picker("Area", selection: $model.area) {
-                Text("Any Area").tag(nil as String?)
-                ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
+            .buttonStyle(.plain)
+            .lineLimit(1)
+            .padding(.horizontal, 2)
+            .frame(height: 48)
+        }
+        .scrollIndicators(.hidden)
+        .accessibilityLabel("Capture filters")
+    }
+
+    private func filterChip<Content: View>(_ title: String, value: String?, icon: String, clear: @escaping () -> Void,
+                                           @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 0) {
+            Menu(content: content) { Label(value ?? title, systemImage: icon) }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
+            if value != nil { removeFilter(title, action: clear) }
+        }
+        .modifier(LibraryFilterChip(active: value != nil))
+    }
+
+    private func removeFilter(_ title: String, action: @escaping () -> Void) -> some View {
+        Button("Remove \(title) filter", systemImage: "xmark", action: action)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 5)
+    }
+
+    @ViewBuilder
+    private var extraFilterChips: some View {
+        if let author = model.author {
+            HStack(spacing: 0) {
+                Button(author, systemImage: "person") { editingAuthor = true }
+                removeFilter("Author") { model.author = nil }
             }
+            .modifier(LibraryFilterChip(active: true))
+        }
+        if let source = model.source {
+            Button(source == "youtube" ? "YouTube" : source, systemImage: "xmark") { model.source = nil }
+                .help("Remove Source filter").modifier(LibraryFilterChip(active: true))
+        }
+        if model.createdToday || model.createdDays != nil || model.absoluteDateRange != nil {
+            filterChip("Date", value: model.createdToday ? "Today" : model.createdDays.map { "Last \($0) days" } ?? "Date range",
+                       icon: "calendar", clear: { applyDateFilter(days: nil) }) { dateFilters }
+        }
+        if let preference = model.preference {
+            Button(preference.capitalized, systemImage: "xmark") { model.preference = nil }
+                .help("Remove Preference filter").modifier(LibraryFilterChip(active: true))
+        }
+        if let area = model.area {
+            Button(area, systemImage: "xmark") { model.area = nil }
+                .help("Remove Area filter").modifier(LibraryFilterChip(active: true))
+        }
+        ForEach(model.statusFilters.sorted(by: { $0.title < $1.title }), id: \.self) { flag in
+            Button(flag.title, systemImage: "xmark") { model.statusFilters.remove(flag) }
+                .help("Remove \(flag.title) filter").modifier(LibraryFilterChip(active: true))
+        }
+    }
+
+    private var addFilterMenu: some View {
+        Menu {
+            Button("Author…") { editingAuthor = true }
             Picker("Source", selection: $model.source) {
                 Text("Any Source").tag(nil as String?)
                 Text("YouTube").tag(Optional("youtube"))
             }
+            Button("Meaning…") { openWindow(id: "semantic-search") }
+            Menu("Date") { dateFilters }
             Menu("Status") {
                 ForEach([CaptureStatusFilter.pinned, .untagged, .unopened], id: \.self) { statusToggle($0) }
             }
             Menu("Has") {
                 ForEach([CaptureStatusFilter.note, .comments, .reminder], id: \.self) { statusToggle($0) }
             }
-            if hasCaptureFilters {
-                Button("Clear Filters") {
-                    clearCaptureFilters()
-                }
+            Picker("Preference", selection: $model.preference) {
+                Text("Any Preference").tag(nil as String?)
+                ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
+            }
+            Picker("Area", selection: $model.area) {
+                Text("Any Area").tag(nil as String?)
+                ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
             }
             if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
                 Button("Edit Smart Space…") { editSmartSpace(view) }
@@ -1867,14 +1931,42 @@ struct LibraryView: View {
                 Button("Save as Smart Space…") { editSmartSpace() }
             }
         } label: {
-            Label("Filters", systemImage: "line.3.horizontal.decrease")
-                .foregroundStyle(hasCaptureFilters ? Color.accentColor : Color.secondary)
+            Label("Add filter", systemImage: "plus")
         }
-        .labelStyle(.iconOnly)
-        .help("Filter Captures")
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .modifier(LibraryFilterChip(active: false))
+    }
+
+    @ViewBuilder
+    private var dateFilters: some View {
+        Button("Any Date") { applyDateFilter(days: nil) }
+        Button("Today") { applyDateFilter(days: nil, today: true) }
+        ForEach([7, 30, 365], id: \.self) { days in
+            Button("Last \(days) Days") { applyDateFilter(days: days) }
+        }
+        Button("Custom Range…") { startDateEditing() }
+    }
+
+    private func filterKindName(_ kind: String) -> String {
+        kind == "pdf" ? "PDF" : kind.capitalized
+    }
+
+    private func selectFilterSpace(_ space: String?) {
+        if smartSpaceID != nil { model.space = space }
+        else { navigate(model.scope, space: space, tags: model.activeTags) }
+    }
+
+    private func clearFilterColor() {
+        model.color = nil
+        model.namedColor = nil
+    }
+
+    private func clearVisibleFilters() {
+        clearCaptureFilters()
+        if smartSpaceID != nil { model.space = nil }
+        if !model.activeTags.isEmpty { applyTags([]) }
     }
 
     private var hasCaptureFilters: Bool {
@@ -2275,18 +2367,26 @@ struct LibraryView: View {
     }
 
     private var emptyResults: some View {
+        let filtered = hasCaptureFilters || !model.activeTags.isEmpty || (smartSpaceID != nil && model.space != nil)
         let unfilteredLibrary = smartSpaceID == nil && model.scope == "all" && model.space == nil && model.activeTags.isEmpty
-            && model.query.isEmpty && !hasCaptureFilters
+            && model.query.isEmpty && !filtered
         let starred = model.scope == "favorites" && model.query.isEmpty
-            && !hasCaptureFilters
+            && !filtered
         return VStack(spacing: 8) {
-            Image(systemName: starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
+            Image(systemName: filtered ? "line.3.horizontal.decrease" : starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
                 .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
                 .padding(.bottom, 8)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(unfilteredLibrary ? "Library is empty" : (!model.query.isEmpty || model.color != nil || model.namedColor != nil) ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
+            Text(filtered ? "No matches for these filters" : unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
+            if filtered {
+                Text("Remove a filter to widen the results.").foregroundStyle(.secondary)
+                Button("Clear filters", action: clearVisibleFilters)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .padding(.top, 6)
+            }
             if starred {
                 Text("Star a capture to keep it one click away.").foregroundStyle(.secondary)
             }
@@ -4078,6 +4178,19 @@ private struct LibraryToolbarCapsule: ViewModifier {
             .frame(height: 34)
             .background(.quaternary.opacity(0.4), in: Capsule())
             .overlay { Capsule().strokeBorder(.quaternary).allowsHitTesting(false) }
+    }
+}
+
+private struct LibraryFilterChip: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(active ? Color.primary : Color.secondary)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(active ? Color.primary.opacity(0.08) : Color.clear, in: Capsule())
     }
 }
 
