@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 155 | Next verification |
+| Area | Preview 156 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1758,3 +1758,5 @@ The installed Build 144 app exposed Trash and then crashed on the Library naviga
 The native reference backup contained 112 capture records with 110 unique IDs. The public helper listed seven active rows with five unique IDs. Moving only the two older metadata-only folders out of a disposable copy made the helper list five active rows with five unique IDs. The installed vault was left intact. Native recovery from the Library assertion remains open. [Reference QA](docs/qa/library-organization.md#library-selection-keys)
 
 Commit `095b675` imports the intact images after checking the duplicate declarations and verifying the newer files. The genuine backup went from 107 to 109 valid records. Both recovered images kept their IDs, newer dates, and original bytes. An exact retry skipped 109. The backup hashes stayed unchanged. A separate trashed link has an unregistered custom cover and remains flagged. Fifteen targeted Rust tests and strict Clippy passed. [Import evidence](docs/resurf-vault-import.md#image-records-duplicated-after-a-saved-date-move)
+
+The downloaded 14,701,348-byte archive matched SHA-256 `b3ba6663ce3d8f654dce930d6e28ebc38aedefa3df6b8a45d936521410e6aa53`. The download passed signature and architecture checks for all seven executables, the real backup replay, MCP and local replica checks. The canonical app took 50,008 KiB and registered all three extensions. CleanOS verified removal of the task's archive, vault copies, compiler output, scratch scripts, and superseded app. The one-Mac acceptance sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.156)
