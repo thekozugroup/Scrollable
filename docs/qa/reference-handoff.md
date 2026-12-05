@@ -55,3 +55,7 @@ Two synthetic notes and an optional question were entered in the native composer
 ### Preview 89 isolation follow-up
 
 The Build 144 File menu offered **Open Vault in Finder** and backup. Settings → Data exposed CSV transfer, legacy import, and reset. Neither offered a way to select a disposable native vault. MCP Settings still showed the configured native path. The public helper returned `vault_invalid` from `vault stats` for that path. The reference Library stayed at zero active captures and 93 Trash entries. The paired test still needs an isolated native session with a configured local client. [Resurf vault guide](https://resurf.so/guides/vault)
+
+### Preview 99 connection follow-up
+
+The existing synthetic quote in Build 144 opened through **Capture actions**, **Send to agent**, then **More options…**. With Claude disconnected, **More ways to send** listed **Copy as Markdown** and **Export files…**. The public CLI exposes `mcp serve --vault` and `read LINK`, with no selection-link creation command in the inventory. The composer was closed without opening a client or exporting the quote. The publisher describes a connected client for full context and says the native vault location is fixed. A native successful selection link remains open. [CLI inventory](../reference-cli-inventory.md) · [Send guide](https://resurf.so/guides/send-to-agent) · [Vault guide](https://resurf.so/guides/vault)

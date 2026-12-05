@@ -98,6 +98,8 @@ struct AgentSelection: Identifiable {
                 }
                 try writer.write(contentsOf: Data(("\n" + Self.markdown(capture, exported: exported) + "\n\n---\n").utf8))
                 manifest.append(.init(id: capture.id, title: capture.title, kind: capture.kind, url: capture.url,
+                                      open_uri: Self.openURI(capture), created_at: capture.created_at,
+                                      body: capture.body, user_note: capture.user_note, reader_article: capture.reader_article,
                                       tags: capture.tags, spaces: Self.spaces(capture), space_ids: capture.space_ids, preference: capture.preference,
                                       attachments: exported))
             }
@@ -141,10 +143,14 @@ struct AgentSelection: Identifiable {
         return question.isEmpty ? "" : "\n\n## Question\n\n\(question)"
     }
 
+    private static func openURI(_ capture: Capture) -> String {
+        let id = capture.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? capture.id
+        return "scrollable://open/\(id)"
+    }
+
     private static func markdown(_ capture: Capture, exported: [ExportedAttachment]? = nil) -> String {
         let title = capture.title.components(separatedBy: .newlines).joined(separator: " ")
-        let id = capture.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? capture.id
-        var lines = ["## \(title)", "", "Capture: scrollable://open/\(id)", "ID: \(capture.id)",
+        var lines = ["## \(title)", "", "Capture: \(openURI(capture))", "ID: \(capture.id)",
                      "Kind: \(capture.kind)", "Preference: \(capture.preference)"]
         let saved = Date(timeIntervalSince1970: Double(capture.created_at))
         lines.append("Saved: " + saved.formatted(.iso8601.year().month().day().dateSeparator(.dash)))
@@ -195,6 +201,11 @@ struct AgentSelection: Identifiable {
         let title: String
         let kind: String
         let url: String?
+        let open_uri: String
+        let created_at: Int
+        let body: String
+        let user_note: String?
+        let reader_article: Capture.ReaderArticle?
         let tags: [String]
         let spaces: [String]
         let space_ids: [String]?

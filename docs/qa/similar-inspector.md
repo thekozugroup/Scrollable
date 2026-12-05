@@ -188,3 +188,15 @@ In the foreground Swift fixture, the keyboard selected December 3 for Near A. Af
 Similar displays **Saved the same day** when the anchor and result share a day in the current calendar. It uses capture creation dates for image and text matches. A successful creation-date edit triggers a fresh comparison in the inspector. Date matching does not affect the similarity score or result limit.
 
 The image fixture set the first Visual match to the same UTC calendar day as the anchor, then moved it to the previous day. Its label changed from present to absent while the ordered five IDs stayed identical. In the foreground fixture, Visual displayed four labeled rows and the backdated nearest image without a label. Composition also displayed the same-day labels. The paired Build 144 backdating check showed the same label behavior for the two changed captures. Native reference text labels and display across time-zone changes remain open.
+
+## Second poster review in Preview 99
+
+A second reviewer classified numbered contact sheets without seeing the first labels, themes, or rankings. The two reviews agreed on 10 of 12 posters. The second reviewer classified *Noah, a human comedy* as Layered because the animals and boat overlap with little depth. The reviewer classified *Fire wrecks a forest* as Scene with low confidence because the silhouettes and smoke suggest depth. All 12 JPEG hashes matched the recorded inputs.
+
+| Mode | Independent same style first | Independent same style in top three | Independent style nDCG@3 |
+| --- | ---: | ---: | ---: |
+| Build 144 recorded native order | 1/12 | 4/32 | 0.121 |
+| Scrollable Vision | 1/12 | 6/32 | 0.178 |
+| Scrollable Composition | 4/12 | 12/32 | 0.364 |
+
+Scoring treats matches as relevant when they share a style across themes. It counts at most three possible hits per query. Scrollable's isolated ranker replay reproduced the original-label scores above. Composition led top-three nDCG under both label sets. The default remains Vision pending a second design collection. The second review uses the same 12 images, so the result measures label sensitivity within this collection.

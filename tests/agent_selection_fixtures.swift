@@ -10,7 +10,8 @@ enum AgentSelectionFixtures {
         try bytes[0].write(to: first)
         try bytes[1].write(to: second)
         let note = try await save([
-            "title": "Synthetic note", "body": "Note body 🧪", "kind": "note",
+            "title": "Synthetic note", "body": "Note body 🧪\nSecond line", "kind": "note",
+            "user_note": "Separate note\nwith é",
             "preference": "dislike", "tags": ["notes"], "spaces": ["Research"]
         ], vault: vault)
         let post = try await save([
@@ -18,6 +19,9 @@ enum AgentSelectionFixtures {
             "preference": "like", "tags": ["media", "fixture"], "spaces": ["Research", "Archive"],
             "attachments": [first, second].map { ["path": $0.path, "kind": "text", "original_filename": "same.txt"] }
         ], vault: vault)
+        let noteDate = post.created_at - 86_400
+        _ = try await VaultRPC.call("set_capture_date", ["id": note.id, "created_at": noteDate,
+                                                        "if_created_at": note.created_at], vault: vault)
         for annotation: [String: Any] in [
             ["id": note.id, "kind": "highlight", "text": "", "page": 0, "start": 3, "length": 4, "quote": "One\nTwo"],
             ["id": note.id, "kind": "comment", "text": "Remember this", "start": 8, "length": 2, "quote": "🧪"],
@@ -41,8 +45,8 @@ enum AgentSelectionFixtures {
         precondition(active == [post.id])
         _ = try await VaultRPC.call("update", ["id": note.id, "trashed": false], vault: vault)
         let question = "What do these captures show?"
-        let dates = [post, note].map {
-            Date(timeIntervalSince1970: Double($0.created_at)).formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        let dates = [post.created_at, noteDate].map {
+            Date(timeIntervalSince1970: Double($0)).formatted(.iso8601.year().month().day().dateSeparator(.dash))
         }
         let markdown = try await selection.markdown(ids, question: question)
         precondition(markdown.hasSuffix("## Question\n\n" + question))
@@ -63,8 +67,15 @@ enum AgentSelectionFixtures {
             precondition(markdown.contains(text) && exportedMarkdown.contains(text), "Missing annotation field: \(text)")
         }
         let manifestURL = destination.appendingPathComponent("Manifest.json")
-        let manifest = try JSONDecoder().decode([Record].self, from: Data(contentsOf: manifestURL))
+        let manifestBytes = try Data(contentsOf: manifestURL)
+        let manifest = try JSONDecoder().decode([Record].self, from: manifestBytes)
         precondition(manifest.map(\.id) == ids)
+        precondition(manifest.map(\.created_at) == [post.created_at, noteDate])
+        let openURIs = ids.map { "scrollable://open/" + $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
+        precondition(manifest.map(\.open_uri) == openURIs && openURIs.allSatisfy { exportedMarkdown.contains($0) })
+        precondition(manifest.map(\.body) == ["Post body é", "Note body 🧪\nSecond line"])
+        precondition(manifest.map(\.user_note) == [nil, "Separate note\nwith é"])
+        precondition(manifestBytes.range(of: Data(vault.path.utf8)) == nil)
         precondition(manifest.map(\.preference) == ["like", "dislike"])
         precondition(manifest[0].tags == post.tags && manifest[0].spaces == post.spaces)
         let paths = manifest[0].attachments.map(\.path)
@@ -100,6 +111,11 @@ enum AgentSelectionFixtures {
         for field in ["My note about the colors", "Cached paper sample", "Preference: dislike", "https://example.com/start"] {
             precondition(context.contains(field))
         }
+        let linkExport = try await selection.exportFolder([linkCapture.id], question: "", in: directory)
+        let linkManifestBytes = try Data(contentsOf: linkExport.appendingPathComponent("Manifest.json"))
+        let linkManifest = try JSONDecoder().decode([Record].self, from: linkManifestBytes)
+        precondition(linkManifest.count == 1 && linkManifest[0].body == "My note about the colors")
+        precondition(linkManifest[0].reader_article?.text == "Cached paper sample")
 
         let failed = directory.appendingPathComponent("Incomplete Export", isDirectory: true)
         do {
@@ -115,7 +131,7 @@ enum AgentSelectionFixtures {
         }
         try await checkDraftActions()
         print("Agent draft fixtures passed: URL composition, invalid recipients, and clipboard-only isolation.")
-        print("Agent selection fixtures passed: Markdown, ordered local handoff and originals, and export rollback.")
+        print("Agent selection fixtures passed: Markdown, ordered structured sources and originals, local handoff, and export rollback.")
     }
 
     private static func checkImportedPDF(backup: String, directory: URL) async throws {
@@ -199,6 +215,11 @@ enum AgentSelectionFixtures {
     private struct Record: Decodable {
         struct Attachment: Decodable { let path: String }
         let id: String
+        let open_uri: String
+        let created_at: Int
+        let body: String
+        let user_note: String?
+        let reader_article: Capture.ReaderArticle?
         let preference: String
         let tags: [String]
         let spaces: [String]

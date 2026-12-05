@@ -42,6 +42,10 @@ The native fixture checks the selected parent and output folder, matched receipt
 
 In the GitHub-downloaded Preview 86 app, a two-note selection opened the directory picker and reported **Files exported**. Both apps' files kept the selected note order, showed the dates, and recorded the same question in the receipt. The Scrollable vault ID matched the CLI result for the disposable vault. Scrollable used its existing filenames and repeated the question in Markdown. The native media fixture also verified that imported PDF thumbnails and extracted-text sidecars stay out of the exported originals.
 
+## Structured source records in Preview 99
+
+`Manifest.json` adds `open_uri`, `created_at` in Unix seconds, and `body` to each ordered capture record. `user_note` and `reader_article.text` are included when present. Agents can read the exported text and follow the local capture links directly from JSON. The source fixture checks distinct saved timestamps, exact multiline Unicode bodies and notes, a cached article, relative attachment paths, file bytes, and the order in the version 1 receipt. Build 144's prior native file export confirms the matching source-record purpose and selected note order. Its file names and field conventions differ. [Build 144 file export](reference-handoff.md#native-file-handoff-comparison)
+
 ## Shared capture context
 
 A capture URI and a selection handoff render the same capture details. They include the current preference, source URL, source app, description, attribution, Spaces, tags, user note, and a separately labeled cached reader article when present. Selection Markdown and folder exports also preserve the note and saved article. Routine library listings omit article text. Rust protocol tests compare the rendered capture with its handoff. The native export fixture checks that a disliked saved link keeps both texts.
