@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 99 | Next verification |
+| Area | Preview 100 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test a second design collection |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and extend style judgments beyond posters |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1280,3 +1280,13 @@ A second reviewer agreed on 10 of the 12 archival poster labels. Under the secon
 The independently downloaded 13,909,258-byte ZIP matched SHA-256 `0799b80c690078c7192e8fa2dab4831bbb28b15bcebf65fb3748615fb83f3b1b`. Native media fixtures, packaged MCP, local replica tests, and strict signatures for all seven universal executables passed. All three extensions registered from the 47,168 KiB canonical app. CleanOS verified removal of the checkpoint's 1,028,264 KiB scratch tree, including builds, vaults, images, scripts, release copies, and the superseded app. The original milestone journal remains active at 68 KiB pending the unresolved comparisons.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The export and independent scoring fall outside the fixed sample. First-run and microphone behavior, the genuine native selection link, full CLI response and semantic ranking equivalence, physical sync, and signed distribution still need evidence. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 100 ranked CLI Search and poster holdout
+
+[Download Preview 100](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.100). Commits `0d56527` and `827bb5a` add `--words-only`, ranked excerpts, and Markdown and pretty output to `capture search`. The downloaded helper matched 16 JSON projections, 12 formatted result checks, and two invalid limits against Build 144. Rust Anything 5.1.1 replay improved from 0/8 in Preview 99 to 8/8 in the downloaded release. The default page stays at 50 and callers can continue using Scrollable cursors. The two products differ in reported totals, and enabled meaning on this command remains open. [CLI evidence](docs/qa/cli.md#ranked-search-in-preview-100)
+
+Two reviewers independently labeled a disjoint 19-image Poster Parade holdout and agreed on 17 labels. Composition found 13/54 and 12/49 cross-theme style matches in the top three under the two label sets. Vision found 11/54 and 9/49. The candidate helper reproduced all 38 direct rankings through CLI and MCP, plus four explicit preference-filter checks. The small difference in absolute retrieval quality keeps both modes available. [Holdout evidence](docs/qa/similar-inspector.md#poster-parade-holdout)
+
+Fifty-five targeted Rust tests and strict Clippy passed. The independently downloaded 13,917,489-byte ZIP matched SHA-256 `efa6000bb29bfcb48ac8d5aff8ed1011a748df172695fa49600843b46210b9d2`. All seven universal executables passed signature and architecture verification. Packaged MCP and local replica checks passed. All three extensions registered from the 47,200 KiB canonical app. CleanOS verified removal of both build targets, test vaults, image and replay files, ZIP copies and the superseded app. Free space increased 1,565,096 KiB across cleanup. The installed Craft Anything CLI and direct MCP handshake reported 0.6.1, the current stable release.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** Search format and style-relevance tests add evidence outside the fixed sample. Full semantic ranking and a successful genuine reference selection link remain open. Build 144's queryless fallback followed the measured filesystem enumeration. Scrollable uses creation order. The next core work is the enabled meaning and successful agent handoff comparison. E-means and broad performance QA stay after core work. [Acceptance sample](docs/qa/acceptance.md)
