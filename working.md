@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 142 | Next verification |
+| Area | Preview 143 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1647,3 +1647,9 @@ The independently downloaded 14,577,268-byte archive matched SHA-256 `beab7b6527
 Commit `4e1d24a` moves an exact original ahead of equal-distance Composition results before applying the result limit. The downloaded preview put the exact copy first in CLI and MCP on a six-way tie. All 24 ordered CLI and MCP lists agreed on the independent 12-print holdout. Visual led Composition on this collection, including cross-palette matches. Vision remains the default. The holdout adds no Build 144 ranks and the paired one-Mac sample remains 39/48 (81%). [Image retrieval QA](docs/qa/similar-inspector.md#independent-print-holdout-and-exact-copy-ties-in-preview-142) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.142)
 
 Eight targeted Rust tests, packaged agent checks and local replica smoke passed. The independently downloaded 14,595,658-byte archive matched SHA-256 `3675fcf253dac15a4df0482c9068d4a478a4bc2d4eca741a318a3a65a1d24d79`. Seven universal executables passed strict verification. The 49,772 KiB canonical app registered all three extensions. CleanOS verified removal of the task's build, caches, print inputs, scripts, duplicate archives and superseded local app.
+
+## Preview 143 Library Peek paging
+
+Commit `29b6994` continues Peek past the first Library page. The downloaded app passed separate Right Arrow and Next Capture checks, skipped a page hidden by a collapsed Stack, disabled Next at the final item, and preserved the Library selection and open history. The full reader still crossed the hidden page. Live Build 144 paging remains open. The fixed one-Mac sample stays at 39/48 (81%). [Native paging QA](docs/qa/library-organization.md#peek-navigation-across-library-pages) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.143)
+
+The independently downloaded 14,600,559-byte archive matched SHA-256 `4c99d4acaa1331b74447ebacc7f0be12070ba446e6b9d6a7ae675b68a1340a64`. Seven universal executables passed strict verification, and the packaged agent and local replica checks passed. The 49,772 KiB canonical app registered all three extensions. CleanOS verified removal of both temporary app bundles, the build and caches, test vaults, scripts, archives and the superseded local bundle.
