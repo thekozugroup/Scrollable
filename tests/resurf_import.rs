@@ -86,6 +86,49 @@ fn imports_a_source_rule_with_the_required_space_identity() -> Result<()> {
 }
 
 #[test]
+fn imports_starred_article_and_quote_smart_space() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("reference");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(source.join("Library"))?;
+    fs::create_dir_all(&shared)?;
+    write_json(&shared.join("vault.json"), &json!({"schemaVersion":1,"vaultId":"vault_Types",
+        "app":{"minimumSupportedVersion":"2.0.0"}}))?;
+    let rule = json!({
+        "contentTypes":["article","quote"], "isPinned":true, "sort":"created", "randomSeed":0,
+        "terms":[], "tags":[], "authorIDs":[], "sources":[], "spaceIDs":[], "status":[],
+        "facets":[], "has":[]
+    });
+    let mut bad = rule.clone();
+    bad["contentTypes"][1] = json!("unknown");
+    write_json(&shared.join("spaces.json"), &json!([
+        {"id":"space_Types","name":"Starred articles and quotes","smartQuery":rule.to_string()},
+        {"id":"space_Bad","name":"Unknown type","smartQuery":bad.to_string()}
+    ]))?;
+
+    let store = Store::open(&root.path().join("destination"))?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_preview", &args)?["spaces"], json!({"valid":1,"skipped":0,"invalid":1}));
+    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":1,"skipped":0,"invalid":1}));
+    let rules = store.call("smart_views", &json!({}))?;
+    let filters = &rules[0]["filters"];
+    assert_eq!(filters, &json!({"kinds":["article","quote"],"pinned":true}));
+
+    let article = store.call("save", &json!({"title":"Starred article","kind":"article","favorite":true}))?;
+    let quote = store.call("save", &json!({"title":"Starred quote","kind":"quote","favorite":true}))?;
+    store.call("save", &json!({"title":"Unstarred article","kind":"article"}))?;
+    store.call("save", &json!({"title":"Starred note","kind":"note","favorite":true}))?;
+    let matches = store.call("list_ids", filters)?;
+    let ids = matches.as_array().unwrap();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&article["id"]));
+    assert!(ids.contains(&quote["id"]));
+    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":0,"skipped":1,"invalid":1}));
+    assert_eq!(store.call("smart_views", &json!({}))?, rules);
+    Ok(())
+}
+
+#[test]
 fn imports_an_untitled_note_without_promoting_its_markdown() -> Result<()> {
     let root = tempfile::tempdir()?;
     let source = root.path().join("source");

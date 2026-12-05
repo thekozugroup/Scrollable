@@ -306,3 +306,7 @@ Preview 196 uses an independently drawn native tray symbol and aligns the empty 
 ### Sidebar Tags appearance in Preview 199
 
 The signed candidate used the same four leading synthetic tags and 1,280 × 800-point light window as the retained Build 144 capture. Two sampled panel points matched neutral RGB 254, and the sampled first chip matched neutral RGB 236. Preview 193 measured 236 for the panel and 219 for that chip. Tag labels now use regular weight with a 16-point hashtag. The panel shadow and divider still differ in the retained crops. Foreground Accessibility checks passed search focus, four tag labels, and Escape in light and dark. No paired Build 144 dark image was captured.
+
+### Sidebar Tags dark appearance in Preview 201
+
+Build 144 and Preview 201 showed the same four leading synthetic tags in 1,280 × 800-point dark windows. The sampled outline and first chip matched at neutral RGB 106 and 65. The panel sampled at 50 in Build 144 and 49 in Scrollable. The divider sampled at 60 and 57. The paired crops still differ around the glyphs and shadow. A foreground check in both appearances verified that Search tags took focus, the four labels appeared, and Escape dismissed the picker. The candidate's light panel sampled at 254 and its first chip at 235.

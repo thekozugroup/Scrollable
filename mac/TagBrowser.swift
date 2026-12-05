@@ -9,6 +9,7 @@ struct TagBrowser: View {
     var close: (() -> Void)? = nil
     var create: ((String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
     @State private var query = ""
     @State private var highlightedTag: String?
@@ -49,7 +50,10 @@ struct TagBrowser: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 5)
             }
-            Divider()
+            Rectangle()
+                .fill(Color.primary.opacity(0.05))
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
             if matches.isEmpty, !searchText.isEmpty, let create {
                 Button("Create tag “\(searchText)”", systemImage: "plus") { create(searchText) }
                     .buttonStyle(.bordered)
@@ -80,7 +84,8 @@ struct TagBrowser: View {
                                     .padding(.horizontal, 9)
                                     .frame(height: 28)
                                     .background(
-                                        activeTags.contains(tag) ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07),
+                                        activeTags.contains(tag) ? Color.accentColor.opacity(0.18)
+                                            : (colorScheme == .light ? Color.primary.opacity(0.07) : Color(white: 65.0 / 255)),
                                         in: RoundedRectangle(cornerRadius: 6)
                                     )
                                     .overlay {

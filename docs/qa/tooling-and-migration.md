@@ -23,6 +23,8 @@ Until a permissioned, genuinely old user-data fixture or a publisher schema is a
 
 On December 3, 2026 at 23:42–23:43 UTC, one HEAD request to each official legacy route and one GET to the Apple Silicon route returned HTTP 429 from Vercel. None included a `Retry-After` or redirect destination. The GET body was discarded. The search stopped after these bounded checks. [Official migration article and download links](https://resurf.so/blog/migrate-from-resurf-1)
 
+On December 5, both official routes still returned HTTP 429 for HEAD. The installed reference app reported build 144 for this checkpoint. [Publisher download links](https://resurf.so/blog/migrate-from-resurf-1)
+
 The public GitHub API returned HTTP 200 for [the publisher-named account's public repositories](https://api.github.com/users/deeplakhani/repos?per_page=100) and a [Resurf repository search for that account](https://api.github.com/search/repositories?q=resurf+user%3Adeeplakhani). Neither identified a Resurf release repository. Publisher material reviewed for this check linked no alternate legacy mirror. This does not rule out an unlisted publisher distribution route.
 
 No legacy bundle or app-generated vault was obtained. A future live comparison needs a publisher-provided installer or a publisher-authorized fixture. Coordinate any launch and the build-144 migration UI with the owner of the Mac session. Use an isolated local profile and distinct disposable folders for the legacy empty vault, populated vault, and build-144 destination. Keep the legacy and native apps from running at the same time. Record the legacy bundle version, hashes and public exports, then compare build 144’s preview, imported fields, and retry behavior. Keep the original legacy fixture unchanged.

@@ -1,5 +1,11 @@
 # Smart Spaces
 
+## Starred Type rule import in Preview 201
+
+In Build 144, Starred with the Article and Quote types selected saved as a Smart Space. Its native backup encoded `contentTypes: ["article", "quote"]`, `isPinned: true`, `sort: "created"` and `randomSeed: 0`. Scrollable restores both Type choices and the Starred criterion. The imported rule includes either type and requires the capture to be starred.
+
+The reference-exported rule previewed and imported as one valid view. A disposable Scrollable vault returned the starred article and quote, excluded an unstarred article and a starred note, and skipped the existing view on retry. The source rule kept its hash. The signed native candidate opened the imported sidebar view and showed two captures with the Type and Pinned chips. The Rust integration test also rejects a rule containing an unknown type. Other exported Type values remain unverified.
+
 ## Build 144 backup import in Preview 148
 
 The synthetic reader backup contains **QA Smart Nebula Edited 1204** as a JSON-encoded saved query. It records one text criterion, an interval labeled Today with explicit start and end timestamps, random sort and seed zero. The import preserves that saved interval and the seed. Scrollable uses its own random ordering and current search settings. The imported view admitted a matching note at the start timestamp, excluded a matching note at the end timestamp and excluded an unrelated note inside the interval. The source hashes stayed identical. Repeat import preserved local rename and deletion, including after restoring a Scrollable backup. Unsupported active criteria are reported before import. Imported Smart Spaces follow the existing local storage behavior for Smart Space definitions.

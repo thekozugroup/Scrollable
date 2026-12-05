@@ -1376,8 +1376,8 @@ fn resurf_smart_filters(
     for (key, value) in rule {
         match key.as_str() {
             "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags"
-            | "authorIDs" | "sources" | "spaceIDs" | "status" | "isPinned" => {}
-            "contentTypes" | "facets" | "has" => {
+            | "authorIDs" | "sources" | "spaceIDs" | "status" | "isPinned" | "contentTypes" => {}
+            "facets" | "has" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
             _ => bail!("unsupported Smart Space field {key}"),
@@ -1390,6 +1390,16 @@ fn resurf_smart_filters(
         terms.push(text.to_owned());
     }
     let mut filters = json!({});
+    let kinds = strings(&query["contentTypes"], "Smart Space content types")?;
+    for kind in &kinds {
+        ensure!(
+            matches!(kind.as_str(), "article" | "quote"),
+            "unsupported Smart Space content type {kind}"
+        );
+    }
+    if !kinds.is_empty() {
+        filters["kinds"] = json!(kinds);
+    }
     if let Some(pinned) = query.get("isPinned").filter(|value| !value.is_null()) {
         if pinned.as_bool().context("Smart Space isPinned must be a boolean")? {
             filters["pinned"] = json!(true);

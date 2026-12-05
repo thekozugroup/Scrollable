@@ -1082,14 +1082,21 @@ struct LibraryView: View {
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeTagBrowser)
                     .accessibilityHidden(true)
                 tagBrowser
-                    .background {
+                    .background(Color(white: (colorScheme == .light ? 254.0 : 50.0) / 255),
+                                in: RoundedRectangle(cornerRadius: 18))
+                    .overlay {
+                        let outline = RoundedRectangle(cornerRadius: 18)
                         if colorScheme == .light {
-                            RoundedRectangle(cornerRadius: 18).fill(Color(white: 254.0 / 255))
+                            outline.strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
                         } else {
-                            RoundedRectangle(cornerRadius: 18).fill(.regularMaterial)
+                            outline.strokeBorder(LinearGradient(stops: [
+                                .init(color: .white.opacity(0.28), location: 0),
+                                .init(color: .white.opacity(0.035), location: 0.24),
+                                .init(color: .white.opacity(0.035), location: 0.76),
+                                .init(color: .white.opacity(0.28), location: 1),
+                            ], startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.20), radius: 16, y: 9)
                     .fixedSize()
                     .offset(x: min(button.maxX + 16, geometry.size.width - TagBrowser.width - 8),

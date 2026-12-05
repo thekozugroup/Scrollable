@@ -74,6 +74,8 @@ In the Preview 155 follow-up, Build 144 accepted a second title edit using revis
 
 ## Reproducible Build 144 JSON read comparison
 
+Preview 201 repeated the four-case replay against the installed Build 144 helper on separate copies of one synthetic note. Rust Anything 5.1.1 matched both Find projections, List and Get. No complete candidate response matched. Build 144 matched all four complete responses on this self-replay.
+
 Use [the runner](../../scripts/replay-cli-parity.py) with Rust Anything 5.1.1 and two explicitly selected **synthetic** vaults. Both fixtures must contain the same capture ID and content. The runner copies them into its scratch directory, invokes both helpers with explicit vault paths, and removes the copies and private recordings when it exits. Its stdout contains counts, equality results and SHA-256 digests. Keep the scratch directory outside the checkout and cloud sync.
 
 ```sh
