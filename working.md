@@ -2052,3 +2052,12 @@ Source commit `2817762` is the release tag target. The independently downloaded 
 Create, Submit, Comment, Organize and Update now advertise their action hints while enabled. The eight-by-eight launch and vault permission matrix verified all six write tools. Create and Submit report local effects. Organize reports that a repeated Later request can change the deadline. All 43 focused Rust tests and strict Clippy passed. The fixed sample remains 39/47 (83%). [MCP write QA](docs/qa/mcp-write-contract.md#tool-action-hints-in-preview-197)
 
 Source commit `9891bde` is the release tag target. The independently downloaded 16,094,222-byte archive matched SHA-256 `e39fdc679e814f850dd6cf9597d7ec3ef86f14bca4cf4a15632271c71750cadb`. Strict signatures, seven universal executables, packaged MCP write discovery, packaged agent smoke and local replicas passed. The canonical app occupies 57,316 KiB. CleanOS verified removal of the temporary scripts, test vaults, builds, caches, archives and superseded app. Available disk space increased by 1,325,328 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.197)
+
+
+### Open checks after Preview 197
+
+The fixed sample has eight unresolved checks. The Build 144 capture tutorial requires a fresh or unfinished setup state. The voice checks require a new bounded candidate recording allowance and a paired permission denial and recovery run. The hosted-provider check requires valid test credentials for the four hosted providers. The import check requires a genuine synthetic Resurf 1.x library. WidgetKit and updater installation still need a Developer ID-signed candidate. These are the current evidence requirements for those checks.
+
+For the meaning-search case, isolate one change at a time in the exact Build 144 bicycle note at threshold 0.75. Compare removing the appended railway passage, separating the joined words, and removing the HTML line break. Keep every other capture and title fixed. Check both bicycle terms and keep the known woodland positive as a control. The current ranker and its known positives stay in the release. [Retrieval evidence](docs/qa/semantic-corpus.md) · [Full acceptance sample](docs/qa/acceptance.md)
+
+Screen comparisons continue outside the fixed sample. The paired Tags picker has visible surface and text-weight differences. Build 144 exited on the populated Smart Space probe. Complete CLI output and MCP success schemas remain open. Spherical e-means remains scheduled after core parity.
