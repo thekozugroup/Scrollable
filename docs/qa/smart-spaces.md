@@ -4,6 +4,8 @@
 
 The synthetic reader backup contains **QA Smart Nebula Edited 1204** as a JSON-encoded saved query. It records one text criterion, an interval labeled Today with explicit start and end timestamps, random sort and seed zero. The import preserves that saved interval and the seed. Scrollable uses its own random ordering and current search settings. The imported view admitted a matching note at the start timestamp, excluded a matching note at the end timestamp and excluded an unrelated note inside the interval. The source hashes stayed identical. Repeat import preserved local rename and deletion, including after restoring a Scrollable backup. Unsupported active criteria are reported before import. Imported Smart Spaces follow the existing local storage behavior for Smart Space definitions.
 
+The downloaded native app opened the saved view from its sidebar, showed the imported text filter and Random sort, and rendered the single in-range matching note. The two controls were absent and the view showed no pending Revert action on open.
+
 ## Native saved view comparison
 
 In Resurf 2.16.0 build 144, typing a query displayed a Meaning chip. Combining it with Type: Note enabled **Save as smart space**. A naming popover appeared near the filter bar. The saved view persisted when navigating away and back. Its sidebar menu offered edit and delete. Edit exposed the name and a color palette. Changing filters exposed **Revert** and **Save**, and a Today date filter persisted. This run began with zero active captures and Sync off. The resulting synthetic saved view was renamed to **QA Smart Nebula Edited 1204**. [Resurf release history](https://resurf.so/changelogs)

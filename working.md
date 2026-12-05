@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 147 | Next verification |
+| Area | Preview 148 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1677,3 +1677,9 @@ Forty-eight targeted Rust tests, strict Clippy, packaged agent and local replica
 Commit `511d5dd` restores ordinary Spaces even when a Resurf vault contains zero captures. Build 144 created two empty Spaces in a copied backup. The downloaded Scrollable app previewed and restored both through Settings. CLI readback matched both names, icons, and colors. A second import skipped both and the original folder hashes stayed identical. The Rust fixture preserved a local rename and deletion on retry and verified local replica delivery. Smart Space rule import and populated author mapping remain open. The fixed one-Mac sample remains 39/48 (81%) because this check used a current 2.x vault. [Space QA](docs/qa/reference-spaces.md#empty-space-import-in-preview-147) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.147)
 
 Forty targeted Rust tests, strict Clippy, packaged MCP and local replica checks passed. The independently downloaded 14,623,889-byte archive matched SHA-256 `95d86730403699fb12b0212490c668827da4760f35ddad9eac15d7e8bd02fd57`. Seven universal executables passed strict verification. The 49,840 KiB canonical app registered all three extensions. CleanOS verified removal of temporary apps, vaults, builds, caches, scripts, archive copies and the superseded local app.
+
+## Preview 148 Smart Space import
+
+Commit `d9a7259` restores supported Smart Space rules from Resurf backups. The downloaded helper imported the retained Build 144 view and preserved its text criteria, explicit date bounds, and Random seed. The downloaded Library showed one matching note, the saved text filter and Random sort. The boundary and unrelated controls were absent. Schema 31 remembers the import after local deletion and backup restore. Other active criteria are reported and skipped. The fixed one-Mac sample stays at 39/48 (81%). [Smart Space evidence](docs/qa/smart-spaces.md#build-144-backup-import-in-preview-148) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.148)
+
+Forty-four targeted Rust tests, strict Clippy, packaged agent and local replica checks passed. The independently downloaded 14,636,459-byte archive matched SHA-256 `58f3d363d2aa09086bcb5bb3d0a0aedd33dfac9e1b8a08bf98c32219f0a98e83`. Seven universal executables passed verification. The 49,856 KiB canonical app registered all three extensions. CleanOS verified removal of temporary apps, builds, vaults, caches, scripts, archive copies and the superseded local app.
