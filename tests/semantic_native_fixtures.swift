@@ -153,6 +153,33 @@ enum SemanticNativeFixtures {
             precondition(openingMeaning.notice == nil && pdfMeaning.notice == nil)
             precondition(pdfMeaning.results.contains { $0.id == pdf.id }, "Later PDF text did not match \(pdfQuery)")
         }
-        print("Semantic corpus, later PDF text, keyword fallback, preference refresh, and MCP handoff passed.")
+
+        precondition(firstPage.count > 3_840)
+        let longArticleURL = "https://example.invalid/long-article"
+        let controlURL = "https://example.invalid/article-control"
+        let longArticleData = try await VaultRPC.call("save", [
+            "title": "Kitchen notebook", "kind": "link", "url": longArticleURL,
+            "reader_article": ["source_url": longArticleURL, "final_url": longArticleURL,
+                               "text": firstPage + "\n\n" + laterPage]
+        ], vault: vault)
+        let controlData = try await VaultRPC.call("save", [
+            "title": "Kitchen notebook", "kind": "link", "url": controlURL,
+            "reader_article": ["source_url": controlURL, "final_url": controlURL, "text": firstPage]
+        ], vault: vault)
+        let longArticle = try JSONDecoder().decode(Capture.self, from: longArticleData)
+        let control = try JSONDecoder().decode(Capture.self, from: controlData)
+        let articleWords = try await native.search(query: pdfQuery, vault: vault, meaning: false)
+        precondition(!articleWords.results.contains { $0.id == longArticle.id || $0.id == control.id },
+                     "Cached article matched \(pdfQuery) in words-only search")
+        if english != nil && vocabulary != nil {
+            let articleMeaning = try await native.search(query: pdfQuery, vault: vault)
+            precondition(articleMeaning.notice == nil)
+            precondition(articleMeaning.results.contains { $0.id == longArticle.id }, "Later article text did not match \(pdfQuery)")
+            precondition(!articleMeaning.results.contains { $0.id == control.id }, "Article opening matched \(pdfQuery)")
+            _ = try await VaultRPC.call("update", ["id": longArticle.id, "url": "https://example.invalid/changed"], vault: vault)
+            let staleArticle = try await native.search(query: pdfQuery, vault: vault)
+            precondition(!staleArticle.results.contains { $0.id == longArticle.id }, "Stale article matched \(pdfQuery)")
+        }
+        print("Semantic corpus, later PDF and article text, keyword fallback, preference refresh, and MCP handoff passed.")
     }
 }

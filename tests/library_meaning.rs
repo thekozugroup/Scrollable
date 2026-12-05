@@ -75,6 +75,51 @@ fn pdf_passages_cover_later_text_in_both_semantic_projections() -> Result<()> {
 }
 
 #[test]
+fn article_passages_preserve_late_paragraphs_and_require_the_current_url() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let url = "https://example.invalid/saved";
+    let tail = "The glacier cracked overnight.\n\nThe research team recorded the tremor.";
+    let link = store.call(
+        "save",
+        &json!({"title":"Cached link","kind":"link","url":url,"body":"Local note",
+            "reader_article":{"source_url":url,"final_url":url,
+                              "text":format!("{}{tail}", "開頭 🪴 ".repeat(2_000))}}),
+    )?;
+    let page = store.call("semantic_documents", &json!({}))?;
+    let projected = &page[0];
+    assert_eq!(projected["body"], "Local note");
+    assert_eq!(
+        projected["article"].as_str().unwrap().chars().count(),
+        3_840
+    );
+    assert!(!projected["article"].as_str().unwrap().contains("glacier"));
+    let passages = projected["article_passages"].as_array().unwrap();
+    assert_eq!(passages.len(), 24);
+    assert!(passages
+        .iter()
+        .all(|p| p.as_str().unwrap().chars().count() <= 480));
+    assert!(passages.last().unwrap().as_str().unwrap().ends_with(tail));
+    assert!(projected["pdf_passages"].is_null());
+    store.visit_semantic_documents(json!({}).as_object().unwrap(), |input| {
+        match input {
+            scrollable::SemanticInput::Count(count) => assert_eq!(count, 1),
+            scrollable::SemanticInput::Document(value) => assert_eq!(value, *projected),
+        }
+        Ok(())
+    })?;
+
+    store.call(
+        "update",
+        &json!({"id":link["id"],"url":"https://example.invalid/changed"}),
+    )?;
+    let changed = store.call("semantic_documents", &json!({}))?;
+    assert!(changed[0]["article"].is_null());
+    assert!(changed[0]["article_passages"].is_null());
+    Ok(())
+}
+
+#[test]
 fn related_results_keep_rank_order_and_active_filters() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path())?;

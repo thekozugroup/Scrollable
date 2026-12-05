@@ -1023,7 +1023,8 @@ impl Store {
                     (SELECT json_group_array(space) FROM
                         (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position)),
                     CASE WHEN lower(c.kind) = 'pdf' AND (length(c.body) > 1920 OR length(c.user_note) > 0)
-                         THEN substr(c.body,1,2097152) END
+                         THEN substr(c.body,1,2097152) END,
+                    CASE WHEN length(a.text) > 3840 THEN substr(a.text,1,2097152) END
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order}{pagination}"
@@ -1036,15 +1037,17 @@ impl Store {
                 "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
                 "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?
             });
-            if let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(8)? {
-                let text = std::str::from_utf8(bytes).map_err(|error| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        8,
-                        rusqlite::types::Type::Text,
-                        Box::new(error),
-                    )
-                })?;
-                value["pdf_passages"] = serde_json::json!(pdf_semantic_passages(text));
+            for (index, field) in [(8, "pdf_passages"), (9, "article_passages")] {
+                if let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(index)? {
+                    let text = std::str::from_utf8(bytes).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            index,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?;
+                    value[field] = serde_json::json!(sample_semantic_passages(text));
+                }
             }
             Ok(value)
         })?;
@@ -2079,7 +2082,7 @@ fn shuffle_key(sequence: i64, seed: i64) -> i64 {
     (value ^ (value >> 31)) as i64
 }
 
-fn pdf_semantic_passages(text: &str) -> Vec<&str> {
+fn sample_semantic_passages(text: &str) -> Vec<&str> {
     const PASSAGE_CHARS: usize = 480;
     const MAX_PASSAGES: usize = 24;
     let text = &text[..text.floor_char_boundary(text.len().min(2 * 1024 * 1024))];
@@ -2087,7 +2090,7 @@ fn pdf_semantic_passages(text: &str) -> Vec<&str> {
     if last_start == 0 {
         return vec![text];
     }
-    // Overlap consecutive windows when they fit. For longer PDFs, sample the full saved span.
+    // Overlap consecutive windows when they fit. For longer text, sample across the bounded span.
     let count = (last_start.div_ceil(400) + 1).min(MAX_PASSAGES);
     let mut indices = text.char_indices();
     let mut position = 0;
@@ -2096,7 +2099,7 @@ fn pdf_semantic_passages(text: &str) -> Vec<&str> {
             let start = index * last_start / (count - 1);
             let byte_start = indices
                 .nth(start - position)
-                .expect("PDF start is in bounds")
+                .expect("passage start is in bounds")
                 .0;
             position = start + 1;
             let remaining = &text[byte_start..];

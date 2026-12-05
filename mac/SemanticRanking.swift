@@ -19,19 +19,22 @@ struct SemanticDocument: Decodable {
     let title: String
     let body: String
     let article: String?
+    let article_passages: [String]?
     let pdf_passages: [String]?
     let preference: String?
     let created_at: Int?
     let tags: [String]
     let spaces: [String]
 
-    init(id: String, title: String, body: String, article: String? = nil, pdf_passages: [String]? = nil,
+    init(id: String, title: String, body: String, article: String? = nil, article_passages: [String]? = nil,
+         pdf_passages: [String]? = nil,
          preference: String? = nil, created_at: Int? = nil,
          tags: [String], spaces: [String]) {
         self.id = id
         self.title = title
         self.body = body
         self.article = article
+        self.article_passages = article_passages
         self.pdf_passages = pdf_passages
         self.preference = preference
         self.created_at = created_at
@@ -138,8 +141,8 @@ final class SemanticRanker {
         }
         let passages = Self.passages(for: document)
         let combined = similarity(passages.flatMap(Self.words))
-        guard document.pdf_passages != nil else { return combined }
-        // A relevant paragraph can disappear in the centroid of a long PDF.
+        guard document.pdf_passages != nil || document.article_passages != nil else { return combined }
+        // A relevant paragraph can disappear in the centroid of a long document.
         return passages.compactMap { similarity(Self.words($0)) }.max().map {
             max($0, combined ?? $0)
         } ?? combined
@@ -211,6 +214,13 @@ final class SemanticRanker {
                 let passage = text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
                 if !passage.isEmpty { passages.append(passage) }
                 start = end
+            }
+        }
+        if let windows = capture.article_passages {
+            var seen = Set(passages)
+            for window in windows.prefix(24) {
+                let passage = String(window.prefix(480)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !passage.isEmpty && seen.insert(passage).inserted { passages.append(passage) }
             }
         }
         if let windows = capture.pdf_passages {
