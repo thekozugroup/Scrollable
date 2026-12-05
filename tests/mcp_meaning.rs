@@ -26,6 +26,143 @@ fn call(binary: &Path, vault: &Path, mode: &str, request: Value) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn combined_search_preserves_word_priority_filters_and_cursor_conflicts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let vault = scratch.path().join("Vault");
+    let helpers = scratch.path().join("Fixture.app/Contents/Helpers");
+    fs::create_dir_all(&helpers).unwrap();
+    let binary = helpers.join("scrollable");
+    fs::copy(env!("CARGO_BIN_EXE_scrollable"), &binary).unwrap();
+    let store = scrollable::Store::open(&vault).unwrap();
+    let saved = |title, kind, space| {
+        store
+            .call(
+                "save",
+                &json!({"title":title,"kind":kind,"space":space,"body":"Saved context"}),
+            )
+            .unwrap()
+    };
+    let words = saved("Bicycle saddle", "note", "Studio");
+    let meaning = saved("Chain repair", "note", "Studio");
+    let wrong_space = saved("London train", "note", "Archive");
+    let wrong_kind = saved("Paint sample", "quote", "Studio");
+    let trashed = saved("Vintage cycle", "note", "Studio");
+    store
+        .call("update", &json!({"id":trashed["id"],"trashed":true}))
+        .unwrap();
+    let ranker = helpers.join("scrollable-meaning");
+    fs::write(
+        &ranker,
+        format!(
+            r#"#!/bin/sh
+input=$(cat)
+case "$input" in *{trashed}*) exit 1;; esac
+case "$input" in
+    *{meaning}*) printf '%s' '{{"ids":[{meaning},{words}],"total":2,"available":true}}';;
+    *) printf '%s' '{{"ids":[],"total":0,"available":true}}';;
+esac
+"#,
+            trashed = trashed["id"],
+            meaning = meaning["id"],
+            words = words["id"]
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&ranker, fs::Permissions::from_mode(0o700)).unwrap();
+    let permissions = vault.join("agent-permissions.json");
+    let cli = |args: &[&str]| {
+        let out = Command::new(&binary)
+            .args(args)
+            .arg("--vault")
+            .arg(&vault)
+            .output()
+            .unwrap();
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let mcp = |arguments: Value| {
+        call(
+            &binary,
+            &vault,
+            "mcp",
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"scrollable_find","arguments":arguments}}),
+        )["result"]["structuredContent"]
+            .clone()
+    };
+    let first = ["capture", "search", "bicycle", "--limit", "1", "--json"];
+    let disabled = cli(&first);
+    assert_eq!(disabled["data"]["meaning"]["status"], "not_ready");
+    assert_eq!(disabled["page"]["total"], 1);
+    fs::write(&permissions, r#"{"meaning":true}"#).unwrap();
+    let enabled = cli(&first);
+    assert_eq!(
+        enabled["data"]["meaning"],
+        json!({"status":"ready","found":1})
+    );
+    assert_eq!(enabled["data"]["results"][0]["capture"]["id"], words["id"]);
+    assert_eq!(enabled["data"]["results"][0]["matchedBy"], "words");
+    let descending = cli(&[
+        "capture", "search", "bicycle", "--order", "desc", "--limit", "1", "--json",
+    ]);
+    assert_eq!(
+        descending["data"]["results"][0]["capture"]["id"],
+        words["id"]
+    );
+    let cursor = enabled["page"]["nextCursor"].as_str().unwrap();
+    let mut next = first.to_vec();
+    next.extend(["--cursor", cursor]);
+    let second = cli(&next);
+    assert_eq!(second["data"]["results"][0]["capture"]["id"], meaning["id"]);
+    assert_eq!(second["data"]["results"][0]["matchedBy"], "meaning");
+    assert_eq!(second["data"]["results"][0]["snippet"], "Saved context");
+    let marked = cli(&[
+        "capture", "find", "bicycle", "--type", "note", "--space", "Studio", "--order", "desc",
+        "--json",
+    ]);
+    assert_eq!(marked["data"]["items"][0]["capture"]["id"], words["id"]);
+    assert_eq!(marked["data"]["items"][1]["capture"]["id"], meaning["id"]);
+    assert_eq!(
+        marked["data"]["interpretation"]["meaning"],
+        enabled["data"]["meaning"]
+    );
+    let picked =
+        mcp(json!({"query":"bicycle","spaces":["Studio"],"types":["note"],"include":"summary"}));
+    assert_eq!(picked["data"]["items"][1]["capture"]["id"], meaning["id"]);
+    assert_eq!(picked["data"]["items"][1]["matchedBy"], "meaning");
+    assert_eq!(
+        picked["data"]["interpretation"]["meaning"],
+        enabled["data"]["meaning"]
+    );
+    for control in [wrong_space, wrong_kind, trashed] {
+        assert!(picked["data"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["capture"]["id"] != control["id"]));
+    }
+    let only = cli(&["search", "bicycle", "--words-only", "--json"]);
+    assert_eq!(only["data"]["meaning"]["status"], "words_only");
+    assert_eq!(only["page"]["total"], 1);
+    let empty = mcp(json!({"query":"bicycle","types":["pdf"]}));
+    assert_eq!(
+        empty["data"]["interpretation"]["meaning"],
+        json!({"status":"ready","found":0})
+    );
+    assert_eq!(empty["page"]["total"], 0);
+    let only = mcp(json!({"query":"bicycle","words_only":true}));
+    assert_eq!(
+        only["data"]["interpretation"]["meaning"]["status"],
+        "words_only"
+    );
+    assert_eq!(only["page"]["total"], 1);
+    fs::write(&permissions, "{}").unwrap();
+    assert_eq!(cli(&next)["error"]["code"], "conflict");
+}
+
 #[test]
 fn local_meaning_opt_in_and_filtered_paging() {
     let scratch = tempfile::tempdir().unwrap();
@@ -227,6 +364,7 @@ fn local_meaning_opt_in_and_filtered_paging() {
             json!({"query":"bike","preference":"like","scope":"trash","limit":1}),
         );
         assert_eq!(empty["data"]["items"], json!([]));
+        assert_eq!(empty["data"]["mode"], "semantic");
         let first = find(&bundled, json!({"query":"bike","limit":1}));
         assert_eq!(first["page"]["nextOffset"], 1);
         let second = find(&bundled, json!({"query":"bike","limit":1,"offset":1}));

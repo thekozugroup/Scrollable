@@ -1104,6 +1104,13 @@ fn execute_compat(
             let query = positional[0].trim();
             options.insert("query".into(), json!(positional[0]));
             options.insert("precise_search".into(), json!(true));
+            let meaning = mcp::meaning::integrate(
+                &store,
+                &vault,
+                &mut options,
+                words_only,
+                mcp::saved_permissions(&vault)["meaning"] == true,
+            );
             let list = list_rows(&store, options, false, true)?;
             page = list.page;
             let mut results = Vec::with_capacity(list.rows.len());
@@ -1116,7 +1123,14 @@ fn execute_compat(
                     false,
                     list.offset + index as u64 + 1,
                 );
-                item["matchedBy"] = json!("words");
+                if list
+                    .meaning_matches
+                    .contains(capture["id"].as_str().unwrap_or_default())
+                {
+                    item = cli_find::meaning_match(&capture, list.offset + index as u64 + 1);
+                } else {
+                    item["matchedBy"] = json!("words");
+                }
                 if query.is_empty() {
                     if let Some(excerpt) = cli_find::browse_excerpt(&capture) {
                         item["snippet"] = json!(excerpt);
@@ -1136,11 +1150,7 @@ fn execute_compat(
                 item["capture"] = capture;
                 results.push(item);
             }
-            let meaning = if words_only {
-                json!({"status":"words_only","found":0})
-            } else {
-                json!({"status":"not_ready","found":0,"note":"Search by meaning is unavailable in this CLI."})
-            };
+            let meaning = cli_find::cli_meaning_status(meaning, list.meaning_total);
             json!({"results":results,"meaning":meaning})
         }
         "capture.list" => {
@@ -1528,6 +1538,8 @@ struct CaptureListPage {
     result_hash: String,
     refinements: Value,
     alternatives: Option<scrollable::FindAlternatives>,
+    meaning_total: u64,
+    meaning_matches: std::collections::HashSet<String>,
 }
 
 impl CaptureListPage {
@@ -1548,6 +1560,7 @@ fn list_rows(
     grouped: bool,
 ) -> Result<CaptureListPage> {
     let precise_search = options.remove("precise_search").is_some();
+    let meaning_ids = options.remove("meaning_ids");
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -1561,7 +1574,6 @@ fn list_rows(
     );
     let options_sort = options.remove("sort");
     let explicit_sort = options_sort.is_some();
-    let explicit_is_relevance = options_sort.as_ref().and_then(Value::as_str) == Some("relevance");
     ensure!(
         matches!(
             options_sort.as_ref().and_then(Value::as_str),
@@ -1581,10 +1593,9 @@ fn list_rows(
             .is_some_and(|query| query.trim().is_empty());
     let precise_creation = grouped
         && (sort_field == Some("created") || sort_field.is_none() && (!has_query || browse_search));
-    if (has_query || options.contains_key("color"))
+    if ((has_query && !browse_search) || options.contains_key("color"))
         && sort == "newest"
-        && explicit_sort
-        && explicit_is_relevance
+        && (sort_field == Some("relevance") || !explicit_sort && order.is_some())
     {
         options.insert("sort".into(), json!("relevance"));
     } else if sort != "newest" || order.is_some() || !has_query || explicit_sort {
@@ -1630,6 +1641,9 @@ fn list_rows(
     if precise_search && !browse_search {
         options.insert("find_sample".into(), json!(true));
     }
+    if let Some(ids) = meaning_ids.filter(|_| cursor.is_none() || expected_result.is_some()) {
+        options.insert("meaning_ids".into(), ids);
+    }
     if precise_creation {
         options.insert(
             "sort".into(),
@@ -1662,6 +1676,8 @@ fn list_rows(
         result_hash: snapshot.fingerprint,
         refinements,
         alternatives: snapshot.alternatives,
+        meaning_total: snapshot.meaning_total,
+        meaning_matches: snapshot.meaning_matches,
         page: json!({"returned":next - offset,"total":snapshot.total,"hasMore":next < snapshot.total}),
     };
     result.page["nextCursor"] = if next < snapshot.total {

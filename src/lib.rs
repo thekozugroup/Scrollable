@@ -155,12 +155,19 @@ pub struct FindPage {
     pub fingerprint: String,
     pub refinements: Option<FindRefinementCounts>,
     pub alternatives: Option<FindAlternatives>,
+    pub meaning_total: u64,
+    pub meaning_matches: std::collections::HashSet<String>,
 }
 
 pub struct FindAlternatives {
     pub total: i64,
     pub rows: Vec<Value>,
     pub comments: FindComments,
+}
+
+pub enum SemanticInput {
+    Count(i64),
+    Document(Value),
 }
 
 #[derive(Serialize)]
@@ -967,6 +974,39 @@ impl Store {
         let offset = page_number(args, "offset", 0)?;
         let order = self.capture_order(args, &mut values)?;
         values.extend([SqlValue::from(limit), SqlValue::from(offset)]);
+        let mut documents = Vec::new();
+        self.visit_semantic_rows(&filter, &order, " LIMIT ? OFFSET ?", values, |document| {
+            documents.push(document);
+            Ok(())
+        })?;
+        Ok(Value::Array(documents))
+    }
+
+    /// Streams one stable snapshot to the native ranker without holding every document in memory.
+    pub fn visit_semantic_documents(
+        &self,
+        filters: &Map<String, Value>,
+        mut write: impl FnMut(SemanticInput) -> Result<()>,
+    ) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        write(SemanticInput::Count(self.filtered_count(filters)?))?;
+        let (filter, mut values) = self.capture_filter(filters)?;
+        let order = self.capture_order(filters, &mut values)?;
+        self.visit_semantic_rows(&filter, &order, "", values, |document| {
+            write(SemanticInput::Document(document))
+        })?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn visit_semantic_rows(
+        &self,
+        filter: &str,
+        order: &str,
+        pagination: &str,
+        values: Vec<SqlValue>,
+        mut document: impl FnMut(Value) -> Result<()>,
+    ) -> Result<()> {
         let sql = format!(
             "SELECT c.id, substr(c.title,1,480), substr(coalesce(c.user_note || char(10) || char(10), '') || c.body,1,3840),
                     substr(a.text,1,3840), c.tags, c.preference, c.created_at,
@@ -974,7 +1014,7 @@ impl Store {
                         (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position))
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
-             {filter} ORDER BY {order} LIMIT ? OFFSET ?"
+             {filter} ORDER BY {order}{pagination}"
         );
         let mut statement = self.db.prepare(&sql)?;
         let rows = statement.query_map(params_from_iter(values), |row| {
@@ -985,7 +1025,10 @@ impl Store {
                 "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?
             }))
         })?;
-        Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
+        for row in rows {
+            document(row?)?;
+        }
+        Ok(())
     }
 
     fn filtered_count(&self, args: &Map<String, Value>) -> Result<i64> {
@@ -1138,6 +1181,24 @@ impl Store {
             self.list(args)?
         };
         let (rows, comments) = self.find_rows(args, captures)?;
+        let mut meaning_total = 0;
+        let mut meaning_matches = std::collections::HashSet::new();
+        if let (Some(query), Some(_)) = (optional(args, "query")?, library_meaning_ids(args)?) {
+            let mut filters = args.clone();
+            filters.insert("meaning_only".into(), Value::Bool(true));
+            meaning_total = self.filtered_count(&filters)? as u64;
+            if meaning_total > 0 && !rows.is_empty() {
+                let ids: Vec<_> = rows.iter().map(|row| &row["id"]).collect();
+                let mut values = vec![serde_json::to_string(&ids)?.into()];
+                let words = literal_search::condition(query, &mut values, false);
+                let mut statement = tx.prepare(&format!(
+                    "SELECT c.id FROM json_each(?) j JOIN captures c ON c.id = j.value WHERE NOT ({words})"
+                ))?;
+                meaning_matches = statement
+                    .query_map(params_from_iter(values), |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+            }
+        }
         let alternatives = if total == 0 && include_refinements {
             self.find_alternatives(args)?
         } else {
@@ -1151,6 +1212,8 @@ impl Store {
             fingerprint,
             refinements,
             alternatives,
+            meaning_total,
+            meaning_matches,
         })
     }
 
@@ -1162,6 +1225,7 @@ impl Store {
         if unfiltered == *args {
             return Ok(None);
         }
+        unfiltered.remove("meaning_ids");
         let total = self.filtered_count(&unfiltered)?;
         if total == 0 {
             return Ok(None);

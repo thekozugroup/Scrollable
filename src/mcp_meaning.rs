@@ -1,7 +1,7 @@
 use anyhow::{bail, ensure, Context, Result};
-use scrollable::Store;
+use scrollable::{SemanticInput, Store};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{
     io::{BufWriter, Read, Write},
     path::{Path, PathBuf},
@@ -9,6 +9,78 @@ use std::{
 };
 
 const MAX_RANKED: usize = 200;
+
+pub(crate) enum MeaningStatus {
+    WordsOnly,
+    NotReady,
+    Ready,
+}
+
+impl MeaningStatus {
+    pub(crate) fn json(self, found: u64) -> Value {
+        match self {
+            Self::WordsOnly => json!({"status":"words_only","found":0}),
+            Self::NotReady => json!({"status":"not_ready","found":0}),
+            Self::Ready => json!({"status":"ready","found":found}),
+        }
+    }
+}
+
+pub(crate) fn integrate(
+    store: &Store,
+    vault: &Path,
+    options: &mut Map<String, Value>,
+    words_only: bool,
+    enabled: bool,
+) -> MeaningStatus {
+    if words_only {
+        return MeaningStatus::WordsOnly;
+    }
+    let Some(query) = options.get("query").and_then(Value::as_str).map(str::trim) else {
+        return MeaningStatus::NotReady;
+    };
+    if !enabled
+        || options.contains_key("color")
+        || options.contains_key("query_colors")
+        || options
+            .get("cursor")
+            .and_then(Value::as_str)
+            .is_some_and(|cursor| !cursor.starts_with("p2:"))
+        || query.chars().count() > 512
+        || query.contains('\0')
+        || scrollable::query_terms(query).next().is_none()
+    {
+        return MeaningStatus::NotReady;
+    }
+    let Some(helper) = bundled_helper() else {
+        return MeaningStatus::NotReady;
+    };
+    let mut filters = options.clone();
+    for key in ["query", "sort", "order", "offset", "cursor", "limit"] {
+        filters.remove(key);
+    }
+    if filters.remove("all_states").is_some() {
+        filters.insert("scope".into(), json!("any_state"));
+    }
+    if filters.get("triage") == Some(&json!("archived")) {
+        filters.insert("triage".into(), json!("archive"));
+    }
+    match rank(
+        store,
+        vault,
+        &helper,
+        query,
+        &Value::Object(filters),
+        MAX_RANKED,
+        RankMode::Agent,
+    ) {
+        Ok(result) if result.available => {
+            options.insert("meaning_ids".into(), json!(result.ids));
+            MeaningStatus::Ready
+        }
+        _ => MeaningStatus::NotReady,
+    }
+}
 
 enum RankMode {
     Agent,
@@ -252,29 +324,22 @@ fn rank(
         .spawn()?;
     let result = (|| {
         let mut writer = BufWriter::new(child.stdin.take().context("Missing helper input.")?);
-        let mut send = |value: &Value| -> Result<()> {
-            serde_json::to_writer(&mut writer, value)?;
+        let mut filters = filters
+            .as_object()
+            .context("Invalid semantic filters.")?
+            .clone();
+        filters.insert("sort".into(), json!("oldest"));
+        store.visit_semantic_documents(&filters, |input| {
+            match input {
+                SemanticInput::Count(count) => {
+                    request["count"] = json!(count);
+                    serde_json::to_writer(&mut writer, &request)?;
+                }
+                SemanticInput::Document(document) => serde_json::to_writer(&mut writer, &document)?,
+            }
             writer.write_all(b"\n")?;
             Ok(())
-        };
-        request["count"] = store.call("count", filters)?;
-        send(&request)?;
-        let mut page = filters.clone();
-        page["limit"] = json!(64);
-        page["sort"] = json!("oldest");
-        let mut offset = 0;
-        loop {
-            page["offset"] = json!(offset);
-            let rows = store.call("semantic_documents", &page)?;
-            let rows = rows.as_array().context("Invalid semantic document page.")?;
-            for row in rows {
-                send(row)?;
-            }
-            if rows.len() < 64 {
-                break;
-            }
-            offset += rows.len();
-        }
+        })?;
         writer.flush()?;
         drop(writer);
         let mut output = Vec::new();

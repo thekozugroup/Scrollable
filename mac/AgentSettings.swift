@@ -128,11 +128,11 @@ struct AgentSettings: View {
             }
             Section {
                 DisclosureGroup("Advanced") {
-                    Toggle("Allow agents to search by meaning", isOn: Binding(
+                    Toggle("Allow CLI and MCP search by meaning", isOn: Binding(
                         get: { permissions.meaning == true },
                         set: { setMeaning($0) }
                     ))
-                    Text("Uses Apple embeddings on this Mac. Keyword results are labeled when the model is unavailable.")
+                    Text("Search uses Apple embeddings on this Mac. Words-only requests and unavailable models use keyword results.")
                         .foregroundStyle(.secondary)
                 }
             }

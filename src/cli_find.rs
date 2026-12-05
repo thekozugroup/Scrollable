@@ -71,18 +71,23 @@ pub(super) fn execute(
     }
     if let Some(query) = query {
         interpretation["text"] = json!(query);
-        interpretation["meaning"] = if words_only {
-            json!({"status":"words_only","found":0})
-        } else {
-            json!({"status":"not_ready","found":0,"note":"Search by meaning is unavailable in this CLI."})
-        };
     }
     ensure!(
         interpretation["sort"] != "relevance" || interpretation["order"] != "asc",
         "ascending relevance is unavailable; use --sort created --order asc"
     );
     let color_match = options.contains_key("query_colors");
+    let meaning = super::mcp::meaning::integrate(
+        store,
+        vault,
+        &mut options,
+        words_only,
+        super::mcp::saved_permissions(vault)["meaning"] == true,
+    );
     let mut list = list_rows(store, options, !paths, true)?;
+    if query.is_some() {
+        interpretation["meaning"] = cli_meaning_status(meaning, list.meaning_total);
+    }
     if paths {
         return Ok((json!(super::primary_paths(&list.rows)?), Value::Null, None));
     }
@@ -90,13 +95,21 @@ pub(super) fn execute(
     let mut budget = FindPageBudget::new(list.rows.len());
     for (index, capture) in list.rows.iter().enumerate() {
         let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
-        let mut item = find_match(
-            capture,
-            comments.map(String::as_str),
-            query,
-            color_match,
-            list.offset + index as u64 + 1,
-        );
+        let rank = list.offset + index as u64 + 1;
+        let mut item = if list
+            .meaning_matches
+            .contains(capture["id"].as_str().unwrap_or_default())
+        {
+            meaning_match(capture, rank)
+        } else {
+            find_match(
+                capture,
+                comments.map(String::as_str),
+                query,
+                color_match,
+                rank,
+            )
+        };
         item["spaces"] = json!(linked_spaces(capture));
         item["capture"] = find_summary(store, dates, capture)?;
         if context {
@@ -123,6 +136,22 @@ pub(super) fn execute(
     let data = json!({"items":items,"alternatives":alternatives,"interpretation":interpretation,
         "refinements":list.refinements});
     Ok((data, list.page, None))
+}
+
+pub(super) fn cli_meaning_status(status: super::mcp::meaning::MeaningStatus, found: u64) -> Value {
+    let mut status = status.json(found);
+    if status["status"] == "not_ready" {
+        status["note"] = json!("Search by meaning is unavailable. Check the selected vault’s meaning setting in Settings → MCP and use the macOS app’s bundled CLI.");
+    }
+    status
+}
+
+pub(super) fn meaning_match(capture: &Value, rank: u64) -> Value {
+    let mut item = json!({"rank":rank,"matchedBy":"meaning"});
+    if let Some(excerpt) = browse_excerpt(capture) {
+        item["snippet"] = Value::String(excerpt);
+    }
+    item
 }
 
 pub(super) fn render_alternatives(

@@ -744,6 +744,7 @@ fn find_captures(
     store: &Store,
     vault: &Path,
     mut options: serde_json::Map<String, Value>,
+    meaning_enabled: bool,
 ) -> Result<Value> {
     let include = options.remove("include").unwrap_or(json!("brief"));
     let context = include == "context";
@@ -908,6 +909,13 @@ fn find_captures(
         None => offset,
     };
     options.insert("offset".into(), json!(offset));
+    let meaning = meaning::integrate(
+        store,
+        vault,
+        &mut options,
+        words_only,
+        meaning_enabled && (cursor.is_none() || expected_result.is_some()),
+    );
     let list = super::list_rows(store, options, true, true)?;
     super::cli_find::validate_cursor_result(expected_result, &list.result_hash)?;
     let mut page = list.page;
@@ -919,13 +927,21 @@ fn find_captures(
     let mut budget = FindPageBudget::new(rows.len());
     for (index, capture) in rows.into_iter().enumerate() {
         let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
-        let mut item = find_match(
-            &capture,
-            comments.map(String::as_str),
-            query.as_deref(),
-            color_match,
-            offset + index as u64 + 1,
-        );
+        let rank = offset + index as u64 + 1;
+        let mut item = if list
+            .meaning_matches
+            .contains(capture["id"].as_str().unwrap_or_default())
+        {
+            super::cli_find::meaning_match(&capture, rank)
+        } else {
+            find_match(
+                &capture,
+                comments.map(String::as_str),
+                query.as_deref(),
+                color_match,
+                rank,
+            )
+        };
         item = find_result(store, dates.as_ref(), item, &capture)?;
         if context && dates.is_some() {
             item["detail"] = context_detail(store, vault, &capture)?;
@@ -977,8 +993,7 @@ fn find_captures(
         "searchedFields":super::cli_find::searched_fields(query.as_deref())});
     if let Some(query) = query {
         interpretation["text"] = json!(query);
-        interpretation["meaning"] =
-            json!({"status":if words_only {"words_only"} else {"not_ready"},"found":0});
+        interpretation["meaning"] = meaning.json(list.meaning_total);
     }
     let mut response = envelope(
         "capture.find",
@@ -1645,25 +1660,27 @@ fn handle(
             let op = match name {
                 "search" => "list",
                 "scrollable_find" => {
-                    return Some(match find_captures(store, vault, object.clone()) {
-                        Ok(value) => structured(id, value),
-                        Err(error) => match error.downcast_ref::<InputError>() {
-                            Some(error) => {
-                                let mut response =
-                                    envelope("capture.find", Value::Null, Value::Null);
-                                response.as_object_mut().unwrap().remove("data");
-                                response["ok"] = json!(false);
-                                response["error"] = error.0.clone();
-                                structured(id, response)
-                            }
-                            None => structured_error(
-                                id,
-                                "capture.find",
-                                "invalid_input",
-                                &error.to_string(),
-                            ),
+                    return Some(
+                        match find_captures(store, vault, object.clone(), meaning_enabled) {
+                            Ok(value) => structured(id, value),
+                            Err(error) => match error.downcast_ref::<InputError>() {
+                                Some(error) => {
+                                    let mut response =
+                                        envelope("capture.find", Value::Null, Value::Null);
+                                    response.as_object_mut().unwrap().remove("data");
+                                    response["ok"] = json!(false);
+                                    response["error"] = error.0.clone();
+                                    structured(id, response)
+                                }
+                                None => structured_error(
+                                    id,
+                                    "capture.find",
+                                    "invalid_input",
+                                    &error.to_string(),
+                                ),
+                            },
                         },
-                    });
+                    );
                 }
                 "scrollable_get" => {
                     let ids = arguments["ids"].as_array().unwrap();
@@ -2102,6 +2119,13 @@ fn handle(
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
 
+pub(crate) fn saved_permissions(vault: &Path) -> Value {
+    std::fs::read(vault.join("agent-permissions.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or(Value::Null)
+}
+
 pub fn serve(store: &Store, vault: &Path, ceiling: Permissions) -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
@@ -2109,10 +2133,7 @@ pub fn serve(store: &Store, vault: &Path, ceiling: Permissions) -> Result<()> {
         let line = line?;
         let response = match serde_json::from_str(&line) {
             Ok(request) => {
-                let saved = std::fs::read(vault.join("agent-permissions.json"))
-                    .ok()
-                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                    .unwrap_or(Value::Null);
+                let saved = saved_permissions(vault);
                 let permissions = Permissions {
                     add: ceiling.add && saved["add"] == true,
                     organize: ceiling.organize && saved["organize"] == true,

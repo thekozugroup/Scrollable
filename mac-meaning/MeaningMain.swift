@@ -70,7 +70,8 @@ enum MeaningMain {
                 if let score = try ranker.score(document) { add(document, score: score, using: ranker) }
             }
         }
-        let result = Response(ids: ranked.values, total: total, available: hasFeatures, shortlisted: shortlist)
+        let available = hasFeatures || (ranker != nil && request.count == 0)
+        let result = Response(ids: ranked.values, total: total, available: available, shortlisted: shortlist)
         FileHandle.standardOutput.write(try JSONEncoder().encode(result))
     }
 }

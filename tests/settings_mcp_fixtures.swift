@@ -46,7 +46,7 @@ enum SettingsMCPFixtures {
         let advanced = detail.firstIndex { $0.localizedCaseInsensitiveContains("Advanced") }!
         precondition(assistant < access && access < advanced, "\(detail)")
         precondition(!has(strings, "Library folder"))
-        precondition(!has(strings, "Allow agents to search by meaning"))
+        precondition(!has(strings, "Allow CLI and MCP search by meaning"))
 
         // Crop past the sidebar symbols so OCR tests the actual rendered labels.
         let sidebar = try recognize(mcp, region: CGRect(x: 0.052, y: 0, width: 0.167, height: 1))
