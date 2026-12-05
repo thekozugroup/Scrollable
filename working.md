@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 211 | Next verification |
+| Area | Preview 212 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2158,3 +2158,9 @@ Source commit `204e8f9` is the release tag target. The independently downloaded 
 ### Voice Note classification after Preview 211
 
 New native recordings use the Voice Note type. The existing audio player and waveform preview accept it, and ordinary file imports still use Audio. A synthetic run found one capture under each CLI type filter and retained the exact managed audio bytes and transcript. Thirty CLI and thirty MCP integration tests passed. The native fixture passed simulated permission, save retry, transcription, and playback-file reopen checks. The paired live microphone checks and the reference Transcript and Notes presentation remain open. The public Preview 211 binary predates this change. [Voice evidence](docs/qa/voice-capture.md#audio-and-voice-note-classification)
+
+## Preview 212 Voice Note reader
+
+The public preview includes new Voice Note classification and separate Transcript and Notes tabs. The packaged native check selected Transcript, Notes, and Transcript again. Accessibility reported the expected active tab and the two distinct synthetic texts. Build 144 microphone permission and recording states remain open, along with a paired reader layout and generated notes. The fixed one-Mac sample remains 39/47 (83%). [Voice QA](docs/qa/voice-capture.md#voice-note-reader-in-preview-212)
+
+Source commit `c52554b` is the release tag target. The independently downloaded 16,354,395-byte archive matched SHA-256 `a206931594eca1ee0d03b7eb626aa76eccee57c50c8e08a382fc134ff2267e5c`. Strict verification passed on seven universal executables. Packaged MCP and local replica tests passed. The canonical app occupies 58,860 KiB and registers all three extensions. CleanOS verified removal of the build, fixture vaults, tools, archives, and superseded app. Available disk space increased by 904,584 KiB between cleanup measurements. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.212)
