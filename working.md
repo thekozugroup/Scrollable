@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 103 | Next verification |
+| Area | Preview 104 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1320,3 +1320,13 @@ The native fixture passed one-save concurrency, routing after a blocked save, by
 Thirty-eight targeted Rust tests, strict Clippy, the native PDF Share fixture, the image preview fixture, and packaged agent and replica checks passed. The independently downloaded 14,062,128-byte archive matched SHA-256 `869640bd1f3c66a45a28cb9eb2bd06ae477699bfb6150ed3ba2f7e2c7625552a`. Seven universal executables passed strict signature verification. All three extensions registered at the canonical `dist/Scrollable.app` bundle, which occupies 47,684 KiB. CleanOS verified removal of the owned builds, caches, scratch vaults, logs, archive copies, and superseded app.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These file and Share checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 104 later PDF meaning search
+
+[Download Preview 104](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.104). Commit `2e42bf6` adds bounded PDF text windows to both Rust semantic document projections. Windows extend to the end of the saved text. The shared Swift ranker separates short pages, and the large-vault shortlist also considers individual PDF passages. Text between sampled windows can still be missed. Other capture kinds retain their prior input to the ranker.
+
+The independently downloaded helper returned a synthetic 80-page PDF for single-word and sentence paraphrases present only on page 80. Library ranking, CLI Find and Search, MCP Find, and the dedicated meaning tool returned the capture. Words Only excluded it. The sentence case also passed with 517 captures and MCP confirmed that shortlisting ran. The Swift fixture passed with Apple embeddings and preserved the prior note-corpus counts of 11/11 and 5/6. The isolated Build 144 helper returned `not_ready` for meaning search. It confirmed literal PDF hits only. [Meaning search QA](docs/qa/semantic-native.md)
+
+Eight targeted Rust tests, strict Clippy, the native fixture, and packaged MCP and replica smoke checks passed. The 14,070,035-byte public archive matched SHA-256 `5267e62afc28cca5269c1a153656d6b220df2ff5b2bc5bfb209bac2d641958a2`. Seven universal executables passed strict ad-hoc signature verification. The 47,556 KiB canonical app registered all three extensions. CleanOS verified removal of the owned scratch builds, caches, fixture vaults, logs, archive copies, and superseded app.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The PDF checks fall outside that sample. [Acceptance sample](docs/qa/acceptance.md)
