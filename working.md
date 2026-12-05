@@ -13,7 +13,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The current
 | App interface and native workflows | 24/28 · 86% | Continue checks on the current Mac. Build 144 onboarding and controlled microphone comparisons remain open |
 | MCP | 4/4 · 100% | Verify a successful Build 144 selection link and close remaining response and discovery differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test visual styles across subjects and publishers |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1860,3 +1860,7 @@ Commit `ad050d8` checks MCP initialization and tool discovery in Settings for th
 The independently downloaded 14,755,044-byte archive matched SHA-256 `0ee9e3135df0b05742d45830e3941555f87008e88fc64279dca9b24709f3e4e0`. All seven signatures and architectures passed. The download passed packaged MCP and local replica checks. All three extensions registered from the 50,256 KiB canonical app. CleanOS verified removal of the test vault, preferences, compiler output, archive copies and superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.170)
 
 The official legacy installer routes returned HTTP 429 for Apple silicon and Intel. The publisher's changelog confirms the earlier releases. Direct 1.x migration still needs a genuine legacy vault or installer. macOS reported zero valid signing identities, so this remains the authorized local-build preview. [Migration evidence](docs/qa/tooling-and-migration.md#legacy-fixture-availability) · [Release history](https://resurf.so/changelogs)
+
+## Preview 170 visual style holdout
+
+Commit `133d6e3` records 18 unscored posters, two independent labels, and the top-five ranks from Preview 170. The packaged CLI and MCP agreed for all 36 full rankings and four explicit like/dislike cases. Both reviews favored Composition over Visual for cross-subject retrieval. With a stricter commissioning-group restriction, Composition beat the color-only baseline under one review and trailed it under the other. The shipped default stays in use. Actual publisher attribution and a paired Build 144 run remain open. The one-Mac acceptance sample stays at 39/48 (81%). CleanOS verified removal of the disposable gallery, vaults, cache, and scripts. [Style holdout](docs/qa/similar-inspector.md#cross-subject-poster-holdout-in-preview-170)
