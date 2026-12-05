@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 157 | Next verification |
+| Area | Preview 158 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1766,3 +1766,11 @@ The downloaded 14,701,348-byte archive matched SHA-256 `b3ba6663ce3d8f654dce930d
 Commit `7dc0e73` stores ordinary view filters in Back and Forward history. Smart Space visits reopen their saved rule. A foreground fixture with the production Library view verified a Composition-filtered Library, a saved note Smart Space, and an unfiltered Inbox through the sidebar and both directions of history. The reference interaction remains unverified. Eight Rust Smart Space and transfer tests passed. [Native evidence](docs/qa/smart-spaces.md#like-this-history-in-preview-157)
 
 The downloaded 14,703,021-byte archive matched SHA-256 `243f265459436b80bf6a6e7e992b9ef575b6084e84201ce206ee75b3b98fecde`. All seven executable signatures and architectures passed. The downloaded helper passed MCP and local replica checks. The canonical app took 50,008 KiB and registered all three extensions. CleanOS verified removal of the task's fixture, disposable vault, compiler output, archive copies, and superseded bundle. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.157)
+
+## Preview 158 leftover artwork in a native backup
+
+Commit `99143ae` accepts a link whose backup contains a regular `files/custom-cover.png` that the manifest no longer lists. Build 144 Get returned the link in Trash and two registered artworks. The downloaded Scrollable helper imported all 110 unique captures with zero errors and matched the link's Trash state and both registered images byte-for-byte. The leftover file stayed in the source, all source hashes matched, and retry skipped all 110. Unknown files, a symlink, and a directory at the exception path still fail validation. [Import evidence](docs/resurf-vault-import.md#leftover-link-cover-in-preview-158)
+
+Commit `be1ada8` records a paired note-title differential. Build 144 strips inline Markdown decoration and truncates at 80 characters plus an ellipsis. Scrollable's grouped command retains some markup and uses a 120-character limit. Its legacy `note` command requires an explicit title. This remains an open CLI comparison and adds no fixed-sample credit. [Note title evidence](docs/qa/cli.md#markdown-note-creation)
+
+Fifteen targeted Rust tests and strict Clippy passed. The independently downloaded 14,703,299-byte archive matched SHA-256 `80fe442e7b0eade4979b35294f922d0e0a43fc8b449be0bef624a0c907782894`. Seven executable signatures and architectures passed, along with the native backup replay, MCP, and local replica checks. The 50,008 KiB canonical app registered all three extensions. CleanOS verified removal of the task's vaults, archive, scripts, compiler output, and superseded app. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.158)
