@@ -98,7 +98,6 @@ struct LibraryView: View {
     @State private var smartSpaceID: String?
     @State private var editingDates = false
     @State private var showingFilterColor = false
-    @State private var editingAuthor = false
     @State private var showingAuthorChoices = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
@@ -477,6 +476,18 @@ struct LibraryView: View {
             }
         }
         .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil && aiCapture == nil ? goActions : nil)
+        .overlayPreferenceValue(AddFilterAnchor.self) { anchor in
+            GeometryReader { geometry in
+                if showingAddFilters, let anchor {
+                    let button = geometry[anchor]
+                    let width: CGFloat = showingAuthorChoices ? 220 + LibraryFilterPicker.width + 6 : 220
+                    Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeAddFilters)
+                        .accessibilityHidden(true)
+                    addFilterPanels
+                        .offset(x: max(6, min(button.minX, geometry.size.width - width - 6)), y: button.maxY + 4)
+                }
+            }
+        }
         .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
         .sheet(isPresented: $showingCommandBar, onDismiss: runPendingCommand) {
@@ -756,7 +767,6 @@ struct LibraryView: View {
             smartSpaceToDelete = nil
             editingDates = false
             showingFilterColor = false
-            editingAuthor = false
             selectOnly(nil)
             directory = nil
             backStack.removeAll()
@@ -1989,8 +1999,16 @@ struct LibraryView: View {
     private var extraFilterChips: some View {
         if let author = model.author {
             HStack(spacing: 0) {
-                Button(author, systemImage: "person") { editingAuthor = true }
-                    .popover(isPresented: $editingAuthor, arrowEdge: .bottom) { authorFilterPicker }
+                Button {
+                    model.author = nil
+                } label: {
+                    HStack(spacing: 6) {
+                        Label("Author", systemImage: "person")
+                        Text(author).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("Author, \(author)")
+                .accessibilityAction(named: Text("Remove")) { model.author = nil }
                 removeFilter("Author") { model.author = nil }
             }
             .modifier(LibraryFilterChip(active: true))
@@ -2038,71 +2056,85 @@ struct LibraryView: View {
     }
 
     private var addFilterMenu: some View {
-        Button { showingAddFilters.toggle() } label: { Label("Add filter", systemImage: "plus") }
+        Button {
+            if showingAddFilters { closeAddFilters() } else { showingAddFilters = true }
+        } label: { Label("Add filter", systemImage: "plus") }
             .fixedSize()
             .modifier(LibraryFilterChip(active: showingAddFilters))
-            .popover(isPresented: $showingAddFilters,
-                     attachmentAnchor: .rect(.rect(CGRect(x: 110, y: 33, width: 1, height: 1))),
-                     arrowEdge: .bottom) {
-                VStack(spacing: 0) {
-                    filterMenuButton("Author", icon: "person", submenu: true) {
-                        showingStatusChoices = false
-                        showingHasChoices = false
-                        showingAuthorChoices.toggle()
-                    }
-                    .popover(isPresented: $showingAuthorChoices, arrowEdge: .trailing) { authorFilterPicker }
-                    Menu {
-                        Picker("Source", selection: $model.source) {
-                            Text("Any Source").tag(nil as String?)
-                            Text("YouTube").tag(Optional("youtube"))
-                        }
-                    } label: { filterMenuRow("Source", icon: "link", submenu: true) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                    filterMenuButton("Meaning", icon: "sparkles") { closeAddFilters(); editMeaningFilter() }
-                    Menu { dateFilters } label: { filterMenuRow("Date", icon: "calendar", submenu: true) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                    if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
-                        filterMenuButton("Status", icon: "flag", submenu: true) {
-                            showingAuthorChoices = false
-                            showingHasChoices = false
-                            showingStatusChoices.toggle()
-                        }
-                        .popover(isPresented: $showingStatusChoices, arrowEdge: .trailing) {
-                            predicateChoices(CaptureStatusFilter.statusChoices)
-                        }
-                    }
-                    if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
-                        filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
-                            showingAuthorChoices = false
-                            showingStatusChoices = false
-                            showingHasChoices.toggle()
-                        }
-                        .popover(isPresented: $showingHasChoices, arrowEdge: .trailing) {
-                            predicateChoices(CaptureStatusFilter.hasChoices)
-                        }
-                    }
-                    Menu {
-                        Picker("Preference", selection: $model.preference) {
-                            Text("Any Preference").tag(nil as String?)
-                            ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
-                        }
-                        Picker("Area", selection: $model.area) {
-                            Text("Any Area").tag(nil as String?)
-                            ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
-                        }
-                        if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
-                            Button("Edit Smart Space…") { closeAddFilters(); editSmartSpace(view) }
-                        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
-                            Button("Save as Smart Space…") { closeAddFilters(); editSmartSpace() }
-                        }
-                    } label: { filterMenuRow("More filters", icon: "ellipsis", submenu: true) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+            .anchorPreference(key: AddFilterAnchor.self, value: .bounds) { $0 }
+    }
+
+    private var addFilterPanels: some View {
+        HStack(alignment: .top, spacing: 6) {
+            VStack(spacing: 0) {
+                filterMenuButton("Author", icon: "person", submenu: true) {
+                    showingStatusChoices = false
+                    showingHasChoices = false
+                    showingAuthorChoices.toggle()
                 }
-                .padding(6)
-                .frame(width: 220)
-                .onExitCommand(perform: closeAddFilters)
+                Menu {
+                    Picker("Source", selection: $model.source) {
+                        Text("Any Source").tag(nil as String?)
+                        Text("YouTube").tag(Optional("youtube"))
+                    }
+                } label: { filterMenuRow("Source", icon: "link", submenu: true) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                filterMenuButton("Meaning", icon: "sparkles") { closeAddFilters(); editMeaningFilter() }
+                Menu { dateFilters } label: { filterMenuRow("Date", icon: "calendar", submenu: true) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
+                    filterMenuButton("Status", icon: "flag", submenu: true) {
+                        showingAuthorChoices = false
+                        showingHasChoices = false
+                        showingStatusChoices.toggle()
+                    }
+                    .popover(isPresented: $showingStatusChoices, arrowEdge: .trailing) {
+                        predicateChoices(CaptureStatusFilter.statusChoices)
+                    }
+                }
+                if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
+                    filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
+                        showingAuthorChoices = false
+                        showingStatusChoices = false
+                        showingHasChoices.toggle()
+                    }
+                    .popover(isPresented: $showingHasChoices, arrowEdge: .trailing) {
+                        predicateChoices(CaptureStatusFilter.hasChoices)
+                    }
+                }
+                Menu {
+                    Picker("Preference", selection: $model.preference) {
+                        Text("Any Preference").tag(nil as String?)
+                        ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
+                    }
+                    Picker("Area", selection: $model.area) {
+                        Text("Any Area").tag(nil as String?)
+                        ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
+                    }
+                    if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
+                        Button("Edit Smart Space…") { closeAddFilters(); editSmartSpace(view) }
+                    } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
+                        Button("Save as Smart Space…") { closeAddFilters(); editSmartSpace() }
+                    }
+                } label: { filterMenuRow("More filters", icon: "ellipsis", submenu: true) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
             }
-            .onChange(of: showingAddFilters) { _, open in if !open { closeAddFilters() } }
+            .buttonStyle(.plain)
+            .padding(6)
+            .frame(width: 220)
+            .modifier(AddFilterPanelStyle())
+            if showingAuthorChoices {
+                AuthorFilterPicker(vault: model.vault, selected: model.author, close: closeAddFilters) { model.author = $0 }
+                    .id(model.vault)
+                    .modifier(AddFilterPanelStyle())
+            }
+        }
+        .fixedSize(horizontal: true, vertical: true)
+        .onExitCommand(perform: closeAddFilters)
+        .onKeyPress(.escape) {
+            closeAddFilters()
+            return .handled
+        }
     }
 
     private func filterMenuRow(_ title: String, icon: String, submenu: Bool) -> some View {
@@ -2146,12 +2178,21 @@ struct LibraryView: View {
         showingAddFilters = false
     }
 
-    private var authorFilterPicker: some View {
-        AuthorFilterPicker(vault: model.vault, selected: model.author) { author in
-            model.author = author
-            closeAddFilters()
+    private struct AddFilterAnchor: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+            value = nextValue() ?? value
         }
-        .id(model.vault)
+    }
+
+    private struct AddFilterPanelStyle: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
+                .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+        }
     }
 
     private func editMeaningFilter() {

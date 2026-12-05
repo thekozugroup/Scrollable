@@ -254,3 +254,7 @@ Build 144 still exited on entering the main populated Library after declining wi
 A separate Starred comparison with Build 144 showed the Author panel aligned with the top of Add filter. The field used a search icon and the author appeared in a pill-shaped row. Selecting it applied a removable Author chip and retained the Starred destination. The temporary criterion was cleared. Scrollable's popover uses a titled search field and standard window material.
 
 Automated paste into the nested Author panel unexpectedly created a note in the disposable Library. Direct text entry could narrow the author list. A Library shortcut guard and a single-popover layout both reproduced the paste failure. Neither candidate shipped. Paste routing and a matching side-by-side panel remain open.
+
+## In-window Add filter in Preview 188
+
+An instrumented Preview 187 build showed that the Add filter popover closed before SwiftUI dispatched Paste to the capture wall. Moving Add filter and its Author column into the Library window keeps the text field active. In the foreground fixture, pasting `Reed` narrowed the author list and left the capture count unchanged. Return applied the filtered capture. Clearing the Author chip restored the original list. An independent paste from the focused capture wall still saved one note. The Status submenu still applied Pinned and showed its removable chip.

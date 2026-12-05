@@ -151,6 +151,7 @@ struct AuthorFilterControl: View {
 struct AuthorFilterPicker: View {
     let vault: URL
     let selected: String?
+    var close: (() -> Void)? = nil
     let choose: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var searchFocused: Bool
@@ -161,15 +162,19 @@ struct AuthorFilterPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Author").font(.headline)
-            TextField("Search authors…", text: $query)
-                .accessibilityLabel("Search authors")
-                .focused($searchFocused)
-                .onSubmit {
-                    if let highlighted { apply(highlighted) }
-                }
-                .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.downArrow) { move(1) }
+            if close == nil { Text("Author").font(.headline) }
+            HStack(spacing: 10) {
+                if close != nil { Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true) }
+                TextField("Search authors…", text: $query)
+                    .accessibilityLabel("Search authors")
+                    .focused($searchFocused)
+                    .onSubmit {
+                        if let highlighted { apply(highlighted) }
+                    }
+                    .onKeyPress(.upArrow) { move(-1) }
+                    .onKeyPress(.downArrow) { move(1) }
+            }
+            if close != nil { Divider() }
             if let failure {
                 Text(failure).foregroundStyle(.secondary)
             } else if let matches {
@@ -195,16 +200,21 @@ struct AuthorFilterPicker: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            HStack {
-                if selected != nil { Button("Clear Filter") { apply(nil) } }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+            if close == nil {
+                HStack {
+                    if selected != nil { Button("Clear Filter") { apply(nil) } }
+                    Spacer()
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
             }
         }
         .padding(16)
-        .frame(width: 280)
-        .onAppear { searchFocused = true }
-        .onExitCommand { dismiss() }
+        .frame(width: close == nil ? 280 : LibraryFilterPicker.width)
+        .task {
+            await Task.yield()
+            if !Task.isCancelled { searchFocused = true }
+        }
+        .onExitCommand(perform: dismissPicker)
         .task(id: query) {
             matches = nil
             failure = nil
@@ -229,6 +239,10 @@ struct AuthorFilterPicker: View {
 
     private func apply(_ name: String?) {
         choose(name)
-        dismiss()
+        dismissPicker()
+    }
+
+    private func dismissPicker() {
+        if let close { close() } else { dismiss() }
     }
 }

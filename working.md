@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 187 | Next verification |
+| Area | Preview 188 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1985,3 +1985,7 @@ The native Library opens Author search inside a popover. The foreground fixture 
 Source commit `6469b6e` is the release tag target. The independently downloaded 15,855,537-byte archive matched SHA-256 `2feb9397025c2f18a10f3346e90732de83f587b6473936e8ad7e87b76da0b8eb`. All seven universal executables, strict signatures, packaged MCP, the new Comment regression and local replicas passed. The 56,136 KiB canonical app registered all three extensions. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.187)
 
 The Author follow-up reproduced an accidental note save during automated paste in a disposable Library. A shortcut guard and a single-popover layout both reproduced the issue. CleanOS verified removal of both candidates, compiler outputs, synthetic vaults, replay tool, downloaded archives and superseded bundles. Available disk space increased by 1,938,516 KiB between checks for the first cleanup. The canonical app, ongoing parity journal and private comparison evidence remain available. [Author QA](docs/qa/visual-comparison.md#author-picker-in-preview-187)
+
+## Preview 188 Author paste
+
+Add filter and Author search share the Library window. Pasting into the focused Author field now narrows the list without creating a capture. Return applies the author, the chip can clear it, and paste still saves from the focused capture wall. The one-Mac acceptance sample stays at 39/47 (83%). Source grouping and Not enriched membership remain open. [Foreground QA](docs/qa/visual-comparison.md#in-window-add-filter-in-preview-188)
