@@ -2464,6 +2464,21 @@ fn handle(
             };
             match store.call(op, &mapped) {
                 Ok(value) => json!({"content":[{"type":"text","text":value.to_string()}]}),
+                Err(err)
+                    if name == "scrollable_comment"
+                        && matches!(
+                            err.downcast_ref::<rusqlite::Error>(),
+                            Some(rusqlite::Error::QueryReturnedNoRows)
+                        ) =>
+                {
+                    let capture_id = arguments["id"].as_str().unwrap();
+                    return Some(structured_error(
+                        id,
+                        "comment.add",
+                        "not_found",
+                        &format!("No capture {capture_id} in this Scrollable library."),
+                    ));
+                }
                 Err(e) => {
                     json!({"content":[{"type":"text","text":format!("{e:#}")}],"isError":true})
                 }

@@ -1971,3 +1971,9 @@ Source commit `d6ac088` is the release tag target. The independently downloaded 
 Add filter now exposes icon rows. Status and Has open their own lists and apply grouped chips that can be cleared independently. The Rust predicates and saved Smart Space fields continue to represent the same conditions. The scoped one-Mac sample remains 39/47 (83%). The Not enriched matching rule and populated Source picker still need reference evidence. [Grouped filter QA](docs/qa/visual-comparison.md#grouped-status-and-has-in-preview-186)
 
 The foreground fixture verified menu retention, combined filters, independent removal, legacy saved predicates and the Today filter. All 56 targeted Rust tests and strict Clippy passed.
+
+Source commit `8decad2` is the release tag target. The independently downloaded 15,833,062-byte archive matched SHA-256 `9c767bb824f3b9e826b02533ed5ae8caf091b0df3e6e722a6ea9e4f703906ab4`. All seven universal executables, strict signatures, packaged MCP and local replicas passed. The 56,040 KiB canonical app has all three extension registrations. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.186)
+
+## Missing capture in MCP Comment
+
+MCP Comment now returns structured `not_found` for an unknown capture ID, with matching JSON text and structured content. The annotation insert resolves the capture and writes the annotation in one SQLite statement. The regression covered the missing ID, and 73 targeted CLI and MCP tests plus strict Clippy passed. [Build 144 protocol evidence](docs/reference-mcp-inventory.md#resurf_comment)

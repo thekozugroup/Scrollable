@@ -33,6 +33,28 @@ fn result(response: Value) -> Value {
 }
 
 #[test]
+fn comment_on_missing_capture_returns_a_structured_error() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let path = vault.path();
+    fs::write(path.join("agent-permissions.json"), br#"{"add":true}"#)?;
+    let response = call(
+        path,
+        "scrollable_comment",
+        json!({"id":"missing","text":"Comment"}),
+    )?;
+    let result = &response["result"];
+    assert_eq!(result["isError"], true);
+    let failure = &result["structuredContent"];
+    assert_eq!(failure["command"], "comment.add");
+    assert_eq!(failure["error"]["code"], "not_found");
+    assert_eq!(
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap())?,
+        *failure
+    );
+    Ok(())
+}
+
+#[test]
 fn local_metadata_spaces_and_validation_are_durable() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path();

@@ -65,8 +65,8 @@ impl Store {
                 }
                 let annotation = self.db.query_row(
                     &format!("INSERT INTO annotations(capture_id, kind, text, page, start, length, quote)
-                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING {FIELDS}"),
-                    params![id, kind, text, page, start, length, quote],
+                        SELECT id, ?, ?, ?, ?, ?, ? FROM captures WHERE id = ? RETURNING {FIELDS}"),
+                    params![kind, text, page, start, length, quote, id],
                     Annotation::from_row,
                 )?;
                 Ok(serde_json::to_value(annotation)?)
