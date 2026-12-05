@@ -42,3 +42,9 @@ Build 144 showed colored folders in Folders mode and neutral symbols in Symbols 
 Scrollable adds both control rows above Library layout. Dock colors derive from the bundled Scrollable logo and apply to the running app. Space icon style applies in the sidebar, Spaces directory and Space filter. Folders uses the folder and the Space tint. Symbols uses the saved supported symbol and a neutral tint, with a folder fallback. No Space record is rewritten when the display mode changes. The quit-state Dock icon uses the bundled image. Slider and list-density comparisons remain open.
 
 The native check selected all three Dock colors and both Space modes and relaunched with Black and Symbols selected. The sidebar changed a synthetic Star Space from a blue folder to a neutral star. Its saved icon metadata stayed `star`. An AppKit fixture observed three distinct icon images and restoration of the original Dock image. The light screenshots still show different group spacing, background surfaces, and layout glyphs. Private QA retains those screenshots.
+
+## Appearance layout and card controls in Preview 211
+
+The Appearance pane uses selectable tiles for List density, link cover, link title, video hover, and the capture opening gesture. The default-layout action shows how many views have their own layout. Card size and Spacing use the same filled control as the Library Display panel, widened to the 144-point track measured in Build 144.
+
+In both apps, Accessibility increased Card size from 100% to 116% and Spacing from 32 to 36 points. Decrement restored both initial settings. Scrollable verified selected states for both density, cover, video and opening choices, and for Always and Automatic link titles. The Build 144 Link previews card also offers Always show reader controls. That setting's behavior is still open. Scrollable retains its external cover image setting and disclosure.

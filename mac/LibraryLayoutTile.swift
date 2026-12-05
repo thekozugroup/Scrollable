@@ -97,9 +97,9 @@ struct LibraryDisplaySlider: View {
     let unit: String
     let label: String
     let accessibilityUnit: String
+    var width = 115.0
 
     var body: some View {
-        let width = 115.0
         let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
         let filled = min(width, max(0, width * fraction))
         let number = Int(value.rounded())

@@ -180,53 +180,64 @@ struct ScrollableSettings: View {
                                 get: { LibraryLayout(rawValue: defaultLayout) ?? .masonry },
                                 set: { defaultLayout = $0.rawValue }
                             ))
-                            Button("Use everywhere") {
-                                if defaultLayout.isEmpty { defaultLayout = LibraryLayout.masonry.rawValue }
-                                savedLayouts = Data()
+                            let overrideCount = (try? JSONDecoder().decode([String: LibraryLayout].self, from: savedLayouts))?.count ?? 0
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Apply default to all views")
+                                    if overrideCount > 0 {
+                                        Text(overrideCount == 1 ? "1 view has its own layout" : "\(overrideCount) views have their own layout")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Button("Use everywhere") {
+                                    if defaultLayout.isEmpty { defaultLayout = LibraryLayout.masonry.rawValue }
+                                    savedLayouts = Data()
+                                }
                             }
-                            Picker("List density", selection: $compactList) {
-                                Text("Compact").tag(true)
-                                Text("Comfortable").tag(false)
-                            }.pickerStyle(.segmented)
+                            appearanceChoices("List density", choices: [
+                                (true, "Compact", "line.3.horizontal"), (false, "Comfortable", "line.2.horizontal")
+                            ], selection: $compactList)
                         }
                         Section("Cards") {
-                            Slider(value: Binding(
+                            appearanceSlider("Card size", value: Binding(
                                 get: { LibraryWallGeometry.tilePercent(for: tileSize) },
                                 set: { tileSize = LibraryWallGeometry.tileSize(for: $0) }
-                            ), in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Card size") }
-                                .accessibilityValue("\(Int(LibraryWallGeometry.tilePercent(for: tileSize).rounded())) percent")
-                            Slider(value: Binding(get: { LibraryWallGeometry.tileSpacing(tileGap) },
-                                                  set: { tileGap = $0 }),
-                                   in: LibraryWallGeometry.tileGapRange, step: 2) { Text("Spacing") }
-                                .accessibilityValue("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) points")
+                            ), range: LibraryWallGeometry.tilePercentRange, rounds: false, unit: "%", accessibilityUnit: "percent")
+                            appearanceSlider("Spacing", value: Binding(get: { LibraryWallGeometry.tileSpacing(tileGap) }, set: { tileGap = $0 }),
+                                             range: LibraryWallGeometry.tileGapRange, rounds: true, unit: " pt", accessibilityUnit: "points")
                             Toggle("Show names", isOn: $showNames)
                             Toggle("Show names in Justified", isOn: $showJustifiedNames)
-                        }
-                        Section("Video previews") {
-                            Picker("On hover", selection: $videoHover) {
-                                Text("Scrub").tag(VideoHoverMode.scrub)
-                                Text("Play").tag(VideoHoverMode.play)
-                            }.pickerStyle(.segmented)
-                        }
+                        }.toggleStyle(.switch)
                         Section("Link previews") {
-                            Picker("Default cover", selection: $preferredLinkCover) {
-                                Text("Page image").tag(LinkCoverSource.page)
-                                Text("Screenshot").tag(LinkCoverSource.screenshot)
-                            }.pickerStyle(.segmented)
+                            appearanceChoices("Default cover", choices: [
+                                (LinkCoverSource.screenshot, "Screenshot", "camera.viewfinder"),
+                                (LinkCoverSource.page, "Page image", "photo")
+                            ], selection: $preferredLinkCover)
+                            appearanceChoices("Show title", choices: [
+                                (LinkTitleVisibility.automatic, "Automatic", "a.circle"),
+                                (LinkTitleVisibility.always, "Always", "eye"),
+                                (LinkTitleVisibility.hidden, "Hidden", "eye.slash")
+                            ], selection: $linkTitleVisibility)
                             Toggle("Download covers from other websites", isOn: $downloadExternalLinkCovers)
                             Text("Saving a link can send an image request to a different website.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Picker("Show title", selection: $linkTitleVisibility) {
-                                Text("Automatic").tag(LinkTitleVisibility.automatic)
-                                Text("Always").tag(LinkTitleVisibility.always)
-                                Text("Hidden").tag(LinkTitleVisibility.hidden)
-                            }.pickerStyle(.segmented)
+                        }.toggleStyle(.switch)
+                        Section {
+                            appearanceChoices("On hover", choices: [
+                                (VideoHoverMode.scrub, "Scrub", "arrow.left.arrow.right"),
+                                (VideoHoverMode.play, "Play", "play.fill")
+                            ], selection: $videoHover)
+                        } header: {
+                            Text("Video previews")
+                        } footer: {
+                            Text(videoHover == .scrub ? "Shows frames as you move across a video cover." : "Plays the video when you point at its cover.")
                         }
                         Section("Library interaction") {
-                            Picker("Open captures", selection: $cardOpening) {
-                                Text("Single click").tag(LibraryCardOpening.singleClick)
-                                Text("Double click").tag(LibraryCardOpening.doubleClick)
-                            }.pickerStyle(.segmented)
+                            appearanceChoices("Open captures", choices: [
+                                (LibraryCardOpening.singleClick, "Single click", "cursorarrow"),
+                                (LibraryCardOpening.doubleClick, "Double click", "cursorarrow.click")
+                            ], selection: $cardOpening)
                         }
                     }.formStyle(.grouped)
                 case "shortcuts":
@@ -293,6 +304,17 @@ struct ScrollableSettings: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Color(white: colorScheme == .dark ? 0.12 : 0.94))
         }.frame(width: 660, height: 660)
+    }
+
+    private func appearanceSlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>,
+                                  rounds: Bool, unit: String, accessibilityUnit: String) -> some View {
+        HStack {
+            Text(label).accessibilityHidden(true)
+            Spacer(minLength: 10)
+            LibraryDisplaySlider(value: value, range: range, roundsPointerValue: rounds, unit: unit,
+                                 label: label, accessibilityUnit: accessibilityUnit, width: 144)
+        }
+        .frame(minHeight: 32)
     }
 
     private func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
