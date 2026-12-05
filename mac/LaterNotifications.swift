@@ -124,7 +124,7 @@ struct LaterNotificationSettings: View {
     @AppStorage(LaterNotifications.preference) private var enabled = false
     var body: some View {
         Section("Later") {
-            Toggle("Reminder notifications", isOn: Binding(get: { enabled }, set: { notifications.setEnabled($0) }))
+            Toggle("Notifications", isOn: Binding(get: { enabled }, set: { notifications.setEnabled($0) }))
             if !notifications.status.isEmpty { Text(notifications.status).foregroundStyle(.secondary) }
         }
     }

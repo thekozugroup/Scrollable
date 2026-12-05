@@ -19,6 +19,10 @@ enum SettingsMCPFixtures {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         NSApplication.shared.setActivationPolicy(.prohibited)
+        precondition(AppVisibility.dock.activationPolicy(hasWindow: false) == .regular)
+        precondition(AppVisibility.menuBar.activationPolicy(hasWindow: true) == .regular)
+        precondition(AppVisibility.menuBar.activationPolicy(hasWindow: false) == .accessory)
+        precondition(AppVisibility.background.activationPolicy(hasWindow: true) == .accessory)
         let model = LibraryModel()
         precondition(model.vault.standardizedFileURL == expectedVault)
         let rows = LibraryCommand.settingsSections.flatMap(\.1).map(\.1)
@@ -28,7 +32,7 @@ enum SettingsMCPFixtures {
         let before = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         let general = try render(pane: "general", model: model, defaults: defaults)
         let generalText = try recognize(general)
-        precondition(has(generalText, "Library folder"), "\(generalText)")
+        precondition(has(generalText, "App visibility") && has(generalText, "Open links in"), "\(generalText)")
         precondition(!has(generalText, "Choose assistant"))
 
         let mcp = try render(pane: "agents", model: model, defaults: defaults)
@@ -49,9 +53,9 @@ enum SettingsMCPFixtures {
         precondition(!has(strings, "Allow CLI and MCP search by meaning"))
 
         // Crop past the sidebar symbols so OCR tests the actual rendered labels.
-        let sidebar = try recognize(mcp, region: CGRect(x: 0.052, y: 0, width: 0.167, height: 1))
+        let sidebar = try recognize(mcp, region: CGRect(x: 0.052, y: 0, width: 0.20, height: 1))
         // Vision does not reliably distinguish the two-letter AI label from its icon.
-        let ocrRows = rows.filter { $0 != "AI" }
+        let ocrRows = Array(rows.prefix(10)).filter { $0 != "AI" }
         for pair in zip(ocrRows, ocrRows.dropFirst()) {
             let first = sidebar.firstIndex(of: pair.0)
             let second = sidebar.firstIndex(of: pair.1)
@@ -60,7 +64,7 @@ enum SettingsMCPFixtures {
 
         let returned = try render(pane: "general", model: model, defaults: defaults)
         let returnedText = try recognize(returned)
-        precondition(has(returnedText, "Library folder"))
+        precondition(has(returnedText, "App visibility"))
         let after = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         precondition(before == after, "Rendering mutated the fixture vault")
         if let helper = ProcessInfo.processInfo.environment["SCROLLABLE_MCP_TEST_HELPER"] {

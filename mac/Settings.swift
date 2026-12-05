@@ -2,11 +2,51 @@ import AppKit
 import SwiftUI
 import Speech
 
+enum AppVisibility: String, CaseIterable {
+    static let preference = "appVisibility"
+    static let menuCountPreference = "showMenuInboxCount"
+    static let dockBadgePreference = "showDockInboxCount"
+    case dock, menuBar, background
+
+    var title: String {
+        switch self {
+        case .dock: return "Dock"
+        case .menuBar: return "Menu bar"
+        case .background: return "Background"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .dock: return "desktopcomputer"
+        case .menuBar: return "menubar.rectangle"
+        case .background: return "eye.slash"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .dock: return "Closing a window keeps capture, shortcuts, and sync running. ⌘Q quits Scrollable."
+        case .menuBar: return "The Dock icon shows only while a window is open. Quit from the menu bar."
+        case .background: return "No icons. Open Scrollable with your Quick Search shortcut or Spotlight."
+        }
+    }
+
+    func activationPolicy(hasWindow: Bool) -> NSApplication.ActivationPolicy {
+        self == .dock || (self == .menuBar && hasWindow) ? .regular : .accessory
+    }
+}
+
 struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
     @ObservedObject private var shortcuts = ShortcutBindings.shared
     var openMeaningSearch: () -> Void = {}
+    var openUpdates: () -> Void = {}
+    var generalSettingsChanged: () -> Void = {}
     @AppStorage("settingsPane") private var pane = "general"
+    @AppStorage(AppVisibility.preference) private var appVisibility = AppVisibility.dock
+    @AppStorage(AppVisibility.menuCountPreference) private var showMenuInboxCount = true
+    @AppStorage(AppVisibility.dockBadgePreference) private var showDockInboxCount = false
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
     @AppStorage(SpaceIconStyle.preference) private var spaceIcons = SpaceIconStyle.folders
@@ -247,58 +287,91 @@ struct ScrollableSettings: View {
                     ShortcutSettings(shortcuts: shortcuts)
                 default:
                     Form {
-                        LaunchAtLoginControl()
-                        LaterNotificationSettings()
                         Section {
-                            Picker("Open links in", selection: $linkOpening) {
-                                Text("Reader").tag(LibraryLinkOpening.reader)
-                                Text("Browser").tag(LibraryLinkOpening.browser)
-                            }
-                            Picker("Social link capture", selection: $socialLinks) {
-                                Text("Ask each time").tag(SocialLinkPreference.ask)
-                                Text("Save photos").tag(SocialLinkPreference.photos)
-                                Text("Save link").tag(SocialLinkPreference.link)
-                            }
+                            appearanceChoices("Keep Scrollable in", choices: AppVisibility.allCases.map {
+                                ($0, $0.title, $0.icon)
+                            }, selection: $appVisibility)
+                            Toggle("Show Inbox count", isOn: $showMenuInboxCount)
+                        } header: {
+                            Text("App visibility")
+                        } footer: {
+                            Text(appVisibility.explanation)
+                        }
+                        Section {
+                            appearanceChoices("Open links in", choices: [
+                                (LibraryLinkOpening.reader, "Scrollable", "square.stack.3d.up"),
+                                (LibraryLinkOpening.browser, "Browser", "globe")
+                            ], selection: $linkOpening)
                         } header: {
                             Text("Links")
                         } footer: {
-                            Text("In the Library, select one link and press ⌘Return or O to open it in your default browser.")
+                            Text("Select a link and press ⌘Return or O to open it in your default browser.")
                         }
-                        Toggle("Share captures with Resurface widget", isOn: Binding(
-                            get: { widgetEnabled },
-                            set: { enabled in
-                                if !enabled {
-                                    do { try WidgetBridge.shared.clear() }
-                                    catch { model.error = "Could not clear widget data: \(error.localizedDescription)"; return }
-                                }
-                                widgetEnabled = enabled
-                                if enabled { WidgetBridge.shared.refresh(model: model) }
+                        Section("Social link capture") {
+                            Picker("Capture", selection: $socialLinks) {
+                                Text("Ask each time").tag(SocialLinkPreference.ask)
+                                Text("Media").tag(SocialLinkPreference.photos)
+                                Text("Link").tag(SocialLinkPreference.link)
+                            }.pickerStyle(.segmented)
+                        }
+                        Section {
+                            Toggle("Dock icon", isOn: $showDockInboxCount)
+                        } header: {
+                            Text("Inbox badge")
+                        } footer: {
+                            Text("\(model.scopeCounts["inbox", default: 0]) in Inbox right now. Later isn't counted.")
+                        }
+                        LaterNotificationSettings()
+                        Section("Startup") {
+                            LaunchAtLoginControl()
+                        }
+                        Section("Updates") {
+                            LabeledContent("Check for updates") {
+                                Button("Check now", action: openUpdates)
                             }
-                        ))
-                        if widgetEnabled {
-                            Toggle("Show cover images in widget", isOn: Binding(get: { widgetCovers }, set: { enabled in
-                                if !enabled {
-                                    do { try WidgetBridge.shared.clear() }
-                                    catch { model.error = "Could not clear widget covers: \(error.localizedDescription)"; return }
+                        }
+                        Section("Library folder") {
+                            LabeledContent("Location") {
+                                Text(model.vault.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                            }
+                            HStack {
+                                Button("Choose Library…", action: model.chooseVault)
+                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.vault]) }
+                            }
+                        }
+                        Section("Resurface widget") {
+                            Toggle("Share captures with Resurface widget", isOn: Binding(
+                                get: { widgetEnabled },
+                                set: { enabled in
+                                    if !enabled {
+                                        do { try WidgetBridge.shared.clear() }
+                                        catch { model.error = "Could not clear widget data: \(error.localizedDescription)"; return }
+                                    }
+                                    widgetEnabled = enabled
+                                    if enabled { WidgetBridge.shared.refresh(model: model) }
                                 }
-                                widgetCovers = enabled
-                                WidgetBridge.shared.refresh(model: model)
-                            }))
+                            ))
+                            if widgetEnabled {
+                                Toggle("Show cover images in widget", isOn: Binding(get: { widgetCovers }, set: { enabled in
+                                    if !enabled {
+                                        do { try WidgetBridge.shared.clear() }
+                                        catch { model.error = "Could not clear widget covers: \(error.localizedDescription)"; return }
+                                    }
+                                    widgetCovers = enabled
+                                    WidgetBridge.shared.refresh(model: model)
+                                }))
+                            }
                         }
-                        LabeledContent("Library folder") {
-                            Text(model.vault.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                        }
-                        HStack {
-                            Button("Choose Library…", action: model.chooseVault)
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.vault]) }
-                        }
-                    }.formStyle(.grouped)
+                    }.formStyle(.grouped).toggleStyle(.switch)
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Color(white: colorScheme == .dark ? 0.12 : 0.94))
         }.frame(width: 660, height: 660)
+            .onChange(of: appVisibility) { _, _ in generalSettingsChanged() }
+            .onChange(of: showMenuInboxCount) { _, _ in generalSettingsChanged() }
+            .onChange(of: showDockInboxCount) { _, _ in generalSettingsChanged() }
     }
 
     private func appearanceSlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>,
