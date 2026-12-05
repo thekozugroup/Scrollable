@@ -1789,6 +1789,24 @@ fn handle(
                                     created,
                                 );
                                 super::cli_find::add_source_fields(fields, receipt.as_ref());
+                                if let Some(attribution) =
+                                    fields.get("attribution").and_then(Value::as_str)
+                                {
+                                    fields.insert("quoteAttribution".into(), json!(attribution));
+                                }
+                                match dates.author_ids(capture_id) {
+                                    Ok(authors) => {
+                                        fields.insert("authorIds".into(), json!(authors))
+                                    }
+                                    Err(error) => {
+                                        return Some(structured_error(
+                                            id,
+                                            "capture.get",
+                                            "internal_error",
+                                            &error.to_string(),
+                                        ))
+                                    }
+                                };
                                 if let Err(e) =
                                     super::cli_find::add_space_ids(capture.as_object_mut().unwrap())
                                 {
@@ -1852,13 +1870,14 @@ fn handle(
                                     }
                                     files.push(note);
                                 }
-                                let comments = capture["annotations"]
-                                    .as_array()
-                                    .into_iter()
-                                    .flatten()
-                                    .filter(|annotation| annotation["kind"] == "comment")
-                                    .count();
-                                capture["commentCount"] = json!(comments);
+                                let comments =
+                                    super::cli_find::public_annotations(&capture["annotations"]);
+                                capture["commentCount"] = json!(comments.len());
+                                capture["comments"] = json!(comments);
+                                capture["metadata"] = super::cli_find::capture_detail_metadata(
+                                    &capture,
+                                    receipt.as_ref(),
+                                );
                                 capture["fileCount"] = json!(files.len());
                                 capture["files"] = json!(files);
                                 capture["context"] = context_budget.capture(vault, &capture);

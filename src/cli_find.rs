@@ -1,5 +1,5 @@
 //! Build 144-shaped read output assembled from Scrollable's local fields.
-use super::{capture_comments, capture_output, list_rows, Map, Result, Store, Value};
+use super::{capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
 use pulldown_cmark::{Event, Parser, TagEnd};
 use serde_json::json;
@@ -769,21 +769,108 @@ fn context_detail_with_files(
         .iter()
         .all(|section| section["available"] == true && section["truncated"] == false);
     let annotations = store.call("annotations", &json!({"id":capture["id"]}))?;
-    let comments: Vec<_> = annotations
-        .as_array()
-        .context("capture annotations")?
-        .iter()
-        .cloned()
-        .map(|mut item| {
-            item["isHighlight"] = json!(item["kind"] == "highlight");
-            item
-        })
-        .collect();
+    let comments = public_annotations(&annotations);
     Ok(
         json!({"comments":comments,"annotations":annotations,"files":files,
         "context":{"complete":complete,"sections":sections},
         "metadata":{"state":{"triage":if capture["triage"] == "archive" {json!("archived")} else {capture["triage"].clone()},"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
     )
+}
+
+pub(super) fn public_annotations(annotations: &Value) -> Vec<Value> {
+    annotations
+        .as_array()
+        .into_iter()
+        .flatten()
+        .cloned()
+        .map(|mut item| {
+            item["isHighlight"] = json!(item["kind"] == "highlight");
+            item["id"] = item["key"].clone();
+            if let Some(date) = super::capture_created_date(&item["created_at"]) {
+                item["createdAt"] = date;
+            }
+            if let Some(page) = item["page"].as_i64() {
+                item["pdfPageIndex"] = json!(page);
+            }
+            item
+        })
+        .collect()
+}
+
+pub(super) fn capture_detail_metadata(capture: &Value, receipt: Option<&Value>) -> Value {
+    let triage = if capture["triage"] == "archive" {
+        "archived"
+    } else {
+        capture["triage"].as_str().unwrap_or("inbox")
+    };
+    let mut state =
+        json!({"triage":triage,"pinned":capture["favorite"],"deleted":capture["trashed"]});
+    // A receipt describes the state at import. A later edit may have replaced that state.
+    if let Some(imported) = receipt
+        .filter(|receipt| {
+            (receipt["updatedAt"]
+                .as_str()
+                .or_else(|| receipt["createdAt"].as_str()))
+            .and_then(|date| chrono::DateTime::parse_from_rfc3339(date).ok())
+            .is_some_and(|date| capture["updated_at"].as_i64() == Some(date.timestamp_millis()))
+        })
+        .and_then(|receipt| receipt["state"].as_object())
+    {
+        let imported_triage = if imported.get("laterAt").is_some_and(|v| v.is_string()) {
+            "later"
+        } else if imported.get("archivedAt").is_some_and(|v| v.is_string()) {
+            "archived"
+        } else {
+            "inbox"
+        };
+        let return_at = imported
+            .get("returnAt")
+            .and_then(Value::as_str)
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| time.timestamp());
+        for (current, keys) in [
+            (
+                state["triage"] == imported_triage && capture["due_at"].as_i64() == return_at,
+                &[
+                    "archivedAt",
+                    "archiveChangedAt",
+                    "laterAt",
+                    "laterChangedAt",
+                    "returnAt",
+                ][..],
+            ),
+            (
+                capture["favorite"] == imported.get("pinnedAt").is_some_and(Value::is_string),
+                &["pinnedAt", "pinChangedAt"][..],
+            ),
+            (
+                capture["trashed"] == imported.get("deletedAt").is_some_and(Value::is_string),
+                &["deletedAt", "deleteChangedAt", "deletedChangedAt"][..],
+            ),
+        ] {
+            if current {
+                for &key in keys {
+                    if let Some(value) = imported.get(key).and_then(Value::as_str) {
+                        if let Ok(date) = chrono::DateTime::parse_from_rfc3339(value) {
+                            state[key] = json!(date
+                                .with_timezone(&chrono::Utc)
+                                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let content = if super::mcp::note_body(capture).is_some() {
+        json!({"notePath":"note.md"})
+    } else {
+        json!({})
+    };
+    let mut metadata = json!({"schemaVersion":1,"content":content,"state":state});
+    if capture["version"].is_number() {
+        metadata["sync"] = json!({"version":capture["version"]});
+    }
+    metadata
 }
 
 pub(super) fn derived_text_sections(
@@ -887,20 +974,24 @@ pub(super) fn detail(
     compact: bool,
     budgets: &mut (u64, u64),
 ) -> Result<Value> {
-    let mut output = summary(store, dates, capture.clone())?;
+    let mut output = summary_with_annotations(store, dates, capture.clone(), true)?;
     let inventory = files(vault, &capture, Some(budgets));
     if include == Some("context") {
         let mut detail = context_detail_with_files(store, vault, &capture, inventory)?;
-        for key in ["context", "metadata", "files", "annotations"] {
+        for key in ["context", "files", "annotations"] {
             output[key] = detail[key].take();
         }
+        let id = capture["id"].as_str().context("capture id")?;
+        output["metadata"] = capture_detail_metadata(&capture, dates.for_capture(id)?.as_ref());
         if !compact {
             output["comments"] = detail["comments"].take();
         }
     } else {
         output["files"] = json!(inventory);
         if !compact {
-            output["comments"] = json!(capture_comments(store, &json!({"id":capture["id"]}))?);
+            output["comments"] = json!(public_annotations(
+                &store.call("annotations", &json!({"id":capture["id"]}))?
+            ));
         }
     }
     if let Some(note) = capture["user_note"].as_str() {
@@ -930,7 +1021,7 @@ impl SourceDates {
         Ok(Self(db))
     }
 
-    fn author_ids(&self, id: &str) -> Result<Vec<String>> {
+    pub(super) fn author_ids(&self, id: &str) -> Result<Vec<String>> {
         let mut query = self.0.prepare(
             "SELECT CAST(ca.author AS TEXT) FROM capture_authors ca
             JOIN captures c ON c.seq = ca.capture WHERE c.id = ? ORDER BY ca.author",

@@ -322,6 +322,17 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(agent["sourceUpdatedAt"], "2026-12-03T20:50:42.987Z");
     assert_eq!(agent["created_at"], imported["created_at"]);
     assert_eq!(agent["body"], imported["body"]);
+    assert_eq!(agent["metadata"]["state"]["archivedAt"], time);
+    assert_eq!(agent["metadata"]["state"]["pinnedAt"], time);
+    assert_eq!(agent["metadata"]["state"]["deletedAt"], time);
+    assert_eq!(agent["metadata"]["content"]["notePath"], "note.md");
+    assert_eq!(agent["metadata"]["sync"]["version"], agent["version"]);
+    assert_eq!(agent["authorIds"], json!([]));
+    assert_eq!(agent["commentCount"], 2);
+    assert_eq!(agent["comments"][0]["isHighlight"], false);
+    assert_eq!(agent["comments"][1]["isHighlight"], true);
+    assert_eq!(agent["comments"][1]["quote"], "Original note");
+    assert_eq!(agent["comments"][1]["id"], agent["annotations"][1]["key"]);
     let native = store.call(
         "save",
         &json!({"title":"Local only","body":"A synthetic local note"}),
@@ -337,6 +348,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(agent["updatedAt"], overwritten["updatedAt"]);
     assert_eq!(agent["updated_at"], local["updated_at"]);
     assert_eq!(agent["sourceUpdatedAt"], "2026-12-03T20:50:42.987Z");
+    assert!(agent["metadata"]["state"].get("pinnedAt").is_none());
     assert_eq!(overwritten["source"]["domain"], "NEW.invalid");
     assert_eq!(overwritten["source"]["app"], "Edited Studio");
     assert_eq!(overwritten["source"]["metadata"], source_metadata);
@@ -361,6 +373,11 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     assert_eq!(get(&backup)?["source"], current["source"]);
+    store.call("update", &json!({"id":"cap_A","favorite":false}))?;
+    let unpinned = mcp_get("cap_A")?;
+    assert_eq!(unpinned["metadata"]["state"]["pinned"], false);
+    assert!(unpinned["metadata"]["state"].get("pinnedAt").is_none());
+    assert_eq!(unpinned["metadata"]["state"]["deleted"], true);
     let local = store.call("read", &json!({"id":"cap_A"}))?;
     let mut changed = row.clone();
     changed["title"] = json!("Changed source");
