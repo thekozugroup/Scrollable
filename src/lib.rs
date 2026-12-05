@@ -451,7 +451,7 @@ impl Store {
             }
             "semantic_documents" => self.semantic_documents(args),
             "image_candidates" => Ok(serde_json::to_value(
-                self.image_candidates(required(args, "anchor")?, optional(args, "preference")?)?,
+                self.filtered_image_candidates(required(args, "anchor")?, args)?,
             )?),
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
@@ -1350,13 +1350,23 @@ impl Store {
         anchor: &str,
         preference: Option<&str>,
     ) -> Result<Vec<ImageCandidate>> {
-        let mut query = self.db.prepare(
-            "SELECT id, file FROM captures
-             WHERE kind = 'image' AND trashed = 0 AND file IS NOT NULL AND id != ?1
-               AND (?2 IS NULL OR preference = ?2)
-             ORDER BY created_at, seq",
-        )?;
-        let rows = query.query_map(params![anchor, preference], |row| {
+        let filters = serde_json::json!({"preference":preference});
+        self.filtered_image_candidates(anchor, filters.as_object().unwrap())
+    }
+
+    fn filtered_image_candidates(
+        &self,
+        anchor: &str,
+        filters: &Map<String, Value>,
+    ) -> Result<Vec<ImageCandidate>> {
+        let (filter, mut values) = self.capture_filter(filters)?;
+        values.push(anchor.to_owned().into());
+        let mut query = self.db.prepare(&format!(
+            "SELECT c.id, c.file FROM captures c {filter}
+             AND c.kind = 'image' AND c.trashed = 0 AND c.file IS NOT NULL AND c.id != ?
+             ORDER BY c.created_at, c.seq"
+        ))?;
+        let rows = query.query_map(params_from_iter(values), |row| {
             Ok(ImageCandidate {
                 id: row.get(0)?,
                 name: row.get(1)?,

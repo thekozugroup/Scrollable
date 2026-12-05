@@ -117,6 +117,23 @@ struct ImageSimilarityStyleFixture {
         library.preference = nil
         try await waitForRanks(library, expected: inspectorComposition.map(\.id))
         print("Library ranks each preference before applying the Visual or Composition result limit.")
+        let tagged = captures.first { candidate in
+            candidate.capture.id != anchor.capture.id && !inspectorComposition.contains { $0.id == candidate.capture.id }
+        }!.capture
+        _ = try await VaultRPC.call("update", ["id": tagged.id, "tags": ["Fixture style"],
+                                             "favorite": true], vault: vault)
+        library.tag = "Fixture style"
+        try await waitForRanks(library, expected: [tagged.id])
+        library.tag = nil
+        library.scope = "favorites"
+        try await waitForRanks(library, expected: [tagged.id])
+        library.scope = "all"
+        library.useMeaningInLibrary = false
+        library.query = tagged.title
+        try await waitForRanks(library, expected: [tagged.id])
+        library.query = ""
+        try await waitForRanks(library, expected: inspectorComposition.map(\.id))
+        print("Library ranks within tag, Starred and Words filters before limiting the results.")
 
         if CommandLine.arguments.count == 3 {
             let helper = URL(fileURLWithPath: CommandLine.arguments[2])

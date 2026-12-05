@@ -520,9 +520,16 @@ final class LibraryModel: ObservableObject {
                 let matches: [String]
                 if let item {
                     do {
+                        var imageFilters = args
+                        for key in ["related_ids", "meaning_ids", "meaning_only"] {
+                            imageFilters.removeValue(forKey: key)
+                        }
+                        if useMeaningInLibrary && resultSource != .words {
+                            imageFilters.removeValue(forKey: "query")
+                        }
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
                             threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
-                            imagePreference: args["preference"] as? String).items.map(\.id)
+                            imageFilters: imageFilters).items.map(\.id)
                     } catch is CancellationError {
                         return false
                     } catch {

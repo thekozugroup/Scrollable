@@ -23,11 +23,11 @@ actor VaultImageSearch {
     }
 
     func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual,
-                limit: Int = 3, preference: String? = nil) async throws -> [ReaderImageInsights.ImageReference] {
+                limit: Int = 3, filters: [String: Any] = [:]) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
-        var filters = ["anchor": itemID]
-        filters["preference"] = preference
-        let data = try await VaultRPC.call("image_candidates", filters, vault: vault)
+        var candidateFilters = filters
+        candidateFilters["anchor"] = itemID
+        let data = try await VaultRPC.call("image_candidates", candidateFilters, vault: vault)
         let candidates = try JSONDecoder().decode([Candidate].self, from: data)
         try Task.checkCancellation()
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
@@ -59,6 +59,7 @@ actor VaultImageSearch {
         let latestFile = URL(fileURLWithPath: anchorPath)
         guard latestFile.lastPathComponent == file.lastPathComponent,
               latestFile.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return [] }
+        let preference = filters["preference"] as? String
         return ordered.compactMap { candidate in
             guard let capture = captures.first(where: { $0.id == candidate.id }), let path = capture.file,
                   preference == nil || capture.preference == preference else { return nil }
