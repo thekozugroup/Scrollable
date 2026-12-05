@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 124 | Next verification |
+| Area | Preview 125 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1513,3 +1513,9 @@ The 14,177,282-byte download from source commit `b937069` matched SHA-256 `3a6d3
 In the foreground app, opening an audio Peek showed the waveform without playback controls. Right moved to the video, where the native player showed its 20-second duration. Escape returned to the original Library selection. The disposable vault had zero recorded opens. The available UI harness did not establish a sustained pointer hover, so pointer entry remains unverified in the foreground.
 
 The 14,227,389-byte download from source commit `a315bd2` matched SHA-256 `15aa506dde0a31b79e337f77efe92b0d5320f1997f76ae7e9a9edb0de7a1cd2b`. Seven universal executables verified. Packaged agent and local replica checks passed.
+
+## Preview 125 Open Beside
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.125). Option-click, Option–Return, and the capture menu open a reader beside the Library. Foreground testing confirmed all three entry points, selection switching, Escape, and the existing Inbox preview. A native fixture checked the width cutoff. Build 144 exited while opening its populated Library, so the paired comparison remains open. The one-Mac sample remains 39/48 (81%). [Reader QA](docs/qa/library-organization.md#open-beside-in-preview-125)
+
+The independently downloaded 14,258,442-byte archive from source commit `a46316c` matched SHA-256 `fdfa4369ca816dd2fbe62a4cfa96504a217c3e3366a94668fca4754014218b35`. Seven universal executables passed signature and architecture checks. Packaged agent and local replica checks passed. The canonical app at `dist/Scrollable.app` occupies 48,592 KiB and registered its three extensions. CleanOS verified removal of the disposable build, caches, vaults, duplicate archives, and superseded bundle. Available space increased by 1,007,460 KiB between cleanup checks.
