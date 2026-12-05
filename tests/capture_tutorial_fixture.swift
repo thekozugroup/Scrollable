@@ -75,7 +75,20 @@ enum CaptureTutorialFixture {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         try await Task.sleep(for: .milliseconds(30))
         precondition(announcements == ["Screen recording allowed"])
-        print("Screen-access copy follows simulated authorization and announces a grant once.")
+        granted = false
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(40))
+        let revoked = try await recognizedText()
+        precondition(revoked.contains("Continue without access"), revoked)
+        precondition(announcements == ["Screen recording allowed", "Screen recording access is off"])
+        precondition(host.performKeyEquivalent(with: key), "Return should continue without permission")
+        try await Task.sleep(for: .milliseconds(40))
+        let ai = try await recognizedText()
+        precondition(ai.contains("Connect AI"), ai)
+        let lastPreflight = preflights
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        precondition(preflights == lastPreflight)
+        print("Screen access follows simulated grants and revocations, announces changes once, and stays optional.")
 
         let anchor = OnboardingLibraryBackdrop.Anchor()
         host.addSubview(anchor)
