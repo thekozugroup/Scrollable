@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 151 | Next verification |
+| Area | Preview 152 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1716,3 +1716,13 @@ Commit `7dbce28` allows an imported file link to request a resized preview from 
 Forty-eight targeted Rust tests, strict Clippy, packaged MCP and local replica checks passed. The independently downloaded 14,660,276-byte archive matched SHA-256 `a16243477864d0de3037f1cd2984a8a0791b8c9b3abbb561c914450ef9096873`. Seven universal executables passed strict verification. The 49,928 KiB canonical app registered all three extensions. CleanOS verified removal of the checkpoint's compiler outputs, copied fixture, archives, scripts and superseded app.
 
 The public Build 144 Trash tool returns a structured receipt with `trashed`, `restored` or `unchanged` and includes the capture's revision. Preview 151 returns its original text capture response. Missing ID and stale revision error codes matched in the replay. Error details, discovery hints and the success receipt remain open.
+
+
+
+## Preview 152 MCP Trash and Restore
+
+Commit `5a2ccac` adds structured Trash receipts with `trashed`, `restored`, and `unchanged` outcomes. Repeating the current action leaves the stored revision and deadline intact. Stale revisions and malformed or unknown arguments return details. The raw capture remains available in the text block. The downloaded helper matched 18 Build 144 projections for discovery, permission denial, error details and the five-step lifecycle. The paired versions came from each helper's Get. The fixed one-Mac sample stays at 39/48 (81%). [Trash evidence](docs/qa/reference-live-scopes.md#trash-receipts-in-preview-152) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.152)
+
+Fifty targeted Rust tests passed. Two slow replica tests were excluded. Strict Clippy, packaged agent and local replica checks passed. The independently downloaded 14,681,790-byte archive matched SHA-256 `15207903e4f2c6689056d2580734630efdd130fcce8a498b994cc804e14f16df`. Seven universal executables passed strict verification. The 49,976 KiB canonical app registered all three extensions. CleanOS verified removal of the checkpoint builds, fixture vaults, archive copies, scripts and replaced app.
+
+Commit `9ff5dfe` compares an authorized screen-access render against the preserved Build 144 screenshot. Continue and the heading align within six points. The status marker is about 60 points higher in Scrollable. The illustrations and explanatory text differ. The test did not activate the control or request screen access. [Visual evidence](docs/qa/visual-comparison.md#screen-capture-access-on)
