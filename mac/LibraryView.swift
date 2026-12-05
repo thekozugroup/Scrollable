@@ -186,6 +186,12 @@ struct LibraryView: View {
         return model.items.filter { ids.contains($0.id) }
     }
 
+    private var readerCaptures: [Capture] {
+        guard let reader, let openStack, openStack.members.contains(reader.id) else { return visibleCaptures }
+        let loaded = Dictionary(model.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return openStack.members.compactMap { loaded[$0] ?? ($0 == reader.id ? reader : nil) }
+    }
+
     private enum NameAction {
         case space, area, rename(String)
 
@@ -324,6 +330,19 @@ struct LibraryView: View {
                     return true
                 }
                 .id(draft.id)
+            } else if let reader {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button("Back to Library", systemImage: "chevron.left") { closeReader() }
+                            .keyboardShortcut(.cancelAction)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14).frame(height: 52)
+                    Divider()
+                    CaptureReader(item: reader, onNavigate: stepReader, navigationItems: readerCaptures,
+                                  mainPane: true)
+                }
+                .background(librarySurface)
             } else {
             GeometryReader { geometry in
             HSplitView {
@@ -335,7 +354,7 @@ struct LibraryView: View {
                     } else {
                         ScrollViewReader { scroll in
                             results
-                                .onChange(of: selection) { _, id in
+                                .onChange(of: selection, initial: true) { _, id in
                                     if let id { scroll.scrollTo(id) }
                                 }
                         }
@@ -430,20 +449,6 @@ struct LibraryView: View {
             }
         } message: { stack in
             Text("All \(stack.members.count) captures in this stack will move to Trash.")
-        }
-        .sheet(item: $reader) { item in
-            VStack(spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button("Done") { reader = nil }
-                        .keyboardShortcut(.cancelAction)
-                }
-                .padding(12)
-                Divider()
-                CaptureReader(item: item)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .frame(minWidth: 640, idealWidth: 850, minHeight: 420, idealHeight: 650)
         }
         .sheet(item: $aiCapture) { item in
             CaptureAIActionView(item: item, model: model)
@@ -1031,6 +1036,7 @@ struct LibraryView: View {
 
     private func show(_ next: Destination, saved: SmartSpace? = nil) {
         let previous = destination
+        closeReader()
         clearRelatedResults()
         if next != previous {
             closeSearch()
@@ -1133,8 +1139,11 @@ struct LibraryView: View {
         if !forwardStack.isEmpty { forward = { goForward() } }
         if directory == nil && !showingSearch && !searchFocused { toggleSelection = { toggleCaptureSelection() } }
         let canShowInspector = directory == nil && !isInbox && openStack == nil
+        let canSelectCapture = handlesLibraryKeys && directory == nil && openStack == nil
         return LibraryGoActions(
-            open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture,
+            open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward,
+            firstCapture: canSelectCapture ? { _ = handleLibraryKey(.home, extending: false) } : nil,
+            lastCapture: canSelectCapture ? { _ = handleLibraryKey(.end, extending: false) } : nil,
             selecting: selectingCaptures, toggleSelection: toggleSelection,
             toggleInspector: canShowInspector ? { inspectorVisible.toggle() } : nil,
             toggleSimilar: canShowInspector && showSimilarInspector && selected != nil ? {
@@ -1189,9 +1198,17 @@ struct LibraryView: View {
         }
     }
 
-    private func stepCapture(_ step: Int) {
-        guard directory == nil else { return }
-        _ = handleLibraryKey(step > 0 ? .downArrow : .upArrow, extending: false)
+    private func stepReader(_ id: Capture.ID) {
+        guard let capture = readerCaptures.first(where: { $0.id == id }) else { return }
+        if openStack?.members.contains(id) != true { selectOnly(id) }
+        reader = capture
+    }
+
+    private func closeReader() {
+        guard reader != nil else { return }
+        reader = nil
+        resultsFocused = true
+        if [.opened, .oldestOpened].contains(model.sort) { model.refresh() }
     }
 
     private func goBack() {
@@ -2672,6 +2689,10 @@ struct LibraryView: View {
             } else if selection == nil {
                 selectOnly(items.first?.id)
             }
+            return .handled
+        }
+        if key == .home || key == .end {
+            if let id = (key == .home ? items.first : items.last)?.id { pick(id, extending: extending) }
             return .handled
         }
         if key == .escape, opensBesideLibrary {

@@ -300,3 +300,14 @@ The 19 Poster Parade JPEGs matched their recorded SHA-256 values. Each poster wa
 | Blue/peach duotone | 0.182 / 0.141 | 0.227 / 0.238 | 0.275 / 0.209 |
 
 The contrast probe encoded absolute distance from the median luminance, scaled by the 5th-to-95th percentile span, before Apple Vision. The probe improved duotone scores over unmodified Vision. It ranked higher than Composition under review A and lower under review B for every palette. The optional edge-input probe also varied by reviewer and palette. Both shipped scoring modes retain their existing distances. The Build 144 ranks earlier in this document come from a different poster set, so this is a Scrollable-only comparison.
+
+## Result cutoff against Build 144
+
+Tested whether a single distance cutoff could reproduce which results appeared for the 12 WPA posters in the earlier Build 144 review. Verified every JPEG hash and scored all 132 directed pairs in each Scrollable mode. For each held-out anchor, selected the cutoff that maximized F1 on the other 11 anchors. This tests membership against recorded display lists. It does not measure independent style judgments, since the same images recur across splits and Build 144 supplied no pairwise scores.
+
+| Mode | Displayed pairs recovered | Extra pairs | Missed pairs | Exact result sets | Empty sets recovered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Visual | 10 | 29 | 10 | 3/12 | 2/3 |
+| Composition | 18 | 91 | 2 | 1/12 | 0/3 |
+
+These cutoffs do not reproduce reference membership. The production rankers retain their current behavior. The reference still has an observed empty-results case that Scrollable's nearest-image ranking does not reproduce.

@@ -90,6 +90,19 @@ struct DisplaySortFixtures {
         model.kind = nil
         model.showsSearchKinds = false
         print("Search type choices and filtered result passed")
+
+        let saved = try await VaultRPC.call("list", ["sort": "newest"], vault: model.vault)
+        let items = try JSONDecoder().decode([Capture].self, from: saved)
+        precondition(items.count == 3)
+        let visible = [items[2], items[0]]
+        let first = ReaderNeighbors(id: items[2].id, in: visible)
+        let last = ReaderNeighbors(id: items[0].id, in: visible)
+        let hidden = ReaderNeighbors(id: items[1].id, in: visible)
+        precondition(first.previous == nil && first.next == items[0].id)
+        precondition(last.previous == items[2].id && last.next == nil)
+        precondition(hidden.previous == nil && hidden.next == nil)
+        print("Reader navigation follows the supplied order and stops at its edges")
+
         if CommandLine.arguments.dropFirst().contains("--offscreen-controls") {
             try await exerciseControls(model)
         }

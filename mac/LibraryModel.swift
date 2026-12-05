@@ -410,11 +410,11 @@ final class LibraryModel: ObservableObject {
         refresh()
     }
 
-    func recordOpen(_ id: String) async {
+    func recordOpen(_ id: String, refreshOrder: Bool = true) async {
         let target = vault
         do {
             _ = try await VaultRPC.call("record_open", ["id": id], vault: target)
-            if vault == target && [.opened, .oldestOpened].contains(sort) { refresh() }
+            if refreshOrder && vault == target && [.opened, .oldestOpened].contains(sort) { refresh() }
         } catch {
             if vault == target && !Task.isCancelled { self.error = error.localizedDescription }
         }

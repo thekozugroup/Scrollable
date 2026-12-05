@@ -1,6 +1,9 @@
 import AppKit
+import AVKit
+import Carbon.HIToolbox
 import PDFKit
 import SwiftUI
+import WebKit
 
 struct CaptureReader: View {
     @EnvironmentObject private var model: LibraryModel
@@ -10,6 +13,7 @@ struct CaptureReader: View {
     var recordsOpen = true
     var navigationItems: [Capture]? = nil
     var peeking = false
+    var mainPane = false
 
     @State private var selectedID: Capture.ID?
 
@@ -17,21 +21,78 @@ struct CaptureReader: View {
         let items = navigationItems ?? model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
         let neighbors = ReaderNeighbors(id: current.id, in: items)
-        CaptureReaderContent(item: current, neighbors: neighbors, peeking: peeking) { id in
-            if let onNavigate { onNavigate(id) } else { selectedID = id }
-        }
+        let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } },
+                                      previous: neighbors.previous.map { id in { navigate(id) } })
+        CaptureReaderContent(item: current, neighbors: neighbors, peeking: peeking, navigate: navigate)
             .id(ReaderIdentity(item: current.id, vault: model.vault))
             .task(id: ReaderIdentity(item: current.id, vault: model.vault)) {
                 guard recordsOpen, !Task.isCancelled else { return }
-                await model.recordOpen(current.id)
+                await model.recordOpen(current.id, refreshOrder: !mainPane)
+            }
+            .focusedSceneValue(\.readerGo, mainPane ? actions : nil)
+            .background {
+                if mainPane { ReaderArrowKeys(actions: actions) }
             }
             .onChange(of: item.id) { _, _ in selectedID = nil }
             .onChange(of: model.vault) { _, _ in selectedID = nil }
     }
 
+    private func navigate(_ id: Capture.ID) {
+        if let onNavigate { onNavigate(id) } else { selectedID = id }
+    }
+
     private struct ReaderIdentity: Hashable {
         let item: Capture.ID
         let vault: URL
+    }
+}
+
+private struct ReaderArrowKeys: NSViewRepresentable {
+    let actions: ReaderGoActions
+
+    func makeNSView(context: Context) -> KeyScope { KeyScope() }
+    func updateNSView(_ view: KeyScope, context: Context) { view.actions = actions }
+
+    static func dismantleNSView(_ view: KeyScope, coordinator: ()) { view.stopMonitoring() }
+
+    final class KeyScope: NSView {
+        var actions: ReaderGoActions?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopMonitoring()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window,
+                      window.attachedSheet == nil,
+                      event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return event }
+                let action: (() -> Void)?
+                switch event.keyCode {
+                case UInt16(kVK_LeftArrow): action = actions?.previous
+                case UInt16(kVK_RightArrow): action = actions?.next
+                default: return event
+                }
+                guard let action, !Self.usesArrows(window.firstResponder) else { return event }
+                action()
+                return nil
+            }
+        }
+
+        private static func usesArrows(_ responder: NSResponder?) -> Bool {
+            var view = responder as? NSView
+            while let current = view {
+                if current is NSText || current is NSTextField || current is WKWebView || current is PDFView
+                    || current is AVPlayerView || current is NSSlider { return true }
+                view = current.superview
+            }
+            return false
+        }
+
+        func stopMonitoring() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 
