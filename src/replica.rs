@@ -2,6 +2,7 @@ mod areas;
 mod deletions;
 mod remote_dir;
 mod spaces;
+mod tags;
 use super::{
     is_link_cover, note_inline_image, reader_articles, validate_preference, validate_triage,
     Capture, LinkCover, Store,
@@ -120,6 +121,10 @@ struct Counts {
     #[serde(skip_serializing_if = "is_zero")]
     areas_applied: usize,
     #[serde(skip_serializing_if = "is_zero")]
+    tags_published: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    tags_applied: usize,
+    #[serde(skip_serializing_if = "is_zero")]
     deletions_published: usize,
     #[serde(skip_serializing_if = "is_zero")]
     deletions_applied: usize,
@@ -234,7 +239,12 @@ fn guarded_directory(parent: &Path, name: &str) -> Option<Result<()>> {
 }
 
 #[cfg(target_os = "macos")]
-fn guarded_publish(path: &Path, expected: &str, input: &mut impl Read) -> Option<Result<bool>> {
+fn guarded_publish(
+    path: &Path,
+    expected: &str,
+    input: &mut impl Read,
+    max_existing_bytes: u64,
+) -> Option<Result<bool>> {
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
     if !SYNC_GUARD.with(|slot| slot.borrow().is_some()) {
@@ -260,13 +270,16 @@ fn guarded_publish(path: &Path, expected: &str, input: &mut impl Read) -> Option
                 }
                 return Err(error.into());
             }
-            let mut existing = unsafe { File::from_raw_fd(fd) };
+            let existing = unsafe { File::from_raw_fd(fd) };
             ensure!(
                 existing.metadata()?.is_file(),
                 "expected regular replica object"
             );
             ensure!(
-                copy_hash(&mut existing, &mut std::io::sink())? == expected,
+                copy_hash(
+                    &mut existing.take(max_existing_bytes.saturating_add(1)),
+                    &mut std::io::sink()
+                )? == expected,
                 "replica object checksum mismatch"
             );
             Ok(Some(false))
@@ -549,6 +562,7 @@ impl Store {
         let root = directory(&folder, "scrollable-replica-v1")?;
         areas::sync(&self.db, &root, &mut counts)?;
         spaces::sync(&self.db, &root, channel, &mut counts)?;
+        tags::sync(&self.db, &root, &mut counts)?;
         let records = directory(&root, "records")?;
         let blobs = directory(&root, "blobs")?;
         let deletions = directory(&root, "capture-deletions-v1")?;
@@ -1409,15 +1423,27 @@ fn directory(parent: &Path, name: &str) -> Result<PathBuf> {
 }
 
 fn publish_file(path: &Path, expected: &str, input: &mut impl Read) -> Result<bool> {
+    publish_file_with_read_limit(path, expected, input, u64::MAX)
+}
+
+fn publish_file_with_read_limit(
+    path: &Path,
+    expected: &str,
+    input: &mut impl Read,
+    max_existing_bytes: u64,
+) -> Result<bool> {
     check_guard()?;
     #[cfg(target_os = "macos")]
-    if let Some(result) = guarded_publish(path, expected, input) {
+    if let Some(result) = guarded_publish(path, expected, input, max_existing_bytes) {
         return result;
     }
     let verify_existing = || -> Result<bool> {
-        let mut file = regular_file(path)?;
+        let file = regular_file(path)?;
         ensure!(
-            copy_hash(&mut file, &mut std::io::sink())? == expected,
+            copy_hash(
+                &mut file.take(max_existing_bytes.saturating_add(1)),
+                &mut std::io::sink()
+            )? == expected,
             "replica object checksum mismatch"
         );
         Ok(false)

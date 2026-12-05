@@ -8,6 +8,57 @@ fn sync(store: &Store, folder: &Path) -> Result<Value> {
     store.call("sync", &json!({"path":folder}))
 }
 
+#[test]
+fn explicit_tags_sync_into_an_empty_vault_and_replay() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let source = Store::open(&root.path().join("source"))?;
+    let target = Store::open(&root.path().join("target"))?;
+    let idle = sync(&target, &shared)?;
+    assert_eq!(target.call("tags", &json!({}))?, json!([]));
+
+    for name in ["Alder", "alder"] {
+        source.call("create_tag", &json!({"name": name}))?;
+    }
+    assert_eq!(sync(&source, &shared)?["tags_published"], 2);
+
+    let folder = shared.join("scrollable-replica-v1/tags-v1");
+    for tag in ["Alder", "alder"] {
+        let hash = format!("{:x}", Sha256::digest(tag.as_bytes()));
+        assert_eq!(
+            fs::read(folder.join(format!("{hash}.tag")))?,
+            tag.as_bytes()
+        );
+    }
+    let oversized = "x".repeat(501);
+    source.call("create_tag", &json!({"name": "Pending"}))?;
+    let invalid = [
+        ("Trim ", "Trim "),
+        ("Pending", "other"),
+        (oversized.as_str(), oversized.as_str()),
+    ];
+    for (address, body) in invalid {
+        let hash = format!("{:x}", Sha256::digest(address.as_bytes()));
+        fs::write(folder.join(format!("{hash}.tag")), body)?;
+    }
+
+    assert_eq!(sync(&source, &shared)?["tags_published"], Value::Null);
+    let received = sync(&target, &shared)?;
+    assert_eq!(received["tags_applied"], 2);
+    assert_eq!(received["applied"], 0);
+    assert_eq!(received["invalid"], invalid.len());
+    assert_eq!(target.call("tags", &json!({}))?, json!(["Alder", "alder"]));
+    for (address, _) in invalid {
+        let hash = format!("{:x}", Sha256::digest(address.as_bytes()));
+        fs::remove_file(folder.join(format!("{hash}.tag")))?;
+    }
+    assert_eq!(sync(&source, &shared)?["tags_published"], 1);
+    assert_eq!(sync(&target, &shared)?["tags_applied"], 1);
+    assert_eq!(sync(&target, &shared)?, idle);
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn guarded_rpc_rejects_replacement_before_creating_replica() -> Result<()> {
@@ -40,6 +91,7 @@ fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
     fs::create_dir(&shared)?;
     let a = Store::open(&root.path().join("a"))?;
     let b = Store::open(&root.path().join("b"))?;
+    a.call("create_tag", &json!({"name":"Design"}))?;
     a.call("add_area", &json!({"name":"Design"}))?;
     a.call("add_space", &json!({"name":"Clips","area":"Design"}))?;
     let file = root.path().join("clip.txt");
@@ -48,13 +100,13 @@ fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
         "save",
         &json!({"title":"Synthetic clip","file":file,"space":"Clips","file_picker_source":true}),
     )?;
-    sync(&a, &shared)?;
-
     let metadata = fs::metadata(&shared)?;
     let identity = json!({"device":metadata.dev(),"inode":metadata.ino(),"birth_sec":metadata.st_birthtime(),"birth_nsec":metadata.st_birthtime_nsec()});
-    let exchange = || b.call("sync_guarded", &json!({"path":shared,"identity":identity}));
-    let received = exchange()?;
-    for key in ["areas_applied", "spaces_applied", "applied"] {
+    let exchange =
+        |store: &Store| store.call("sync_guarded", &json!({"path":shared,"identity":identity}));
+    assert_eq!(exchange(&a)?["tags_published"], 1);
+    let received = exchange(&b)?;
+    for key in ["areas_applied", "spaces_applied", "tags_applied", "applied"] {
         assert_eq!(received[key], 1, "{key}");
     }
     let row = b.call("read", &json!({"id":capture["id"]}))?;
@@ -62,7 +114,7 @@ fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
     assert_eq!(row["spaces"], json!(["Clips"]));
     assert_eq!(fs::read(row["file"].as_str().unwrap())?, b"managed bytes");
     assert_eq!(
-        exchange()?,
+        exchange(&b)?,
         json!({"published":0,"applied":0,"conflicts":0,"invalid":0,"deferred":0})
     );
     Ok(())

@@ -54,3 +54,9 @@ Compile `tests/sync_folder_fixture.swift` with the macOS app sources other than 
 | `reselect` | Explicitly selecting the replacement authorized publication of a new synthetic capture. |
 
 This fixture covers a local directory replacement through the production coordinator. Apple Account changes, connectivity to a live provider, and folder picker and timer behavior require separate checks. The guarded helper handoff above covers replacement between the native check and the helper opening the directory. Direct CLI and unguarded RPC behavior retain their existing path-based contract.
+
+## Explicit tags in Preview 195
+
+A vault can create a tag before assigning it to a capture. The shared folder now carries those names as immutable, content-addressed records. Receivers preserve exact case and validate the name, size and digest. Existing capture revisions continue to carry assigned tags. Older helpers can still exchange captures and their tags.
+
+Two local empty vaults verified publication, application, idempotent replay and rejection of malformed files. The macOS guarded-folder fixture also transferred an explicit tag alongside a Space, Area and attached file. Physical iCloud delivery remains outside this verification.
