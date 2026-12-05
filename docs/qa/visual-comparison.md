@@ -253,4 +253,4 @@ Build 144 still exited on entering the main populated Library after declining wi
 
 A separate Starred comparison with Build 144 showed the Author panel aligned with the top of Add filter. The field used a search icon and the author appeared in a pill-shaped row. Selecting it applied a removable Author chip and retained the Starred destination. The temporary criterion was cleared. Scrollable's popover uses a titled search field and standard window material.
 
-Automated paste into the nested Author panel unexpectedly created a note in the disposable Library. Direct text entry could narrow the author list. A candidate that added a Library shortcut guard reproduced the paste failure, so it was discarded. Paste routing and a matching side-by-side panel remain open.
+Automated paste into the nested Author panel unexpectedly created a note in the disposable Library. Direct text entry could narrow the author list. A Library shortcut guard and a single-popover layout both reproduced the paste failure. Neither candidate shipped. Paste routing and a matching side-by-side panel remain open.
