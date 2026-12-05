@@ -74,7 +74,14 @@ struct AgentSelection: Identifiable {
         let writer = try FileHandle(forWritingTo: index)
         defer { try? writer.close() }
         try writer.seekToEnd()
-        var manifest: [ExportedCapture] = []
+        let manifest = stage.appendingPathComponent("Manifest.json")
+        try Data("[".utf8).write(to: manifest)
+        let manifestWriter = try FileHandle(forWritingTo: manifest)
+        defer { try? manifestWriter.close() }
+        try manifestWriter.seekToEnd()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var captureIndex = 0
         let managed = vaultRoot.appendingPathComponent("files").standardizedFileURL
 
         for batch in Self.batches(ids) {
@@ -89,7 +96,7 @@ struct AgentSelection: Identifiable {
                         throw LibraryFailure("A managed attachment for \(capture.title) is unavailable.")
                     }
                     let name = Self.safeName(attachment.original_filename ?? source.lastPathComponent)
-                    let folder = "files/\(manifest.count + 1)"
+                    let folder = "files/\(captureIndex + 1)"
                     let relative = "\(folder)/\(offset + 1)-\(name)"
                     let target = stage.appendingPathComponent(relative)
                     try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -97,20 +104,23 @@ struct AgentSelection: Identifiable {
                     exported.append(.init(path: relative, kind: attachment.kind, original_filename: attachment.original_filename))
                 }
                 try writer.write(contentsOf: Data(("\n" + Self.markdown(capture, exported: exported) + "\n\n---\n").utf8))
-                manifest.append(.init(id: capture.id, title: capture.title, kind: capture.kind, url: capture.url,
-                                      open_uri: Self.openURI(capture), created_at: capture.created_at,
-                                      body: capture.body, user_note: capture.user_note, reader_article: capture.reader_article,
-                                      tags: capture.tags, spaces: Self.spaces(capture), space_ids: capture.space_ids, preference: capture.preference,
-                                      attachments: exported))
+                let record = ExportedCapture(id: capture.id, title: capture.title, kind: capture.kind, url: capture.url,
+                                             open_uri: Self.openURI(capture), created_at: capture.created_at,
+                                             body: capture.body, user_note: capture.user_note, reader_article: capture.reader_article,
+                                             tags: capture.tags, spaces: Self.spaces(capture), space_ids: capture.space_ids,
+                                             preference: capture.preference, attachments: exported)
+                try manifestWriter.write(contentsOf: Data((captureIndex == 0 ? "\n  " : ",\n  ").utf8))
+                try manifestWriter.write(contentsOf: encoder.encode(record))
+                captureIndex += 1
             }
         }
         try writer.write(contentsOf: Data(Self.questionFooter(question).utf8))
         try writer.close()
-        let encoder = JSONEncoder()
+        try manifestWriter.write(contentsOf: Data("\n]\n".utf8))
+        try manifestWriter.close()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(manifest).write(to: stage.appendingPathComponent("Manifest.json"))
         let task = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let receipt = ExportReceipt(captureIDs: manifest.map(\.id), preparedAt: Date().ISO8601Format(),
+        let receipt = ExportReceipt(captureIDs: ids, preparedAt: Date().ISO8601Format(),
                                     task: task.isEmpty ? nil : task, vaultID: identity.id)
         try encoder.encode(receipt).write(to: stage.appendingPathComponent("Handoff.json"))
         try Task.checkCancellation()

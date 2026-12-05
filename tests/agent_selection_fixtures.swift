@@ -111,11 +111,17 @@ enum AgentSelectionFixtures {
         for field in ["My note about the colors", "Cached paper sample", "Preference: dislike", "https://example.com/start"] {
             precondition(context.contains(field))
         }
-        let linkExport = try await selection.exportFolder([linkCapture.id], question: "", in: directory)
+        var additionalIDs = [linkCapture.id]
+        for index in 1...16 {
+            let capture = try await save(["title": "Batch note \(index)", "body": "Body \(index)", "kind": "note"], vault: vault)
+            additionalIDs.append(capture.id)
+        }
+        let linkExport = try await selection.exportFolder(additionalIDs, question: "", in: directory)
         let linkManifestBytes = try Data(contentsOf: linkExport.appendingPathComponent("Manifest.json"))
         let linkManifest = try JSONDecoder().decode([Record].self, from: linkManifestBytes)
-        precondition(linkManifest.count == 1 && linkManifest[0].body == "My note about the colors")
+        precondition(linkManifest.map(\.id) == additionalIDs && linkManifest[0].body == "My note about the colors")
         precondition(linkManifest[0].reader_article?.text == "Cached paper sample")
+        precondition(linkManifest.last?.body == "Body 16")
 
         let failed = directory.appendingPathComponent("Incomplete Export", isDirectory: true)
         do {
