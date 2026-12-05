@@ -115,3 +115,9 @@ A foreground run used four notes with a two-note Stack. Full reader navigation v
 Next loads more Library results when the open capture is at the loaded edge. It skips hidden members of collapsed Stacks and stops at the last visible result. In the 124-capture foreground fixture, one Next command moved from capture 60 to capture 121 because every member on the intermediate page was hidden. Previous returned to capture 60. The last result disabled Next, and Escape returned to that result's Library selection.
 
 For Recently Opened and Least Recently Opened, the Rust store captures the ordered IDs in the same read transaction as the first page. Later pages fetch slices of those IDs so the reader's own open events cannot shift the offsets. Captures that leave the active filter are omitted. The foreground Recently Opened check stepped from capture 55 to 56 and back while recording the opens. The Rust fixture covers both sort directions and omission of an item moved to Trash. Live Build 144 paging remains open.
+
+## Peek navigation across Library pages
+
+In Preview 142, press End and Space in a Library with 61 numbered notes and a 60-item first page. Peek opens at note 60 with Next disabled. Right Arrow leaves the same note selected.
+
+With the fix, the native Right Arrow and Next Capture button each moved from note 60 to 61 in separate launches without using Load More. Next disabled at 61 and Left Arrow returned to note 60. Escape closed the sheet and pressing Space again reopened note 60, the original Library selection. On a second vault, one Right Arrow moved from note 60 to 121 across 60 hidden members of a collapsed Stack. The full reader still crossed that page with one Next action. Read-only comparisons of the vault's open timestamps before and after each Peek agreed. Live Build 144 paging remains open.

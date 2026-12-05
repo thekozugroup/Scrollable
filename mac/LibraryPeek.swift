@@ -5,6 +5,7 @@ import SwiftUI
 struct LibraryPeek: View {
     let items: [Capture]
     @Binding var selection: Capture.ID?
+    let nextPage: (() -> Void)?
     let open: (Capture.ID) -> Void
 
     var body: some View {
@@ -20,7 +21,7 @@ struct LibraryPeek: View {
                 .padding(12)
                 Divider()
                 CaptureReader(item: item, onNavigate: select, recordsOpen: false,
-                              navigationItems: items, peeking: true)
+                              navigationItems: items, peeking: true, nextPage: nextPage)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 ScrollViewReader { scroll in
@@ -51,7 +52,8 @@ struct LibraryPeek: View {
                     PeekKeyboardInput { key in
                         switch key {
                         case .leftArrow: if let previous = neighbors.previous { select(previous) }
-                        case .rightArrow: if let next = neighbors.next { select(next) }
+                        case .rightArrow:
+                            if let next = neighbors.next { select(next) } else { nextPage?() }
                         case .space, .escape: self.selection = nil
                         case .return: open(selection)
                         default: break

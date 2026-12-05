@@ -459,11 +459,16 @@ struct LibraryView: View {
         .sheet(item: $agentSelection) { selection in
             SendToAgentSheet(selection: selection)
         }
-        .sheet(isPresented: Binding(get: { peekID != nil }, set: { if !$0 { peekID = nil } }),
+        .sheet(isPresented: Binding(get: { peekID != nil }, set: { if !$0 { selectPeek(nil) } }),
                onDismiss: finishPeek) {
-            LibraryPeek(items: visibleCaptures, selection: $peekID) { id in
+            let captures = visibleCaptures
+            LibraryPeek(items: captures, selection: Binding(get: { peekID }, set: { selectPeek($0) }),
+                        nextPage: peekID.flatMap { id in
+                            canLoadReaderPage(id, in: captures, peeking: true)
+                                ? { loadReaderPage(after: id, peeking: true) } : nil
+                        }) { id in
                 openAfterPeek = id
-                peekID = nil
+                selectPeek(nil)
             }
         }
         .alert("Rename Stack", isPresented: Binding(
@@ -1237,25 +1242,26 @@ struct LibraryView: View {
         reader = capture
     }
 
-    private func canLoadReaderPage(_ id: Capture.ID, in captures: [Capture]) -> Bool {
+    private func canLoadReaderPage(_ id: Capture.ID, in captures: [Capture], peeking: Bool = false) -> Bool {
         readerPageRequest == nil && model.hasMore && !model.loading
-            && openStack?.members.contains(id) != true && captures.last?.id == id
+            && (peeking || openStack?.members.contains(id) != true) && captures.last?.id == id
     }
 
-    private func loadReaderPage(after id: Capture.ID) {
-        guard canLoadReaderPage(id, in: readerCaptures) else { return }
+    private func loadReaderPage(after id: Capture.ID, peeking: Bool = false) {
+        guard canLoadReaderPage(id, in: peeking ? visibleCaptures : readerCaptures, peeking: peeking) else { return }
         let request = UUID()
         let generation = model.generation
         readerPageRequest = request
         Task {
             defer { if readerPageRequest == request { readerPageRequest = nil } }
-            while readerPageRequest == request && model.generation == generation && reader?.id == id {
-                let captures = readerCaptures
+            while readerPageRequest == request && model.generation == generation
+                && (peeking ? peekID : reader?.id) == id {
+                let captures = peeking ? visibleCaptures : readerCaptures
                 if let next = ReaderNeighbors(id: id, in: captures).next {
-                    stepReader(next)
+                    if peeking { selectPeek(next) } else { stepReader(next) }
                     return
                 }
-                guard captures.last?.id == id, openStack?.members.contains(id) != true,
+                guard captures.last?.id == id, peeking || openStack?.members.contains(id) != true,
                       await model.loadMore() else { return }
             }
         }
@@ -2753,7 +2759,13 @@ struct LibraryView: View {
     }
 
     private func showPeek(_ id: Capture.ID) {
-        if visibleCaptures.contains(where: { $0.id == id }) { peekID = id }
+        if visibleCaptures.contains(where: { $0.id == id }) { selectPeek(id) }
+    }
+
+    private func selectPeek(_ id: Capture.ID?) {
+        guard peekID != id else { return }
+        readerPageRequest = nil
+        peekID = id
     }
 
     private var selectionIDsForCopy: [String] {
