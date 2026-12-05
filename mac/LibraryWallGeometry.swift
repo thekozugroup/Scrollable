@@ -4,7 +4,7 @@ enum LibraryWallGeometry {
     static let gridAspect: CGFloat = 4 / 3
     static let gridCaptionHeight: CGFloat = 28
     static let tilePercentRange = 60.0...220.0
-    static let tileGapRange = 4.0...44.0
+    static let tileGapRange = 8.0...48.0
     private static let defaultWallSize: CGFloat = 220
 
     static func listRowHeight(compact: Bool) -> CGFloat { compact ? 44 : 76 }

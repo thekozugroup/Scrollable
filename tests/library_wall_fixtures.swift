@@ -113,6 +113,12 @@ struct LibraryWallFixtures {
         precondition(adjusted.count == 4 && adjusted.width == 239)
         precondition(2 * LibraryWallGeometry.tileSpacing(20) + 3 * 20 + 4 * adjusted.width == 1056)
         precondition(LibraryWallGeometry.tileSpacing(.nan) == 32)
+        precondition(LibraryWallGeometry.tileGapRange == 8...48)
+        precondition(LibraryWallGeometry.tileSpacing(4) == 8)
+        precondition(LibraryWallGeometry.tileSpacing(6) == 8)
+        precondition(LibraryWallGeometry.tileSpacing(44) == 44)
+        precondition(LibraryWallGeometry.tileSpacing(48) == 48)
+        precondition(LibraryWallGeometry.tileSpacing(52) == 48)
         print("Library wall fixtures passed")
     }
 

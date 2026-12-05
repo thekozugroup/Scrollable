@@ -324,3 +324,7 @@ Size and Gap use filled tracks with their values at the trailing edge. Show name
 At the same window size and settings, the four preview windows now have the reference's tinted inner surfaces, subtle borders and shadows. The revised Grid and Masonry cards better match the measured offsets and spacing. The header action and selected label use the smaller type measured in Build 144. In both appearances, the native check activated Grid, Justified, List and Masonry, read each selected state through Accessibility, then applied Grid everywhere from Starred and confirmed it in Library. Fine differences remain in tile contents, text weight and control geometry.
 
 The Build 144 Accessibility controls expose Size from 60% through 220% and Gap from 8 through 48 points for Grid, Masonry and Justified. At 32 points, the reference track fills 60%. Preview 204 still uses a 4–44-point range. Neither app exposes those sliders in List.
+
+### Display Gap range in Preview 205
+
+The shared range for the Display panel, Appearance settings, and library wall is now 8–48 points. Older saved values of 4 or 6 display and lay out at 8. Values already inside the range keep their spacing. The wall fixture verifies the limit handling and the existing Grid and Justified geometry. Build 144 advanced Gap from 32 to 36 with one Accessibility increment, then returned to 32. Preview 205 still uses two-point increments.
