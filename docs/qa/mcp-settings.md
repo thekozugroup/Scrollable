@@ -23,3 +23,7 @@ Run `scripts/test-settings-mcp.sh /absolute/path/to/settings-mcp-preview7.png` t
 **Test connection** starts the bundled helper for the selected vault with a read-only ceiling. It initializes MCP, lists tools, and verifies that Find, Get, and Read are available. The result shows the server version, available tool count, and read-only access. It identifies the state of the bundled server. A connected external client remains a separate check.
 
 The offscreen settings fixture also runs the diagnostic when `SCROLLABLE_MCP_TEST_HELPER` points to an absolute helper path. The fixture confirmed the bundled server at version 0.1.0 with eight read-only tools, and a failed launch produced an error. A test result from a previous vault is discarded if the selected vault changes while the check is running. [Build 144 server test](reference-handoff.md#native-file-handoff-comparison)
+
+In the paired macOS check, Build 144's **Advanced → Test** reported that the library was readable with server 2.0.0 and read-only access. The accessibility tree also reported a completion time of 30 ms. No provider connection or permission change was needed.
+
+The independently downloaded Preview 170 opened with an empty disposable library. **Settings → MCP → Test connection** returned **Server 0.1.0 · 8 tools · Read-only** in the accessibility tree. Both apps quit after the test. Scrollable keeps its existing test placement and reports tool count in the result. The native selection link still requires a connected reference client.

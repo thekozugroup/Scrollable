@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 169 | Next verification |
+| Area | Preview 170 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1852,3 +1852,9 @@ Commit `c318872` improves word search excerpts in CLI Find, CLI Search, and MCP 
 Build 144's MCP settings showed both Claude Desktop and Codex unconfigured. The test restored the original assistant selection and quit the app. A native selection link still requires a local client connected to the same native library. The disposable helper connection and file handoff have separate evidence. [Handoff QA](docs/qa/reference-handoff.md#preview-169-same-mac-connection-check)
 
 The independently downloaded 14,738,855-byte release matched SHA-256 `9510758b8959ada2fd412510659f0b3f6d2edcb6c58bc7261d676b966fcaa8d6`. All seven signatures and architectures passed. The download reproduced all 78 outputs across the three search routes and passed packaged MCP and local replica checks. All three extensions registered from the 50,220 KiB canonical app. CleanOS verified removal of the temporary vaults, tool download, compiler output, scripts, archive copies and superseded bundle. The 68 KiB active Babysitter run and 6,152 KiB of private synthetic fixtures and reference evidence remain for the ongoing comparison. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.169)
+
+## Preview 170 native MCP server diagnostics
+
+Commit `ad050d8` checks MCP initialization and tool discovery in Settings for the selected vault. The offscreen fixture verified a working read-only server and a failed helper. In the downloaded app, the live test reported **Server 0.1.0 · 8 tools · Read-only**. Build 144 reported the library readable with server 2.0.0 and read-only access. The local test accesses the bundled helper. The external native handoff remains open, and the one-Mac acceptance sample stays at 39/48 (81%). [Settings QA](docs/qa/mcp-settings.md#preview-170-server-diagnostics)
+
+The independently downloaded 14,755,044-byte archive matched SHA-256 `0ee9e3135df0b05742d45830e3941555f87008e88fc64279dca9b24709f3e4e0`. All seven signatures and architectures passed. The download passed packaged MCP and local replica checks. All three extensions registered from the 50,256 KiB canonical app. CleanOS verified removal of the test vault, preferences, compiler output, archive copies and superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.170)
