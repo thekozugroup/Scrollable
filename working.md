@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 179 | Next verification |
+| Area | Preview 180 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1923,3 +1923,7 @@ The independently downloaded 15,223,494-byte archive matched SHA-256 `501c83c038
 The Rust vault stores completed Assistant exchanges with their reviewed sources. The packaged app upgraded a Preview 178 vault and reopened a synthetic answer and exact source excerpt after quitting and relaunching with Assistant disabled. The Rust history fixture and 30 CLI compatibility tests passed. A configured Build 144 Assistant comparison and multi-turn behavior remain open. The scoped acceptance sample stays at 39/47 (83%). [Assistant QA](docs/qa/visual-comparison.md#vault-scoped-assistant-history-in-preview-179)
 
 The independently downloaded 15,302,736-byte archive matched SHA-256 `6d43e773b4e445bb71e332d9a726d92c3c49719a0180868a79f60db5b99b3a33`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 53,288 KiB. CleanOS verified removal of the synthetic vault, local provider fixture, compiler output, caches and archive copies. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.179)
+
+## Preview 180 Assistant follow-ups
+
+Assistant reviews earlier messages before sending a follow-up. The packaged app sent two synthetic turns to a loopback fixture and reopened both from one History entry after quitting. Rust history tests passed migration and pagination. The five provider fixtures and 30 CLI compatibility tests passed. A configured Build 144 comparison and live hosted-provider follow-ups remain open. The scoped acceptance sample stays at 39/47 (83%). [Follow-up QA](docs/qa/visual-comparison.md#assistant-follow-ups-in-preview-180)

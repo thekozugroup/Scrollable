@@ -81,6 +81,19 @@ struct AIProviderFixtures {
             precondition(result.title == "Revised" && result.summary == "Short summary")
             precondition(result.tags == ["fixture"] && result.suggestedSpaces == ["Research"])
             precondition((try? provider.answer(Data("{}".utf8))) == nil)
+            let followUp = try provider.request(
+                model: "fixture-model", key: provider.requiresKey ? "fixture-key" : nil,
+                question: "Continue this discussion", sources: [],
+                previousTurns: [AssistantTurn(question: "Earlier question", answer: "Earlier answer")]
+            )
+            let followUpBody = try JSONSerialization.jsonObject(with: followUp.httpBody!) as! [String: Any]
+            let sequence = followUpBody[provider == .gemini ? "contents" : "messages"] as? [[String: Any]]
+            let expectedRoles = provider == .gemini ? ["user", "model", "user"] :
+                provider == .anthropic ? ["user", "assistant", "user"] : ["system", "user", "assistant", "user"]
+            precondition(sequence?.compactMap { $0["role"] as? String } == expectedRoles)
+            let followUpText = String(decoding: followUp.httpBody!, as: UTF8.self)
+            precondition(followUpText.contains("Earlier question") && followUpText.contains("Earlier answer")
+                         && followUpText.contains("Continue this discussion") && !followUpText.contains("Synthetic body"))
             print("\(provider.rawValue): request and response passed")
         }
         let rejected = try CaptureAISuggestions.parse(" ```json\n\(reply)\n``` ", spaces: [])

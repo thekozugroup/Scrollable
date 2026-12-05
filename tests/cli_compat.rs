@@ -2175,7 +2175,7 @@ fn vault_current_keeps_identity_across_rename_backup_and_explicit_selection() ->
     assert_eq!(data["requestId"], "fixture");
     assert_eq!(data["meta"]["vaultId"], id);
     assert_eq!(data["data"]["name"], "Research α");
-    assert_eq!(data["data"]["schemaVersion"], 32);
+    assert_eq!(data["data"]["schemaVersion"], 33);
     assert_eq!(data["data"]["environment"], "custom");
     assert_eq!(data["data"]["path"], json!(original.canonicalize()?));
     assert!(id.starts_with("vault_") && id.len() == 38);

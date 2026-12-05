@@ -288,7 +288,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 32 {
+        if version(&db)? < 33 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -392,10 +392,13 @@ impl Store {
             if version(&tx)? == 31 {
                 tx.execute_batch(include_str!("store_v32.sql"))?;
             }
+            if version(&tx)? == 32 {
+                tx.execute_batch(include_str!("store_v33.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 32, "unsupported vault schema version {version}");
+        ensure!(version == 33, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         let store = Self { db, files };
         let _ = store.retry_deleted_files();
@@ -436,6 +439,7 @@ impl Store {
         }
         match op {
             "assistant_history" => self.assistant_history(args),
+            "read_assistant_conversation" => self.read_assistant_conversation(args),
             "read_assistant_exchange" => self.read_assistant_exchange(args),
             "save_assistant_exchange" => self.save_assistant_exchange(args),
             "library_color_options" => Ok(color_search::library_options(

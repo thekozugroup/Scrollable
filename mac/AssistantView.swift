@@ -13,7 +13,10 @@ struct AssistantView: View {
     @State private var scope = Scope.questionOnly
     @State private var search = ""
     @State private var pending: Review?
-    @State private var result: Exchange?
+    @State private var conversationID: UUID?
+    @State private var conversation: [Exchange] = []
+    @State private var olderTurns: Int64?
+    @State private var loadingTurns = false
     @State private var showingHistory = false
     @State private var history: [HistoryItem] = []
     @State private var nextHistoryPage: Int64?
@@ -38,10 +41,13 @@ struct AssistantView: View {
         let modelID: String
         let question: String
         let sources: [AISource]
+        let conversationID: UUID?
+        let previousTurns: [AssistantTurn]
     }
 
-    private struct Exchange: Codable {
+    private struct Exchange: Codable, Identifiable {
         let id: UUID
+        let conversationID: UUID?
         let provider: AIProvider
         let modelID: String
         let question: String
@@ -49,7 +55,7 @@ struct AssistantView: View {
         let sources: [AISource]
 
         private enum CodingKeys: String, CodingKey {
-            case id, provider, modelID = "modelId", question, text, sources
+            case id, provider, modelID = "modelId", question, text, sources, conversationID = "conversationId"
         }
     }
 
@@ -63,6 +69,11 @@ struct AssistantView: View {
         let next: Int64?
     }
 
+    private struct ConversationPage: Decodable {
+        let items: [Exchange]
+        let next: Int64?
+    }
+
     private var configuredModel: String { modelID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -71,12 +82,8 @@ struct AssistantView: View {
             if enabled && !configuredModel.isEmpty {
                 VStack(alignment: .leading, spacing: 12) { composer }
                     .padding(14)
-            } else if let result {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: result.question).font(.headline).textSelection(.enabled)
-                    answer(result)
-                }
-                .padding(14)
+            } else if !conversation.isEmpty {
+                transcript.padding(14)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "sparkles")
@@ -163,6 +170,7 @@ struct AssistantView: View {
 
     private var composer: some View {
         Group {
+            if !conversation.isEmpty { transcript }
             Text("\(provider.rawValue) · \(configuredModel.isEmpty ? "Model required" : configuredModel)")
                 .foregroundStyle(.secondary)
             Picker("Capture scope", selection: $scope) {
@@ -172,7 +180,7 @@ struct AssistantView: View {
                 TextField("Capture search terms", text: $search)
                     .textFieldStyle(.roundedBorder)
             }
-            TextField("Question", text: $question, axis: .vertical)
+            TextField(conversation.isEmpty ? "Question" : "Follow-up question", text: $question, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(3...6)
             HStack {
@@ -183,35 +191,54 @@ struct AssistantView: View {
                     Button("Review Request", action: prepare)
                         .buttonStyle(.borderedProminent)
                         .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  || unsaved != nil
                                   || (scope == .search && search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
             if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
-            if let result { answer(result) }
-            Spacer(minLength: 0)
+            if conversation.isEmpty { Spacer(minLength: 0) }
+        }
+    }
+
+    private var transcript: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if let olderTurns {
+                        Button("Load earlier messages") { loadEarlier(before: olderTurns) }
+                            .disabled(loadingTurns)
+                    }
+                    ForEach(conversation) { exchange in
+                        answer(exchange).id(exchange.id)
+                        Divider()
+                    }
+                    if let unsaved { Text(unsaved).foregroundStyle(.secondary) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: conversation.last?.id, initial: true) { _, id in
+                if let id { scroll.scrollTo(id, anchor: .bottom) }
+            }
         }
     }
 
     private func answer(_ exchange: Exchange) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let unsaved { Text(unsaved).foregroundStyle(.secondary) }
-                Text("Answer from \(exchange.provider.rawValue)").font(.headline)
-                Text(verbatim: exchange.text).textSelection(.enabled)
-                if !exchange.sources.isEmpty {
-                    Text("Source references").font(.headline)
-                    ForEach(exchange.sources) { source in
-                        DisclosureGroup {
-                            Text(verbatim: source.excerpt).textSelection(.enabled)
-                            Text("Capture ID: \(source.captureID)")
-                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        } label: {
-                            Text("[\(source.id)] \(source.title)")
-                        }
+        VStack(alignment: .leading, spacing: 9) {
+            Text(verbatim: exchange.question).font(.headline).textSelection(.enabled)
+            Text("Answer from \(exchange.provider.rawValue)").font(.headline)
+            Text(verbatim: exchange.text).textSelection(.enabled)
+            if !exchange.sources.isEmpty {
+                Text("Source references").font(.headline)
+                ForEach(exchange.sources) { source in
+                    DisclosureGroup {
+                        Text(verbatim: source.excerpt).textSelection(.enabled)
+                        Text("Capture ID: \(source.captureID)")
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    } label: {
+                        Text("[\(source.id)] \(source.title)")
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -243,15 +270,37 @@ struct AssistantView: View {
         Task {
             defer { historyLoading = false }
             do {
-                let data = try await VaultRPC.call("read_assistant_exchange", ["id": item.id.uuidString], vault: vault)
+                let data = try await VaultRPC.call("read_assistant_conversation", ["id": item.id.uuidString], vault: vault)
                 guard showingHistory, model.spaceDragLibrary == library else { return }
-                let exchange = try JSONDecoder().decode(Exchange.self, from: data)
+                let page = try JSONDecoder().decode(ConversationPage.self, from: data)
                 reset()
-                question = exchange.question
-                result = exchange
+                conversationID = item.id
+                conversation = page.items
+                olderTurns = page.next
                 showingHistory = false
             } catch {
                 if model.spaceDragLibrary == library { historyError = "Couldn’t open this exchange." }
+            }
+        }
+    }
+
+    private func loadEarlier(before: Int64) {
+        guard let current = conversationID, !loadingTurns else { return }
+        loadingTurns = true
+        let vault = model.vault, library = model.spaceDragLibrary
+        Task {
+            defer { loadingTurns = false }
+            do {
+                let data = try await VaultRPC.call("read_assistant_conversation",
+                    ["id": current.uuidString, "before": before], vault: vault)
+                guard conversationID == current, model.spaceDragLibrary == library else { return }
+                let page = try JSONDecoder().decode(ConversationPage.self, from: data)
+                conversation.insert(contentsOf: page.items, at: 0)
+                olderTurns = page.next
+            } catch {
+                if conversationID == current, model.spaceDragLibrary == library {
+                    self.error = "Couldn’t load earlier messages."
+                }
             }
         }
     }
@@ -265,6 +314,13 @@ struct AssistantView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Question").font(.headline)
                     Text(verbatim: review.question).textSelection(.enabled)
+                    if !review.previousTurns.isEmpty {
+                        Text("Earlier messages (\(review.previousTurns.count) turns)").font(.headline)
+                        ForEach(review.previousTurns.indices, id: \.self) { index in
+                            Text(verbatim: review.previousTurns[index].question).bold().textSelection(.enabled)
+                            Text(verbatim: review.previousTurns[index].answer).textSelection(.enabled)
+                        }
+                    }
                     Text("Capture excerpts (\(review.sources.count))").font(.headline)
                     ForEach(review.sources) { source in
                         VStack(alignment: .leading, spacing: 4) {
@@ -290,7 +346,7 @@ struct AssistantView: View {
         error = nil
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let search = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard enabled, operation == nil, !question.isEmpty else { return }
+        guard enabled, operation == nil, unsaved == nil, !question.isEmpty else { return }
         guard question.utf8.count <= AISource.questionBytes else {
             error = "Shorten the question to 4,096 UTF-8 bytes or fewer."
             return
@@ -309,6 +365,8 @@ struct AssistantView: View {
         }
         let id = UUID()
         let library = model.spaceDragLibrary
+        let root = conversationID
+        let previousTurns = conversation.suffix(AssistantTurn.limit).map { AssistantTurn(question: $0.question, answer: $0.text) }
         operation = id
         work = Task {
             defer { finish(id) }
@@ -332,7 +390,7 @@ struct AssistantView: View {
                 }
                 guard operation == id, model.spaceDragLibrary == library else { return }
                 pending = Review(vault: vault, vaultID: identity.id, provider: provider, modelID: modelID,
-                                 question: question, sources: sources)
+                                 question: question, sources: sources, conversationID: root, previousTurns: previousTurns)
             } catch {
                 if operation == id { self.error = "Couldn’t prepare the Assistant request." }
             }
@@ -342,19 +400,19 @@ struct AssistantView: View {
     private func send(_ review: Review) {
         pending = nil
         guard enabled, operation == nil, review.vault == model.vault,
-              review.provider == provider, review.modelID == configuredModel else { return }
+              review.conversationID == conversationID, review.provider == provider, review.modelID == configuredModel else { return }
         let id = UUID()
         operation = id
         error = nil
-        result = nil
         unsaved = nil
         work = Task {
             defer { finish(id) }
             do {
                 try Task.checkCancellation()
-                let text = try await review.provider.send(model: review.modelID, question: review.question, sources: review.sources)
+                let text = try await review.provider.send(model: review.modelID, question: review.question,
+                                                         sources: review.sources, previousTurns: review.previousTurns)
                 if operation == id, review.vault == model.vault {
-                    let exchange = Exchange(id: review.id, provider: review.provider, modelID: review.modelID,
+                    let exchange = Exchange(id: review.id, conversationID: review.conversationID, provider: review.provider, modelID: review.modelID,
                                             question: review.question, text: text, sources: review.sources)
                     do {
                         let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(exchange))
@@ -363,7 +421,11 @@ struct AssistantView: View {
                     } catch {
                         if operation == id { unsaved = "Couldn’t save this answer to History." }
                     }
-                    if operation == id { result = exchange }
+                    if operation == id {
+                        conversationID = review.conversationID ?? exchange.id
+                        conversation.append(exchange)
+                        if question.trimmingCharacters(in: .whitespacesAndNewlines) == review.question { question = "" }
+                    }
                 }
             } catch {
                 if operation == id {
@@ -389,7 +451,9 @@ struct AssistantView: View {
     private func reset() {
         cancel()
         pending = nil
-        result = nil
+        conversationID = nil
+        conversation = []
+        olderTurns = nil
         unsaved = nil
         question = ""
         search = ""

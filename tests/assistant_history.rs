@@ -64,3 +64,53 @@ fn assistant_history_persists_pages_and_requires_the_same_vault() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn assistant_history_groups_followups_and_migrates_standalone_exchanges() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    drop(Store::open(vault)?);
+    let database = Connection::open(vault.join("scrollable.sqlite3"))?;
+    database.execute_batch(
+        "DROP INDEX assistant_exchange_conversation;
+         ALTER TABLE assistant_exchanges DROP COLUMN conversation_id;
+         PRAGMA user_version = 32;",
+    )?;
+    let first = "00000000-0000-0000-0000-000000000001";
+    let original = json!({"id": first, "provider": "Ollama", "modelId": "fixture",
+        "question": "First question", "text": "First answer", "sources": []});
+    database.execute(
+        "INSERT INTO assistant_exchanges(id,question,payload) VALUES(?,?,?)",
+        [first, "First question", &original.to_string()],
+    )?;
+    drop(database);
+
+    let store = Store::open(vault)?;
+    let identity = vault_id(vault)?;
+    for index in 2..=8 {
+        let id = format!("00000000-0000-0000-0000-{index:012x}");
+        let mut args = json!({"vault_id": identity, "exchange": {
+            "id": id, "conversationId": first, "provider": "Ollama", "modelId": "fixture",
+            "question": format!("Follow-up {index}"), "text": "Follow-up answer", "sources": [],
+        }});
+        store.call("save_assistant_exchange", &args)?;
+        store.call("save_assistant_exchange", &args)?;
+        args["exchange"]["conversationId"] = json!("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF");
+        assert!(store.call("save_assistant_exchange", &args).is_err());
+    }
+    let page = store.call("assistant_history", &json!({}))?;
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["question"], "First question");
+    let recent = store.call("read_assistant_conversation", &json!({"id": first}))?;
+    assert_eq!(recent["items"].as_array().unwrap().len(), 6);
+    assert_eq!(recent["items"][0]["question"], "Follow-up 3");
+    assert_eq!(recent["items"][5]["question"], "Follow-up 8");
+    let earlier = store.call(
+        "read_assistant_conversation",
+        &json!({"id": first, "before": recent["next"]}),
+    )?;
+    assert_eq!(earlier["items"].as_array().unwrap().len(), 2);
+    assert_eq!(earlier["items"][0], original);
+    assert!(earlier["next"].is_null());
+    Ok(())
+}

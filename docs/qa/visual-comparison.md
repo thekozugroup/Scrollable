@@ -182,3 +182,9 @@ With a task-local Ollama fixture, Review Request showed the synthetic question, 
 The packaged app upgraded a Preview 178 vault, reviewed a single synthetic capture excerpt, and received a response from a loopback fixture. After quitting and relaunching with Assistant disabled, History opened the original question, answer, source title, capture ID, and exact excerpt. No hosted provider received the fixture.
 
 Rust schema 32 stores each completed exchange separately in the vault database. The storage check covered 42 exchanges over two pages, idempotent retries, wrong-vault rejection, and backup restore. History operations are internal RPC routes. Local replicas still use capture sync. A configured Build 144 comparison and multi-turn conversations remain open.
+
+## Assistant follow-ups in Preview 180
+
+The packaged candidate sent an initial synthetic question to a loopback fixture. A second review displayed the prior question and answer. The fixture verified their exact text and user and assistant role order in the follow-up request. The pane displayed both answers in order. After a full restart with Assistant disabled, one History entry opened the two-turn conversation.
+
+Rust schema 33 keeps existing standalone exchanges as individual conversations and groups new follow-ups under the first exchange. Storage tests exercised migration, retry, group ordering and paging. Request fixtures covered all five providers, including Gemini's model role. Requests review and include up to three prior turns, with previous answers limited to 4,096 UTF-8 bytes each. A configured Build 144 comparison and live hosted-provider follow-ups remain open.
