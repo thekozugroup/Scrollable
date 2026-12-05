@@ -6,14 +6,14 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 141 | Next verification |
+| Area | Preview 142 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Continue checks on the current Mac. Build 144 onboarding and controlled microphone comparisons remain open |
 | MCP | 4/4 · 100% | Compare Get's remaining metadata and verify a successful Build 144 selection link |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test visual styles across subjects and publishers |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1641,3 +1641,9 @@ The independently downloaded 14,575,844-byte archive matched SHA-256 `431a555e0e
 The targeted run passed 108 Rust tests and strict Clippy. The separate restore regression passed afterward. Shared-folder reclamation remains open because old revisions share attachment blobs and a local lock cannot fence offline peer writers. No physical iCloud verification was added. The fixed one-Mac sample remains 39/48 (81%).
 
 The independently downloaded 14,577,268-byte archive matched SHA-256 `beab7b652725ac3e66c167c98d6c3bc9f77f02eec265522bbc362e4e483b79df`. Seven universal executables passed strict verification. Packaged MCP, local replica, and the downloaded-headless expiry checks passed. The 49,672 KiB canonical bundle registered all three extensions. CleanOS removed and verified the task scratch, including compiler output, temporary data and archive copies.
+
+## Preview 142 Composition ties and print holdout
+
+Commit `4e1d24a` moves an exact original ahead of equal-distance Composition results before applying the result limit. The downloaded preview put the exact copy first in CLI and MCP on a six-way tie. All 24 ordered CLI and MCP lists agreed on the independent 12-print holdout. Visual led Composition on this collection, including cross-palette matches. Vision remains the default. The holdout adds no Build 144 ranks and the paired one-Mac sample remains 39/48 (81%). [Image retrieval QA](docs/qa/similar-inspector.md#independent-print-holdout-and-exact-copy-ties-in-preview-142) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.142)
+
+Eight targeted Rust tests, packaged agent checks and local replica smoke passed. The independently downloaded 14,595,658-byte archive matched SHA-256 `3675fcf253dac15a4df0482c9068d4a478a4bc2d4eca741a318a3a65a1d24d79`. Seven universal executables passed strict verification. The 49,772 KiB canonical app registered all three extensions. CleanOS verified removal of the task's build, caches, print inputs, scripts, duplicate archives and superseded local app.
