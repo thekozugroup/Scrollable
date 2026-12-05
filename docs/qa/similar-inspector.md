@@ -282,6 +282,8 @@ Preview 108 reads candidate IDs and managed filenames in one SQLite statement be
 
 Preview 112 uses that snapshot in the native inspector, reader, and saved Like This views. The native ranker rechecks active state and the managed filename before returning each result. Native and agent ranking now share file loading, feature extraction, and cache validation. Both skip symbolic links and images outside the decoder's byte and pixel limits.
 
+Preview 113 carries the scored managed filename back from the native helper. CLI and MCP skip a candidate if its current filename differs. A controlled test replaces one image between scoring and response assembly and verifies that only the unchanged match remains. The managed filename stays internal to the ranker.
+
 ## Recolored poster replay
 
 The 19 Poster Parade JPEGs matched their recorded SHA-256 values. Each poster was used as an original-color anchor, and again after grayscale conversion, luminance inversion, and blue/peach duotone conversion. The gallery used the original files and excluded the anchor's own poster. This kept exact copies out of the ranked list. The two existing human reviews defined related results as the same style across different themes. This replay tests palette changes on already labeled designs. Independent naturally recolored designs remain a separate comparison. [Library of Congress Poster Parade](https://www.loc.gov/free-to-use/poster-parade/)

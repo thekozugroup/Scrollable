@@ -1,15 +1,15 @@
 # Scrollable working log
 
-Build Scrollable in independent Swift and Rust and verify its core macOS workflows against Resurf 2.16.0 (144). Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
+Build Scrollable in independent Swift and Rust and verify its core macOS workflows against Resurf 2.16.0 (144). Compare the purpose and behavior of each screen with Build 144 and use Scrollable's own native interface design. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
 ## Current parity checkpoints
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 111 | Next verification |
+| Area | Preview 113 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
-| App interface and native workflows | 24/28 · 86% | Isolated Build 144 Library and onboarding, microphone approval and denial |
+| App interface and native workflows | 24/28 · 86% | Restore a usable isolated Build 144 GUI for Library, onboarding, and controlled microphone checks |
 | MCP | 4/4 · 100% | Verify a successful Build 144 selection link and compare remaining source fields |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
@@ -1402,3 +1402,21 @@ The native actor and downloaded helper found a synthetic article for `bike` usin
 Forty-five targeted Rust tests, strict Clippy, the native semantic fixture, and packaged MCP and local replica smoke checks passed. The independently downloaded 14,128,050-byte archive matched SHA-256 `d5aac9524b29e90ca62ec7962b8ce5e305bb249526f5ee40bb5a6d407852102e`. All seven universal executables passed strict signature verification. The 47,856 KiB canonical app registered all three extensions. CleanOS verified removal of the owned builds, caches, synthetic vaults, probes, archive copies, and superseded app.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The article checks add Scrollable-only evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 112 shared native and agent image ranking
+
+[Download Preview 112](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.112). Commit `ae44c4e` moves native image ranking onto the same managed image decoder, feature caches, and stable candidate snapshot as the CLI and MCP. On the downloaded build, app and agent rankings agreed in Visual and Composition. Both agent routes agreed on explicit like and dislike filters. The native fixture verified the saved Like This filter, a correct match beyond the first 24 candidates, and exclusion of trashed and symlinked files. A concurrent replacement review found that the agent routes could still return an old score for a replacement image. [Image QA](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
+
+The 19-poster replay found that duotone reduced the default Visual nDCG@5 from 0.223 to 0.182 under the first review and from 0.164 to 0.141 under the second. Composition stayed at 0.227 and 0.238 across all tested palettes. A contrast-normalized Vision probe improved duotone retrieval, with mixed results against Composition across reviewers. Both production scoring modes remain available with their current defaults. [Recolored poster results](docs/qa/similar-inspector.md#recolored-poster-replay)
+
+Forty-five targeted Rust tests, strict Clippy, the native image fixture, and packaged MCP and local-replica tests passed. The independently downloaded 14,147,324-byte archive matched SHA-256 `59c75168397037a76db83c2be10d7a983bc15e5d23deaa9abd309d5b5e1118d3`. Seven universal executables passed strict verification. Rust Anything 5.1.1 replayed public Build 144 Find, empty Find, List, and Get on one synthetic note. Preview 112 matched 4/4 behavior projections and 0/4 full wire responses. Build 144 also varied on raw self-replay. The installed Craft Anything MCP reported 0.6.1, matching the publisher release.
+
+The fixed sample is unchanged. Native image and Rust Anything checks add coverage outside that sample. The installed Build 144 GUI remains unavailable for the remaining paired screen checks after its duplicate-key crash. Its public CLI still works with a disposable backed-up vault. A fresh macOS user without iCloud is a proposed isolation path for the GUI. [Fixed sample](docs/qa/acceptance.md) · [Reference profile preflight](docs/onboarding.md#first-run-isolation-preflight)
+
+## Preview 113 image replacement during ranking
+
+[Download Preview 113](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.113). Commit `03f1718` makes CLI and MCP exclude a scored image if its managed original was replaced before the response. A controlled regression replaced one ranked candidate and verified that the unchanged candidate remained. Three targeted Rust tests, strict Clippy, and Swift ranker type-checking passed. The downloaded native and agent fixture agreed on both modes and explicit preferences. Packaged MCP and one-Mac replica smoke tests passed. Rust Anything repeated the four Build 144 CLI projections on the downloaded helper with the same 4/4 behavior and 0/4 full-response agreement. [Image QA](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
+
+The independently downloaded archive was 14,149,171 bytes and matched SHA-256 `70e3dc9e3e417cabfd18f84566615aef7522bd54ae1e5361f8403c7eac1fc596`. All seven universal executables passed strict verification. The canonical app occupies 47,888 KiB and registered all three extensions. CleanOS removed both previews' owned builds, caches, probes, synthetic vaults, temporary tooling, ZIP copies and the superseded local app. The measured available space increased by 1,360,248 KiB during cleanup. The 68 KiB active orchestration journal and private comparison evidence remain. macOS Notification Center still maps the 96-byte localization from the earlier browser probe, which occupies an 8 KiB scratch directory.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The added tests exercise Scrollable beyond the fixed sample. The release still uses ad-hoc signing. Broader performance and spherical e-means evaluation follow the core parity milestone. [Acceptance sample](docs/qa/acceptance.md) · [Performance baseline](docs/qa/performance.md)
