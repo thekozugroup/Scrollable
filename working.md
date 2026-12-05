@@ -1509,3 +1509,7 @@ The 14,177,282-byte download from source commit `b937069` matched SHA-256 `3a6d3
 ## Preview 124 Peek entry and media
 
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.124). Peek adds a hover button to Library cards and List rows. Space uses the hovered capture when the selection is empty. Videos loop muted, and audio shows a waveform without playback. The synthetic media fixture verified looping and waveform levels and retained the full-reader playback checks. Live Build 144 comparison remains open. The one-Mac sample stays at 39/48 (81%). [Peek QA](docs/qa/library-organization.md#peek-entry-and-media-in-preview-124)
+
+In the foreground app, opening an audio Peek showed the waveform without playback controls. Right moved to the video, where the native player showed its 20-second duration. Escape returned to the original Library selection. The disposable vault had zero recorded opens. The available UI harness did not establish a sustained pointer hover, so pointer entry remains unverified in the foreground.
+
+The 14,227,389-byte download from source commit `a315bd2` matched SHA-256 `15aa506dde0a31b79e337f77efe92b0d5320f1997f76ae7e9a9edb0de7a1cd2b`. Seven universal executables verified. Packaged agent and local replica checks passed.
