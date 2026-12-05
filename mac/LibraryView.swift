@@ -99,6 +99,7 @@ struct LibraryView: View {
     @State private var editingDates = false
     @State private var showingFilterColor = false
     @State private var editingAuthor = false
+    @State private var showingAuthorChoices = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
     private struct ExternalLinkCover {
@@ -599,10 +600,6 @@ struct LibraryView: View {
         }
         .sheet(item: $smartSpaceEditor) { draft in
             SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
-        }
-        .sheet(isPresented: $editingAuthor) {
-            AuthorFilterPicker(vault: model.vault, selected: model.author) { model.author = $0 }
-                .id(model.vault)
         }
         .fileImporter(isPresented: $choosingLinkCover, allowedContentTypes: [.png, .jpeg, .tiff, .heic]) { result in
             guard let target = linkCoverTarget else { return }
@@ -1993,6 +1990,7 @@ struct LibraryView: View {
         if let author = model.author {
             HStack(spacing: 0) {
                 Button(author, systemImage: "person") { editingAuthor = true }
+                    .popover(isPresented: $editingAuthor, arrowEdge: .bottom) { authorFilterPicker }
                 removeFilter("Author") { model.author = nil }
             }
             .modifier(LibraryFilterChip(active: true))
@@ -2047,7 +2045,12 @@ struct LibraryView: View {
                      attachmentAnchor: .rect(.rect(CGRect(x: 110, y: 33, width: 1, height: 1))),
                      arrowEdge: .bottom) {
                 VStack(spacing: 0) {
-                    filterMenuButton("Author", icon: "person") { closeAddFilters(); editingAuthor = true }
+                    filterMenuButton("Author", icon: "person", submenu: true) {
+                        showingStatusChoices = false
+                        showingHasChoices = false
+                        showingAuthorChoices.toggle()
+                    }
+                    .popover(isPresented: $showingAuthorChoices, arrowEdge: .trailing) { authorFilterPicker }
                     Menu {
                         Picker("Source", selection: $model.source) {
                             Text("Any Source").tag(nil as String?)
@@ -2060,6 +2063,7 @@ struct LibraryView: View {
                         .menuStyle(.borderlessButton).menuIndicator(.hidden)
                     if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
                         filterMenuButton("Status", icon: "flag", submenu: true) {
+                            showingAuthorChoices = false
                             showingHasChoices = false
                             showingStatusChoices.toggle()
                         }
@@ -2069,6 +2073,7 @@ struct LibraryView: View {
                     }
                     if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
                         filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
+                            showingAuthorChoices = false
                             showingStatusChoices = false
                             showingHasChoices.toggle()
                         }
@@ -2135,9 +2140,18 @@ struct LibraryView: View {
     }
 
     private func closeAddFilters() {
+        showingAuthorChoices = false
         showingStatusChoices = false
         showingHasChoices = false
         showingAddFilters = false
+    }
+
+    private var authorFilterPicker: some View {
+        AuthorFilterPicker(vault: model.vault, selected: model.author) { author in
+            model.author = author
+            closeAddFilters()
+        }
+        .id(model.vault)
     }
 
     private func editMeaningFilter() {

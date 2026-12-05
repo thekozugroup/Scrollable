@@ -157,12 +157,19 @@ struct AuthorFilterPicker: View {
     @State private var query = ""
     @State private var matches: [CaptureAuthor]?
     @State private var failure: String?
+    @State private var highlighted: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Author").font(.headline)
             TextField("Search authors…", text: $query)
+                .accessibilityLabel("Search authors")
                 .focused($searchFocused)
+                .onSubmit {
+                    if let highlighted { apply(highlighted) }
+                }
+                .onKeyPress(.upArrow) { move(-1) }
+                .onKeyPress(.downArrow) { move(1) }
             if let failure {
                 Text(failure).foregroundStyle(.secondary)
             } else if let matches {
@@ -174,6 +181,10 @@ struct AuthorFilterPicker: View {
                             ForEach(matches) { author in
                                 Button(author.name) { apply(author.name) }
                                     .buttonStyle(.plain)
+                                    .padding(.horizontal, 8)
+                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                    .background(highlighted == author.name ? Color.primary.opacity(0.08) : .clear,
+                                                in: RoundedRectangle(cornerRadius: 8))
                                     .accessibilityAddTraits(author.name == selected ? .isSelected : [])
                             }
                         }
@@ -193,17 +204,27 @@ struct AuthorFilterPicker: View {
         .padding(16)
         .frame(width: 280)
         .onAppear { searchFocused = true }
+        .onExitCommand { dismiss() }
         .task(id: query) {
             matches = nil
             failure = nil
+            highlighted = nil
             do {
                 let data = try await VaultRPC.call("authors", ["query": query], vault: vault)
                 try Task.checkCancellation()
                 matches = try JSONDecoder().decode([CaptureAuthor].self, from: data)
+                highlighted = matches?.first?.name
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
+    }
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        guard let matches, !matches.isEmpty else { return .ignored }
+        let index = matches.firstIndex { $0.name == highlighted } ?? 0
+        highlighted = matches[min(matches.count - 1, max(0, index + step))].name
+        return .handled
     }
 
     private func apply(_ name: String?) {

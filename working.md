@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 186 | Next verification |
+| Area | Preview 187 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1977,3 +1977,7 @@ Source commit `8decad2` is the release tag target. The independently downloaded 
 ## Missing capture in MCP Comment
 
 MCP Comment now returns structured `not_found` for an unknown capture ID, with matching JSON text and structured content. The annotation insert resolves the capture and writes the annotation in one SQLite statement. The regression covered the missing ID, and 73 targeted CLI and MCP tests plus strict Clippy passed. [Build 144 protocol evidence](docs/reference-mcp-inventory.md#resurf_comment)
+
+## Preview 187 Author picker and MCP Comment
+
+The native Library opens Author search inside a popover. The foreground fixture verified focus, query matching, Return and the filtered capture. Ten focused Rust author and Smart Space tests passed. The app includes the MCP Comment missing-capture fix from `1704964`. Rust Anything 5.1.1 replayed the preceding published helper against Build 144 on a disposable one-note fixture. All four behavior projections matched, and zero complete envelopes matched. The one-Mac sample remains 39/47 (83%). [Author QA](docs/qa/visual-comparison.md#author-picker-in-preview-187) · [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
