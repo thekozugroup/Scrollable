@@ -17,6 +17,8 @@ if request["query"] == "ocean":
     ids = []
 elif request.get("threshold", 0.75) > 0.75:
     ids = []
+elif request["query"] == "fixture design mood":
+    ids = [row["id"] for row in documents if row["title"] == "Distant style fixture"]
 else:
     ids = [row["id"] for row in documents]
 print(json.dumps({"ids": ids, "total": len(ids), "available": True}))

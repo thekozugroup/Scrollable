@@ -515,8 +515,10 @@ final class LibraryModel: ObservableObject {
         args["offset"] = append && pageIDs == nil ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
+            let rankMeaning = !append && useMeaningInLibrary && Self.hasTextQuery(query)
             if !append, let relatedCaptureFilter {
                 let item = try await relatedCapture(relatedCaptureFilter.id, vault: target)
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
                 let matches: [String]
                 if let item {
                     do {
@@ -524,8 +526,18 @@ final class LibraryModel: ObservableObject {
                         for key in ["related_ids", "meaning_ids", "meaning_only"] {
                             imageFilters.removeValue(forKey: key)
                         }
-                        if useMeaningInLibrary && resultSource != .words {
-                            imageFilters.removeValue(forKey: "query")
+                        if rankMeaning, item.kind == "image", item.file != nil {
+                            var search = imageFilters
+                            search["image_search_anchor"] = item.id
+                            let ids = try await libraryMeaningIDs(search, vault: target)
+                            guard generation == number, !Task.isCancelled, vault == target else { return false }
+                            args["search_ranked_ids"] = ids
+                            if resultSource != .words {
+                                args["meaning_ids"] = ids
+                                imageFilters["meaning_ids"] = ids
+                                if resultSource == .meaning { imageFilters["meaning_only"] = true }
+                            }
+                            args["image_search_anchor"] = item.id
                         }
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
                             threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
@@ -542,15 +554,11 @@ final class LibraryModel: ObservableObject {
                 }
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
                 relatedAnchorTitle = item.map { $0.title.isEmpty ? "Untitled" : $0.title }
-                rankedRelatedIDs = matches
                 args["related_ids"] = matches
             }
-            if !append, useMeaningInLibrary, Self.hasTextQuery(query) {
-                var search = args
-                search["meaning_threshold"] = meaningThreshold
-                let ranked = try? await VaultRPC.call("library_meaning_ids", search, vault: target)
+            if rankMeaning, args["search_ranked_ids"] == nil {
+                let ids = try await libraryMeaningIDs(args, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
-                let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
                 args["search_ranked_ids"] = ids
                 if resultSource != .words { args["meaning_ids"] = ids }
             }
@@ -567,6 +575,9 @@ final class LibraryModel: ObservableObject {
                 args["include_ordered_ids"] = [.opened, .oldestOpened].contains(sort)
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
+                if relatedCaptureFilter != nil {
+                    rankedRelatedIDs = args["related_ids"] as? [String] ?? []
+                }
                 meaningIDs = args["search_ranked_ids"] as? [String] ?? []
                 pageDateRange = CaptureDateRange(start: args["created_since"] as? Int, end: args["created_before"] as? Int)
                 items = page.items
@@ -590,6 +601,14 @@ final class LibraryModel: ObservableObject {
             return false
         }
         return true
+    }
+
+    private func libraryMeaningIDs(_ filters: [String: Any], vault: URL) async throws -> [String] {
+        var search = filters
+        search["meaning_threshold"] = meaningThreshold
+        let ranked = try? await VaultRPC.call("library_meaning_ids", search, vault: vault)
+        try Task.checkCancellation()
+        return ranked.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
     private func relatedCapture(_ id: String, vault: URL) async throws -> Capture? {

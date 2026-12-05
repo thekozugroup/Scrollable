@@ -14,6 +14,10 @@ struct ImageSimilarityStyleFixture {
     }
 
     @MainActor static func main() async throws {
+        if CommandLine.arguments.count == 3 && CommandLine.arguments[2] == "--meaning" {
+            try await checkLikeThisMeaning()
+            return
+        }
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let vault = root.appendingPathComponent("Library")
@@ -171,6 +175,39 @@ struct ImageSimilarityStyleFixture {
         let afterAnchorTrash = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
         precondition(afterAnchorTrash.isEmpty)
         print("Native ranking discards matches when the anchor is in Trash.")
+    }
+
+    @MainActor private static func checkLikeThisMeaning() async throws {
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = root.appendingPathComponent("Library")
+        let anchor = try await save("Anchor", subject: .house, style: .outline, root: root, vault: vault)
+        for number in 1...6 {
+            _ = try await save("Near \(number)", subject: .house, style: .outline, root: root, vault: vault)
+        }
+        let target = try await save("Distant style fixture", subject: .tree, style: .print, root: root, vault: vault)
+        let library = LibraryModel(vault: vault)
+        library.useMeaningInLibrary = true
+        library.relatedCaptureFilter = .init(id: anchor.id, mode: .visual)
+        for _ in 0..<200 {
+            if !library.loading && library.items.count == 5 { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        precondition(library.items.count == 5 && !library.items.contains { $0.id == target.id })
+        library.query = "fixture design mood"
+        try await waitForRanks(library, expected: [target.id])
+        precondition(library.searchCounts?.words == 0 && library.searchCounts?.meaning == 1)
+        library.resultSource = .words
+        try await waitForRanks(library, expected: [])
+        precondition(library.searchCounts?.meaning == 1)
+        library.resultSource = .meaning
+        try await waitForRanks(library, expected: [target.id])
+        library.setMeaningThreshold(0.95)
+        try await waitForRanks(library, expected: [])
+        precondition(library.searchCounts?.meaning == 0)
+        library.setMeaningThreshold(0.75)
+        try await waitForRanks(library, expected: [target.id])
+        print("Like This preserves a meaning-only image outside the unfiltered five, across toggles and threshold changes.")
     }
 
     @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {

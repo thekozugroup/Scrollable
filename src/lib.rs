@@ -672,6 +672,12 @@ impl Store {
         };
         let mut sql = format!("WHERE {scope_sql}");
         let mut values = Vec::new();
+        if let Some(id) = optional(args, "image_search_anchor")? {
+            sql.push_str(
+                " AND c.kind = 'image' AND c.trashed = 0 AND c.file IS NOT NULL AND c.id != ?",
+            );
+            values.push(id.to_owned().into());
+        }
         if let Some(ids) = library_related_ids(args)? {
             sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
             values.push(ids.into());
@@ -713,6 +719,13 @@ impl Store {
                     values.push(ids.into());
                 }
                 sql.push(')');
+            } else if args.get("meaning_only") == Some(&Value::Bool(true)) {
+                sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
+                values.push(
+                    library_meaning_ids(args)?
+                        .unwrap_or_else(|| "[]".into())
+                        .into(),
+                );
             }
         }
         for (key, clause) in [
@@ -1166,6 +1179,9 @@ impl Store {
             let mut filters = args.clone();
             filters.remove("meaning_only");
             filters.remove("meaning_ids");
+            if optional(args, "image_search_anchor")?.is_some() {
+                filters.remove("related_ids");
+            }
             let words = self.filtered_count(&filters)?;
             filters.insert("meaning_ids".into(), ids.clone());
             let both = self.filtered_count(&filters)?;
@@ -1359,11 +1375,11 @@ impl Store {
         anchor: &str,
         filters: &Map<String, Value>,
     ) -> Result<Vec<ImageCandidate>> {
-        let (filter, mut values) = self.capture_filter(filters)?;
-        values.push(anchor.to_owned().into());
+        let mut filters = filters.clone();
+        filters.insert("image_search_anchor".into(), anchor.into());
+        let (filter, values) = self.capture_filter(&filters)?;
         let mut query = self.db.prepare(&format!(
             "SELECT c.id, c.file FROM captures c {filter}
-             AND c.kind = 'image' AND c.trashed = 0 AND c.file IS NOT NULL AND c.id != ?
              ORDER BY c.created_at, c.seq"
         ))?;
         let rows = query.query_map(params_from_iter(values), |row| {

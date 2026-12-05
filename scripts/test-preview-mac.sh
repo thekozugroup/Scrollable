@@ -61,6 +61,9 @@ run_library_meaning_fixture() {
     "${swift[@]}" "${sources[@]}" "$tests/library_meaning_native_fixture.swift" \
         -o "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
     SCROLLABLE_VAULT="$work/library-meaning-vault" "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
+    "${swift[@]}" "${sources[@]}" "$tests/image_similarity_style_fixture.swift" \
+        -o "$meaning_app/Contents/MacOS/like_this_meaning"
+    "$meaning_app/Contents/MacOS/like_this_meaning" "$work/like-this-meaning" --meaning
 }
 
 if $meaning_only; then
