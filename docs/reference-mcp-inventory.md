@@ -68,6 +68,10 @@ Get context includes capture state, the note's logical filename when present, an
 
 Seventeen captures from two backups and one disposable reference vault agreed on annotation count and the ordered text, quote, highlight flag and PDF page. The capture details also matched the saved lifecycle timestamps and the note filename where a managed note exists. The sample covered default MCP Get, CLI Get with context and compact CLI Get, for 51 paired projections. Local unpin and re-pin retained the live pin state without claiming the source pin timestamp as a local event.
 
+### Imported annotation anchors in Preview 132
+
+A synthetic PDF highlight on page 71 and a Unicode note highlight were read through the Build 144 public helper and Scrollable's imported vault. Default CLI Get, CLI Get with context, MCP Get, and contextual Find in both interfaces matched all ten projected annotation records. The comparison mapped Build 144's annotation ID to Scrollable's `sourceId` and compared text, quote, highlight flag, original timestamps, attribution, text anchors, PDF page and normalized rectangles where present. Compact CLI Get matched both counts and omitted the annotation list in both apps. The local identifier remains available for editing and deletion. [Import behavior](resurf-vault-import.md#resurf-2x-folder)
+
 ### `resurf_read`
 
 - **Required:** `uri: s` (minimum length 1), described for handoff, open, HTTPS open URL, or registered file URI.

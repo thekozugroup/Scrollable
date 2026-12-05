@@ -129,10 +129,21 @@ impl Store {
         }
         if let Some(items) = fields.get("update_comments").and_then(Value::as_array) {
             for item in items {
+                let key = item["id"].as_str();
+                let text = item["text"].as_str();
+                tx.execute(
+                    "UPDATE resurf_imports
+                     SET source_dates = json_patch(source_dates,
+                        json_object('annotationProvenance', json_object(?2, json_object('textDigest', NULL))))
+                     WHERE capture_id = ?1
+                       AND EXISTS (SELECT 1 FROM json_each(source_dates, '$.annotationProvenance') WHERE key = ?2)
+                       AND EXISTS (SELECT 1 FROM annotations WHERE capture_id = ?1 AND key = ?2 AND text <> ?3)",
+                    params![id, key, text],
+                )?;
                 ensure!(
                     tx.execute(
                         "UPDATE annotations SET text = ? WHERE capture_id = ? AND key = ?",
-                        params![item["text"].as_str(), id, item["id"].as_str()]
+                        params![text, id, key]
                     )? == 1,
                     "comment does not exist on this capture"
                 );

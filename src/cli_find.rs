@@ -113,7 +113,7 @@ pub(super) fn execute(
         item["spaces"] = json!(linked_spaces(capture));
         item["capture"] = find_summary(store, dates, capture)?;
         if context {
-            item["detail"] = context_detail(store, vault, capture)?;
+            item["detail"] = context_detail(store, dates, vault, capture)?;
         }
         if !budget.push(&mut items, item)? {
             break;
@@ -724,8 +724,21 @@ fn files(vault: &Path, capture: &Value, mut budgets: Option<&mut (u64, u64)>) ->
     files
 }
 
-pub(super) fn context_detail(store: &Store, vault: &Path, capture: &Value) -> Result<Value> {
-    context_detail_with_files(store, vault, capture, files(vault, capture, None))
+pub(super) fn context_detail(
+    store: &Store,
+    dates: &SourceDates,
+    vault: &Path,
+    capture: &Value,
+) -> Result<Value> {
+    let id = capture["id"].as_str().context("capture id")?;
+    let receipt = dates.for_capture(id)?;
+    context_detail_with_files(
+        store,
+        vault,
+        capture,
+        files(vault, capture, None),
+        receipt.as_ref(),
+    )
 }
 
 fn context_detail_with_files(
@@ -733,6 +746,7 @@ fn context_detail_with_files(
     vault: &Path,
     capture: &Value,
     files: Vec<Value>,
+    receipt: Option<&Value>,
 ) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
     let (derived, body_is_indexed_text) = derived_text_sections(vault, capture, body, false);
@@ -769,7 +783,7 @@ fn context_detail_with_files(
         .iter()
         .all(|section| section["available"] == true && section["truncated"] == false);
     let annotations = store.call("annotations", &json!({"id":capture["id"]}))?;
-    let comments = public_annotations(&annotations);
+    let comments = public_annotations(&annotations, receipt);
     Ok(
         json!({"comments":comments,"annotations":annotations,"files":files,
         "context":{"complete":complete,"sections":sections},
@@ -777,7 +791,8 @@ fn context_detail_with_files(
     )
 }
 
-pub(super) fn public_annotations(annotations: &Value) -> Vec<Value> {
+pub(super) fn public_annotations(annotations: &Value, receipt: Option<&Value>) -> Vec<Value> {
+    let provenance = receipt.and_then(|receipt| receipt["annotationProvenance"].as_object());
     annotations
         .as_array()
         .into_iter()
@@ -791,6 +806,30 @@ pub(super) fn public_annotations(annotations: &Value) -> Vec<Value> {
             }
             if let Some(page) = item["page"].as_i64() {
                 item["pdfPageIndex"] = json!(page);
+            }
+            if let Some(source) = item["key"].as_str().and_then(|key| provenance?.get(key)) {
+                for key in [
+                    "sourceId",
+                    "createdAt",
+                    "source",
+                    "textPrefix",
+                    "textSuffix",
+                    "pdfRects",
+                ] {
+                    if let Some(value) = source.get(key) {
+                        item[key] = value.clone();
+                    }
+                }
+                if let Some(updated) = source.get("updatedAt") {
+                    let digest = format!(
+                        "{:x}",
+                        Sha256::digest(item["text"].as_str().unwrap_or_default().as_bytes())
+                    );
+                    item["sourceUpdatedAt"] = updated.clone();
+                    if source["textDigest"].as_str() == Some(&digest) {
+                        item["updatedAt"] = updated.clone();
+                    }
+                }
             }
             item
         })
@@ -976,13 +1015,15 @@ pub(super) fn detail(
 ) -> Result<Value> {
     let mut output = summary_with_annotations(store, dates, capture.clone(), true)?;
     let inventory = files(vault, &capture, Some(budgets));
+    let id = capture["id"].as_str().context("capture id")?;
+    let receipt = dates.for_capture(id)?;
     if include == Some("context") {
-        let mut detail = context_detail_with_files(store, vault, &capture, inventory)?;
+        let mut detail =
+            context_detail_with_files(store, vault, &capture, inventory, receipt.as_ref())?;
         for key in ["context", "files", "annotations"] {
             output[key] = detail[key].take();
         }
-        let id = capture["id"].as_str().context("capture id")?;
-        output["metadata"] = capture_detail_metadata(&capture, dates.for_capture(id)?.as_ref());
+        output["metadata"] = capture_detail_metadata(&capture, receipt.as_ref());
         if !compact {
             output["comments"] = detail["comments"].take();
         }
@@ -990,7 +1031,8 @@ pub(super) fn detail(
         output["files"] = json!(inventory);
         if !compact {
             output["comments"] = json!(public_annotations(
-                &store.call("annotations", &json!({"id":capture["id"]}))?
+                &store.call("annotations", &json!({"id":capture["id"]}))?,
+                receipt.as_ref()
             ));
         }
     }

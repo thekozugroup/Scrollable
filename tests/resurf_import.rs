@@ -222,7 +222,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
         "content":{"notePath":"note.md"},
         "files":[{"kind":"note","path":"note.md","sizeBytes":body.len(),
                   "checksum":format!("sha256:{:x}",Sha256::digest(body))}],
-        "comments":[{"id":"sample","text":"A comment","source":"user","createdAt":time},
+        "comments":[{"id":"sample","text":"A comment","source":"user","createdAt":time,"updatedAt":time},
                     {"id":"highlight","text":"","quote":"Original note","textPrefix":"# ","textSuffix":"\n","source":"user","createdAt":time}]
     });
     let path = folder.join("capture.json");
@@ -333,6 +333,14 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(agent["comments"][1]["isHighlight"], true);
     assert_eq!(agent["comments"][1]["quote"], "Original note");
     assert_eq!(agent["comments"][1]["id"], agent["annotations"][1]["key"]);
+    assert_eq!(agent["comments"][0]["sourceId"], "sample");
+    assert_eq!(agent["comments"][0]["updatedAt"], time);
+    assert_eq!(agent["comments"][1]["sourceId"], "highlight");
+    assert_eq!(agent["comments"][1]["createdAt"], time);
+    assert_eq!(agent["comments"][1]["source"], "user");
+    assert_eq!(agent["comments"][1]["textPrefix"], "# ");
+    assert_eq!(agent["comments"][1]["textSuffix"], "\n");
+    assert_eq!(summary["comments"][1]["sourceId"], "highlight");
     let native = store.call(
         "save",
         &json!({"title":"Local only","body":"A synthetic local note"}),
@@ -373,6 +381,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     assert_eq!(get(&backup)?["source"], current["source"]);
+    assert_eq!(get(&backup)?["comments"], current["comments"]);
     store.call("update", &json!({"id":"cap_A","favorite":false}))?;
     let unpinned = mcp_get("cap_A")?;
     assert_eq!(unpinned["metadata"]["state"]["pinned"], false);
@@ -392,6 +401,23 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
             .len(),
         2
     );
+    for text in ["Revised comment", "A comment"] {
+        store.call(
+            "agent_update",
+            &json!({"id":"cap_A","update_comments":[{"id":annotations[0]["key"],"text":text}]}),
+        )?;
+        let current = mcp_get("cap_A")?;
+        assert_eq!(current["comments"][0]["text"], text);
+        assert_eq!(current["comments"][0]["sourceUpdatedAt"], time);
+        assert!(current["comments"][0].get("updatedAt").is_none());
+    }
+    store.call(
+        "delete_annotation",
+        &json!({"id":"cap_A","key":annotations[1]["key"]}),
+    )?;
+    let remaining = mcp_get("cap_A")?;
+    assert_eq!(remaining["commentCount"], 1);
+    assert_eq!(remaining["comments"][0]["sourceId"], "sample");
     let older = fixture.join("Library/2026/12/cap_D");
     fs::create_dir_all(&older)?;
     fs::write(older.join("note.md"), body)?;

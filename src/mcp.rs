@@ -965,8 +965,8 @@ fn find_captures(
             )
         };
         item = find_result(store, dates.as_ref(), item, &capture)?;
-        if context && dates.is_some() {
-            item["detail"] = context_detail(store, vault, &capture)?;
+        if let Some(dates) = dates.as_ref().filter(|_| context) {
+            item["detail"] = context_detail(store, dates, vault, &capture)?;
             if let Some(note) = capture["user_note"]
                 .as_str()
                 .filter(|note| !note.is_empty())
@@ -1985,8 +1985,10 @@ fn handle(
                                     }
                                     files.push(note);
                                 }
-                                let comments =
-                                    super::cli_find::public_annotations(&capture["annotations"]);
+                                let comments = super::cli_find::public_annotations(
+                                    &capture["annotations"],
+                                    receipt.as_ref(),
+                                );
                                 capture["commentCount"] = json!(comments.len());
                                 capture["comments"] = json!(comments);
                                 capture["metadata"] = super::cli_find::capture_detail_metadata(

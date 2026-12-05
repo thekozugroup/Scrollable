@@ -12,6 +12,7 @@ const MAX_JSON: u64 = 16 * 1024 * 1024;
 const MAX_THUMBNAIL: u64 = 8 * 1024 * 1024;
 const MAX_COLORS: u64 = 16 * 1024;
 const MAX_NOTE: u64 = 32 * 1024 * 1024;
+const MAX_ANNOTATION_PROVENANCE: usize = 64 * 1024;
 
 type Fields = Map<String, Value>;
 type VideoSidecar = (&'static str, &'static str, &'static str, Vec<u8>, String);
@@ -47,6 +48,7 @@ struct ImportedAnnotation {
     created: i64,
     quote: Option<String>,
     page: Option<i64>,
+    provenance: Value,
 }
 
 impl Store {
@@ -297,11 +299,30 @@ impl Store {
         if let Some(article) = &record.reader_article {
             super::reader_articles::write_reader_article(&tx, &record.id, article)?;
         }
+        let mut provenance = Map::new();
+        let mut provenance_budget = MAX_ANNOTATION_PROVENANCE;
         for annotation in record.comments {
-            tx.execute(
-                "INSERT INTO annotations(capture_id,kind,text,created_at,quote,page) VALUES (?,?,?,?,?,?)",
-                params![record.id, annotation.kind, annotation.text, annotation.created, annotation.quote, annotation.page],
+            let key: String = tx.query_row(
+                "INSERT INTO annotations(capture_id,kind,text,created_at,quote,page)
+                 VALUES (?,?,?,?,?,?) RETURNING key",
+                params![
+                    record.id,
+                    annotation.kind,
+                    annotation.text,
+                    annotation.created,
+                    annotation.quote,
+                    annotation.page
+                ],
+                |row| row.get(0),
             )?;
+            let size = serde_json::to_vec(&annotation.provenance)?.len() + key.len() + 8;
+            if size <= provenance_budget {
+                provenance_budget -= size;
+                provenance.insert(key, annotation.provenance);
+            }
+        }
+        if !provenance.is_empty() {
+            record.source_receipt["annotationProvenance"] = Value::Object(provenance);
         }
         Self::restore_capture_timestamp(&tx, &record.id, record.updated)?;
         if let Some(opened) = record.opened {
@@ -817,6 +838,29 @@ fn parse_record(
         );
         let created =
             date(&comment["createdAt"], "comment createdAt")?.context("missing comment date")?;
+        let mut provenance = json!({
+            "sourceId":comment_id, "createdAt":comment["createdAt"],
+            "textDigest":format!("{:x}", Sha256::digest(text.as_bytes()))
+        });
+        if let Some(updated) = comment["updatedAt"].as_str() {
+            if DateTime::parse_from_rfc3339(updated).is_ok() {
+                provenance["updatedAt"] = json!(updated);
+            }
+        }
+        for field in ["source", "textPrefix", "textSuffix"] {
+            if let Some(value) = comment[field].as_str() {
+                provenance[field] = json!(value);
+            }
+        }
+        if !rects.is_empty() {
+            provenance["pdfRects"] = json!(rects
+                .iter()
+                .map(|rect| json!({
+                    "pageIndex":rect["pageIndex"],"x":rect["x"],"y":rect["y"],
+                    "width":rect["width"],"height":rect["height"]
+                }))
+                .collect::<Vec<_>>());
+        }
         comments.push(ImportedAnnotation {
             kind: if text.trim().is_empty() {
                 "highlight"
@@ -827,6 +871,7 @@ fn parse_record(
             created,
             quote: quote.map(str::to_owned),
             page,
+            provenance,
         });
     }
     for deleted in array(&data["deletedComments"], "deletedComments")? {
