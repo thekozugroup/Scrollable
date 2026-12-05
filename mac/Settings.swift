@@ -196,7 +196,7 @@ struct ScrollableSettings: View {
                                 }
                             }
                             appearanceChoices("List density", choices: [
-                                (true, "Compact", "line.3.horizontal"), (false, "Comfortable", "line.2.horizontal")
+                                (true, "Compact", "line.3.horizontal"), (false, "Comfortable", "equal")
                             ], selection: $compactList)
                         }
                         Section("Cards") {
