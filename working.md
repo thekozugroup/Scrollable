@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 131 | Next verification |
+| Area | Preview 132 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1569,3 +1569,9 @@ The independently downloaded 14,354,081-byte archive matched SHA-256 `2d638cbe4b
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.131). Commit `f128723` preserves the original order of complete dated Resurf imports for CLI and MCP Find alternatives. Two synthetic APFS layouts produced 16/16 matches with Build 144, covering the empty primary page, alternative count, and ordered sample IDs. The candidate test covers mixed native records, missing order metadata, import preview, and backfill on unchanged re-import. The 65 targeted Rust tests, the updated regression, and strict Clippy passed. The fixed one-Mac sample remains 39/48 (81%). [CLI and MCP QA](docs/qa/cli.md#imported-browse-samples-in-preview-131)
 
 The independently downloaded 14,391,358-byte archive matched SHA-256 `64e0a12af7488dc22187854a61e93a933b70aef3675744f21c156b54c1992fd5`. Seven universal executables passed strict signature and architecture checks. Packaged MCP, local replica, and all 16 paired projections passed again. The canonical app occupies 49,024 KiB and all three extensions registered from it. CleanOS verified removal of the synthetic vaults, probe, compiler outputs, duplicate archives, and superseded app.
+
+## Preview 132 imported annotation context
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.132). Commit `02efff1` preserves bounded source annotation metadata for new Resurf imports. The PDF and Unicode note highlights matched Build 144 in ten CLI and MCP Get and Find projections. Compact CLI Get matched both count and omission checks. Local IDs remain valid for edits and deletion. Targeted Rust tests and strict Clippy passed. The import regression verified the backup round trip, deletion, and removal of the old displayed update time after a text edit and revert. Older imports and replica-only destinations lack the source hints. The one-Mac sample remains 39/48 (81%). [Annotation QA](docs/reference-mcp-inventory.md#imported-annotation-anchors-in-preview-132)
+
+The independently downloaded 14,400,430-byte archive matched SHA-256 `1c3e14e750ad05146560f3f611dd0ecd65f50fb5aebfef57ada33ee0ef9412fd`. Seven universal executables passed strict signature and architecture checks. Packaged MCP, local replica and all twelve paired projections passed. All three extensions registered from the 49,060 KiB canonical app. CleanOS verified removal of the owned test vaults, source build, compiler caches, archive copies, probe and superseded app.
