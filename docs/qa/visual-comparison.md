@@ -52,6 +52,8 @@ The apps differed in their sidebar row positions, Library artwork, shortcut spac
 
 The installed Build 144 showed its synthetic Trash through macOS accessibility immediately after launch. It exited before a click could open Library. Keep the earlier screenshots and accessibility records as the reference for states they actually show. A live-only interaction stays open if the reference cannot be held in that state. The review uses Scrollable's own artwork and controls.
 
+After Preview 155, Build 144 again exposed its Trash and sidebar at launch. The first attempt to open Library lost the application process. The new macOS crash report identified `EXC_BREAKPOINT` in Swift's `_assertionFailure`. No Library frame was captured and no test data or permissions changed.
+
 | Screen states | Paired evidence | Next comparison |
 | --- | --- | --- |
 | Welcome and setup | Six preserved Build 144 pages, paired finish renders, a live Scrollable shortcut run, and a same-size comparison of the first welcome screen. [Onboarding](../onboarding.md) | Verify each tutorial state and position of focus. |
