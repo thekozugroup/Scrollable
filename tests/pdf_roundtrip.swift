@@ -3,6 +3,7 @@
 // with the Scrollable helper path and a new disposable scratch directory.
 import AppKit
 import CoreText
+import CryptoKit
 import PDFKit
 import Foundation
 
@@ -22,6 +23,10 @@ struct PDFRoundTrip {
             let line = CTLineCreateWithAttributedString(text)
             context.textPosition = CGPoint(x: 50, y: 700)
             CTLineDraw(line, context)
+            if index == 79 {
+                context.textPosition = CGPoint(x: 70, y: 500)
+                CTLineDraw(line, context)
+            }
             context.endPDFPage()
         }
         context.closePDF()
@@ -59,6 +64,29 @@ struct PDFRoundTrip {
                                          start: nil, length: nil, quote: "synthetic anchor passage")
         let imported = CapturePDFView.selection(for: quoteOnly, in: reopened)
         precondition(imported?.string == selection.string && imported?.pages.first == selection.pages.first)
+        let savedPDF = try Data(contentsOf: managed)
+        let checksum = SHA256.hash(data: savedPDF).map { String(format: "%02x", $0) }.joined()
+        guard let verified = CapturePDFView.verifiedOriginal(at: managed, in: vault, expectedHash: checksum),
+              let last = verified.page(at: 79), let repeatedText = last.string else { fatalError("PDF checksum") }
+        let duplicate = "Page 80: synthetic anchor passage"
+        let expected = (repeatedText as NSString).range(of: duplicate, options: [.literal, .backwards])
+        let geometry = last.selection(for: expected)!.bounds(for: last)
+        var anchored = ReaderAnnotation(key: "imported-pdf", kind: "highlight", text: "", page: 79,
+                                        start: nil, length: nil, quote: duplicate)
+        anchored.pdfSourceSHA256 = checksum
+        anchored.pdfRects = [PDFAnchorRect(pageIndex: 79, x: geometry.minX / bounds.width,
+                                           y: geometry.minY / bounds.height, width: geometry.width / bounds.width,
+                                           height: geometry.height / bounds.height)]
+        precondition(CapturePDFView.selection(for: anchored, in: verified) == nil)
+        let selected = CapturePDFView.selection(for: anchored, in: verified, verifiedHash: checksum)
+        precondition(selected?.range(at: 0, on: last) == expected)
+        last.rotation = 90
+        precondition(CapturePDFView.selection(for: anchored, in: verified, verifiedHash: checksum) == nil)
+        last.rotation = 0
+        let actualRects = anchored.pdfRects
+        anchored.pdfRects = [PDFAnchorRect(pageIndex: 79, x: 0.5, y: 0.9, width: 1, height: 1)]
+        precondition(CapturePDFView.selection(for: anchored, in: verified, verifiedHash: checksum) == nil)
+        anchored.pdfRects = actualRects
         let view = PDFView(frame: CGRect(x: 0, y: 0, width: 600, height: 500))
         view.document = reopened
         let controls = PDFReaderControls()
@@ -80,7 +108,7 @@ struct PDFRoundTrip {
         precondition(controls.matchCount == 0 && controls.matchIndex == 0 && !controls.searchOpen)
         controls.query = "synthetic anchor passage"
         controls.search()
-        precondition(controls.matchCount == 80)
+        precondition(controls.matchCount == 81)
         controls.next()
         precondition(controls.matchIndex == 2)
         precondition(view.currentPage.map { reopened.index(for: $0) } == 1)
@@ -92,6 +120,9 @@ struct PDFRoundTrip {
         view.document = other
         controls.cancel(); controls.attach(view)
         precondition(controls.count == 1 && controls.matchCount == 0)
+        try other.dataRepresentation()!.write(to: managed, options: .atomic)
+        precondition(PDFDocument(url: managed)?.pageCount == 1)
+        precondition(CapturePDFView.verifiedOriginal(at: managed, in: vault, expectedHash: checksum) == nil)
         print("PDF repair, toolbar navigation, search and selection roundtrip passed")
     }
 }

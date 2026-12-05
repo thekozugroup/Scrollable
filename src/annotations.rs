@@ -82,18 +82,23 @@ impl Store {
             _ => {
                 let mut annotations = Self::capture_annotations(&self.db, id)?;
                 if args.get("include_anchor_hints") == Some(&Value::Bool(true)) {
-                    let hints: Option<String> = self
+                    let receipt: Option<String> = self
                         .db
                         .query_row(
-                            "SELECT json_extract(source_dates, '$.annotationProvenance')
-                         FROM resurf_imports WHERE capture_id = ?",
+                            "SELECT source_dates FROM resurf_imports WHERE capture_id = ?",
                             [id],
                             |row| row.get(0),
                         )
-                        .optional()?
-                        .flatten();
-                    if let Some(hints) = hints {
-                        let by_key: Value = serde_json::from_str(&hints)?;
+                        .optional()?;
+                    if let Some(receipt) = receipt {
+                        let receipt: Value = serde_json::from_str(&receipt)?;
+                        let by_key = &receipt["annotationProvenance"];
+                        let pdf_hash = receipt["fileAliases"].as_object().and_then(|aliases| {
+                            let mut originals =
+                                aliases.values().filter(|alias| alias["kind"] == "pdf");
+                            let hash = originals.next()?["sha256"].as_str()?;
+                            originals.next().is_none().then_some(hash)
+                        });
                         for annotation in annotations.as_array_mut().into_iter().flatten() {
                             if let Some(source) =
                                 annotation["key"].as_str().and_then(|key| by_key.get(key))
@@ -102,6 +107,12 @@ impl Store {
                                     if let Some(value) = source.get(field) {
                                         annotation[field] = value.clone();
                                     }
+                                }
+                                if let (Some(hash), Some(rects)) =
+                                    (pdf_hash, source.get("pdfRects"))
+                                {
+                                    annotation["pdfSourceSHA256"] = Value::from(hash);
+                                    annotation["pdfRects"] = rects.clone();
                                 }
                             }
                         }

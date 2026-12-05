@@ -8,6 +8,12 @@ A separate fixture links the production controls to a PDFKit PDFView. It checked
 
 Preview 128 adds **Copy Quote** to saved annotations. In a foreground 80-page PDF, the control copied the exact saved string `Page 71: synthetic anchor passage` while the page field remained at 1. Clicking the quote still provides the separate navigation action. The comparison uses the retained Build 144 copy observation above.
 
+## Imported PDF highlights in Preview 134
+
+On the retained Build 144 page 71, PDFKit found the saved quote at `(50, 696.202, 278.1756, 21.204)` points on a 612 × 792 point page. Normalizing from the lower left matched all four saved components. This page has zero rotation and equal crop and media boxes starting at the origin.
+
+Scrollable can resolve a repeated quote using a uniquely matching rectangle on a page with this geometry. It verifies the managed original against the import receipt and opens those same bytes in PDFKit. The fixture picked the intended occurrence on a page with two identical lines. It also rejected an invalid rectangle, a rotated page, an unverified document, and a different valid PDF at the same path. Larger PDFs above 32 MiB and other page geometries use the text-anchor path. Build 144's live behavior for repeated PDF quotes remains open.
+
 ## Repeat the fixture
 
 Set `SCRATCH` to a new disposable directory outside the checkout, `CACHE` to a local Swift module cache, and `HELPER` to the candidate's built `scrollable` helper. From the repository root:

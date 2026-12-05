@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import PDFKit
 import SwiftUI
 
@@ -59,13 +60,15 @@ struct PDFReader: View {
     let annotations: [ReaderAnnotation]
     let jump: ReaderAnnotationJump?
     let selectionChanged: (ReaderAnchor?) -> Void
+    var vault: URL? = nil
     @StateObject private var controls = PDFReaderControls()
     @State private var pageText = "1"
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         VStack(spacing: 8) {
-            CapturePDFView(document: document, annotations: annotations, jump: jump, selectionChanged: selectionChanged, controls: controls)
+            CapturePDFView(document: document, annotations: annotations, jump: jump,
+                           selectionChanged: selectionChanged, controls: controls, vault: vault)
             HStack {
                 Button("Previous page", systemImage: "chevron.left") { controls.go(controls.page - 1) }.disabled(controls.page <= 1)
                 Text("Page")
@@ -100,11 +103,13 @@ struct CapturePDFView: NSViewRepresentable {
     let jump: ReaderAnnotationJump?
     let selectionChanged: (ReaderAnchor?) -> Void
     var controls: PDFReaderControls? = nil
+    var vault: URL? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
+        context.coordinator.sourceURL = document.documentURL
         view.delegate = context.coordinator
         view.displayMode = .singlePageContinuous
         view.document = document
@@ -120,8 +125,28 @@ struct CapturePDFView: NSViewRepresentable {
     func updateNSView(_ view: PDFView, context: Context) {
         let coordinator = context.coordinator
         coordinator.selectionChanged = selectionChanged
-        if view.document?.documentURL != document.documentURL {
-            view.document = document
+        let sourceURL = document.documentURL
+        let expectedHash = annotations.lazy.compactMap(\.pdfSourceSHA256).first
+        let sourceIdentity = (expectedHash == nil ? nil : sourceURL).flatMap {
+            try? $0.resourceValues(forKeys: [.contentModificationDateKey, .fileResourceIdentifierKey, .fileSizeKey])
+        }
+        let identifier = sourceIdentity?.fileResourceIdentifier as? NSObject
+        if coordinator.sourceURL != sourceURL || coordinator.modified != sourceIdentity?.contentModificationDate
+            || coordinator.fileIdentifier != identifier || coordinator.fileSize != sourceIdentity?.fileSize
+            || coordinator.expectedHash != expectedHash || view.document == nil {
+            coordinator.sourceURL = sourceURL
+            coordinator.modified = sourceIdentity?.contentModificationDate
+            coordinator.fileIdentifier = identifier
+            coordinator.fileSize = sourceIdentity?.fileSize
+            coordinator.expectedHash = expectedHash
+            coordinator.verifiedHash = nil
+            if let sourceURL, let expectedHash, let vault,
+               let verified = Self.verifiedOriginal(at: sourceURL, in: vault, expectedHash: expectedHash) {
+                view.document = verified
+                coordinator.verifiedHash = expectedHash
+            } else {
+                view.document = document
+            }
             coordinator.annotations = nil
             controls?.cancel()
             controls?.attach(view)
@@ -130,32 +155,99 @@ struct CapturePDFView: NSViewRepresentable {
         if coordinator.annotations != annotations {
             coordinator.annotations = annotations
             view.highlightedSelections = annotations.compactMap { annotation in
-                let selection = Self.selection(for: annotation, in: loaded)
+                let selection = Self.selection(for: annotation, in: loaded, verifiedHash: coordinator.verifiedHash)
                 selection?.color = annotation.color
                 return selection
             }
         }
         if let jump, jump.token != coordinator.lastJump {
             coordinator.lastJump = jump.token
-            if let target = Self.selection(for: jump.annotation, in: loaded) {
+            if let target = Self.selection(for: jump.annotation, in: loaded, verifiedHash: coordinator.verifiedHash) {
                 view.setCurrentSelection(target, animate: false)
                 view.scrollSelectionToVisible(nil)
             }
         }
     }
 
-    static func selection(for annotation: ReaderAnnotation, in document: PDFDocument) -> PDFSelection? {
+    static func verifiedOriginal(at url: URL, in vault: URL, expectedHash: String) -> PDFDocument? {
+        // shortcut: Keep large PDFs on the URL-backed reader path.
+        let limit = 32 * 1024 * 1024
+        let directory = vault.resolvingSymlinksInPath().appendingPathComponent("files", isDirectory: true)
+        let name = url.lastPathComponent
+        guard url.isFileURL, url.deletingLastPathComponent().standardizedFileURL.path == directory.path,
+              !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return nil }
+        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { return nil }
+        defer { close(parent) }
+        let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        var status = stat()
+        guard fstat(fd, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+              status.st_size > 0, status.st_size <= limit,
+              let data = try? file.read(upToCount: limit + 1), data.count == status.st_size else { return nil }
+        let actualHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return actualHash == expectedHash ? PDFDocument(data: data) : nil
+    }
+
+    static func selection(
+        for annotation: ReaderAnnotation, in document: PDFDocument, verifiedHash: String? = nil
+    ) -> PDFSelection? {
         guard let anchor = annotation.anchor, let index = anchor.page, (0..<document.pageCount).contains(index),
-              let page = document.page(at: index), let source = page.string,
-              let range = anchor.resolved(in: source), range.location < page.numberOfCharacters,
-              range.length <= page.numberOfCharacters - range.location else { return nil }
-        return page.selection(for: range)
+              let page = document.page(at: index), let source = page.string else { return nil }
+        if let range = anchor.resolved(in: source), range.location < page.numberOfCharacters,
+           range.length <= page.numberOfCharacters - range.location {
+            return page.selection(for: range)
+        }
+        guard let verifiedHash, annotation.pdfSourceSHA256 == verifiedHash,
+              let rectangles = annotation.pdfRects, !rectangles.isEmpty,
+              page.rotation == 0, page.bounds(for: .mediaBox) == page.bounds(for: .cropBox)
+        else { return nil }
+        let bounds = page.bounds(for: .cropBox)
+        guard bounds.origin == .zero, bounds.width > 0, bounds.height > 0,
+              rectangles.allSatisfy({ rect in
+                  rect.pageIndex == index && rect.x >= 0 && rect.y >= 0 && rect.width > 0 && rect.height > 0
+                    && rect.x + rect.width <= 1 && rect.y + rect.height <= 1
+              }) else { return nil }
+        let expected = rectangles.map { rect in
+            CGRect(x: rect.x * bounds.width, y: rect.y * bounds.height,
+                   width: rect.width * bounds.width, height: rect.height * bounds.height)
+        }
+        let text = source as NSString
+        var offset = 0
+        var match: PDFSelection?
+        while offset < text.length {
+            let range = text.range(of: anchor.quote, options: .literal,
+                                   range: NSRange(location: offset, length: text.length - offset))
+            if range.location == NSNotFound { break }
+            offset = range.location + 1
+            guard NSMaxRange(range) <= page.numberOfCharacters,
+                  text.rangeOfComposedCharacterSequences(for: range) == range,
+                  let selection = page.selection(for: range) else { continue }
+            let actual = selection.selectionsByLine().map { $0.bounds(for: page) }
+            if actual.count == expected.count && zip(actual, expected).allSatisfy({ pair in
+                let (a, b) = pair
+                return abs(a.minX - b.minX) <= 0.5 && abs(a.minY - b.minY) <= 0.5
+                    && abs(a.maxX - b.maxX) <= 0.5 && abs(a.maxY - b.maxY) <= 0.5
+            }) {
+                if match != nil { return nil }
+                match = selection
+            }
+        }
+        return match
     }
 
     final class Coordinator: NSObject, PDFViewDelegate {
         weak var controls: PDFReaderControls?
         @objc func pageDidChange(_ notification: Notification) { DispatchQueue.main.async { [weak self] in self?.controls?.update() } }
         var annotations: [ReaderAnnotation]?
+        var sourceURL: URL?
+        var modified: Date?
+        var fileIdentifier: NSObject?
+        var fileSize: Int?
+        var expectedHash: String?
+        var verifiedHash: String?
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?
 

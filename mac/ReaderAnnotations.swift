@@ -11,6 +11,8 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
     var sourceId: String?
     var textPrefix: String?
     var textSuffix: String?
+    var pdfSourceSHA256: String?
+    var pdfRects: [PDFAnchorRect]?
 
     var id: String { key }
     var anchor: ReaderAnchor? {
@@ -22,6 +24,14 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
     var color: NSColor {
         (kind == "comment" ? NSColor.systemOrange : NSColor.systemYellow).withAlphaComponent(0.45)
     }
+}
+
+struct PDFAnchorRect: Codable, Equatable {
+    let pageIndex: Int
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
 }
 
 struct ReaderAnchor: Equatable {
