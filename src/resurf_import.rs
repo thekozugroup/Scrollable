@@ -123,8 +123,11 @@ impl Store {
             self.transfer_resurf_spaces(vault_id, &spaces, preview, &mut problems)?;
         for (id, paths) in candidates {
             let result = (|| -> Result<Option<bool>> {
-                ensure!(paths.len() == 1, "duplicate capture identity in source");
-                let (rank, path) = &paths[0];
+                let (rank, path) = match paths.as_slice() {
+                    [one] => one,
+                    [first, second] => complete_image_copy(&library, &id, first, second)?,
+                    _ => bail!("duplicate capture identity in source"),
+                };
                 let relative = path.strip_prefix(&library)?;
                 let directory = confined(&library, relative, true)?;
                 let mut record = parse_record(&directory, &id, &spaces, &authors)?;
@@ -601,6 +604,89 @@ fn source_snapshot(data: &Value) -> Value {
         snapshot.insert("metadata".into(), Value::Object(metadata));
     }
     Value::Object(snapshot)
+}
+
+fn complete_image_copy<'a>(
+    library: &Path,
+    id: &str,
+    first: &'a (usize, PathBuf),
+    second: &'a (usize, PathBuf),
+) -> Result<&'a (usize, PathBuf)> {
+    let read = |path: &Path| -> Result<_> {
+        let directory = confined(library, path.strip_prefix(library)?, true)?;
+        let data = read_json(&confined(&directory, Path::new("capture.json"), false)?)?;
+        let created = parse_date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
+        let updated = parse_date(&data["updatedAt"], "updatedAt")?.context("missing update date")?;
+        ensure!(
+            data["schemaVersion"] == 1
+                && data["id"] == id
+                && data["type"] == "image"
+                && path.strip_prefix(library)?.parent()
+                    == Some(Path::new(&created.format("%Y/%m").to_string())),
+            "duplicate capture identity in source"
+        );
+        Ok((directory, data, updated))
+    };
+    let first_record = read(&first.1)?;
+    let second_record = read(&second.1)?;
+    let (older, newer, selected) = if first_record.2 < second_record.2 {
+        (first_record, second_record, second)
+    } else {
+        (second_record, first_record, first)
+    };
+    let (old_path, mut old, old_updated) = older;
+    let (_, mut new, new_updated) = newer;
+    // Build 144 backups can retain the pre-move image metadata after a creation-date change.
+    ensure!(
+        old_updated < new_updated
+            && old["state"] == json!({})
+            && new["state"]
+                .as_object()
+                .is_some_and(|state| state.keys().all(|key| key == "deleteChangedAt")),
+        "duplicate capture identity in source"
+    );
+    for entry in fs::read_dir(old_path)? {
+        let entry = entry?;
+        if entry.file_name() == "capture.json" {
+            continue;
+        }
+        ensure!(
+            entry.file_name() == "files"
+                && entry.file_type()?.is_dir()
+                && fs::read_dir(entry.path())?.next().is_none(),
+            "duplicate capture identity in source"
+        );
+    }
+    let old_files = array(&old["files"], "files")?;
+    let new_files = array(&new["files"], "files")?;
+    ensure!(
+        old_files.len() == new_files.len()
+            && old_files.iter().any(|file| file["kind"] == "original" && file["checksum"].is_string()),
+        "duplicate capture identity in source"
+    );
+    for (old_file, new_file) in old_files.iter().zip(new_files) {
+        let mut comparable = new_file.clone();
+        if matches!(old_file["kind"].as_str(), Some("colors" | "ocr"))
+            && old_file.get("checksum").is_none()
+        {
+            let fields = comparable.as_object_mut().context("invalid file record")?;
+            fields.remove("checksum");
+            if let Some(updated) = parse_date(&old_file["updatedAt"], "older sidecar update date")? {
+                if parse_date(&new_file["updatedAt"], "newer sidecar update date")?
+                    .is_some_and(|date| date >= updated)
+                {
+                    fields.insert("updatedAt".to_owned(), old_file["updatedAt"].clone());
+                }
+            }
+        }
+        ensure!(*old_file == comparable, "duplicate capture identity in source");
+    }
+    for key in ["createdAt", "updatedAt", "state", "files"] {
+        old.as_object_mut().unwrap().remove(key);
+        new.as_object_mut().unwrap().remove(key);
+    }
+    ensure!(old == new, "duplicate capture identity in source");
+    Ok(selected)
 }
 
 fn parse_record(

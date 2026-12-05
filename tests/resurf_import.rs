@@ -8,6 +8,68 @@ fn write_json(path: &Path, json: &Value) -> Result<()> {
     fs::write(path, serde_json::to_vec_pretty(json)?)?;
     Ok(())
 }
+
+#[test]
+fn recovers_a_complete_image_after_a_creation_date_move() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    let older = source.join("Library/2026/11/cap_DateMove");
+    let newer = source.join("Library/2026/12/cap_DateMove");
+    fs::create_dir_all(older.join("files"))?;
+    fs::create_dir_all(newer.join("files"))?;
+    fs::create_dir_all(&shared)?;
+    write_json(&shared.join("vault.json"), &json!({"schemaVersion":1,"vaultId":"vault_DateMove",
+        "app":{"minimumSupportedVersion":"2.0.0"}}))?;
+    let original = b"synthetic original image";
+    let mut complete = json!({"schemaVersion":1,"id":"cap_DateMove","type":"image",
+        "title":"Date move fixture","createdAt":"2026-12-04T12:00:00Z",
+        "updatedAt":"2026-12-05T12:00:00Z","state":{"deleteChangedAt":"2026-12-05T12:00:00Z"},
+        "organization":{},"content":{},"files":[
+            {"id":"file_original","kind":"original","path":"files/original.png",
+             "sizeBytes":original.len(),"checksum":format!("sha256:{:x}",Sha256::digest(original))},
+            {"id":"file_ocr","kind":"ocr","path":"files/ocr.txt","sizeBytes":0,
+             "updatedAt":"2026-12-04T12:00:20Z",
+             "checksum":format!("sha256:{:x}",Sha256::digest([]))}
+        ]});
+    let src_file = newer.join("files/original.png");
+    fs::write(&src_file, original)?;
+    fs::write(newer.join("files/ocr.txt"), [])?;
+    write_json(&newer.join("capture.json"), &complete)?;
+    let mut stale = complete.clone();
+    stale["createdAt"] = json!("2026-11-04T12:00:00Z");
+    stale["updatedAt"] = json!("2026-12-04T12:01:00Z");
+    stale["state"] = json!({});
+    stale["files"][1].as_object_mut().unwrap().remove("checksum");
+    stale["files"][1]["updatedAt"] = json!("2026-12-04T12:00:00Z");
+    write_json(&older.join("capture.json"), &stale)?;
+
+    let args = json!({"path":source});
+    let target = Store::open(&root.path().join("target"))?;
+    assert_eq!(target.call("resurf_preview", &args)?["valid"], 1);
+    assert_eq!(target.call("count", &json!({}))?, 0);
+    assert_eq!(target.call("resurf_import", &args)?["imported"], 1);
+    let id = json!({"id":"cap_DateMove"});
+    let capture = target.call("read", &id)?;
+    assert_eq!(capture["created_at"], 1_796_385_600_i64);
+    assert_eq!(fs::read(capture["file"].as_str().unwrap())?, original);
+    assert_eq!(target.call("resurf_import", &args)?["skipped"], 1);
+
+    let empty = Store::open(&root.path().join("empty"))?;
+    fs::write(&src_file, b"damaged image")?;
+    assert_eq!(empty.call("resurf_preview", &args)?["invalid"], 1);
+    fs::write(&src_file, original)?;
+    fs::write(older.join("unexpected.bin"), b"unique data")?;
+    assert_eq!(empty.call("resurf_import", &args)?["invalid"], 1);
+    fs::remove_file(older.join("unexpected.bin"))?;
+    complete["title"] = json!("Conflicting title");
+    write_json(&newer.join("capture.json"), &complete)?;
+    assert_eq!(empty.call("resurf_import", &args)?["invalid"], 1);
+    assert_eq!(empty.call("count", &json!({}))?, 0);
+    assert_eq!(target.call("read", &id)?, capture);
+    Ok(())
+}
+
 #[test]
 fn restores_author_links_and_preserves_agent_ids_until_unlinked() -> Result<()> {
     let root = tempfile::tempdir()?;

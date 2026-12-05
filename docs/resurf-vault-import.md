@@ -16,7 +16,13 @@ Supported records preserve IDs, titles, Markdown, source URLs and application na
 
 Preview 66 saves supplied source kind, filename and capture device label in the import receipt. It retains the origin, contexts, field attribution and attributions recorded in the backup. The import receipt stores up to 8 KiB per supported metadata field. An unchanged source can fill a missing snapshot in a legacy receipt without replacing the local capture. Preview reads the receipt without updating it.
 
-Preview reports valid, skipped, and invalid records. Import repeats validation and commits each capture, comments, and receipt together. Exact retries skip previously imported captures even after local edits. Changed source records, duplicate source IDs, destination ID collisions, traversal, symlinks, and unlisted files are rejected.
+Preview reports valid, skipped, and invalid records. Import repeats validation and commits each capture, comments, and receipt together. Exact retries skip previously imported captures even after local edits. Changed source records, ambiguous duplicate IDs, destination ID collisions, traversal, symlinks, and unlisted files are rejected.
+
+### Image records duplicated after a saved-date move
+
+A Build 144 backup exported from the synthetic reference library contained two image IDs with records in separate months. The older folders held metadata and an empty files directory. The newer copies held the matching original and generated files. Build 144's CLI listed seven active rows with five unique IDs.
+
+Preview 156 recovers the newer copy when both records match the observed image pattern. The older copy must hold no assets. The shared original declaration must agree, and normal import must verify the newer payload. Both recovered images kept their original IDs, bytes, and newer dates. Compared with Preview 155, the same backup improved from 107 to 109 valid captures. One unrelated capture still has an unsupported file. Reimport skipped all 109 imported captures, and the source hashes stayed unchanged.
 
 New imports preserve a registered PDF thumbnail alongside the original. Agent previews use its exact bytes at size zero. Backup and replica sync retain both. Native readers, original-file export, and CSV treat the PDF as one user attachment. New imports also keep the original image palette JSON, image OCR and extracted PDF text for MCP reads. For captures with no separate note, Scrollable indexes the opening OCR or PDF text. Existing imported records stay unchanged on retry. [Thumbnail QA](qa/image-context.md) · [Palette QA](qa/mcp-attachment-metadata.md#imported-image-palettes)
 
