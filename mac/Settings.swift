@@ -287,7 +287,6 @@ struct AIActionSettings: View {
 }
 
 struct ProviderSettings: View {
-    var includeActions = false
     @AppStorage("assistant.provider") private var active = AIProvider.openAI
     @AppStorage("assistant.model") private var activeModel = ""
     @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
@@ -325,7 +324,6 @@ struct ProviderSettings: View {
             }
             Text("Sent content goes to the provider. Keys stay in your Keychain.")
                 .foregroundStyle(.secondary)
-            if includeActions { AIActionSettings() }
         }
         .formStyle(.grouped)
         .sheet(item: $selected) { provider in
@@ -386,9 +384,7 @@ private struct ProviderConnectionSheet: View {
                     connecting = true
                     Task {
                         do {
-                            try await provider.connect(model: model, credential: key,
-                                verify: { try await $0.verifyConnection(model: $1, credential: $2) },
-                                save: { try $0.saveKey($1) })
+                            try await provider.connect(model: model, credential: key)
                             key = ""
                             connected(model)
                             status = "Connected."

@@ -32,6 +32,12 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
     var requiresKey: Bool { self != .ollama }
     var displayName: String { self == .anthropic ? "Claude" : rawValue }
 
+    func connect(model: String, credential: String) async throws {
+        try await connect(model: model, credential: credential,
+                          verify: { try await $0.verifyConnection(model: $1, credential: $2) },
+                          save: { try $0.saveKey($1) })
+    }
+
     func connect(model: String, credential: String,
                  verify: (AIProvider, String, String) async throws -> Void,
                  save: (AIProvider, String) throws -> Void) async throws {

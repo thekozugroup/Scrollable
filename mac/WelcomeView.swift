@@ -25,17 +25,17 @@ struct WelcomeView: View {
         )
     }
 
-    private enum Step: Int, CaseIterable {
+    private enum Step {
         case welcome, capture, screenCapture, ai, location, finish
 
         var icon: String? {
             switch self {
             case .welcome: return nil
             case .capture: return "keyboard"
-            case .screenCapture: return "viewfinder"
+            case .screenCapture: return "viewfinder.circle"
             case .ai: return "sparkles"
             case .location: return "folder"
-                case .finish: return "folder.fill"
+            case .finish: return "folder.fill"
             }
         }
     }
@@ -103,6 +103,16 @@ struct WelcomeView: View {
     @State private var selectedVault: URL?
     @State private var opening = false
     @State private var error: String?
+    @State private var setupProvider: AIProvider?
+    @State private var setupModel = ""
+    @State private var setupCredential = ""
+    @State private var providerConnecting = false
+    @State private var providerError: String?
+    @AppStorage("assistant.provider") private var activeProvider = AIProvider.openAI
+    @AppStorage("assistant.model") private var activeProviderModel = ""
+    @AppStorage("assistant.providerConfigurations") private var providerConfigurations = Data()
+    @AppStorage("assistant.providerModels") private var providerModels = Data()
+    @AppStorage("assistant.enabled") private var assistantEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -120,18 +130,7 @@ struct WelcomeView: View {
                 previewSurface
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, step == .welcome || step == .capture ? 0 : (step == .finish ? 62 : 36))
-                if step != .welcome && step != .finish && step != .capture {
-                    HStack(spacing: 6) {
-                        ForEach(Step.allCases, id: \.self) { page in
-                            Circle()
-                                .fill(page == step ? Color.primary : Color.secondary.opacity(0.35))
-                                .frame(width: 5, height: 5)
-                        }
-                    }
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 26)
-                }
+                    .padding(.bottom, step == .finish ? 62 : 0)
             }
             .frame(width: 529)
             .overlay(alignment: .trailing) { Divider() }
@@ -148,8 +147,8 @@ struct WelcomeView: View {
                         } else {
                             Image(systemName: icon)
                                 .font(.system(size: step == .capture ? 22 : 26, weight: .medium))
-                                .foregroundStyle(step == .capture ? Color.secondary : Color.accentColor)
-                                .frame(height: step == .capture ? 32 : nil)
+                                .foregroundStyle(.secondary)
+                                .frame(height: 32)
                         }
                     }
                     .accessibilityHidden(true)
@@ -190,11 +189,11 @@ struct WelcomeView: View {
         case .screenCapture:
             heading(screenCaptureAllowed ? "Screen capture is on" : "Set up screen capture", size: 19)
             detail(screenCaptureAllowed
-                   ? "You’re ready to save screenshots from other apps."
+                   ? "You can save screenshots and recordings from anywhere now."
                    : "Allow screen recording to capture screenshots from other apps. You can set this up later.")
         case .ai:
             heading("Connect AI", size: 19)
-            detail("Set up a provider to use the Library Assistant.")
+            detail("Optional. Powers suggestions and the Assistant (⌘J). Your key stays in Keychain.")
         case .location:
             heading("Choose a library folder", size: 19)
             detail("Scrollable stores your captures in this folder on your Mac.")
@@ -250,7 +249,7 @@ struct WelcomeView: View {
                 }
                     .keyboardShortcut(.defaultAction)
             case .screenCapture:
-                Text("Change access in System Settings under Privacy & Security.")
+                Text("Change it any time in System Settings, under Privacy & Security.")
                     .font(.system(size: 12))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !screenCaptureAllowed {
@@ -269,11 +268,14 @@ struct WelcomeView: View {
                 action(screenCaptureAllowed ? "Continue" : "Continue without access", primary: true) { step = .ai }
                     .keyboardShortcut(.defaultAction)
             case .ai:
-                Text("Hosted providers receive the capture text you ask about. Ollama runs on this Mac.")
+                Text(providerError ?? "Text from the captures you ask about goes to the provider you pick. Ollama runs on this Mac.")
                     .font(.system(size: 12))
+                    .foregroundStyle(providerError == nil ? Color.secondary : Color.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                action("Skip AI setup", primary: false) { step = .location }
-                action("Continue", primary: true) { step = .location }
+                action("Continue without AI", primary: false) { finishProviderSetup() }
+                    .disabled(providerConnecting)
+                action(providerConnecting ? "Verifying…" : "Connect and verify", primary: true, perform: connectProvider)
+                    .disabled(!canConnectProvider)
                     .keyboardShortcut(.defaultAction)
             case .location:
                 action("Choose folder…", primary: false, perform: chooseFolder)
@@ -299,25 +301,10 @@ struct WelcomeView: View {
         case .capture:
             captureTutorial
         case .screenCapture:
-            VStack(spacing: 16) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 60, weight: .light))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(maxWidth: .infinity, minHeight: 158)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityHidden(true)
-                Label(screenAccessStatus,
-                      systemImage: screenCaptureAllowed ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(screenCaptureAllowed ? Color.green : Color.secondary)
-            }
-            .padding(18)
-            .frame(width: 376)
-            .background(.background, in: RoundedRectangle(cornerRadius: 20))
+            screenCapturePreview
         case .ai:
-            ProviderSettings(includeActions: true)
-                .frame(width: 440, height: 428)
-                .background(.background, in: RoundedRectangle(cornerRadius: 20))
-                .clipShape(RoundedRectangle(cornerRadius: 20))
+            OnboardingProviderPicker(provider: Binding(get: { setupProvider }, set: { selectProvider($0) }),
+                                     model: $setupModel, credential: $setupCredential, connecting: providerConnecting)
         case .finish:
             finishPreview
         case .location:
@@ -337,6 +324,115 @@ struct WelcomeView: View {
             .padding(26)
             .frame(width: 376, alignment: .leading)
             .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
+    private var verifiedProviders: [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: providerConfigurations)) ?? [:]
+    }
+
+    private var canConnectProvider: Bool {
+        guard let setupProvider, !providerConnecting,
+              !setupModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return !setupProvider.requiresKey || !setupCredential.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func selectProvider(_ provider: AIProvider?) {
+        guard provider != setupProvider else { return }
+        setupProvider = provider
+        setupCredential = ""
+        providerError = nil
+        setupModel = provider.map {
+            AIProviderModels(data: providerModels).model(for: $0, active: activeProvider,
+                                                         activeModel: activeProviderModel, verified: verifiedProviders)
+        } ?? ""
+    }
+
+    private func connectProvider() {
+        guard let provider = setupProvider, canConnectProvider else { return }
+        let model = setupModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        providerConnecting = true
+        providerError = nil
+        Task {
+            defer { providerConnecting = false }
+            do {
+                try await provider.connect(model: model, credential: setupCredential)
+                var configurations = verifiedProviders
+                configurations[provider.rawValue] = model
+                providerConfigurations = (try? JSONEncoder().encode(configurations)) ?? providerConfigurations
+                var models = AIProviderModels(data: providerModels)
+                models.values[activeProvider.rawValue] = activeProviderModel
+                models.values[provider.rawValue] = model
+                providerModels = models.data
+                activeProvider = provider
+                activeProviderModel = model
+                assistantEnabled = true
+                finishProviderSetup()
+            } catch {
+                providerError = "Could not connect. Check the model, key, and connection."
+            }
+        }
+    }
+
+    private func finishProviderSetup() {
+        setupCredential = ""
+        step = .location
+    }
+
+    private var screenCapturePreview: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach([56.0, 68, 80, 48, 60], id: \.self) { width in
+                        Capsule()
+                            .fill(width == 80 ? Color.accentColor.opacity(0.28) : Color.primary.opacity(0.06))
+                            .frame(width: width, height: width == 80 ? 18 : 8)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 40)
+                .padding(.horizontal, 12)
+                .frame(width: 103, alignment: .leading)
+                .background(Color.primary.opacity(0.04))
+                Divider()
+                VStack(alignment: .leading, spacing: 16) {
+                    Capsule().fill(Color.primary.opacity(0.06)).frame(width: 146, height: 8)
+                    HStack(spacing: 9) {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable()
+                            .frame(width: 24, height: 24)
+                        Text("Scrollable").fontWeight(.semibold)
+                        Spacer()
+                        Capsule()
+                            .fill(screenCaptureAllowed ? Color.accentColor : Color.secondary.opacity(0.35))
+                            .frame(width: 34, height: 20)
+                            .overlay(alignment: screenCaptureAllowed ? .trailing : .leading) {
+                                Circle().fill(.white).frame(width: 16, height: 16).padding(.horizontal, 2)
+                            }
+                    }
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary) }
+                    RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)).frame(height: 44)
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+            }
+            .frame(width: 380, height: 240)
+            .background(railSurface, in: RoundedRectangle(cornerRadius: 20))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary) }
+            .accessibilityHidden(true)
+
+            HStack(spacing: 5) {
+                Circle().fill(screenCaptureAllowed ? Color.green : Color.secondary)
+                    .frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(screenCaptureAllowed ? "Turned on" : "Turned off").foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12))
+            .accessibilityLabel(screenAccessStatus)
         }
     }
 

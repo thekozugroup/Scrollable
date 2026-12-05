@@ -74,7 +74,7 @@ enum CaptureTutorialFixture {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         try await Task.sleep(for: .milliseconds(40))
         let allowed = try recognizedText(in: host, output: CommandLine.arguments.dropFirst().first)
-        precondition(allowed.contains("Screen capture is on") && allowed.contains("ready to save screenshots"), allowed)
+        precondition(allowed.contains("Screen capture is on") && allowed.contains("save screenshots") && allowed.contains("Turned on"), allowed)
         precondition(!allowed.contains("Request screen access") && !allowed.contains("Continue without access"), allowed)
         precondition(announcements == ["Screen recording allowed"])
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
@@ -88,8 +88,11 @@ enum CaptureTutorialFixture {
         precondition(announcements == ["Screen recording allowed", "Screen recording access is off"])
         precondition(host.performKeyEquivalent(with: key), "Return should continue without permission")
         try await Task.sleep(for: .milliseconds(40))
-        let ai = try recognizedText(in: host).replacingOccurrences(of: " Al ", with: " AI ")
-        precondition(ai.contains("Connect AI"), ai)
+        let ai = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(4).first)
+            .replacingOccurrences(of: "Al", with: "AI")
+        for label in ["Connect AI", "OpenAI", "Claude", "Gemini", "OpenRouter", "Ollama", "Continue without AI"] {
+            precondition(ai.contains(label), ai)
+        }
         let lastPreflight = preflights
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         precondition(preflights == lastPreflight)

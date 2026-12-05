@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 174 | Next verification |
+| Area | Preview 175 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1891,3 +1891,7 @@ The independently downloaded 14,901,051-byte release matched SHA-256 `585d55c83c
 The light Welcome and tutorial renders follow the preserved reference's 820 × 580-point layout, grayscale masonry preview, and bottom-aligned primary actions. The native Swift fixture rendered both screens and passed shortcut acknowledgment, screen-access transitions, AI progression, and the Library backdrop check. Live reference onboarding and dark appearance remain open. The current scoped sample is 39/47 (83%). The count of passing checks remains at 39. [Onboarding evidence](docs/onboarding.md#preview-174-welcome-and-capture-tutorial)
 
 The independently downloaded 14,929,890-byte release matched SHA-256 `75deb4a0113ba6f7dcca689e19b2608a1fade7e322525708df61050d853e364a`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The downloaded canonical local app occupies 51,248 KiB. CleanOS verified removal of build output, fixture renders, archive copies, and the superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.174)
+
+## Preview 175 Screen Capture and AI setup
+
+The Screen Capture page shows the authorization illustration and status at the retained reference dimensions. Connect AI uses five illustrated provider rows, an explicit model field, and the same verification-before-save operation as Settings. The Swift fixtures passed permission updates, AI setup labels, and all five provider request and response cases. No credentials were entered for this checkpoint. The scoped one-Mac sample remains 39/47 (83%). [Onboarding evidence](docs/onboarding.md#preview-175-screen-capture-and-ai-setup)

@@ -21,14 +21,14 @@ Visual parity covers the noncommercial setup screens. Trial, signup, billing, su
 
 ## Scrollable setup
 
-The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. Progress dots appear before the final screen.
+The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. The Capture tutorial uses page dots for its lessons.
 
 | Step | What you can do |
 | --- | --- |
 | Welcome | The window shows Scrollable's app icon over a moving masonry preview. **Get started** opens guided setup. The illustration respects Reduce Motion. |
 | Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Skip** opens the default vault. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
-| Connect AI | Use the provider connection controls from Settings or skip AI setup. Connect tests the model with a short prompt and saves the key in macOS Keychain after verification. |
+| Connect AI | Choose one of five providers or continue without AI. Connect and verify tests the selected model with a short prompt and saves a hosted provider's key in macOS Keychain after verification. Ollama uses a local model. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
 | Finish | Open the selected folder or use Change folder to pick another directly. |
 
@@ -43,7 +43,7 @@ Launch at login reads the main app's macOS login-item status. Enabling it reques
 - Step through all six pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
 - Switch between all seven Scrollable tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
 - Enter and leave the screen capture page without clicking Request screen access. Verify that macOS does not prompt. Request access explicitly and check the status when returning from System Settings.
-- Open the AI page and verify that its settings match the Library Assistant preferences. Continue with the Assistant disabled.
+- Open the AI page and check the five providers and the model field. Choose **Continue without AI** to advance without changing Assistant preferences.
 - Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.
 - Try a folder the store cannot open. Verify the error remains visible and use **Change folder** to recover.
 - On a fresh setup, choose **Get started**, then **Skip**. Verify that it opens the default vault.
@@ -106,3 +106,9 @@ The finish action remained 0.1 points right and 0.9 points above the preserved r
 Compared the production light appearance renders at 820 × 580 points with the preserved Build 144 Welcome and first Capture tutorial. The primary pills began at y = 514 points in both apps. Thresholded bounds differed by at most two points in size. The Welcome preview uses a moving grayscale wall with the Scrollable mark. The tutorial centers the shortcut card, reveals the neighboring lesson, and uses a native login-item switch.
 
 The native fixture rendered both pages, acknowledged a simulated shortcut, verified one Library backdrop, and advanced through simulated screen permission changes into AI setup. The reference shows six lesson dots. Scrollable exposes seven lesson pages. The unsigned fixture reports its unavailable login-item status. Live reference onboarding and dark appearance remain open.
+
+### Preview 175 Screen Capture and AI setup
+
+The Screen Capture page shows the observed 380 × 240-point permission illustration with the Scrollable mark, current authorization and an independent Continue action. The on-state render placed its primary action at y = 514 points, matching the retained light reference within two points of width. The permission fixture simulated grant and revocation and observed a single accessibility announcement per change.
+
+Connect AI presents the five reference providers in full-width rows. Choose a hosted provider to enter its key and model ID. Choose Ollama to enter an installed local model ID. The onboarding and Settings connection routes use the same verification-before-save path. **Continue without AI** leaves the provider configuration unchanged. The fixture rendered all five provider rows and passed the provider request, response and save-order checks. Live credentials and paired dark appearance remain open.
