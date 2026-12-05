@@ -226,7 +226,8 @@ impl Store {
                         &tx, &id, &space.name, space.color.as_deref(), space.icon.as_deref(), true, !preview,
                     ).map(|_| ())
                 } else {
-                    self.restore_resurf_smart_view(&tx, &id, space, authors, preview)
+                    resurf_smart_filters(&space.smart_query, authors, vault, spaces)
+                        .and_then(|filters| self.restore_resurf_smart_view(&tx, &id, space, &filters, preview))
                 };
                 match restored {
                     Ok(()) => new += 1,
@@ -248,10 +249,10 @@ impl Store {
         tx: &Transaction<'_>,
         id: &str,
         space: &ImportedSpace,
-        authors: &BTreeMap<String, String>,
+        filters: &Value,
         preview: bool,
     ) -> Result<()> {
-        let filters = self.saved_filters(&resurf_smart_filters(&space.smart_query, authors)?)?;
+        let filters = self.saved_filters(filters)?;
         let color = space.color.as_deref().map(color_search::normalized).transpose()?;
         if !preview {
             tx.execute_batch("SAVEPOINT import_smart_view")?;
@@ -1349,15 +1350,21 @@ fn load_authors(shared: &Path) -> Result<BTreeMap<String, String>> {
     Ok(authors)
 }
 
-fn resurf_smart_filters(value: &Value, authors: &BTreeMap<String, String>) -> Result<Value> {
+fn resurf_smart_filters(
+    value: &Value,
+    authors: &BTreeMap<String, String>,
+    vault: &str,
+    spaces: &BTreeMap<String, ImportedSpace>,
+) -> Result<Value> {
     let query: Value = serde_json::from_str(
         value.as_str().context("Smart Space rule must be encoded as text")?,
     )?;
     let rule = query.as_object().context("Smart Space rule must be an object")?;
     for (key, value) in rule {
         match key.as_str() {
-            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags" | "authorIDs" => {}
-            "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" => {
+            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags"
+            | "authorIDs" | "sources" | "spaceIDs" => {}
+            "contentTypes" | "facets" | "has" | "status" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
             _ => bail!("unsupported Smart Space field {key}"),
@@ -1370,6 +1377,22 @@ fn resurf_smart_filters(value: &Value, authors: &BTreeMap<String, String>) -> Re
         terms.push(text.to_owned());
     }
     let mut filters = json!({});
+    let sources = strings(&query["sources"], "Smart Space sources")?;
+    ensure!(sources.len() <= 1, "multiple Smart Space sources are unsupported");
+    if let Some(source) = sources.first() {
+        let host = normalized_source_host(source).context("invalid Smart Space source hostname")?;
+        filters["source"] = json!(host);
+    }
+    let space_ids = array(&query["spaceIDs"], "Smart Space Space IDs")?;
+    ensure!(space_ids.len() <= 1, "multiple Smart Space source Spaces are unsupported");
+    if let Some(value) = space_ids.first() {
+        let id = identity(value, "space_")?;
+        ensure!(
+            spaces.get(id).is_some_and(|space| !space.deleted && space.smart_query.is_null()),
+            "unknown or unavailable Smart Space Space {id}"
+        );
+        filters["spaces"] = json!([source_space_id(vault, id)]);
+    }
     let tags = strings(&query["tags"], "Smart Space tags")?;
     if !tags.is_empty() {
         filters["tags"] = json!(tags);

@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 189 | Next verification |
+| Area | Preview 190 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1997,3 +1997,7 @@ Source commit `21a0b5c` is the release tag target. The independently downloaded 
 Build 144 and the universal Scrollable candidate grouped the same three links into `example.com` (two) and `example.org` (one). Both kept the current Space when applying Source and reopened the saved rule with two captures. The candidate accepted pasted search text and Return without saving a capture. Rust applies one hostname predicate to results, counts and selection, and preserves earlier YouTube Smart Spaces. All 57 targeted Rust tests and strict Clippy passed. The one-Mac sample stays at 39/47 (83%). Build 144 backup mapping and Not enriched classification remain open. [Paired Source QA](docs/qa/visual-comparison.md#populated-source-filter-in-preview-189)
 
 Source commit `23f9e3d` is the release tag target. The independently downloaded 15,936,155-byte archive matched SHA-256 `0b70b87d371ea2c04117621fe110bc70172ea8f19e4afb2ffc6777295924d851`. Strict signatures, seven universal executables, packaged MCP, local replica tests and readback of the saved hostname passed. The 56,464 KiB canonical app retains three registered extensions. CleanOS verified removal of task builds, downloads and synthetic vaults. Available disk space increased by 1,509,068 KiB between the cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.189)
+
+## Preview 190 Source Smart Space import
+
+A native Build 144 backup showed a hostname paired with one regular Space ID. Scrollable imports the verified rule using the stable destination Space ID. The candidate reopened the imported view and returned the two expected captures after restoring the disposable test links. The read-only preview and repeat import passed, as did 39 focused Rust tests. The one-Mac acceptance sample remains 39/47 (83%). A separate Build 144 check excluded a note with saved AI suggestions and recorded the serialized Not enriched rule. [Import and enrichment evidence](docs/qa/visual-comparison.md#source-smart-space-import-in-preview-190)

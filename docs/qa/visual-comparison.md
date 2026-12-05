@@ -266,3 +266,9 @@ Build 144 captured three synthetic links in an empty regular Space. Source showe
 Scrollable builds the hostname list from the current Rust filters and uses the same predicate for results, counts, selection, and saved views. It keeps the legacy YouTube rule for earlier Smart Spaces and the YouTube command. Build 144's behavior for app-only metadata, internationalized hosts, and native backup import of Source rules remains open. The Not enriched option admitted both newly captured example.com links. That test did not include enriched controls.
 
 The universal candidate displayed the same two host rows and counts. Pasting a nonmatching value showed No matches while the Library still held three captures. Pasting `example.com` and pressing Return selected the same two cards. Saving the rule, leaving for Starred and reopening the Smart Space retained both results and the Source chip.
+
+## Source Smart Space import in Preview 190
+
+A native Build 144 backup contained `sources: ["example.com"]` and a single `spaceIDs` entry in its saved Source rule. The candidate imported the rule, the regular Space, and three synthetic links copied from that backup. Preview identified all five records and left the destination unchanged. Import preserved the links' Trash state. Restoring the three captures in the disposable destination returned the two example.com links and excluded example.org. The packaged app displayed the imported Space and Source chips. A second import skipped the same three captures and two spaces. The filtered donor copy stayed byte-for-byte unchanged.
+
+Build 144's Not enriched filter admitted the two fresh example.com links and excluded the restored synthetic Saffron note with saved AI suggestions. Removing the filter showed that note again. The note was returned to recoverable Trash. A Starred Smart Space export recorded `status: ["unenriched"]` and `isPinned: true`. The comparison leaves accepted and cleared enrichment states open.
