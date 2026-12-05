@@ -6,6 +6,14 @@ The synthetic reader backup contains **QA Smart Nebula Edited 1204** as a JSON-e
 
 The downloaded native app opened the saved view from its sidebar, showed the imported text filter and Random sort, and rendered the single in-range matching note. The two controls were absent and the view showed no pending Revert action on open.
 
+## Like This import and Back in Preview 154
+
+Build 144's native backup includes the saved image view even after its anchor goes to Trash. The rule stores `similarTo` as a capture ID, `sort` as `relevance`, and a neutral `randomSeed` of zero. Preview 153 rejected the rule. Preview 154 restores the original anchor as a Visual Like This filter. A malformed anchor is still reported in the import preview.
+
+The downloaded app opened the imported view with no results and a generic anchor label while all three synthetic captures were in Trash. After restoring the three captures in the disposable Scrollable vault, the view showed the anchor name and ranked the near image before the checkerboard, matching the earlier Build 144 observation. The CLI returned the same pair. Preview, import, and unchanged retry read only the selected synthetic fixture.
+
+Open a saved Smart Space from a Library with a Like This filter, then press Back. Preview 153 lost the prior filter. The downloaded Preview 154 restored the prior anchor, match order, and mode in separate native Visual and Composition checks. Reference Back behavior and equivalence of distance scores remain open.
+
 ## Native saved view comparison
 
 In Resurf 2.16.0 build 144, typing a query displayed a Meaning chip. Combining it with Type: Note enabled **Save as smart space**. A naming popover appeared near the filter bar. The saved view persisted when navigating away and back. Its sidebar menu offered edit and delete. Edit exposed the name and a color palette. Changing filters exposed **Revert** and **Save**, and a Today date filter persisted. This run began with zero active captures and Sync off. The resulting synthetic saved view was renamed to **QA Smart Nebula Edited 1204**. [Resurf release history](https://resurf.so/changelogs)

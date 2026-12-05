@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 153 | Next verification |
+| Area | Preview 154 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1734,3 +1734,11 @@ Commit `9ff5dfe` compares an authorized screen-access render against the preserv
 Commit `bcbe6b5` confirms screenshot readiness on the granted page and announces authorization changes through AppKit. The native fixture enters with access off, simulates a grant and revocation, checks each announcement fires once, and verifies Continue without access still opens AI setup. Commit `ff8ac8c` extends the revocation and continuation coverage. The preserved Build 144 image and the candidate render place the heading and Continue button within six points. The preview illustration and status position differ. The fixture did not request system permission or listen to VoiceOver output. The fixed sample stays at 39/48 (81%). [Visual QA](docs/qa/visual-comparison.md#screen-capture-access-on) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.153)
 
 The capture tutorial and screenshot-permission fixtures passed. The packaged agent and local replica checks passed. The downloaded 14,685,359-byte archive matched SHA-256 `2e7ec9cefa591eb3d69aec28a84f29d371524646fce3f2abe4e1086732c8b0fd`. Seven universal executables passed strict verification. The 49,972 KiB canonical app registered its three extensions. CleanOS verified removal of the checkpoint's builds, screenshots, archives and superseded app.
+
+
+
+## Preview 154 Like This backup import and navigation
+
+Commit `4f94520` restores a Build 144 Like This Smart Space and its original image anchor. A new native backup provided the actual saved rule. The downloaded app showed no results with the anchor in Trash, then recovered the named anchor and both images in the recorded Build 144 order after restoring all three fixtures. Back restored the prior anchor and results in separate Visual and Composition checks. The fixed one-Mac sample remains 39/48 (81%). [Import and native QA](docs/qa/smart-spaces.md#like-this-import-and-back-in-preview-154) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.154)
+
+Seventeen targeted Rust checks, strict Clippy, packaged agent and local replica checks passed. The downloaded 14,684,560-byte archive matched SHA-256 `46b37dc74eb930b9debbf0f04dcd2c86604a4df4c9e48b384d46e0335bc711ec`. Seven universal executables passed strict verification. The 49,972 KiB canonical app registered all three extensions. CleanOS verified removal of the task build, reference archive, copied vaults, scripts, archives and superseded app.
