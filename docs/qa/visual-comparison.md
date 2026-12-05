@@ -99,3 +99,11 @@ Build 144 PNG SHA-256: `ae204ac7b9ed04a889ee2e485f3d351f82c308107467ba5cb22e3416
 Preview 153 confirms readiness in the granted state. The updated fixture enters from the capture tutorial with access off and uses the production reactivation handler to simulate a grant. The initial entry makes one permission preflight without requesting access. The simulated grant changes the visible instruction and calls the announcement once. Repeated reactivation leaves the announcement count at one.
 
 At 820 × 580 points the preview's heading centered at (648.4, 118.5) and Continue at (674.6, 533.6), each within six points of Build 144. Both bodies now confirm readiness. Scrollable retains its own illustration, progress dots, and status position. The 1640 × 1160 render SHA-256 is `1fefb879efc83444c390516648780cabb35da624dd857221c2539793b2845413`. VoiceOver output and the macOS permission prompt remain unverified.
+
+## Tags from Trash
+
+Build 144 opened its Tags pane while Trash stayed selected. The pane exposed a search field and seven synthetic tags. Selecting a tag with no active captures opened an empty active Library with a tag filter and the normal Sort and Display controls. The Sidebar Tags pane and the filtered Library both remained accessible. Navigating away from the filtered result could still trigger the Swift assertion seen on the unfiltered Library. No captures or permissions were changed.
+
+In Preview 163, selecting a tag from Trash kept Trash selected and showed the trashed note with that tag. Scrollable uses a searchable popover. Preview 164 routes the selection to the active Library and records the prior Trash view in navigation history.
+
+The downloaded Preview 164 app opened the tagged active note and excluded a trashed note with the same tag and an active control with a different tag. Back restored Trash. Forward restored the filtered Library. Clearing the tag showed both active notes. Selecting the same tag from Inbox independently kept Inbox selected. The Build 144 comparison used an empty result because the chosen reference tag had no active captures. Populated results and matching current screen imagery remain open.

@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 163 | Next verification |
+| Area | Preview 164 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1812,3 +1812,9 @@ Forty-four targeted Rust tests and strict Clippy passed. The independently downl
 Commit `11fa174` preserves source line endings in rendered search excerpts and keeps the paragraph break after a tight list. The downloaded helper improved from 1/10 to 6/10 paired `Content` and exact-snippet matches on each of CLI Find, CLI Search, and MCP Find. The four remaining cases cover CRLF code fences, hard breaks, list prefixes, and extra blank lines. Rust Anything 5.1.1 reproduced the CLI Find counts and matched 10/10 on reference self-replay. Craft Anything's bundled CLI, public release metadata, and MCP handshake agreed on 0.6.1. The one-Mac acceptance sample stays at 39/48 (81%). [Excerpt QA](docs/qa/find-excerpts.md#line-endings-in-preview-163)
 
 Seventy-five targeted Rust tests and strict Clippy passed. The independently downloaded 14,720,941-byte archive matched SHA-256 `1cc44092caf0c92790476f8df4fb6cc480a50a587fedc96f97f7eee515ec1c9c`. All seven executables passed signature and architecture checks. Packaged MCP and local replicas passed. The canonical app took 50,060 KiB and registered all three extensions. CleanOS verified removal of both excerpt scratch trees, including the compiler output, fixture vaults, archive copies, replay tools, scripts, and superseded bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.163)
+
+## Preview 164 tag navigation from Trash
+
+Commit `7c9fa4b` opens the active Library when a tag is selected from Trash. The normal Build 144 Tags pane opened a zero-result Library using a retained synthetic tag. This route reaches the Library with its normal controls. Other navigation still triggered Build 144's Swift assertion. A disposable Scrollable vault verified the active match, exclusion of the trashed match and untagged control, Back, Forward, tag clearing, and the existing Inbox behavior. The one-Mac acceptance sample remains 39/48 (81%). [Native Tags evidence](docs/qa/visual-comparison.md#tags-from-trash)
+
+The independently downloaded 14,720,881-byte archive matched SHA-256 `073880520611e8c306074f57358810ecfe85c3b4c75a548b0cd26f163a432017`. All seven universal signatures and architectures passed, along with the packaged MCP and local replica checks. All three extensions registered from the 50,060 KiB canonical app. The test app exited, and CleanOS verified removal of the disposable vault, build outputs, archive copies, scripts, and superseded bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.164)
