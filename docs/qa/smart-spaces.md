@@ -14,6 +14,10 @@ The downloaded app opened the imported view with no results and a generic anchor
 
 Open a saved Smart Space from a Library with a Like This filter, then press Back. Preview 153 lost the prior filter. The downloaded Preview 154 restored the prior anchor, match order, and mode in separate native Visual and Composition checks. Reference Back behavior and equivalence of distance scores remain open.
 
+### Like This history in Preview 157
+
+A foreground fixture hosted the production Library view in a disposable vault with two images and one note. Library started with a Composition anchor and one matching image. Opening a saved note Smart Space showed one note. Clicking Inbox showed all three captures without either filter. Two Back actions restored the Smart Space, then the Library anchor, Composition mode, and result. Two Forward actions restored the Smart Space, then the unfiltered Inbox. This followed actual native sidebar and toolbar controls. The Build 144 Library still needs a stable reference session for the paired interaction.
+
 ## Native saved view comparison
 
 In Resurf 2.16.0 build 144, typing a query displayed a Meaning chip. Combining it with Type: Note enabled **Save as smart space**. A naming popover appeared near the filter bar. The saved view persisted when navigating away and back. Its sidebar menu offered edit and delete. Edit exposed the name and a color palette. Changing filters exposed **Revert** and **Save**, and a Today date filter persisted. This run began with zero active captures and Sync off. The resulting synthetic saved view was renamed to **QA Smart Nebula Edited 1204**. [Resurf release history](https://resurf.so/changelogs)
