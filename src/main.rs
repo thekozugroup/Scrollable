@@ -376,6 +376,10 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             || flags
                 .windows(2)
                 .any(|pair| pair[0] == "--format" && pair[1] == "md"));
+    let pretty_search = command == "capture.search"
+        && flags
+            .windows(2)
+            .any(|pair| pair[0] == "--format" && pair[1] == "pretty");
     let structured = flags.iter().any(|arg| arg == "--json")
         || flags
             .windows(2)
@@ -383,6 +387,7 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     let public_update = command == "capture.update" && skip == 2;
     if !public_update
         && !markdown
+        && !pretty_search
         && !matches!(
             command,
             "capture.pin"
@@ -763,7 +768,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                     Some(cli_markdown::capture_find(&data, &page, &warnings))
                 }
                 "capture.search" if error.is_none() => {
-                    Some(cli_markdown::capture_search(&data, pretty_search))
+                    Some(cli_markdown::capture_search(&data, &page, pretty_search))
                 }
                 _ => None,
             }
@@ -1097,11 +1102,8 @@ fn execute_compat(
         "capture.search" => {
             let words_only = options.remove("words_only").is_some();
             let query = positional[0].trim();
-            options.entry("limit").or_insert_with(|| json!(20));
-            if !query.is_empty() {
-                options.insert("query".into(), json!(query));
-                options.insert("find_sample".into(), json!(true));
-            }
+            options.insert("query".into(), json!(positional[0]));
+            options.insert("precise_search".into(), json!(true));
             let list = list_rows(&store, options, false, true)?;
             page = list.page;
             let mut results = Vec::with_capacity(list.rows.len());
@@ -1120,11 +1122,18 @@ fn execute_compat(
                         item["snippet"] = json!(excerpt);
                     }
                 }
-                item["capture"] = if let Some(dates) = &dates {
-                    cli_find::find_summary(&store, dates, &capture)?
-                } else {
-                    capture_output(capture, false)
-                };
+                let detail = dates
+                    .as_ref()
+                    .map(|dates| cli_find::find_summary(&store, dates, &capture))
+                    .transpose()?;
+                let mut capture = capture_output(capture, false);
+                if let Some(Value::Object(detail)) = detail {
+                    capture
+                        .as_object_mut()
+                        .expect("capture object")
+                        .extend(detail);
+                }
+                item["capture"] = capture;
                 results.push(item);
             }
             let meaning = if words_only {
@@ -1538,6 +1547,7 @@ fn list_rows(
     include_refinements: bool,
     grouped: bool,
 ) -> Result<CaptureListPage> {
+    let precise_search = options.remove("precise_search").is_some();
     let limit = options
         .remove("limit")
         .and_then(|n| n.as_u64())
@@ -1565,8 +1575,12 @@ fn list_rows(
     let history_sort = history_sort(sort_field, ascending, grouped);
     let sort = history_sort.unwrap_or(if ascending { "oldest" } else { "newest" });
     let has_query = options.contains_key("query") || options.contains_key("query_colors");
-    let precise_creation =
-        grouped && (sort_field == Some("created") || sort_field.is_none() && !has_query);
+    let browse_search = precise_search
+        && options["query"]
+            .as_str()
+            .is_some_and(|query| query.trim().is_empty());
+    let precise_creation = grouped
+        && (sort_field == Some("created") || sort_field.is_none() && (!has_query || browse_search));
     if (has_query || options.contains_key("color"))
         && sort == "newest"
         && explicit_sort
@@ -1612,6 +1626,9 @@ fn list_rows(
 
     if options.remove("all_states").is_some() {
         options.insert("scope".into(), json!("any_state"));
+    }
+    if precise_search && !browse_search {
+        options.insert("find_sample".into(), json!(true));
     }
     if precise_creation {
         options.insert(

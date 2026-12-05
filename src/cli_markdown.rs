@@ -124,6 +124,11 @@ pub(super) fn capture_list(data: &Value, page: &Value) -> String {
     if output.is_empty() {
         output.push_str("No captures matched.\n");
     }
+    next_page(&mut output, page);
+    output
+}
+
+fn next_page(output: &mut String, page: &Value) {
     if let Some(cursor) = page["nextCursor"].as_str() {
         writeln!(
             output,
@@ -132,10 +137,9 @@ pub(super) fn capture_list(data: &Value, page: &Value) -> String {
         )
         .unwrap();
     }
-    output
 }
 
-pub(super) fn capture_search(data: &Value, pretty: bool) -> String {
+pub(super) fn capture_search(data: &Value, page: &Value, pretty: bool) -> String {
     let mut output = String::new();
     for item in entries(&data["results"]) {
         let capture = &item["capture"];
@@ -162,6 +166,7 @@ pub(super) fn capture_search(data: &Value, pretty: bool) -> String {
     if let Some(note) = data["meaning"]["note"].as_str() {
         writeln!(output, "\n{note}").unwrap();
     }
+    next_page(&mut output, page);
     output
 }
 

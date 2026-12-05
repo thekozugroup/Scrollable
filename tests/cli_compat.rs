@@ -364,6 +364,7 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
     assert_eq!(item["rank"], 1);
     assert_eq!(item["matchedField"], "Title");
     assert_eq!(item["snippet"], "A glazed ceramic.");
+    assert_eq!(item["capture"].get("url"), Some(&Value::Null));
     let cursor = words["page"]["nextCursor"].as_str().unwrap();
     let next = success(
         vault,
@@ -408,6 +409,29 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
         assert!(output.contains(expected));
         assert!(output.contains("The sample is cobalt."));
         assert!(!output.contains("Search by meaning"));
+        let paged = run(
+            vault,
+            &[
+                "capture",
+                "search",
+                "cobalt",
+                "--words-only",
+                "--limit",
+                "1",
+                "--format",
+                format,
+            ],
+        );
+        let paged = String::from_utf8(paged.stdout).unwrap();
+        assert!(paged.contains(&format!("Next: --cursor {cursor}")));
+        let invalid = run(
+            vault,
+            &[
+                "capture", "search", "cobalt", "--limit", "nope", "--format", format,
+            ],
+        );
+        assert_eq!(invalid.status.code(), Some(2));
+        assert!(invalid.stdout.is_empty());
     }
     let invalid = run(
         vault,
@@ -415,6 +439,19 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
     );
     assert_eq!(invalid.status.code(), Some(2));
     assert_eq!(json_output(&invalid)["error"]["code"], "invalid_input");
+
+    // A cursor issued before ranked metadata was added still works on an unchanged native vault.
+    use sha2::{Digest, Sha256};
+    let old_hash = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&json!({"query":"cobalt"})).unwrap())
+    );
+    let old_cursor = format!("{old_hash}:1");
+    let old_page = success(
+        vault,
+        &["search", "cobalt", "--limit", "1", "--cursor", &old_cursor],
+    );
+    assert_eq!(old_page["data"]["results"][0]["capture"]["id"], body["id"]);
 }
 
 #[test]
