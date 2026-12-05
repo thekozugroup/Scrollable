@@ -5,6 +5,29 @@ enum CaptureStatusFilter: String {
     case pinned, untagged, unopened
     case note = "has_note", comments = "has_comments", reminder = "has_reminder"
 
+    static let statusChoices: [Self] = [.pinned, .untagged, .unopened]
+    static let hasChoices: [Self] = [.note, .comments, .reminder]
+
+    var icon: String {
+        switch self {
+        case .pinned: "pin"
+        case .untagged: "number"
+        case .unopened: "eye.slash"
+        case .note: "note.text"
+        case .comments: "bubble.left"
+        case .reminder: "bell"
+        }
+    }
+
+    var chipTitle: String {
+        switch self {
+        case .note: "Note"
+        case .comments: "Comments"
+        case .reminder: "Reminder"
+        default: title
+        }
+    }
+
     var title: String {
         switch self {
         case .pinned: "Pinned"

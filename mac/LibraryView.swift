@@ -79,6 +79,9 @@ struct LibraryView: View {
     @State private var showingFilterType = false
     @State private var showingFilterSpace = false
     @State private var showingFilterTags = false
+    @State private var showingAddFilters = false
+    @State private var showingStatusChoices = false
+    @State private var showingHasChoices = false
     @State private var showingMeaningFilter = false
     @State private var meaningFilterDraft = ""
     @FocusState private var meaningFilterFocused: Bool
@@ -748,6 +751,7 @@ struct LibraryView: View {
             showingFilterType = false
             showingFilterSpace = false
             showingFilterTags = false
+            closeAddFilters()
             showingMeaningFilter = false
             smartSpaceID = nil
             smartSpaceEditor = nil
@@ -1137,6 +1141,7 @@ struct LibraryView: View {
             showingFilterSpace = false
             showingFilterColor = false
             editingDates = false
+            closeAddFilters()
             showingMeaningFilter = false
             model.meaningFilter = nil
             closeSearch()
@@ -2008,47 +2013,131 @@ struct LibraryView: View {
             Button(area, systemImage: "xmark") { model.area = nil }
                 .help("Remove Area filter").modifier(LibraryFilterChip(active: true))
         }
-        ForEach(model.statusFilters.sorted(by: { $0.title < $1.title }), id: \.self) { flag in
-            Button(flag.title, systemImage: "xmark") { model.statusFilters.remove(flag) }
-                .help("Remove \(flag.title) filter").modifier(LibraryFilterChip(active: true))
+        predicateChip("Status", icon: "flag", choices: CaptureStatusFilter.statusChoices)
+        predicateChip("Has", icon: "checkmark.circle.fill", choices: CaptureStatusFilter.hasChoices)
+    }
+
+    @ViewBuilder
+    private func predicateChip(_ title: String, icon: String, choices: [CaptureStatusFilter]) -> some View {
+        let selected = choices.filter { model.statusFilters.contains($0) }
+        if let first = selected.first {
+            let summary = selected.count > 1 ? "\(first.chipTitle) +\(selected.count - 1)" : first.chipTitle
+            let clear = { model.statusFilters.subtract(choices) }
+            HStack(spacing: 0) {
+                Button(action: clear) {
+                    HStack(spacing: 6) {
+                        Label(title, systemImage: icon)
+                        Text(summary).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("\(title), \(summary)")
+                .accessibilityAction(named: Text("Remove"), clear)
+                removeFilter(title, action: clear)
+            }
+            .fixedSize()
+            .modifier(LibraryFilterChip(active: true))
         }
     }
 
     private var addFilterMenu: some View {
-        Menu {
-            Button("Author…") { editingAuthor = true }
-            Picker("Source", selection: $model.source) {
-                Text("Any Source").tag(nil as String?)
-                Text("YouTube").tag(Optional("youtube"))
+        Button { showingAddFilters.toggle() } label: { Label("Add filter", systemImage: "plus") }
+            .fixedSize()
+            .modifier(LibraryFilterChip(active: showingAddFilters))
+            .popover(isPresented: $showingAddFilters,
+                     attachmentAnchor: .rect(.rect(CGRect(x: 110, y: 33, width: 1, height: 1))),
+                     arrowEdge: .bottom) {
+                VStack(spacing: 0) {
+                    filterMenuButton("Author", icon: "person") { closeAddFilters(); editingAuthor = true }
+                    Menu {
+                        Picker("Source", selection: $model.source) {
+                            Text("Any Source").tag(nil as String?)
+                            Text("YouTube").tag(Optional("youtube"))
+                        }
+                    } label: { filterMenuRow("Source", icon: "link", submenu: true) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    filterMenuButton("Meaning", icon: "sparkles") { closeAddFilters(); editMeaningFilter() }
+                    Menu { dateFilters } label: { filterMenuRow("Date", icon: "calendar", submenu: true) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
+                        filterMenuButton("Status", icon: "flag", submenu: true) {
+                            showingHasChoices = false
+                            showingStatusChoices.toggle()
+                        }
+                        .popover(isPresented: $showingStatusChoices, arrowEdge: .trailing) {
+                            predicateChoices(CaptureStatusFilter.statusChoices)
+                        }
+                    }
+                    if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
+                        filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
+                            showingStatusChoices = false
+                            showingHasChoices.toggle()
+                        }
+                        .popover(isPresented: $showingHasChoices, arrowEdge: .trailing) {
+                            predicateChoices(CaptureStatusFilter.hasChoices)
+                        }
+                    }
+                    Menu {
+                        Picker("Preference", selection: $model.preference) {
+                            Text("Any Preference").tag(nil as String?)
+                            ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
+                        }
+                        Picker("Area", selection: $model.area) {
+                            Text("Any Area").tag(nil as String?)
+                            ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
+                        }
+                        if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
+                            Button("Edit Smart Space…") { closeAddFilters(); editSmartSpace(view) }
+                        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
+                            Button("Save as Smart Space…") { closeAddFilters(); editSmartSpace() }
+                        }
+                    } label: { filterMenuRow("More filters", icon: "ellipsis", submenu: true) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                }
+                .padding(6)
+                .frame(width: 220)
+                .onExitCommand(perform: closeAddFilters)
             }
-            Button("Meaning") { editMeaningFilter() }
-            Menu("Date") { dateFilters }
-            Menu("Status") {
-                ForEach([CaptureStatusFilter.pinned, .untagged, .unopened], id: \.self) { statusToggle($0) }
-            }
-            Menu("Has") {
-                ForEach([CaptureStatusFilter.note, .comments, .reminder], id: \.self) { statusToggle($0) }
-            }
-            Picker("Preference", selection: $model.preference) {
-                Text("Any Preference").tag(nil as String?)
-                ForEach(["neutral", "like", "dislike"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
-            }
-            Picker("Area", selection: $model.area) {
-                Text("Any Area").tag(nil as String?)
-                ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
-            }
-            if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
-                Button("Edit Smart Space…") { editSmartSpace(view) }
-            } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
-                Button("Save as Smart Space…") { editSmartSpace() }
-            }
-        } label: {
-            Label("Add filter", systemImage: "plus")
+            .onChange(of: showingAddFilters) { _, open in if !open { closeAddFilters() } }
+    }
+
+    private func filterMenuRow(_ title: String, icon: String, submenu: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15)).frame(width: 18)
+            Text(title)
+            Spacer(minLength: 0)
+            if submenu { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .modifier(LibraryFilterChip(active: false))
+        .font(.system(size: 13))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .contentShape(Rectangle())
+    }
+
+    private func filterMenuButton(_ title: String, icon: String, submenu: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { filterMenuRow(title, icon: icon, submenu: submenu) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+    }
+
+    private func predicateChoices(_ choices: [CaptureStatusFilter]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(choices, id: \.self) { choice in
+                filterMenuButton(choice.title, icon: choice.icon) {
+                    model.statusFilters.insert(choice)
+                    showingStatusChoices = false
+                    showingHasChoices = false
+                }
+            }
+        }
+        .padding(6)
+        .frame(width: 220)
+    }
+
+    private func closeAddFilters() {
+        showingStatusChoices = false
+        showingHasChoices = false
+        showingAddFilters = false
     }
 
     private func editMeaningFilter() {
@@ -2122,10 +2211,10 @@ struct LibraryView: View {
     private var dateFilters: some View {
         ForEach(LibraryDatePeriod.allCases, id: \.self) { period in
             Button(period.title, systemImage: "calendar") {
-                if let range = period.range() { applyDateFilter(range) }
+                if let range = period.range() { closeAddFilters(); applyDateFilter(range) }
             }
         }
-        Button("Custom range…", systemImage: "calendar") { editingDates = true }
+        Button("Custom range…", systemImage: "calendar") { closeAddFilters(); editingDates = true }
     }
 
     private func clearFilterColor() {
@@ -2179,13 +2268,6 @@ struct LibraryView: View {
         clearCaptureFilters()
         model.relatedCaptureFilter = .init(id: item.id, mode: mode)
         model.sort = .relevance
-    }
-
-    private func statusToggle(_ filter: CaptureStatusFilter) -> some View {
-        Toggle(filter.title, isOn: Binding(get: { model.statusFilters.contains(filter) }, set: { enabled in
-            if enabled { model.statusFilters.insert(filter) }
-            else { model.statusFilters.remove(filter) }
-        }))
     }
 
     private func applyDateFilter(_ range: CaptureDateRange?) {
@@ -2566,7 +2648,7 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && !editingDates && editor == nil && reader == nil && organization == nil
+        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && !editingDates && !showingAddFilters && editor == nil && reader == nil && organization == nil
             && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
