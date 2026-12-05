@@ -50,7 +50,6 @@ struct LibraryView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.openWindow) private var openWindow
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.openSettings) private var openSettings
     @State private var imageMetadata: [String: LibraryImages.Metadata] = [:]
     @AppStorage("libraryTileSize") private var tileSize = 155.0
     @AppStorage("libraryTileGap") private var tileGap = 32.0
@@ -1363,7 +1362,7 @@ struct LibraryView: View {
         case let .go(name): openDestination(name)
         case let .settings(pane):
             UserDefaults.standard.set(pane, forKey: "settingsPane")
-            openSettings()
+            model.openSettings?()
         case .space: editName(.space)
         }
     }
@@ -1831,7 +1830,7 @@ struct LibraryView: View {
                     Button("Set Up AI") {
                         showingAISetup = false
                         UserDefaults.standard.set("ai", forKey: "settingsPane")
-                        openSettings()
+                        model.openSettings?()
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)

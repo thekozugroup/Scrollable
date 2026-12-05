@@ -11,7 +11,6 @@ struct CaptureAIActionView: View {
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
     @AppStorage("assistant.model") private var modelID = ""
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openSettings) private var openSettings
 
     @State private var vault: URL?
     @State private var pending: Task<Void, Never>?
@@ -55,7 +54,7 @@ struct CaptureAIActionView: View {
                 Text("Enable Capture AI Actions in AI settings to request suggestions.")
                 Button("Open AI Settings…") {
                     UserDefaults.standard.set("ai", forKey: "settingsPane")
-                    openSettings()
+                    model.openSettings?()
                 }
                 Spacer()
             }

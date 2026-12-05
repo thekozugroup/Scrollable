@@ -28,3 +28,9 @@ Native tests opened and canceled all five connection sheets, checked empty-key f
 Build 144's Settings window measured 660 × 660 points with a 200-point sidebar. Scrollable uses a 660 × 660-point content area and the same sidebar width, with grouped navigation, a capsule search field, and a selected-row Accessibility trait. macOS displayed Scrollable's Settings title bar and measured its outer window at 660 × 692 points in both appearances. The Providers pane presents five rows in one grouped card. Each Connect action names its provider to Accessibility. Scrollable keeps its active-provider and model controls in a disclosure beneath the list. Icon artwork, row position and window chrome still differ.
 
 In light and dark appearance, the native check filtered Settings by typing into Search, verified selected tabs and headings in all twelve exposed panes, and opened and canceled each provider sheet. It opened the active-model disclosure without changing its value. Paid-account settings were outside the comparison. Live credentials and full visual verification across all panes remain open.
+
+## Settings window and Appearance in Preview 209
+
+The Settings window measures 660 × 660 points, matching Build 144. Both place the traffic lights over the sidebar, and the content starts at the top of the window. Scrollable presents Theme and Default layout as rows of icon buttons with visible and Accessibility selection states. The application menu and Command–comma open the same window. Connect AI Agents opens MCP in that window, and Command–W closes it. The OpenAI connection sheet opened and dismissed with Escape.
+
+The light Appearance comparison still shows different section spacing, surfaces and icon artwork. Build 144 shows Dock icon and Space icons controls above Library layout. Scrollable still needs those controls, and uses different slider and list-density treatments. The reference Account row was excluded. Private QA retains the window crops.

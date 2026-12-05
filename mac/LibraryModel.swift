@@ -395,6 +395,7 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var stackChanges = 0
     @Published var incomingDraft: [String: String]?
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
+    var openSettings: (() -> Void)?
     @Published var error: String?
     @Published private(set) var loading = false
     @Published private(set) var hasMore = false

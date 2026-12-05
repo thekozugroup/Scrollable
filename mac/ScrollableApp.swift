@@ -8,7 +8,6 @@ struct ScrollableApp: App {
     @AppStorage("finishedWelcome") private var finishedWelcome = false
     @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @AppStorage("appearanceMode") private var appearance = "system"
     @State private var captureService: CaptureService?
     @State private var sharedPDFFailure: String?
@@ -16,6 +15,7 @@ struct ScrollableApp: App {
     @State private var globalCapture: GlobalCaptureController?
     @State private var receipt = CaptureReceiptController()
     @State private var socialCapture: SocialCapture?
+    @State private var settings = SettingsWindow()
     @State private var cliReader: CLIReader?
     @State private var cliReaderLoad: Task<Void, Never>?
 
@@ -52,6 +52,11 @@ struct ScrollableApp: App {
             .onAppear {
                 let controller = receipt
                 let open = openWindow
+                let settings = settings
+                model.openSettings = { [weak model = model, weak settings] in
+                    guard let model else { return }
+                    settings?.show(model: model, open: open)
+                }
                 model.presentCaptureReceipt = { [weak model = model] result in
                     guard let result, let model else { controller.dismiss(); return }
                     controller.show(result, model: model) {
@@ -188,7 +193,9 @@ struct ScrollableApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { openWindow(id: "updates") }
             }
-            CommandGroup(after: .appSettings) {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…", action: showSettings)
+                    .keyboardShortcut(",")
                 Button("Safari Extension Settings…") {
                     SFSafariApplication.showPreferencesForExtension(withIdentifier: "org.thekozugroup.Scrollable.Safari") { error in
                         guard error != nil else { return }
@@ -200,7 +207,7 @@ struct ScrollableApp: App {
                 }
                 Button("Connect AI Agents…") {
                     UserDefaults.standard.set("agents", forKey: "settingsPane")
-                    openSettings()
+                    showSettings()
                 }
             }
         }
@@ -215,14 +222,13 @@ struct ScrollableApp: App {
         }
         .defaultSize(width: 620, height: 500)
 
-        Settings {
-            ScrollableSettings(model: model)
-        }
-        .windowStyle(.hiddenTitleBar)
-
         MenuBarExtra("Scrollable", systemImage: "square.stack.3d.up") {
             QuickCaptureMenu(model: model)
         }
+    }
+
+    private func showSettings() {
+        settings.show(model: model, open: openWindow)
     }
 
     private func openCLIReader(_ url: URL) {
@@ -278,6 +284,38 @@ struct ScrollableApp: App {
                 NotificationCenter.default.post(name: .init(notification), object: nil)
             }
         }
+    }
+}
+
+@MainActor
+private final class SettingsWindow {
+    private var window: NSWindow?
+
+    func show(model: LibraryModel, open: OpenWindowAction) {
+        if let window {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let size = NSSize(width: 660, height: 660)
+        let content = ScrollableSettings(model: model, openMeaningSearch: { open(id: "semantic-search") })
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "Settings"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: content)
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
+        // Keep SwiftUI fitting-size updates from adding title-bar height to the window.
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        hosting.frame = container.bounds
+        hosting.autoresizingMask = [.width, .height]
+        container.addSubview(hosting)
+        window.contentView = container
+        window.center()
+        self.window = window
+        window.makeKeyAndOrderFront(nil)
     }
 }
 

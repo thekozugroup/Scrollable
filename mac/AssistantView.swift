@@ -7,7 +7,6 @@ struct AssistantView: View {
     @AppStorage("assistant.enabled") private var enabled = false
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
     @AppStorage("assistant.model") private var modelID = ""
-    @Environment(\.openSettings) private var openSettings
 
     @State private var question = ""
     @State private var scope = Scope.questionOnly
@@ -97,7 +96,7 @@ struct AssistantView: View {
                         .multilineTextAlignment(.center)
                     Button("Open AI settings") {
                         UserDefaults.standard.set(enabled ? "providers" : "ai", forKey: "settingsPane")
-                        openSettings()
+                        model.openSettings?()
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)

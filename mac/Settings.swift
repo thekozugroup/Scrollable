@@ -4,6 +4,7 @@ import Speech
 
 struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
+    var openMeaningSearch: () -> Void = {}
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
@@ -21,7 +22,6 @@ struct ScrollableSettings: View {
     @AppStorage("libraryShowJustifiedNames") private var showJustifiedNames = false
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
-    @Environment(\.openWindow) private var openWindow
     @AppStorage("capture.groupFiles") private var groupFiles = false
     @AppStorage(SocialLinkPreference.key) private var socialLinks = SocialLinkPreference.ask
     @AppStorage("voice.locale") private var voiceLocale = ""
@@ -143,7 +143,7 @@ struct ScrollableSettings: View {
                                 .accessibilityHidden(true)
                         }
                         .help("Adjusts meaning matches. Exact word matches stay available.")
-                        Button("Open Search by Meaning…") { openWindow(id: "semantic-search") }
+                        Button("Open Search by Meaning…", action: openMeaningSearch)
                         Section("Similar captures") {
                             Toggle("Show beside Info", isOn: $showSimilarInspector)
                         }
@@ -153,16 +153,20 @@ struct ScrollableSettings: View {
                 case "data": DataSettings(model: model).formStyle(.grouped)
                 case "appearance":
                     Form {
-                        Picker("Appearance", selection: $appearance) {
-                            Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                        Section("App appearance") {
+                            appearanceChoices("Theme", choices: [
+                                ("system", "System", "circle.lefthalf.filled"),
+                                ("light", "Light", "sun.max"),
+                                ("dark", "Dark", "moon")
+                            ], selection: $appearance)
                         }
                         Section("Library layout") {
-                            Picker("Default layout", selection: Binding(
+                            appearanceChoices("Default layout", choices: LibraryLayout.allCases.map {
+                                ($0, $0.rawValue, $0.icon)
+                            }, selection: Binding(
                                 get: { LibraryLayout(rawValue: defaultLayout) ?? .masonry },
                                 set: { defaultLayout = $0.rawValue }
-                            )) {
-                                ForEach(LibraryLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                            }.pickerStyle(.segmented)
+                            ))
                             Button("Use everywhere") {
                                 if defaultLayout.isEmpty { defaultLayout = LibraryLayout.masonry.rawValue }
                                 savedLayouts = Data()
@@ -276,6 +280,43 @@ struct ScrollableSettings: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Color(white: colorScheme == .dark ? 0.12 : 0.94))
         }.frame(width: 660, height: 660)
+    }
+
+    private func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
+                                                   selection: Binding<Value>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.0) { value, label, symbol in
+                    let selected = selection.wrappedValue == value
+                    Button {
+                        selection.wrappedValue = value
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: symbol)
+                                .font(.system(size: 18, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                                .background(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
+                                            in: RoundedRectangle(cornerRadius: 12))
+                                .overlay {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .strokeBorder(Color.accentColor, lineWidth: 2)
+                                    }
+                                }
+                                .accessibilityHidden(true)
+                            Text(label)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
     }
 }
 
