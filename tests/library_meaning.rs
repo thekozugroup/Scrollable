@@ -3,6 +3,78 @@ use scrollable::Store;
 use serde_json::{json, Value};
 
 #[test]
+fn pdf_passages_cover_later_text_in_both_semantic_projections() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let body = format!(
+        "{}\nlate target\n{}",
+        "opening 🪴 ".repeat(750),
+        "ending 🪴 ".repeat(200)
+    );
+    let saved_note = "private introduction ".repeat(250);
+    let pdf = store.call(
+        "save",
+        &json!({"title":"PDF","kind":"pdf","body":body,"user_note":saved_note}),
+    )?;
+    let note = store.call("save", &json!({"title":"Note","body":body}))?;
+    let short = store.call(
+        "save",
+        &json!({"title":"Short","kind":"pdf","body":"Short PDF text"}),
+    )?;
+    let long = store.call(
+        "save",
+        &json!({
+            "title":"Long", "kind":"pdf",
+            "body":format!("start marker {} end marker", "中".repeat(100_000))
+        }),
+    )?;
+    let page = store.call("semantic_documents", &json!({"sort":"oldest"}))?;
+    let documents = page.as_array().unwrap();
+    let document = |capture: &Value| {
+        documents
+            .iter()
+            .find(|doc| doc["id"] == capture["id"])
+            .unwrap()
+    };
+    let projected = document(&pdf);
+    assert!(saved_note.starts_with(projected["body"].as_str().unwrap()));
+    let passages = projected["pdf_passages"].as_array().unwrap();
+    assert!(passages
+        .iter()
+        .any(|text| text.as_str().unwrap().contains("late target")));
+    assert!(passages
+        .iter()
+        .all(|text| text.as_str().unwrap().chars().count() <= 480));
+    assert!(document(&note)["pdf_passages"].is_null());
+    assert!(document(&short)["pdf_passages"].is_null());
+    let long_passages = document(&long)["pdf_passages"].as_array().unwrap();
+    assert_eq!(long_passages.len(), 24);
+    assert!(long_passages
+        .first()
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .contains("start marker"));
+    assert!(long_passages
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .contains("end marker"));
+
+    let mut streamed = Vec::new();
+    store.visit_semantic_documents(json!({"sort":"oldest"}).as_object().unwrap(), |input| {
+        match input {
+            scrollable::SemanticInput::Count(count) => assert_eq!(count, 4),
+            scrollable::SemanticInput::Document(value) => streamed.push(value),
+        }
+        Ok(())
+    })?;
+    assert_eq!(streamed, *documents);
+    Ok(())
+}
+
+#[test]
 fn related_results_keep_rank_order_and_active_filters() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path())?;

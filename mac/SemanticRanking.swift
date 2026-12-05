@@ -19,17 +19,20 @@ struct SemanticDocument: Decodable {
     let title: String
     let body: String
     let article: String?
+    let pdf_passages: [String]?
     let preference: String?
     let created_at: Int?
     let tags: [String]
     let spaces: [String]
 
-    init(id: String, title: String, body: String, article: String? = nil, preference: String? = nil, created_at: Int? = nil,
+    init(id: String, title: String, body: String, article: String? = nil, pdf_passages: [String]? = nil,
+         preference: String? = nil, created_at: Int? = nil,
          tags: [String], spaces: [String]) {
         self.id = id
         self.title = title
         self.body = body
         self.article = article
+        self.pdf_passages = pdf_passages
         self.preference = preference
         self.created_at = created_at
         self.tags = tags
@@ -124,14 +127,22 @@ final class SemanticRanker {
 
     func shortlistScore(_ document: SemanticDocument) -> Double? {
         guard let wordModel, let queryCentroid else { return nil }
-        let tokens = Self.passages(for: document).flatMap(Self.words)
-        let vectors = Set(tokens).sorted().compactMap { token -> [Float]? in
-            if let saved = wordVectors[token] { return saved.isEmpty ? nil : saved }
-            let generated = Self.vector(token, using: wordModel)
-            if wordVectors.count < 4_096 { wordVectors[token] = generated ?? [] }
-            return generated
+        func similarity(_ tokens: [String]) -> Double? {
+            let vectors = Set(tokens).sorted().compactMap { token -> [Float]? in
+                if let saved = wordVectors[token] { return saved.isEmpty ? nil : saved }
+                let generated = Self.vector(token, using: wordModel)
+                if wordVectors.count < 4_096 { wordVectors[token] = generated ?? [] }
+                return generated
+            }
+            return Self.centroid(vectors).flatMap { Self.cosine(queryCentroid, $0) }
         }
-        return Self.centroid(vectors).flatMap { Self.cosine(queryCentroid, $0) }
+        let passages = Self.passages(for: document)
+        let combined = similarity(passages.flatMap(Self.words))
+        guard document.pdf_passages != nil else { return combined }
+        // A relevant paragraph can disappear in the centroid of a long PDF.
+        return passages.compactMap { similarity(Self.words($0)) }.max().map {
+            max($0, combined ?? $0)
+        } ?? combined
     }
 
     private static func centroid(_ vectors: [[Float]]) -> [Float]? {
@@ -200,6 +211,26 @@ final class SemanticRanker {
                 let passage = text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
                 if !passage.isEmpty { passages.append(passage) }
                 start = end
+            }
+        }
+        if let windows = capture.pdf_passages {
+            var seen = Set(passages)
+            var pdfPassages: [String] = []
+            for window in windows.prefix(24) {
+                let text = String(window.prefix(480))
+                // PDF extraction separates pages with blank lines. Keep a short page distinct from adjacent text.
+                for page in text.components(separatedBy: "\n\n") {
+                    let passage = page.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !passage.isEmpty && seen.insert(passage).inserted { pdfPassages.append(passage) }
+                }
+            }
+            let limit = 96
+            if pdfPassages.count <= limit {
+                passages.append(contentsOf: pdfPassages)
+            } else {
+                for index in 0..<limit {
+                    passages.append(pdfPassages[index * (pdfPassages.count - 1) / (limit - 1)])
+                }
             }
         }
         return passages

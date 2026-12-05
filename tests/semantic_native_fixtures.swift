@@ -133,6 +133,26 @@ enum SemanticNativeFixtures {
             let other = try isolated.score(after)
             precondition(original != edited && edited == fresh && fresh == other)
         }
-        print("Semantic corpus, keyword fallback, preference refresh, and MCP handoff passed.")
+
+        let pdfQuery = "bike"
+        let firstPage = String(repeating: "The cook slices ripe tomatoes and basil for supper. ", count: 80)
+        let laterPage = "A mechanic fixes a bicycle with a broken chain."
+        let pdfData = try await VaultRPC.call("save", [
+            "title": "Kitchen notebook", "kind": "pdf", "body": firstPage
+        ], vault: vault)
+        let pdf = try JSONDecoder().decode(Capture.self, from: pdfData)
+        let openingMeaning = try await native.search(query: pdfQuery, vault: vault)
+        precondition(!openingMeaning.results.contains { $0.id == pdf.id }, "PDF opening matched \(pdfQuery)")
+
+        // Match the page separator used by PDF extraction and put the second page beyond the opening window.
+        _ = try await VaultRPC.call("update", ["id": pdf.id, "body": firstPage + "\n\n" + laterPage], vault: vault)
+        let pdfWords = try await native.search(query: pdfQuery, vault: vault, meaning: false)
+        precondition(!pdfWords.results.contains { $0.id == pdf.id }, "PDF matched \(pdfQuery) in words-only search")
+        if english != nil && vocabulary != nil {
+            let pdfMeaning = try await native.search(query: pdfQuery, vault: vault)
+            precondition(openingMeaning.notice == nil && pdfMeaning.notice == nil)
+            precondition(pdfMeaning.results.contains { $0.id == pdf.id }, "Later PDF text did not match \(pdfQuery)")
+        }
+        print("Semantic corpus, later PDF text, keyword fallback, preference refresh, and MCP handoff passed.")
     }
 }

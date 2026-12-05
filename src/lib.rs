@@ -1015,19 +1015,32 @@ impl Store {
             "SELECT c.id, substr(c.title,1,480), substr(coalesce(c.user_note || char(10) || char(10), '') || c.body,1,3840),
                     substr(a.text,1,3840), c.tags, c.preference, c.created_at,
                     (SELECT json_group_array(space) FROM
-                        (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position))
+                        (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position)),
+                    CASE WHEN lower(c.kind) = 'pdf' AND (length(c.body) > 1920 OR length(c.user_note) > 0)
+                         THEN substr(c.body,1,2097152) END
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order}{pagination}"
         );
         let mut statement = self.db.prepare(&sql)?;
         let rows = statement.query_map(params_from_iter(values), |row| {
-            Ok(serde_json::json!({
+            let mut value = serde_json::json!({
                 "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
                 "body": row.get::<_, String>(2)?, "article": row.get::<_, Option<String>>(3)?,
                 "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
                 "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?
-            }))
+            });
+            if let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(8)? {
+                let text = std::str::from_utf8(bytes).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        8,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?;
+                value["pdf_passages"] = serde_json::json!(pdf_semantic_passages(text));
+            }
+            Ok(value)
         })?;
         for row in rows {
             document(row?)?;
@@ -2011,6 +2024,36 @@ fn shuffle_key(sequence: i64, seed: i64) -> i64 {
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
     (value ^ (value >> 31)) as i64
+}
+
+fn pdf_semantic_passages(text: &str) -> Vec<&str> {
+    const PASSAGE_CHARS: usize = 480;
+    const MAX_PASSAGES: usize = 24;
+    let text = &text[..text.floor_char_boundary(text.len().min(2 * 1024 * 1024))];
+    let last_start = text.chars().count().saturating_sub(PASSAGE_CHARS);
+    if last_start == 0 {
+        return vec![text];
+    }
+    // Overlap consecutive windows when they fit. For longer PDFs, sample the full saved span.
+    let count = (last_start.div_ceil(400) + 1).min(MAX_PASSAGES);
+    let mut indices = text.char_indices();
+    let mut position = 0;
+    (0..count)
+        .map(|index| {
+            let start = index * last_start / (count - 1);
+            let byte_start = indices
+                .nth(start - position)
+                .expect("PDF start is in bounds")
+                .0;
+            position = start + 1;
+            let remaining = &text[byte_start..];
+            let byte_end = remaining
+                .char_indices()
+                .nth(PASSAGE_CHARS)
+                .map_or(remaining.len(), |(end, _)| end);
+            &remaining[..byte_end]
+        })
+        .collect()
 }
 
 fn json_strings(row: &Row<'_>, index: usize) -> rusqlite::Result<Vec<String>> {
