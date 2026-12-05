@@ -132,7 +132,6 @@ struct LibraryView: View {
     @State private var libraryContentWidth: CGFloat = 0
     @State private var inspectorVisible: Bool
     @State private var assistantVisible = false
-    @State private var assistantHistory: [AssistantView.Exchange] = []
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
     @State private var sidebarVisible = true
@@ -720,7 +719,6 @@ struct LibraryView: View {
             if id == nil { opensBesideLibrary = false }
         }
         .onChange(of: model.vault) { _, _ in
-            assistantHistory.removeAll()
             guard !onboardingPreview else { return }
             hoveredPeekID = nil
             clearTextCriteria()
@@ -3497,7 +3495,8 @@ struct LibraryView: View {
             }
         Group {
             if assistantVisible {
-                AssistantView(model: model, history: $assistantHistory) { assistantVisible = false }
+                AssistantView(model: model) { assistantVisible = false }
+                    .id(model.spaceDragLibrary)
                     .background(sidebarSurface)
             } else if let selected { inspector(selected) }
             else { libraryOverview }

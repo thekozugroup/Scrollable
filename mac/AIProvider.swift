@@ -262,7 +262,7 @@ struct AIError: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
-struct AISource: Identifiable {
+struct AISource: Codable, Identifiable {
     static let limit = 6
     static let questionBytes = 4096
     let id: Int

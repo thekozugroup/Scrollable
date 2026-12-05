@@ -176,3 +176,9 @@ From Starred with Info visible, opening Assistant replaced the 250-point Info pa
 The packaged candidate opened Assistant in the Library at 420 points using Command–J. Closing the pane restored the 250-point Info inspector. Opening with Assistant off showed the setup prompt and settings action. Empty History showed **No conversations yet.**
 
 With a task-local Ollama fixture, Review Request showed the synthetic question, zero capture excerpts, and the loopback destination. The first fixture lacked the local-model lookup endpoint and returned HTTP 501. After adding the endpoint, the candidate received and showed the answer. New chat cleared the composer. History restored the answer after the pane was closed and reopened. The current history keeps successful exchanges for the current Library session and clears when the vault changes. Persistent and multi-turn history, a configured Build 144 comparison, and paired dark appearance remain open.
+
+## Vault-scoped Assistant history in Preview 179
+
+The packaged app upgraded a Preview 178 vault, reviewed a single synthetic capture excerpt, and received a response from a loopback fixture. After quitting and relaunching with Assistant disabled, History opened the original question, answer, source title, capture ID, and exact excerpt. No hosted provider received the fixture.
+
+Rust schema 32 stores each completed exchange separately in the vault database. The storage check covered 42 exchanges over two pages, idempotent retries, wrong-vault rejection, and backup restore. History operations are internal RPC routes. Local replicas still use capture sync. A configured Build 144 comparison and multi-turn conversations remain open.

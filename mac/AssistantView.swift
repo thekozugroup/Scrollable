@@ -3,7 +3,6 @@ import SwiftUI
 @MainActor
 struct AssistantView: View {
     @ObservedObject var model: LibraryModel
-    @Binding var history: [Exchange]
     let close: () -> Void
     @AppStorage("assistant.enabled") private var enabled = false
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
@@ -16,6 +15,11 @@ struct AssistantView: View {
     @State private var pending: Review?
     @State private var result: Exchange?
     @State private var showingHistory = false
+    @State private var history: [HistoryItem] = []
+    @State private var nextHistoryPage: Int64?
+    @State private var historyLoading = false
+    @State private var historyError: String?
+    @State private var unsaved: String?
     @State private var work: Task<Void, Never>?
     @State private var operation: UUID?
     @State private var error: String?
@@ -26,19 +30,37 @@ struct AssistantView: View {
         case recent = "Recent captures"
     }
 
-    struct Review: Identifiable {
+    private struct Review: Identifiable {
         let id = UUID()
         let vault: URL
+        let vaultID: String
         let provider: AIProvider
         let modelID: String
         let question: String
         let sources: [AISource]
     }
 
-    struct Exchange: Identifiable {
+    private struct Exchange: Codable {
+        let id: UUID
+        let provider: AIProvider
+        let modelID: String
+        let question: String
         let text: String
-        let review: Review
-        var id: UUID { review.id }
+        let sources: [AISource]
+
+        private enum CodingKeys: String, CodingKey {
+            case id, provider, modelID = "modelId", question, text, sources
+        }
+    }
+
+    private struct HistoryItem: Decodable, Identifiable {
+        let id: UUID
+        let question: String
+    }
+
+    private struct HistoryPage: Decodable {
+        let items: [HistoryItem]
+        let next: Int64?
     }
 
     private var configuredModel: String { modelID.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -49,6 +71,12 @@ struct AssistantView: View {
             if enabled && !configuredModel.isEmpty {
                 VStack(alignment: .leading, spacing: 12) { composer }
                     .padding(14)
+            } else if let result {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: result.question).font(.headline).textSelection(.enabled)
+                    answer(result)
+                }
+                .padding(14)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "sparkles")
@@ -91,29 +119,38 @@ struct AssistantView: View {
                 Button("New chat", systemImage: "plus", action: reset)
                     .modifier(AssistantHeaderButton())
                 Spacer()
-                Button("History", systemImage: "clock") { showingHistory.toggle() }
+                Button("History", systemImage: "clock") {
+                    showingHistory.toggle()
+                    if showingHistory && !historyLoading {
+                        history = []
+                        nextHistoryPage = nil
+                        fetchHistory()
+                    }
+                }
                     .modifier(AssistantHeaderButton())
                     .popover(isPresented: $showingHistory) {
-                        if history.isEmpty {
-                            Text("No conversations yet.").foregroundStyle(.secondary).padding(14)
+                        if historyLoading && history.isEmpty {
+                            ProgressView().padding(14)
+                        } else if history.isEmpty {
+                            Text(historyError ?? "No conversations yet.").foregroundStyle(.secondary).padding(14)
                         } else {
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 8) {
                                     ForEach(history) { exchange in
-                                        Button(exchange.review.question) {
-                                            reset()
-                                            question = exchange.review.question
-                                            result = exchange
-                                            showingHistory = false
-                                        }
+                                        Button(exchange.question) { reopen(exchange) }
                                         .buttonStyle(.plain)
                                         .lineLimit(2)
                                     }
+                                    if let nextHistoryPage {
+                                        Button("Load more") { fetchHistory(before: nextHistoryPage) }
+                                            .disabled(historyLoading)
+                                    }
+                                    if let historyError { Text(historyError).foregroundStyle(.secondary) }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(12)
                             }
-                            .frame(width: 240, height: min(240, CGFloat(history.count * 40 + 24)))
+                            .frame(width: 240, height: min(240, CGFloat(history.count * 40 + 60)))
                         }
                     }
                 Button("Close assistant", systemImage: "xmark", action: close)
@@ -150,28 +187,72 @@ struct AssistantView: View {
                 }
             }
             if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
-            if let result {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Answer from \(result.review.provider.rawValue)").font(.headline)
-                        Text(verbatim: result.text).textSelection(.enabled)
-                        if !result.review.sources.isEmpty {
-                            Text("Source references").font(.headline)
-                            ForEach(result.review.sources) { source in
-                                DisclosureGroup {
-                                    Text(verbatim: source.excerpt).textSelection(.enabled)
-                                    Text("Capture ID: \(source.captureID)")
-                                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                                } label: {
-                                    Text("[\(source.id)] \(source.title)")
-                                }
-                            }
+            if let result { answer(result) }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func answer(_ exchange: Exchange) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let unsaved { Text(unsaved).foregroundStyle(.secondary) }
+                Text("Answer from \(exchange.provider.rawValue)").font(.headline)
+                Text(verbatim: exchange.text).textSelection(.enabled)
+                if !exchange.sources.isEmpty {
+                    Text("Source references").font(.headline)
+                    ForEach(exchange.sources) { source in
+                        DisclosureGroup {
+                            Text(verbatim: source.excerpt).textSelection(.enabled)
+                            Text("Capture ID: \(source.captureID)")
+                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        } label: {
+                            Text("[\(source.id)] \(source.title)")
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func fetchHistory(before: Int64? = nil) {
+        guard !historyLoading else { return }
+        historyLoading = true
+        historyError = nil
+        let vault = model.vault, library = model.spaceDragLibrary
+        Task {
+            defer { historyLoading = false }
+            do {
+                let args = before.map { ["before": $0] } ?? [:]
+                let data = try await VaultRPC.call("assistant_history", args, vault: vault)
+                guard model.spaceDragLibrary == library else { return }
+                let page = try JSONDecoder().decode(HistoryPage.self, from: data)
+                history.append(contentsOf: page.items)
+                nextHistoryPage = page.next
+            } catch {
+                if model.spaceDragLibrary == library { historyError = "Couldn’t load Assistant history." }
+            }
+        }
+    }
+
+    private func reopen(_ item: HistoryItem) {
+        guard !historyLoading else { return }
+        historyLoading = true
+        historyError = nil
+        let vault = model.vault, library = model.spaceDragLibrary
+        Task {
+            defer { historyLoading = false }
+            do {
+                let data = try await VaultRPC.call("read_assistant_exchange", ["id": item.id.uuidString], vault: vault)
+                guard showingHistory, model.spaceDragLibrary == library else { return }
+                let exchange = try JSONDecoder().decode(Exchange.self, from: data)
+                reset()
+                question = exchange.question
+                result = exchange
+                showingHistory = false
+            } catch {
+                if model.spaceDragLibrary == library { historyError = "Couldn’t open this exchange." }
+            }
         }
     }
 
@@ -222,30 +303,38 @@ struct AssistantView: View {
             return
         }
         let scope = scope
-        if scope == .questionOnly {
-            pending = Review(vault: vault, provider: provider, modelID: modelID, question: question, sources: [])
-            return
-        }
         guard scope != .search || (!search.isEmpty && search.utf8.count <= 512) else {
             error = "Enter up to 512 UTF-8 bytes of search terms."
             return
         }
         let id = UUID()
+        let library = model.spaceDragLibrary
         operation = id
         work = Task {
             defer { finish(id) }
             do {
-                var args: [String: Any] = ["scope": "all", "limit": AISource.limit]
-                if scope == .search { args["query"] = search }
-                let data = try await VaultRPC.call("list", args, vault: vault)
-                guard operation == id, vault == model.vault else { return }
-                let captures = try JSONDecoder().decode([Capture].self, from: data)
-                let sources = captures.filter { !$0.trashed }.prefix(AISource.limit).enumerated().map { index, capture in
-                    AISource(id: index + 1, title: capture.title, body: capture.body, captureID: capture.id)
+                struct Identity: Decodable { let id: String }
+                let identityData = try await VaultRPC.call("vault_identity", [:], vault: vault)
+                let identity = try JSONDecoder().decode(Identity.self, from: identityData)
+                var sources: [AISource] = []
+                if scope != .questionOnly {
+                    var args: [String: Any] = ["scope": "all", "limit": AISource.limit]
+                    if scope == .search { args["query"] = search }
+                    let data = try await VaultRPC.call("list", args, vault: vault)
+                    let captures = try JSONDecoder().decode([Capture].self, from: data)
+                    sources = captures.filter { !$0.trashed }.prefix(AISource.limit).enumerated().map { index, capture in
+                        AISource(id: index + 1, title: capture.title, body: capture.body, captureID: capture.id)
+                    }
+                    let current = try await VaultRPC.call("vault_identity", [:], vault: vault)
+                    guard try JSONDecoder().decode(Identity.self, from: current).id == identity.id else {
+                        throw LibraryFailure("The library changed while preparing the request.")
+                    }
                 }
-                pending = Review(vault: vault, provider: provider, modelID: modelID, question: question, sources: sources)
+                guard operation == id, model.spaceDragLibrary == library else { return }
+                pending = Review(vault: vault, vaultID: identity.id, provider: provider, modelID: modelID,
+                                 question: question, sources: sources)
             } catch {
-                if operation == id { self.error = "Couldn’t load capture excerpts." }
+                if operation == id { self.error = "Couldn’t prepare the Assistant request." }
             }
         }
     }
@@ -258,15 +347,23 @@ struct AssistantView: View {
         operation = id
         error = nil
         result = nil
+        unsaved = nil
         work = Task {
             defer { finish(id) }
             do {
                 try Task.checkCancellation()
                 let text = try await review.provider.send(model: review.modelID, question: review.question, sources: review.sources)
                 if operation == id, review.vault == model.vault {
-                    let exchange = Exchange(text: text, review: review)
-                    result = exchange
-                    history.insert(exchange, at: 0)
+                    let exchange = Exchange(id: review.id, provider: review.provider, modelID: review.modelID,
+                                            question: review.question, text: text, sources: review.sources)
+                    do {
+                        let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(exchange))
+                        _ = try await VaultRPC.call("save_assistant_exchange",
+                            ["vault_id": review.vaultID, "exchange": fields], vault: review.vault)
+                    } catch {
+                        if operation == id { unsaved = "Couldn’t save this answer to History." }
+                    }
+                    if operation == id { result = exchange }
                 }
             } catch {
                 if operation == id {
@@ -293,6 +390,7 @@ struct AssistantView: View {
         cancel()
         pending = nil
         result = nil
+        unsaved = nil
         question = ""
         search = ""
         scope = .questionOnly
