@@ -1901,3 +1901,5 @@ The independently downloaded 15,012,480-byte release matched SHA-256 `0b9b2d5667
 ## Preview 176 main Library toolbar
 
 The main header groups navigation and the five primary controls in the order measured in Build 144. The Starred view passed live Filter, Search focus, AI Actions and Info checks in the candidate. The exact Filter panel and Assistant-window confirmation remain open. The scoped sample stays at 39/47 (83%). [Visual comparison](docs/qa/visual-comparison.md#main-toolbar-in-preview-176)
+
+The independently downloaded 15,060,544-byte release matched SHA-256 `6a5249f71076c8dd02c92538c4a6043bd10c9d7c644e39e22912f53380ff75ce`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical local app occupies 51,892 KiB. CleanOS verified removal of the disposable vault, app builds, caches and archives. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.176)
