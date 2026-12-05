@@ -68,7 +68,7 @@ actor VaultImageSearch {
             guard file.lastPathComponent == candidate.name,
                   file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return nil }
             return ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
-                                                       file: file, createdAt: capture.created_at)
+                file: file, createdAt: capture.created_at, spaceSelectors: capture.space_ids ?? capture.spaces)
         }
     }
 }

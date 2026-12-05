@@ -68,6 +68,16 @@ struct ImageSimilarityStyleFixture {
         precondition(![inspectorVisual, inspectorComposition].flatMap { $0 }.contains {
             $0.id == anchor.capture.id || $0.id == duplicate.id
         })
+        _ = try await VaultRPC.call("add_space", ["name": "Shared Space"], vault: vault)
+        let firstID = inspectorVisual[0].id
+        let updated = try await VaultRPC.call("update", ["id": firstID, "spaces": ["Shared Space"]], vault: vault)
+        let decoded = try JSONDecoder().decode(Capture.self, from: updated)
+        guard let space = decoded.space_ids?.first else { fatalError("Expected a stable Space ID") }
+        let grouped = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75).items
+        precondition(grouped.map(\.id) == inspectorVisual.map(\.id))
+        precondition(grouped.filter { $0.isInSpace(space) }.map(\.id) == [firstID])
+        precondition(SimilarCaptureSearch.visible(grouped, hidingSpace: space).map(\.id) == Array(grouped.dropFirst()).map(\.id))
+        precondition(SimilarCaptureSearch.visible(grouped, hidingSpace: nil).map(\.id) == grouped.map(\.id))
         let firstMatch = inspectorVisual[0]
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

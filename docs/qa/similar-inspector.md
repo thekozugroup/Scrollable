@@ -163,6 +163,12 @@ Build 144 displayed five related images for Spare our trees. Preview 96 raises t
 
 With the same 12 JPEGs in a disposable local vault, the foreground Swift fixture showed five Visual and five Composition results for that anchor. **Show all in library** produced the five Composition rows in their inspector order. Saving the filter as a Smart Space, navigating away and reopening kept that order. The native regression also checked source and Trash exclusion, saved Visual defaults, and agreement of the top three with CLI and MCP. The two native apps shared a five-result case. Enrollment thresholds and the complete ordering can still differ.
 
+## Space membership and selection in Preview 173
+
+The local app opened Similar from an anchor in a regular Space. Two other synthetic PNGs appeared, one inside that Space and one outside it. **Hide** removed only the capture already in the Space. **Select** left the current Library destination and its anchor in place. Selecting the remaining result and opening **Send to Agent** showed a one-capture sheet. After Done, **Show all in library** opened both matches with **Like this** and **Best Match**. The Swift fixture checked that Space filtering preserves image rank order and uses the saved Space ID.
+
+Build 144 quit on opening its populated Library during this checkpoint. Its regular Space and Starred views were available. A fresh paired selection comparison remains open.
+
 ## Save date and Similar labels in Build 144
 
 Four synthetic PNGs used one anchor, two slight shifts of the same geometric composition, and a purple and yellow checkerboard. All were captured in one batch on December 4. With the Text + images model, the anchor's Similar inspector showed Near A, Near B, and Contrast in that order. All three displayed **Saved the same day**. The model reported five captures read, four with images. The fifth active capture was the synthetic quote used in the earlier QA.

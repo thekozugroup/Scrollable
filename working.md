@@ -1,12 +1,12 @@
 # Scrollable working log
 
-Build Scrollable in independent Swift and Rust and verify its core macOS workflows against Resurf 2.16.0 (144). Compare the purpose and behavior of each screen with Build 144 and use Scrollable's own native interface design. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
+Build Scrollable in independent Swift and Rust. Compare screen design and workflow behavior against Resurf 2.16.0 (144) with the Scrollable logo. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
 ## Current parity checkpoints
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 172 | Next verification |
+| Area | Preview 173 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1876,3 +1876,9 @@ The independently downloaded 14,754,881-byte archive matched SHA-256 `1c6382ea2a
 Commit `b55fddd` shows the primary file extension on the cover in Grid, Masonry and Justified. Build 144's live switch hid its PNG overlay while leaving the cover and filename in place. The downloaded candidate exposed PNG on the card in all three wall layouts, removed and restored it via the switch, and kept the saved date in List. The Display fixture passed. Its first invocation used the Command Line Tools SDK and failed to load SwiftUI macros. The Xcode invocation passed. The fixed checkpoint stays at 39/48 (81%). [Display QA](docs/qa/visual-comparison.md#file-badges-in-preview-172)
 
 The independently downloaded 14,757,772-byte archive matched SHA-256 `ee157782dfdaa0a7813a48a5bdf9cad0946529e35924b17ac982cea4bdf69d70`. All seven signatures and architectures, packaged MCP, and local replica checks passed. Three extensions registered from the 50,288 KiB canonical app. CleanOS verified removal of the synthetic files and vaults, compiler output, downloaded archives and superseded bundle. The single Resurf test PNG remains in recoverable Trash. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.172)
+
+## Preview 173 sidebar, Display and Similar
+
+Matched the observed light sidebar row dimensions and placement, set the inspector's default width to 250 points, and implemented four illustrated Display layout buttons. The live candidate verified sidebar reset, keyboard history, inspector width adjustment and each layout. The Similar inspector hides matches already in the current Space and sends the selected matches through the existing agent sheet. Build 144 exited on opening Library, so the paired Similar selection check remains open. The fixed one-Mac sample stays at 39/48 (81%). [Visual comparison](docs/qa/visual-comparison.md#sidebar-inspector-width-and-display-in-preview-173) · [Similar QA](docs/qa/similar-inspector.md#space-membership-and-selection-in-preview-173)
+
+Rust Anything 5.1.1 matched all four selected public CLI behavior projections. The candidate matched zero of four complete responses, and Build 144 matched three on self-replay. A direct local MCP handshake returned the current Craft Anything 0.6.1. The Codex bridge reported 0.6.0. [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison)

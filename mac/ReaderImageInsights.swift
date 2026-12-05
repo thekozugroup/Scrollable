@@ -108,6 +108,7 @@ struct ReaderImageInsights: View {
         let title: String
         let file: URL
         let createdAt: Int
+        let spaceSelectors: [String]
     }
 
     nonisolated static func dominantColors(for file: URL) -> [String] {

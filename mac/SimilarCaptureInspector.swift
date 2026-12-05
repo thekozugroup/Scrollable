@@ -7,14 +7,20 @@ struct SimilarCaptureInspector: View {
     let vault: URL
     let threshold: Double
     let dateRevision: Int
+    let libraryRevision: Int
+    let space: String?
+    let spaceName: String?
     let openCapture: (String) -> Void
-    let showInLibrary: (ImageSimilarityMode, Bool) -> Void
+    let showInLibrary: (ImageSimilarityMode) -> Void
+    let selectionActions: ([String]) -> AnyView
     @State private var mode: ImageSimilarityMode = .visual
     @State private var matches: [SimilarCaptureSearch.Match]?
     @State private var notice: String?
     @State private var error: String?
     @State private var cancelled = false
     @State private var retry = 0
+    @State private var selection: Set<String>?
+    @State private var hidingCurrentSpace = false
     @Environment(\.calendar) private var calendar
 
     private struct Request: Equatable {
@@ -22,6 +28,8 @@ struct SimilarCaptureInspector: View {
         let vault: URL
         let threshold: Double
         let dateRevision: Int
+        let libraryRevision: Int
+        let space: String?
         let mode: ImageSimilarityMode
         let enabled: Bool
         let cancelled: Bool
@@ -60,8 +68,19 @@ struct SimilarCaptureInspector: View {
             matches = nil
             notice = nil
             error = nil
+            selection = nil
+        }
+        .onChange(of: space) { _, _ in
+            hidingCurrentSpace = false
+            selection = nil
+        }
+        .onKeyPress(.escape) {
+            guard selection != nil else { return .ignored }
+            selection = nil
+            return .handled
         }
         .task(id: Request(item: item, vault: vault, threshold: threshold, dateRevision: dateRevision,
+                          libraryRevision: libraryRevision, space: space,
                           mode: mode, enabled: enabled,
                           cancelled: cancelled, retry: retry)) {
             guard enabled, !cancelled else { return }
@@ -77,22 +96,68 @@ struct SimilarCaptureInspector: View {
             Text(error).foregroundStyle(.secondary)
             Button("Retry") { retry += 1 }
         } else if let matches {
+            let inSpace = matches.filter { $0.isInSpace(space) }.count
+            let visible = SimilarCaptureSearch.visible(matches, hidingSpace: hidingCurrentSpace ? space : nil)
+            let selected = visible.map(\.id).filter { selection?.contains($0) == true }
             if let notice { Text(notice).foregroundStyle(.secondary) }
-            if matches.isEmpty && notice == nil {
+            if let spaceName, inSpace > 0 {
+                HStack {
+                    Text(hidingCurrentSpace ? "Hiding \(inSpace) already in \(spaceName)" : "\(inSpace) already in \(spaceName)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Button(hidingCurrentSpace ? "Show" : "Hide") {
+                        hidingCurrentSpace.toggle()
+                        selection = selection?.intersection(SimilarCaptureSearch.visible(matches,
+                            hidingSpace: hidingCurrentSpace ? space : nil).map(\.id))
+                    }
+                }
+            }
+            if visible.isEmpty && notice == nil {
                 Text("No similar captures found.").foregroundStyle(.secondary)
             }
-            ForEach(matches) { match in
-                Button { openCapture(match.id) } label: {
-                    SimilarCaptureRow(title: match.title, file: match.image,
-                                      sameDay: match.wasSavedSameDay(as: item.created_at, calendar: calendar))
+            ForEach(visible) { match in
+                let picked = selection?.contains(match.id) == true
+                Button {
+                    if var ids = selection {
+                        if ids.remove(match.id) == nil { ids.insert(match.id) }
+                        selection = ids
+                    } else {
+                        openCapture(match.id)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if selection != nil {
+                            Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(picked ? Color.accentColor : .secondary)
+                                .accessibilityHidden(true)
+                        }
+                        SimilarCaptureRow(title: match.title, file: match.image,
+                                          sameDay: match.wasSavedSameDay(as: item.created_at, calendar: calendar))
+                    }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(picked ? .isSelected : [])
             }
-            if !matches.isEmpty {
+            if selection != nil {
                 HStack {
-                    Button("Show all in library") { showInLibrary(mode, false) }
+                    Text(selected.isEmpty ? "Select captures" : "\(selected.count) selected")
+                    Spacer(minLength: 4)
+                    if !visible.isEmpty && selected.count < visible.count {
+                        Button("Select all") { selection = Set(visible.map(\.id)) }
+                    } else if !selected.isEmpty {
+                        Button("Clear") { selection = [] }
+                    }
+                    if !selected.isEmpty {
+                        Menu("Actions") { selectionActions(selected) }
+                    }
+                    Button("Done") { selection = nil }
+                }
+                .font(.caption)
+            } else if !visible.isEmpty {
+                HStack {
+                    Button("Show all in library") { showInLibrary(mode) }
                     Spacer()
-                    Button("Select") { showInLibrary(mode, true) }
+                    Button("Select") { selection = [] }
                 }
             }
         } else {
@@ -106,10 +171,13 @@ struct SimilarCaptureInspector: View {
         notice = nil
         error = nil
         do {
-            let result = try await SimilarCaptureSearch.matches(for: item, vault: vault, threshold: threshold, mode: mode)
+            let result = try await SimilarCaptureSearch.matches(for: item, vault: vault, threshold: threshold,
+                mode: mode, includeSpaceMembership: space != nil)
             try Task.checkCancellation()
             matches = result.items
             notice = result.notice
+            let visible = SimilarCaptureSearch.visible(result.items, hidingSpace: hidingCurrentSpace ? space : nil)
+            selection = selection?.intersection(visible.map(\.id))
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
@@ -124,6 +192,11 @@ enum SimilarCaptureSearch {
         let title: String
         let image: URL?
         let createdAt: Int?
+        var spaceSelectors: [String] = []
+
+        func isInSpace(_ selector: String?) -> Bool {
+            selector.map(spaceSelectors.contains) ?? false
+        }
 
         func wasSavedSameDay(as anchor: Int, calendar: Calendar) -> Bool {
             guard let createdAt else { return false }
@@ -132,13 +205,19 @@ enum SimilarCaptureSearch {
         }
     }
 
+    static func visible(_ matches: [Match], hidingSpace: String?) -> [Match] {
+        matches.filter { !$0.isInSpace(hidingSpace) }
+    }
+
     static func matches(for item: Capture, vault: URL, threshold: Double,
-                        mode: ImageSimilarityMode = .visual, imageFilters: [String: Any] = [:]) async throws -> (items: [Match], notice: String?) {
+                        mode: ImageSimilarityMode = .visual, imageFilters: [String: Any] = [:],
+                        includeSpaceMembership: Bool = false) async throws -> (items: [Match], notice: String?) {
         guard !item.trashed else { return ([], nil) }
         if item.kind == "image", let path = item.file {
             let images = try await VaultImageSearch.shared.search(itemID: item.id,
                 file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5, filters: imageFilters)
-            return (images.map { Match(id: $0.id, title: $0.title, image: $0.file, createdAt: $0.createdAt) }, nil)
+            return (images.map { Match(id: $0.id, title: $0.title, image: $0.file,
+                                       createdAt: $0.createdAt, spaceSelectors: $0.spaceSelectors) }, nil)
         }
         let query = [String(item.title.prefix(100)), item.user_note, item.body, item.reader_article?.text]
             .compactMap { $0 }.map { $0.prefix(512) }.joined(separator: " ")
@@ -147,7 +226,17 @@ enum SimilarCaptureSearch {
         let result = try await SemanticTextSearch.shared.search(
             query: String(query.prefix(512)), vault: vault, threshold: threshold, excluding: item.id)
         guard result.notice == nil else { return ([], "A local text comparison is unavailable for this capture.") }
-        return (result.results.map { Match(id: $0.id, title: $0.title, image: nil, createdAt: $0.createdAt) }, nil)
+        let matches = result.results.map { Match(id: $0.id, title: $0.title, image: nil, createdAt: $0.createdAt) }
+        guard includeSpaceMembership, !matches.isEmpty else { return (matches, nil) }
+        let data = try await VaultRPC.call("list", ["related_ids": matches.map(\.id), "limit": matches.count], vault: vault)
+        let captures = try JSONDecoder().decode([Capture].self, from: data)
+        let byID = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, $0) })
+        return (matches.compactMap { match in
+            guard let capture = byID[match.id] else { return nil }
+            var result = match
+            result.spaceSelectors = capture.space_ids ?? capture.spaces
+            return result
+        }, nil)
     }
 }
 

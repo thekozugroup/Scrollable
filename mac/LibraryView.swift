@@ -131,10 +131,11 @@ struct LibraryView: View {
     @State private var inspectorVisible: Bool
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
-    @State private var selectRelatedResults = false
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
+    @AppStorage("libraryInspectorWidth") private var inspectorWidth = 250.0
     @State private var dragStart: Double?
+    @State private var inspectorDragStart: Double?
     @State private var createPicker = false
     @State private var editor: CaptureDraft?
     @State private var reader: Capture?
@@ -279,16 +280,25 @@ struct LibraryView: View {
     }
 
     private var librarySurface: Color {
-        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.96)
+        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 247.0 / 255)
     }
 
     private var sidebarSurface: Color {
-        colorScheme == .dark ? Color(nsColor: .underPageBackgroundColor) : Color(white: 0.93)
+        colorScheme == .dark ? Color(nsColor: .underPageBackgroundColor) : Color(white: 238.0 / 255)
+    }
+
+    private static let workspaceIcon = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { bounds in
+        NSApp.applicationIconImage.draw(in: bounds)
+        return true
     }
 
     private var displayedSidebarWidth: Double {
         // The previous width cap saved 320 points. Bring that legacy width back to the default.
         sidebarWidth == 320 ? 220 : min(280, max(180, sidebarWidth))
+    }
+
+    private func displayedInspectorWidth(in availableWidth: CGFloat) -> Double {
+        min(max(180, availableWidth - 335), min(440, max(180, inspectorWidth)))
     }
 
     var body: some View {
@@ -336,6 +346,7 @@ struct LibraryView: View {
                     }
                     .accessibilityLabel("Resize sidebar")
                     .accessibilityValue("\(Int(displayedSidebarWidth)) points")
+                    .accessibilityAction(named: Text("Reset sidebar width")) { sidebarWidth = 220 }
                     .accessibilityAdjustableAction { direction in
                         sidebarWidth = min(280, max(180, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
                     }
@@ -383,6 +394,7 @@ struct LibraryView: View {
                 .background(librarySurface)
             } else {
             GeometryReader { geometry in
+            HStack(spacing: 0) {
             HSplitView {
                 VStack(spacing: 0) {
                     header
@@ -436,17 +448,12 @@ struct LibraryView: View {
                     }
                     .frame(minWidth: 320, idealWidth: min(640, geometry.size.width - 330))
                     .ignoresSafeArea(.container, edges: .top)
-                } else if !isInbox, inspectorVisible, directory == nil, selected != nil || selectedIDs.isEmpty {
-                    Group {
-                        if let selected {
-                            inspector(selected)
-                        } else if selectedIDs.isEmpty {
-                            libraryOverview
-                        }
-                    }
-                    .frame(minWidth: 235, idealWidth: selected == nil ? 250 : 290, maxWidth: 440)
-                    .ignoresSafeArea(.container, edges: .top)
                 }
+            }
+            if openStack == nil, !opensBesideLibrary, !isInbox, inspectorVisible,
+               directory == nil, selected != nil || selectedIDs.isEmpty {
+                inspectorPane(width: displayedInspectorWidth(in: geometry.size.width))
+            }
             }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -694,14 +701,6 @@ struct LibraryView: View {
         }
         .onChange(of: model.activeTags) { _, _ in resetCaptureSelection() }
         .onChange(of: model.loading) { _, loading in
-            if !loading && selectRelatedResults {
-                selectRelatedResults = false
-                let ids = visibleCaptures.map(\.id)
-                selectOnly(ids.first)
-                selectedIDs = Set(ids)
-                stackSelectionOrder = ids
-                resultsFocused = true
-            }
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
             selectOnly(first.id)
             resultsFocused = true
@@ -748,11 +747,11 @@ struct LibraryView: View {
 
     private var sidebar: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                destination("Library", icon: "square.stack", active: smartSpaceID == nil && directory == nil && model.scope == "all" && model.space == nil && model.activeTags.isEmpty, count: model.scopeCounts["all"]) { navigate("all") }
-                destination("Inbox", icon: "tray", active: smartSpaceID == nil && isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
+            VStack(alignment: .leading, spacing: 2) {
+                destination("Library", icon: "tray.full", active: smartSpaceID == nil && directory == nil && model.scope == "all" && model.space == nil && model.activeTags.isEmpty, count: model.scopeCounts["all"]) { navigate("all") }
+                destination("Inbox", icon: "tray.fill", active: smartSpaceID == nil && isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
                 destination("Starred", icon: "bookmark.fill", active: smartSpaceID == nil && model.scope == "favorites", count: model.scopeCounts["favorites"]) { navigate("favorites") }
-                destination("Tags", icon: "tag.fill", active: showingTagBrowser || (smartSpaceID == nil && !model.activeTags.isEmpty)) {
+                destination("Tags", icon: "tag.fill", active: showingTagBrowser || !model.activeTags.isEmpty, count: model.tags.count) {
                     showingTagBrowser.toggle()
                 }
                 .popover(isPresented: $showingTagBrowser, arrowEdge: .trailing) { tagBrowser }
@@ -770,17 +769,20 @@ struct LibraryView: View {
                     }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Add Space or Area")
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
-                .padding(.top, 18)
+                .frame(height: 30)
+                .padding(.top, 9)
+                .padding(.bottom, 4)
                 if model.spaces.isEmpty && model.smartSpaces.isEmpty && model.areas.isEmpty {
                     VStack(spacing: 10) {
                         Text("No spaces yet").foregroundStyle(.secondary)
-                        Button { editName(.space) } label: { Label("New Space", systemImage: "plus") }
+                        Button { editName(.space) } label: { Label("New space", systemImage: "plus") }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
                     }
@@ -834,11 +836,13 @@ struct LibraryView: View {
                 }
 
             }
-            .padding(10)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
+            HStack {
                 Menu {
                     Button("Show Library Folder") {
                         NSWorkspace.shared.activateFileViewerSelecting([model.vault])
@@ -847,34 +851,52 @@ struct LibraryView: View {
                     Divider()
                     Button("Import Files…", action: model.importFiles)
                 } label: {
-                    Label(model.vault.lastPathComponent, systemImage: "externaldrive")
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(nsImage: Self.workspaceIcon)
+                            .accessibilityHidden(true)
+                        Text(model.vault.lastPathComponent == "Library" ? "Scrollable" : model.vault.lastPathComponent)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: 14))
                 }
                 .menuStyle(.borderlessButton)
-                .padding(10)
+                .menuIndicator(.hidden)
+                .fixedSize(horizontal: true, vertical: false)
                 .help("Workspace")
-
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .background(sidebarSurface)
         }
     }
 
     private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, iconColor: Color? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Label {
-                    Text(name).lineLimit(1)
-                } icon: {
-                    Image(systemName: icon).foregroundStyle(iconColor ?? (active ? Color.primary : Color.secondary))
-                }
+        let selectedFill = colorScheme == .dark ? Color.primary.opacity(0.14) : Color(white: 214.0 / 255)
+        let mutedIcon = colorScheme == .dark ? Color.secondary : Color(white: 119.0 / 255)
+        let idleLabel = colorScheme == .dark ? Color.secondary : Color(white: 99.0 / 255)
+        return Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .foregroundStyle(iconColor ?? (active ? Color.primary : mutedIcon))
+                    .frame(width: 19)
+                    .accessibilityHidden(true)
+                Text(name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(active ? Color.primary : idleLabel)
+                    .lineLimit(1)
                 Spacer(minLength: 2)
                 if let count, count > 0 {
-                    Text(count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(count.formatted()).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-                .padding(.horizontal, 8)
-                .foregroundStyle(active ? .primary : .secondary)
-                .padding(.vertical, 9)
-                .background(active ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.leading, 9)
+            .padding(.trailing, 13)
+            .frame(height: 36)
+            .background(active ? selectedFill : .clear, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -884,7 +906,7 @@ struct LibraryView: View {
         let id = appearance.id
         let space = appearance.selector
         let library = model.spaceDragLibrary
-        let row = destination(model.spaceMenuLabel(appearance), icon: appearance.icon ?? "folder", active: model.space == space, count: appearance.count, iconColor: spaceTint(appearance.color)) { navigate("all", space: space) }
+        let row = destination(model.spaceMenuLabel(appearance), icon: appearance.icon ?? "folder.fill", active: model.space == space, count: appearance.count, iconColor: spaceTint(appearance.color)) { navigate("all", space: space) }
             .contextMenu {
                 Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
@@ -966,7 +988,7 @@ struct LibraryView: View {
         case "green": return .green
         case "blue": return .blue
         case "purple": return .purple
-        default: return .secondary
+        default: return .blue
         }
     }
 
@@ -1181,7 +1203,7 @@ struct LibraryView: View {
     }
 
     private func smartSpaceRow(_ view: SmartSpace) -> some View {
-        destination(view.name, icon: "line.3.horizontal.decrease.circle", active: smartSpaceID == view.id,
+        destination(view.name, icon: "line.3.horizontal.decrease.circle.fill", active: smartSpaceID == view.id,
                     iconColor: view.sidebar_color.flatMap { CaptureSwatch(hex: $0)?.color }) {
             navigate("all", smartSpaceID: view.id, saved: view)
         }
@@ -1854,7 +1876,6 @@ struct LibraryView: View {
 
     private func clearRelatedResults() {
         model.relatedCaptureFilter = nil
-        selectRelatedResults = false
     }
 
     private func resetCaptureSelection() {
@@ -1863,13 +1884,12 @@ struct LibraryView: View {
         if model.incomingReceipt == nil { selectOnly(nil) }
     }
 
-    private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode, select: Bool) {
+    private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode) {
         navigate("all")
         closeSearch()
         clearCaptureFilters()
         model.relatedCaptureFilter = .init(id: item.id, mode: mode)
         model.sort = .relevance
-        selectRelatedResults = select
     }
 
     private func statusToggle(_ filter: CaptureStatusFilter) -> some View {
@@ -2026,55 +2046,71 @@ struct LibraryView: View {
 
     private var displayOptions: some View {
         let currentLayout = layout.wrappedValue
-        return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Layout").font(.headline).accessibilityAddTraits(.isHeader)
-                Picker("Layout", selection: layout) {
-                    ForEach(LibraryLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel("Layout")
-                Button("Use this layout everywhere") {
+        return VStack(spacing: 0) {
+            HStack {
+                Text("Layout").foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Use everywhere") {
                     defaultLayout = currentLayout.rawValue
                     savedLayouts = Data()
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
             }
-            VStack(alignment: .leading, spacing: 6) {
+            .padding(.horizontal, 20)
+            .frame(height: 46)
+            Divider()
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                ForEach(LibraryLayout.allCases, id: \.self) { choice in
+                    Button {
+                        layout.wrappedValue = choice
+                    } label: {
+                        LibraryLayoutTile(layout: choice, selected: currentLayout == choice)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(currentLayout == choice ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 15)
+            Divider()
+            VStack(spacing: 10) {
                 if currentLayout == .list {
                     Picker("List density", selection: $compactList) {
                         Text("Compact").tag(true)
                         Text("Comfortable").tag(false)
                     }.pickerStyle(.segmented)
                 } else {
-                    Text("Size").font(.headline).accessibilityAddTraits(.isHeader)
                     HStack {
+                        Text("Size").accessibilityHidden(true)
+                        Spacer(minLength: 10)
                         Slider(value: tileScale, in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Tile size") }
+                            .labelsHidden()
                             .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
-                        Text("\(Int(tileScale.wrappedValue.rounded()))%")
-                            .monospacedDigit()
-                            .accessibilityHidden(true)
+                        Text("\(Int(tileScale.wrappedValue.rounded()))%").monospacedDigit()
+                            .fixedSize().accessibilityHidden(true)
                     }
                     Toggle("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
                     Toggle("Show file type", isOn: $showFileType)
                 }
-            }
-            .toggleStyle(.checkbox)
-            if currentLayout.usesAdjustableGap {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Gap").font(.headline).accessibilityAddTraits(.isHeader)
+                if currentLayout.usesAdjustableGap {
                     HStack {
+                        Text("Gap").accessibilityHidden(true)
+                        Spacer(minLength: 10)
                         Slider(value: $tileGap, in: LibraryWallGeometry.tileGapRange, step: 2) { Text("Tile spacing") }
+                            .labelsHidden()
+                            .accessibilityValue("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) points")
                         Text("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) pt")
-                            .monospacedDigit()
-                            .accessibilityHidden(true)
+                            .monospacedDigit().fixedSize().accessibilityHidden(true)
                     }
                 }
             }
+            .toggleStyle(.switch)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
-        .padding(16)
-        .frame(width: 330)
+        .font(.system(size: 13))
+        .frame(width: 278)
     }
 
     private var kinds: [String] {
@@ -2227,7 +2263,7 @@ struct LibraryView: View {
             Text(unfilteredLibrary ? "Library is empty" : (!model.query.isEmpty || model.color != nil || model.namedColor != nil) ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
                 .font(.system(size: 16, weight: .semibold))
             if starred {
-                Text("Star a capture to keep it here.").foregroundStyle(.secondary)
+                Text("Star a capture to keep it one click away.").foregroundStyle(.secondary)
             }
             if unfilteredLibrary {
                 Button(action: { createPicker = true }) {
@@ -2444,7 +2480,7 @@ struct LibraryView: View {
             }
             .disabled(bulkBusy)
         }
-        Button("Send to Agent…") { sendToAgent(selectionIDsForCopy) }
+        Button("Send to Agent…") { sendToAgent(ids) }
     }
 
     @ViewBuilder
@@ -3302,6 +3338,34 @@ struct LibraryView: View {
         .accessibilityHidden(true)
     }
 
+    @ViewBuilder
+    private func inspectorPane(width: Double) -> some View {
+        Color(nsColor: .separatorColor)
+            .frame(width: 1 / displayScale)
+            .overlay {
+                Color.clear.frame(width: 8).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
+                        .onChanged { value in
+                            if inspectorDragStart == nil { inspectorDragStart = width }
+                            inspectorWidth = min(440, max(180, (inspectorDragStart ?? width) - value.translation.width))
+                        }
+                        .onEnded { _ in inspectorDragStart = nil })
+            }
+            .zIndex(1)
+            .accessibilityLabel("Resize inspector")
+            .accessibilityValue("\(Int(width)) points")
+            .accessibilityAdjustableAction { direction in
+                let change = direction == .increment ? 10.0 : -10.0
+                inspectorWidth = min(440, max(180, width + change))
+            }
+        Group {
+            if let selected { inspector(selected) }
+            else { libraryOverview }
+        }
+        .frame(width: width)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
     private func inspector(_ item: Capture) -> some View {
         let showsSimilar = showSimilarInspector && similarInspectorSelected
         return VStack(alignment: .leading, spacing: 0) {
@@ -3329,11 +3393,14 @@ struct LibraryView: View {
             if showsSimilar {
                 SimilarCaptureInspector(
                     item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
+                    libraryRevision: model.generation,
+                    space: model.space, spaceName: model.space.map(model.spaceLabel),
                     openCapture: { id in
                         if model.items.contains(where: { $0.id == id }) { selectOnly(id) }
                         model.incomingID = id
                     },
-                    showInLibrary: { mode, select in showRelatedResults(from: item, mode: mode, select: select) }
+                    showInLibrary: { mode in showRelatedResults(from: item, mode: mode) },
+                    selectionActions: { ids in AnyView(bulkActions(ids)) }
                 )
                 .id(model.vault.appendingPathComponent(item.id))
             } else {
