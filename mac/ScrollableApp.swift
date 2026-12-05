@@ -6,6 +6,7 @@ import SwiftUI
 struct ScrollableApp: App {
     @StateObject private var model = LibraryModel()
     @AppStorage("finishedWelcome") private var finishedWelcome = false
+    @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @AppStorage("appearanceMode") private var appearance = "system"
@@ -35,9 +36,12 @@ struct ScrollableApp: App {
                         .frame(minWidth: 760, minHeight: 500)
                         .onAppear { model.refresh() }
                 } else {
-                    WelcomeView(model: model, openCapture: { globalCapture?.show() }) { finishedWelcome = true }
+                    WelcomeView(model: model, startAtCapture: startedWelcome,
+                                openCapture: { globalCapture?.show() },
+                                startTutorial: { startedWelcome = true }) { finishedWelcome = true }
                         .frame(width: 820, height: 548)
                         .ignoresSafeArea(.container, edges: .top)
+                        .background(OnboardingLibraryBackdrop(showing: startedWelcome, model: model))
                 }
             }
             .environmentObject(model)

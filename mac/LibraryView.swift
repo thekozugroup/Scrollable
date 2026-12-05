@@ -116,8 +116,11 @@ struct LibraryView: View {
     @State private var spaceColor = ""
     @State private var spaceIcon = ""
 
-    init(model: LibraryModel, inspectorVisible: Bool = true) {
+    private let onboardingPreview: Bool
+
+    init(model: LibraryModel, inspectorVisible: Bool = true, onboardingPreview: Bool = false) {
         self.model = model
+        self.onboardingPreview = onboardingPreview
         _inspectorVisible = State(initialValue: inspectorVisible)
     }
 
@@ -521,11 +524,13 @@ struct LibraryView: View {
             Text("Delete the saved view “\(view.name)”? Its captures stay in the library.")
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { notification in
+            guard !onboardingPreview else { return }
             if let fields = notification.object as? [String: String] {
                 newCapture(prefill: fields)
             } else if editor == nil { createPicker = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableSearch"))) { _ in
+            guard !onboardingPreview else { return }
             showingSearch = true
             searchFocused = true
         }
@@ -536,7 +541,7 @@ struct LibraryView: View {
         }
         .onAppear { reviewIncomingCapture() }
         .onChange(of: model.incomingID, initial: true) { _, id in
-            guard let id else { return }
+            guard !onboardingPreview, let id else { return }
             let vault = model.vault
             Task {
                 do {
@@ -551,7 +556,7 @@ struct LibraryView: View {
             }
         }
         .onChange(of: model.incomingReceipt, initial: true) { _, receipt in
-            guard let receipt, model.spaceDragLibrary == receipt.library else { return }
+            guard !onboardingPreview, let receipt, model.spaceDragLibrary == receipt.library else { return }
             if let space = receipt.space {
                 navigate("all", space: space)
             } else {
@@ -583,9 +588,9 @@ struct LibraryView: View {
                 model.incomingReceipt = nil
             }
         }
-        .task(id: model.vault) { await loadStacks() }
+        .task(id: model.vault) { if !onboardingPreview { await loadStacks() } }
         .task(id: model.stackChanges) {
-            if model.stackChanges > 0 { await loadStacks() }
+            if !onboardingPreview && model.stackChanges > 0 { await loadStacks() }
         }
         .onChange(of: model.captureFilter) { _, _ in
             if model.incomingReceipt == nil { selectOnly(nil) }
@@ -604,6 +609,7 @@ struct LibraryView: View {
             resultsFocused = true
         }
         .onChange(of: model.vault) { _, _ in
+            guard !onboardingPreview else { return }
             clearTextCriteria()
             closeSearch()
             clearRelatedResults()
@@ -3163,7 +3169,7 @@ struct LibraryView: View {
     }
 
     private func reviewIncomingCapture() {
-        guard editor == nil else { return }
+        guard !onboardingPreview, editor == nil else { return }
         if let fields = model.incomingDraft {
             newCapture(prefill: fields)
             model.incomingDraft = nil

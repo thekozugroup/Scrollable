@@ -6,6 +6,7 @@ import SwiftUI
 struct WelcomeView: View {
     @ObservedObject var model: LibraryModel
     let openCapture: () -> Void
+    let startTutorial: () -> Void
     let onComplete: () -> Void
 
     private enum Step: Int, CaseIterable {
@@ -54,9 +55,12 @@ struct WelcomeView: View {
 
     @State private var step: Step
 
-    init(model: LibraryModel, startAtFinish: Bool = false, startAtCapture: Bool = false, openCapture: @escaping () -> Void = {}, onComplete: @escaping () -> Void) {
+    init(model: LibraryModel, startAtFinish: Bool = false, startAtCapture: Bool = false,
+         openCapture: @escaping () -> Void = {}, startTutorial: @escaping () -> Void = {},
+         onComplete: @escaping () -> Void) {
         self.model = model
         self.openCapture = openCapture
+        self.startTutorial = startTutorial
         self.onComplete = onComplete
         _step = State(initialValue: startAtFinish ? .finish : (startAtCapture ? .capture : .welcome))
     }
@@ -174,7 +178,10 @@ struct WelcomeView: View {
             switch step {
             case .welcome:
                 action("Skip to library", primary: false, perform: openLibrary)
-                action("Get started", primary: true) { step = .capture }
+                action("Get started", primary: true) {
+                    step = .capture
+                    startTutorial()
+                }
                     .keyboardShortcut(.defaultAction)
             case .capture:
                 Text("Try one now. It becomes your first capture.")

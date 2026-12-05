@@ -35,6 +35,21 @@ enum CaptureTutorialFixture {
         let acknowledged = try await recognizedText()
         precondition(acknowledged.localizedCaseInsensitiveContains("Shortcut received"), acknowledged)
         precondition(!panel.isVisible && !panel.isKeyWindow)
-        print("Capture tutorial rendered shortcut acknowledgment without a foreground window.")
+
+        let anchor = OnboardingLibraryBackdrop.Anchor()
+        host.addSubview(anchor)
+        precondition(anchor.backdrop == nil)
+        anchor.model = model
+        anchor.updateBackdrop()
+        guard let library = anchor.backdrop else { preconditionFailure("The tutorial should open a Library backdrop") }
+        precondition(library.parent === panel && panel.childWindows?.count == 1)
+        precondition(!library.canBecomeKey && library.ignoresMouseEvents)
+        precondition(library.frame.width >= panel.frame.width && library.frame.height >= panel.frame.height)
+        anchor.updateBackdrop()
+        precondition(anchor.backdrop === library && panel.childWindows?.count == 1)
+        OnboardingLibraryBackdrop.dismantleNSView(anchor, coordinator: ())
+        precondition(anchor.backdrop == nil && library.parent == nil)
+        precondition(!library.isVisible && (panel.childWindows?.isEmpty ?? true))
+        print("Capture tutorial rendered its shortcut acknowledgment and managed one Library backdrop.")
     }
 }

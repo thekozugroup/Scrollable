@@ -32,6 +32,8 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 
 The finish and skip actions use the same store check. Scrollable switches to the vault and calls `onComplete` after the check succeeds. If it fails, the finish screen shows the error and offers retry or a folder change. The app owns window presentation and completion state.
 
+**Get started** opens the capture tutorial with a separate Library window behind it. The tutorial keeps focus. The backdrop does not process pending captures, share drafts, or reader links. Completing or skipping setup removes the backdrop and opens the interactive Library after the vault check.
+
 Launch at login reads the main app's macOS login-item status. Enabling it requests registration only when the user changes the switch; disabling it unregisters the item. If macOS requires approval, the control offers Login Items settings and refreshes when the app becomes active. Errors remain visible with Retry. The synthetic fixture exercises these transitions without registering a real login item; actual system approval remains a manual check. Apple documents the [service status](https://developer.apple.com/documentation/servicemanagement/smappservice/status-swift.enum) and [main-app registration](https://developer.apple.com/documentation/servicemanagement/smappservice/register()).
 
 ## Manual checks
