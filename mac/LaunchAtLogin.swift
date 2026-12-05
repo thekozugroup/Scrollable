@@ -58,11 +58,25 @@ final class LaunchAtLoginModel: ObservableObject {
 }
 
 struct LaunchAtLoginControl: View {
+    var onboarding = false
     @StateObject private var model = LaunchAtLoginModel()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Launch at login", isOn: Binding(get: { model.requested }, set: model.setEnabled))
+            if onboarding {
+                Toggle(isOn: loginEnabled) {
+                    Text("Launch at login").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 40)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary) }
+            } else {
+                Toggle("Launch at login", isOn: loginEnabled)
+            }
             if model.status == .requiresApproval {
                 Text("Allow Scrollable in Login Items to finish enabling this setting.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -81,5 +95,9 @@ struct LaunchAtLoginControl: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()
         }
+    }
+
+    private var loginEnabled: Binding<Bool> {
+        Binding(get: { model.requested }, set: model.setEnabled)
     }
 }

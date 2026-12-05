@@ -30,24 +30,34 @@ enum CaptureTutorialFixture {
         panel.contentView = host
         defer { panel.contentView = nil }
         host.frame = bounds
-        func recognizedText() async throws -> String {
-            host.layoutSubtreeIfNeeded()
-            let bitmap = host.bitmapImageRepForCachingDisplay(in: bounds)!
-            host.cacheDisplay(in: bounds, to: bitmap)
+        func recognizedText(in view: NSView, output: String? = nil) throws -> String {
+            view.layoutSubtreeIfNeeded()
+            let bitmap = view.bitmapImageRepForCachingDisplay(in: bounds)!
+            view.cacheDisplay(in: bounds, to: bitmap)
             let png = bitmap.representation(using: .png, properties: [:])!
+            if let output { try png.write(to: URL(fileURLWithPath: output)) }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             try VNImageRequestHandler(data: png).perform([request])
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
         }
-        let text = try await recognizedText()
+        if let output = CommandLine.arguments.dropFirst(3).first {
+            let welcome = NSHostingView(rootView: WelcomeView(model: model) {}
+                .environment(\.colorScheme, .light))
+            panel.contentView = welcome
+            welcome.frame = bounds
+            let welcomeText = try recognizedText(in: welcome, output: output)
+            precondition(welcomeText.contains("Get started") && welcomeText.contains("Setup takes about a minute"), welcomeText)
+            panel.contentView = host
+        }
+        let text = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(2).first)
         precondition(text.localizedCaseInsensitiveContains("Shortcut"), text)
         precondition(text.localizedCaseInsensitiveContains("Try it"), text)
         precondition(text.localizedCaseInsensitiveContains("Capture from anywhere"), text)
         precondition(!text.localizedCaseInsensitiveContains("Shortcut received"), text)
         NotificationCenter.default.post(name: .init("ScrollableGlobalCapture"), object: nil)
         try await Task.sleep(for: .milliseconds(40))
-        let acknowledged = try await recognizedText()
+        let acknowledged = try recognizedText(in: host)
         precondition(acknowledged.localizedCaseInsensitiveContains("Shortcut received"), acknowledged)
         precondition(!panel.isVisible && !panel.isKeyWindow)
 
@@ -56,34 +66,29 @@ enum CaptureTutorialFixture {
                                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
         precondition(host.performKeyEquivalent(with: key), "Return should enter the permission page")
         try await Task.sleep(for: .milliseconds(40))
-        let denied = try await recognizedText()
+        let denied = try recognizedText(in: host)
         precondition(denied.contains("Set up screen capture") && denied.contains("Continue without access"), denied)
         precondition(preflights == 1 && announcements.isEmpty)
 
         granted = true
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         try await Task.sleep(for: .milliseconds(40))
-        let allowed = try await recognizedText()
+        let allowed = try recognizedText(in: host, output: CommandLine.arguments.dropFirst().first)
         precondition(allowed.contains("Screen capture is on") && allowed.contains("ready to save screenshots"), allowed)
         precondition(!allowed.contains("Request screen access") && !allowed.contains("Continue without access"), allowed)
         precondition(announcements == ["Screen recording allowed"])
-        if CommandLine.arguments.count == 2 {
-            let bitmap = host.bitmapImageRepForCachingDisplay(in: bounds)!
-            host.cacheDisplay(in: bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
-        }
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         try await Task.sleep(for: .milliseconds(30))
         precondition(announcements == ["Screen recording allowed"])
         granted = false
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         try await Task.sleep(for: .milliseconds(40))
-        let revoked = try await recognizedText()
+        let revoked = try recognizedText(in: host)
         precondition(revoked.contains("Continue without access"), revoked)
         precondition(announcements == ["Screen recording allowed", "Screen recording access is off"])
         precondition(host.performKeyEquivalent(with: key), "Return should continue without permission")
         try await Task.sleep(for: .milliseconds(40))
-        let ai = try await recognizedText()
+        let ai = try recognizedText(in: host).replacingOccurrences(of: " Al ", with: " AI ")
         precondition(ai.contains("Connect AI"), ai)
         let lastPreflight = preflights
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)

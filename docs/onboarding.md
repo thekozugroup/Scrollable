@@ -23,8 +23,8 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 
 | Step | What you can do |
 | --- | --- |
-| Welcome | The window shows Scrollable's app icon. Start guided setup or use **Skip to library** to open the current default vault. |
-| Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Launch at login** is optional and can also be changed in Settings → General. |
+| Welcome | The window shows Scrollable's app icon over a moving masonry preview. **Get started** opens guided setup. The illustration respects Reduce Motion. |
+| Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Skip** opens the default vault. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
 | Connect AI | Use the provider connection controls from Settings or skip AI setup. Connect tests the model with a short prompt and saves the key in macOS Keychain after verification. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
@@ -44,7 +44,7 @@ Launch at login reads the main app's macOS login-item status. Enabling it reques
 - Open the AI page and verify that its settings match the Library Assistant preferences. Continue with the Assistant disabled.
 - Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.
 - Try a folder the store cannot open. Verify the error remains visible and use **Change folder** to recover.
-- On a fresh setup, use **Skip to library** and verify that it opens the default vault.
+- On a fresh setup, choose **Get started**, then **Skip**. Verify that it opens the default vault.
 
 ## Packaged verification
 
@@ -98,3 +98,9 @@ The finish action was 0.1 points right and 0.9 points above the action in the pr
 ### Preview 137 library selection during validation
 
 The finish action remained 0.1 points right and 0.9 points above the preserved reference action. The native fixture switched the active library while an older open request was validating its folder. The active and saved library path kept the newer selection, and the older request left setup open. A request already stale at entry skipped validation. Regular-file rejection, valid-folder completion, and the pending receipt checks also passed.
+
+### Preview 174 Welcome and Capture tutorial
+
+Compared the production light appearance renders at 820 × 580 points with the preserved Build 144 Welcome and first Capture tutorial. The primary pills began at y = 514 points in both apps. Thresholded bounds differed by at most two points in size. The Welcome preview uses a moving grayscale wall with the Scrollable mark. The tutorial centers the shortcut card, reveals the neighboring lesson, and uses a native login-item switch.
+
+The native fixture rendered both pages, acknowledged a simulated shortcut, verified one Library backdrop, and advanced through simulated screen permission changes into AI setup. The reference shows six lesson dots. Scrollable exposes seven lesson pages. The unsigned fixture reports its unavailable login-item status. Live reference onboarding and dark appearance remain open.

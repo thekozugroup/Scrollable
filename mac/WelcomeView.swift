@@ -103,16 +103,24 @@ struct WelcomeView: View {
     @State private var selectedVault: URL?
     @State private var opening = false
     @State private var error: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     private var vault: URL { selectedVault ?? model.vault }
+    private var previewSurface: Color {
+        colorScheme == .dark ? Color(nsColor: .underPageBackgroundColor) : Color(white: 237.0 / 255)
+    }
+    private var railSurface: Color {
+        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 246.0 / 255)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                Color(nsColor: .underPageBackgroundColor)
+                previewSurface
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, step == .welcome ? 0 : (step == .finish ? 62 : 36))
+                    .padding(.bottom, step == .welcome || step == .capture ? 0 : (step == .finish ? 62 : 36))
                 if step != .welcome && step != .finish && step != .capture {
                     HStack(spacing: 6) {
                         ForEach(Step.allCases, id: \.self) { page in
@@ -139,8 +147,9 @@ struct WelcomeView: View {
                                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
                         } else {
                             Image(systemName: icon)
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(Color.accentColor)
+                                .font(.system(size: step == .capture ? 22 : 26, weight: .medium))
+                                .foregroundStyle(step == .capture ? Color.secondary : Color.accentColor)
+                                .frame(height: step == .capture ? 32 : nil)
                         }
                     }
                     .accessibilityHidden(true)
@@ -153,10 +162,10 @@ struct WelcomeView: View {
             .font(.system(size: 14))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 28)
-            .padding(.top, 52)
+            .padding(.top, step == .welcome ? 48 : 52)
             .padding(.bottom, step == .finish ? 68 : 28)
             .frame(width: 291)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(railSurface)
         }
         .frame(width: 820)
         .disabled(opening)
@@ -173,8 +182,8 @@ struct WelcomeView: View {
         switch step {
         case .welcome:
             Text("Welcome to")
-            heading("Scrollable", size: 23).padding(.top, 4)
-            detail("Save notes, links, and files in a library on your Mac.")
+            heading("Scrollable", size: 22).padding(.top, 5)
+            detail("Save what inspires you. Scrollable brings it back when it matters.")
         case .capture:
             heading("Capture from anywhere", size: 19)
             detail("Pick whatever's handy. It all lands in your Inbox.")
@@ -220,7 +229,10 @@ struct WelcomeView: View {
             }
             switch step {
             case .welcome:
-                action("Skip to library", primary: false, perform: openLibrary)
+                Text("Setup takes about a minute.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 7)
                 action("Get started", primary: true) {
                     step = .capture
                     startTutorial()
@@ -230,8 +242,8 @@ struct WelcomeView: View {
                 Text("Try one now. It becomes your first capture.")
                     .font(.system(size: 12))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                LaunchAtLoginControl()
-                action("Skip to library", primary: false, perform: openLibrary)
+                LaunchAtLoginControl(onboarding: true)
+                action("Skip", primary: false, perform: openLibrary)
                 action("Next", primary: true) {
                     screenCaptureAllowed = screenAccess.preflight()
                     step = .screenCapture
@@ -363,27 +375,25 @@ struct WelcomeView: View {
 
     private var captureTutorial: some View {
         let neighbors = lesson.adjacent
-        return ZStack(alignment: .bottom) {
-            HStack(spacing: 28) {
-                lessonCard(lesson, interactive: true)
-                if let next = neighbors.next {
-                    lessonCard(next, interactive: false)
-                        .opacity(0.45)
-                        .accessibilityHidden(true)
-                        .onTapGesture { showLesson(next) }
-                }
+        return ZStack {
+            lessonCard(lesson, interactive: true)
+            if let next = neighbors.next {
+                lessonCard(next, interactive: false)
+                    .scaleEffect(0.92)
+                    .offset(x: 305)
+                    .opacity(0.45)
+                    .accessibilityHidden(true)
+                    .onTapGesture { showLesson(next) }
             }
-            .fixedSize()
-            .frame(width: 529, alignment: .leading)
-            .offset(x: 120)
-            .frame(width: 529, height: 450)
-            .clipped()
-            HStack(spacing: 2) {
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 0) {
                 ForEach(CaptureLesson.allCases, id: \.self) { option in
                     Button { showLesson(option) } label: {
                         Circle().fill(option == lesson ? Color.primary : Color.secondary.opacity(0.45))
-                            .frame(width: 6, height: 6)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 4, height: 4)
+                            .frame(width: 12, height: 25)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -402,10 +412,10 @@ struct WelcomeView: View {
                     .accessibilityAddTraits(option == lesson ? .isSelected : [])
                 }
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, 16)
             .onAppear { focusedLesson = lesson }
         }
-        .frame(width: 529, height: 500)
+        .clipped()
     }
 
     private func showLesson(_ next: CaptureLesson) {
@@ -417,13 +427,16 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if option == .shortcut {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         ForEach(["⇧", "⌘", "C"], id: \.self) { key in
-                            Text(key).font(.system(size: 22, weight: .semibold))
+                            Text(key).font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.primary : Color(white: 0.14))
                                 .frame(width: 56, height: 56)
                                 .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.15), lineWidth: 0.5) }
                         }
                     }
+                    .offset(y: 20)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Shift-Command-C")
                 } else {
@@ -433,7 +446,7 @@ struct WelcomeView: View {
             }
             .frame(maxWidth: .infinity).frame(height: 167)
             .foregroundStyle(Color.accentColor)
-            .background(Color.primary.opacity(0.06))
+            .background(Color.primary.opacity(0.10))
             VStack(alignment: .leading, spacing: 6) {
                 Text(option.rawValue).font(.headline)
                 Text(option.instructions).font(.system(size: 13)).foregroundStyle(.secondary)
@@ -444,7 +457,7 @@ struct WelcomeView: View {
                 }
                 Spacer(minLength: 4)
                 if option == .shortcut {
-                    action("Try it", primary: true, perform: openCapture)
+                    action("Try it", primary: true, height: 32, perform: openCapture)
                         .disabled(!interactive)
                 }
             }
@@ -458,15 +471,36 @@ struct WelcomeView: View {
     }
 
     private var illustration: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 42)
-                .fill(Color.indigo.opacity(0.10))
-                .frame(width: 264, height: 264)
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
+            Canvas { context, size in
+                let starts: [Double] = [-35, -70, -84, -50]
+                let heights: [[Double]] = [[172, 170, 130, 175], [170, 130, 210, 170],
+                                           [140, 200, 150, 170], [190, 150, 180, 150]]
+                let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                for (column, rows) in heights.enumerated() {
+                    let drift = sin(time * 0.23 + Double(column)) * 12
+                    var top = starts[column] + drift
+                    for (row, height) in rows.enumerated() {
+                        let x = (size.width - 708) / 2 + Double(column) * 180
+                        let tile = Path(roundedRect: CGRect(x: x, y: top, width: 168, height: height), cornerRadius: 12)
+                        let bright = (column + row).isMultiple(of: 2)
+                        let fill = colorScheme == .dark
+                            ? Color.white.opacity(bright ? 0.04 : 0.10)
+                            : Color(white: bright ? 223.0 / 255 : 244.0 / 255)
+                        context.fill(tile, with: .color(fill))
+                        context.stroke(tile, with: .color(.primary.opacity(0.12)), lineWidth: 0.5)
+                        top += height + 12
+                    }
+                }
+            }
+        }
+        .overlay {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 168, height: 168)
+                .frame(width: 84, height: 84)
         }
+        .clipped()
     }
 
     private func heading(_ title: String, size: CGFloat) -> some View {
@@ -476,15 +510,15 @@ struct WelcomeView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func action(_ title: String, primary: Bool, perform: @escaping () -> Void) -> some View {
+    private func action(_ title: String, primary: Bool, height: CGFloat = 38, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(primary ? Color(nsColor: .windowBackgroundColor) : Color.primary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38)
+                .frame(height: height)
                 .background(
-                    primary ? Color.primary : Color(nsColor: .controlBackgroundColor),
+                    primary ? (colorScheme == .dark ? Color.primary : Color(white: 0.17)) : Color(nsColor: .controlBackgroundColor),
                     in: Capsule()
                 )
                 .overlay { Capsule().strokeBorder(.primary.opacity(0.12)) }
