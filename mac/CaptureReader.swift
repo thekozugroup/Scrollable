@@ -115,6 +115,7 @@ private struct CaptureReaderContent: View {
     let peeking: Bool
     @State private var copied = false
     @State private var copiedColor = false
+    @State private var showingVoiceNotes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -199,7 +200,24 @@ private struct CaptureReaderContent: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ReaderMedia(file: file, audioOnly: audioOnly, vault: model.vault,
                                     captureID: item.id, loopMuted: peeking)
-                        if audioOnly {
+                        if kind == "voicenote" {
+                            Picker("Voice Note", selection: $showingVoiceNotes) {
+                                Text("Transcript").tag(false)
+                                Text("Notes").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            if showingVoiceNotes {
+                                CaptureNoteEditor(item: item, model: model)
+                            } else {
+                                ScrollView {
+                                    Text(item.body.isEmpty ? "No transcript was saved." : item.body)
+                                        .foregroundStyle(item.body.isEmpty ? .secondary : .primary)
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                AudioTranscript(item: item, model: model)
+                            }
+                        } else if audioOnly {
                             AudioTranscript(item: item, model: model)
                         }
                     }
