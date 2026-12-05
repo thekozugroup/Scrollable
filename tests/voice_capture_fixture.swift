@@ -97,6 +97,7 @@ struct VoiceCaptureFixture {
         let vault = root.appendingPathComponent("transcription-vault", isDirectory: true)
         let saved = try await VaultRPC.call("save_voice", ["title":"Synthetic voice", "kind":"audio", "file":audio.path], vault: vault)
         let value = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+        precondition(value["kind"] as? String == "voiceNote")
         let id = value["id"] as! String
         let version = value["version"] as! Int
         let managed = URL(fileURLWithPath: value["file"] as! String)
@@ -114,7 +115,7 @@ struct VoiceCaptureFixture {
         try await runner.run(id:id, vault:vault, audio:managed, version:version, transcribe:transcribe, save:save)
         precondition(calls == 1)
         let after = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id":id], vault:vault))
-        precondition(after.body == "Synthetic transcript" && after.file == managed.path)
+        precondition(after.kind == "voiceNote" && after.body == "Synthetic transcript" && after.file == managed.path)
 
         let second = try await VaultRPC.call("save_voice", ["title":"Edited voice", "kind":"audio", "file":audio.path], vault:vault)
         let original = try JSONSerialization.jsonObject(with: second) as! [String:Any]
@@ -229,7 +230,7 @@ struct VoiceCaptureFixture {
         precondition(captures.count == 1 && captures[0].spaces == [space])
         let imported = try Data(contentsOf: URL(fileURLWithPath: captures[0].file!))
         precondition(imported == original)
-        precondition(captures[0].kind == "audio")
+        precondition(captures[0].kind == "voiceNote")
         let reopened = try AVAudioFile(forReading: URL(fileURLWithPath: captures[0].file!))
         precondition(reopened.length == 800 && reopened.processingFormat.sampleRate == 8_000)
         let empty = try await VaultRPC.call("count", [:], vault: other)

@@ -848,7 +848,7 @@ final class LibraryModel: ObservableObject {
                 do {
                     let data = try await VaultRPC.call("read", ["id": id], vault: target)
                     let item = try JSONDecoder().decode(Capture.self, from: data)
-                    if !item.trashed && (item.kind != "audio" || !item.body.isEmpty) {
+                    if !item.trashed && (!["audio", "voiceNote"].contains(item.kind) || !item.body.isEmpty) {
                         let state = try await CaptureAIReviewState.read(item, vault: target)
                         if state.same_source && state.review == nil && isCurrent() {
                             let known = try await VaultRPC.call("spaces", [:], vault: target)

@@ -190,15 +190,16 @@ private struct CaptureReaderContent: View {
             } else {
                 savedText(emptyMessage: "Image unavailable.")
             }
-        case "audio", "video":
+        case "audio", "voicenote", "video":
+            let audioOnly = kind != "video"
             if let file, FileManager.default.isReadableFile(atPath: file.path) {
-                if peeking && kind == "audio" {
+                if peeking && audioOnly {
                     PeekAudioWaveform(file: file)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        ReaderMedia(file: file, audioOnly: kind == "audio", vault: model.vault,
+                        ReaderMedia(file: file, audioOnly: audioOnly, vault: model.vault,
                                     captureID: item.id, loopMuted: peeking)
-                        if kind == "audio" {
+                        if audioOnly {
                             AudioTranscript(item: item, model: model)
                         }
                     }

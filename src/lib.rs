@@ -579,7 +579,9 @@ impl Store {
                 serde_json::to_value(self.set_capture_date(args)?).map_err(Into::into)
             }
             "save_voice" => {
-                let capture = self.write("save", args, false)?;
+                let mut fields = args.clone();
+                fields.insert("kind".into(), "voiceNote".into());
+                let capture = self.write("save", &fields, false)?;
                 let version = capture.version;
                 let mut value = serde_json::to_value(capture)?;
                 value["version"] = version.into();

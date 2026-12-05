@@ -4297,6 +4297,7 @@ struct LibraryView: View {
         case "link": return "link"
         case "image": return "photo"
         case "audio": return "waveform"
+        case "voiceNote": return "waveform.circle"
         case "video": return "film"
         case "pdf": return "doc.richtext"
         case "note": return "note.text"
