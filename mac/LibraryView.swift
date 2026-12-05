@@ -2775,9 +2775,25 @@ struct LibraryView: View {
 
     private var emptySpace: some View {
         VStack(spacing: 8) {
-            Image(systemName: "tray.full")
-                .font(.system(size: 38, weight: .medium))
+            Path { path in
+                path.move(to: CGPoint(x: 10, y: 3))
+                path.addLine(to: CGPoint(x: 28, y: 3))
+                path.move(to: CGPoint(x: 6, y: 9))
+                path.addLine(to: CGPoint(x: 32, y: 9))
+                path.move(to: CGPoint(x: 3, y: 15))
+                path.addLine(to: CGPoint(x: 35, y: 15))
+                path.addQuadCurve(to: CGPoint(x: 37, y: 18), control: CGPoint(x: 38, y: 15))
+                path.addLine(to: CGPoint(x: 34, y: 30))
+                path.addQuadCurve(to: CGPoint(x: 29, y: 34), control: CGPoint(x: 33, y: 34))
+                path.addLine(to: CGPoint(x: 9, y: 34))
+                path.addQuadCurve(to: CGPoint(x: 4, y: 30), control: CGPoint(x: 5, y: 34))
+                path.addLine(to: CGPoint(x: 1, y: 18))
+                path.addQuadCurve(to: CGPoint(x: 3, y: 15), control: CGPoint(x: 0, y: 15))
+                path.closeSubpath()
+            }
+                .stroke(style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
                 .foregroundStyle(.secondary)
+                .frame(width: 38, height: 36)
                 .padding(.bottom, 8)
                 .accessibilityHidden(true)
             Text("This space is empty").font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary)
@@ -2800,6 +2816,7 @@ struct LibraryView: View {
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)
+        .padding(.bottom, 30)
     }
 
     private var handlesLibraryKeys: Bool {
