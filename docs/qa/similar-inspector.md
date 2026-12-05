@@ -315,3 +315,33 @@ Tested whether a single distance cutoff could reproduce which results appeared f
 | Composition | 18 | 91 | 2 | 1/12 | 0/3 |
 
 These cutoffs do not reproduce reference membership. The production rankers retain their current behavior. The reference still has an observed empty-results case that Scrollable's nearest-image ranking does not reproduce.
+
+## Independent print holdout and exact-copy ties in Preview 142
+
+This holdout used 12 different late nineteenth-century prints from the Library of Congress Artist Posters collection. The four images per designer came from three designers. All images retain their source colors. Designer identity is a style proxy. A single visual review placed each image in a warm or cool group before running the rankers. Creator, subject, publisher and palette can correlate in this small set. [Library of Congress Artist Posters](https://www.loc.gov/pictures/collection/pos/)
+
+| ID | Designer | Palette | Catalog image | SHA-256 |
+| --- | --- | --- | --- | --- |
+| 01 | Bradley | cool | [The Chap-book](https://www.loc.gov/resource/ppmsca.42192/) | `80f0d63f663a22c3b22b1eca30ecf64a93c14612e4cb499342507a3f5039dfd7` |
+| 02 | Bradley | warm | [When hearts are trumps](https://www.loc.gov/resource/ppmsca.42190/) | `5b3a236404ae9c57f97b15268cb48ceb3158294430f53c318583526036d18b44` |
+| 03 | Bradley | cool | [Whiting's ledger papers](https://www.loc.gov/resource/ppmsca.42202/) | `acb1d086c0c7aaf5c7d04aa79b89cd7cdf2e7e4b6bd9fb651ad582187344fcf7` |
+| 04 | Bradley | cool | [Chap Book Thanksgiving](https://www.loc.gov/resource/ppmsca.05938/) | `eaf72cd6a8fd5ed1ab4fd572a6fca5a7e67fbbd824216965e51a5673e42a150c` |
+| 05 | Penfield | cool | [Harper's October 1894](https://www.loc.gov/resource/ppmsca.43088/) | `982ace8ff3b7caa1f991c7a193a912aa342ec7347a0c915e314d2a63d9fa9205` |
+| 06 | Penfield | warm | [Harper's October 1893](https://www.loc.gov/resource/ppmsca.43077/) | `03af6d3237a61167125368c16431ef29b2df74f990458c5eb6c0edb29d6aacb4` |
+| 07 | Penfield | warm | [Harper's January](https://www.loc.gov/resource/ppmsca.43089/) | `8742c3be63173f3c61d7ad6af1e5c15ff53d9c13e606a6510aa59e14a9bb2e4d` |
+| 08 | Penfield | warm | [People we pass](https://www.loc.gov/resource/ppmsca.05950/) | `81c0e79f1b1e18a1df694f7ccf6c2e181abbaa9deafca17b5074d92194715a67` |
+| 09 | Rhead | warm | [The Quartier Latin](https://www.loc.gov/resource/ppmsca.10092/) | `a499c3077b73040cb74ee702400551227c2ef0f6ad8f3287d3dcc7f02361c749` |
+| 10 | Rhead | warm | [L. Prang holiday publications](https://www.loc.gov/resource/ppmsca.43212/) | `fdeb3bf8754851eec26134f1c469144fd9f239577ac6d866b64bfaabbad91d8d` |
+| 11 | Rhead | cool | [Poster calendar for 1897](https://www.loc.gov/resource/ppmsca.43208/) | `33a86615635ed3c111fdc7f712c45841848c395b87eed91c1a4176cf3ea64df9` |
+| 12 | Rhead | warm | [Harper's Bazar Easter](https://www.loc.gov/resource/ppmsca.43217/) | `60ece8b73f891c3dfb1a1e11a844360086b94a5d09dad6525ecd9064330ccf85` |
+
+The input was the medium CDN JPEG for each reproduction number. Each image was an anchor against the other 11. A cross-palette hit had the same designer and a different palette group. Top-one and top-three are query counts.
+
+| Mode | Same designer top 1 | Same designer top 3 | Same designer nDCG@5 | Cross-palette top 1 | Cross-palette top 3 | Cross-palette nDCG@5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Visual | 9/12 | 12/12 | 0.663 | 5/12 | 11/12 | 0.659 |
+| Composition | 4/12 | 8/12 | 0.437 | 3/12 | 5/12 | 0.424 |
+
+Pairs with different subjects and publishers are still needed to isolate style preference. This holdout supplies no new Build 144 ranks. The 24 CLI and MCP rank lists agreed, and the source tie fix produced the same lists on the holdout.
+
+With five other solid-color captures and one exact copy, all six Composition distances were zero. Preview 141 put the copy sixth because its ID sorted last. Preview 142 puts it first before taking the result limit. Only a distance tie prefers identical original bytes. Distances, preference filters and the public model identifier retain their existing meaning.

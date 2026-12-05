@@ -61,15 +61,19 @@ enum LocalSearchPages {
 
 struct RankedSearchResults<Value> {
     let limit: Int
-    private var entries: [(id: String, distance: Double, value: Value)] = []
+    private var entries: [(id: String, distance: Double, preferred: Bool, value: Value)] = []
 
     init(limit: Int) { self.limit = limit }
 
-    mutating func insert(_ value: Value, id: String, distance: Double) {
+    mutating func insert(_ value: Value, id: String, distance: Double, preferred: Bool = false) {
         guard distance.isFinite, !entries.contains(where: { $0.id == id }) else { return }
-        let index = entries.firstIndex { $0.distance > distance || ($0.distance == distance && $0.id > id) } ?? entries.count
+        let index = entries.firstIndex {
+            if $0.distance != distance { return $0.distance > distance }
+            if $0.preferred != preferred { return preferred }
+            return $0.id > id
+        } ?? entries.count
         guard index < limit else { return }
-        entries.insert((id, distance, value), at: index)
+        entries.insert((id, distance, preferred, value), at: index)
         if entries.count > limit { entries.removeLast() }
     }
 

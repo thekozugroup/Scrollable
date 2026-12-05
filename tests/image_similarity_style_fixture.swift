@@ -145,6 +145,7 @@ struct ImageSimilarityStyleFixture {
                                   expected: afterTrash.map(\.id), composition: composition.map(\.id),
                                   liked: liked, disliked: disliked)
         }
+        try await checkExactCopyWinsCompositionTie(root: root, search: search)
 
         for index in 0..<16 {
             _ = try await save("Later candidate \(index)", subject: .tree, style: .poster, root: root, vault: vault)
@@ -216,6 +217,49 @@ struct ImageSimilarityStyleFixture {
             try await Task.sleep(for: .milliseconds(25))
         }
         throw LibraryFailure("Library similarity ranks did not match: \(library.items.map(\.id))")
+    }
+
+    @MainActor private static func checkExactCopyWinsCompositionTie(root: URL, search: VaultImageSearch) async throws {
+        let vault = root.appendingPathComponent("Composition ties")
+        let input = root.appendingPathComponent("solid colors", isDirectory: true)
+        try FileManager.default.createDirectory(at: input, withIntermediateDirectories: true)
+        var rows: [Capture] = []
+        for (index, red) in [UInt8(0), 30, 70, 110, 150, 190, 0].enumerated() {
+            let source = input.appendingPathComponent("\(index).png")
+            if index == 6 {
+                try FileManager.default.copyItem(at: input.appendingPathComponent("0.png"), to: source)
+            } else {
+                let pixels = [UInt8](repeating: red, count: 64 * 64)
+                let provider = CGDataProvider(data: Data(pixels) as CFData)!
+                let image = CGImage(width: 64, height: 64, bitsPerComponent: 8, bitsPerPixel: 8,
+                                    bytesPerRow: 64, space: CGColorSpaceCreateDeviceGray(),
+                                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                                    provider: provider, decode: nil, shouldInterpolate: false,
+                                    intent: .defaultIntent)!
+                let writer = CGImageDestinationCreateWithURL(source as CFURL, UTType.png.identifier as CFString, 1, nil)!
+                CGImageDestinationAddImage(writer, image, nil)
+                precondition(CGImageDestinationFinalize(writer))
+            }
+        }
+        let ids = (0...6).map { String(format: "%032d", $0 + 1) }
+        let csv = input.appendingPathComponent("captures.csv")
+        let lines = ["capture_id,type,title,asset_path"] + ids.enumerated().map {
+            "\($0.element),image,Solid \($0.offset),\($0.offset).png"
+        }
+        try (lines.joined(separator: "\n") + "\n").write(to: csv, atomically: true, encoding: .utf8)
+        _ = try await VaultRPC.call("csv_import", ["path": csv.path], vault: vault)
+        for id in ids {
+            let data = try await VaultRPC.call("read", ["id": id], vault: vault)
+            rows.append(try JSONDecoder().decode(Capture.self, from: data))
+        }
+        let anchor = rows[0]
+        let source = URL(fileURLWithPath: anchor.file!)
+        let reader = try await search.search(itemID: anchor.id, file: source, vault: vault, mode: .composition)
+        let inspector = try await SimilarCaptureSearch.matches(for: anchor, vault: vault, threshold: 0.75,
+                                                                mode: .composition).items
+        precondition(reader.map(\.id) == [ids[6], ids[1], ids[2]])
+        precondition(inspector.map(\.id) == [ids[6], ids[1], ids[2], ids[3], ids[4]])
+        print("Composition puts the exact copy first when six candidates tie at zero distance.")
     }
 
     private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String],

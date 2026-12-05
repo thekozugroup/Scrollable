@@ -4,7 +4,7 @@ import Foundation
 enum ImageSimilarityMode: String, Codable {
     case visual, composition
 
-    var cacheSuffix: String { self == .visual ? "vision-r2" : "composition-v1" }
+    var cacheSuffix: String { self == .visual ? "vision-r2" : "composition-v1-digest" }
 }
 
 enum ImageComposition {

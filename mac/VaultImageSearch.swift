@@ -46,7 +46,8 @@ actor VaultImageSearch {
             guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
                                                                   directory: descriptor, cache: cache, mode: mode),
                   let distance = try? source.distance(to: feature) else { continue }
-            ranked.insert(candidate, id: candidate.id, distance: distance)
+            ranked.insert(candidate, id: candidate.id, distance: distance,
+                          preferred: source.matchesOriginal(of: feature))
         }
         try Task.checkCancellation()
         let ordered = ranked.values

@@ -55,7 +55,8 @@ enum ImageRank {
                 guard let candidate = try? feature(image),
                       let distance = try? source.distance(to: candidate) else { return }
                 ranked.insert(Match(id: image.id, name: image.name, distance: distance),
-                              id: image.id, distance: distance)
+                              id: image.id, distance: distance,
+                              preferred: source.matchesOriginal(of: candidate))
             }
         }
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(ranked.values))

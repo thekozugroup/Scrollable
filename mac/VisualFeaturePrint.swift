@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import ImageIO
@@ -5,13 +6,11 @@ import Vision
 
 enum ImageComparisonFeature {
     case visual(VNFeaturePrintObservation)
-    case composition([Double])
+    case composition(Composition)
 
-    init(image: CGImage, mode: ImageSimilarityMode) throws {
-        switch mode {
-        case .visual: self = .visual(try VisualFeaturePrint.observation(image))
-        case .composition: self = .composition(try ImageComposition.features(image))
-        }
+    struct Composition: Codable {
+        let features: [Double]
+        let digest: Data
     }
 
     init?(data: Data, mode: ImageSimilarityMode) {
@@ -20,9 +19,10 @@ enum ImageComparisonFeature {
             guard let value = try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: data) else { return nil }
             self = .visual(value)
         case .composition:
-            guard let value = try? JSONDecoder().decode([Double].self, from: data),
-                  value.count == ImageComposition.featureCount,
-                  value.allSatisfy({ (0...1).contains($0) }) else { return nil }
+            guard let value = try? JSONDecoder().decode(Composition.self, from: data),
+                  value.features.count == ImageComposition.featureCount,
+                  value.features.allSatisfy({ (0...1).contains($0) }),
+                  value.digest.count == SHA256.byteCount else { return nil }
             self = .composition(value)
         }
     }
@@ -41,10 +41,16 @@ enum ImageComparisonFeature {
         case (.visual(let source), .visual(let match)):
             return try VisualFeaturePrint.distance(source, match)
         case (.composition(let source), .composition(let match)):
-            return ImageComposition.distance(source, match)
+            return ImageComposition.distance(source.features, match.features)
         default:
             throw CocoaError(.fileReadCorruptFile)
         }
+    }
+
+    func matchesOriginal(of candidate: Self) -> Bool {
+        guard case .composition(let source) = self,
+              case .composition(let match) = candidate else { return false }
+        return source.digest == match.digest
     }
 
     static func managed(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
@@ -70,7 +76,13 @@ enum ImageComparisonFeature {
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0, width <= 32768, height <= 32768, width <= 100_000_000 / height,
               let bitmap = VisualFeaturePrint.thumbnail(source) else { throw CocoaError(.fileReadCorruptFile) }
-        let feature = try Self(image: bitmap, mode: mode)
+        let feature: Self
+        switch mode {
+        case .visual: feature = .visual(try VisualFeaturePrint.observation(bitmap))
+        case .composition:
+            feature = .composition(Composition(features: try ImageComposition.features(bitmap),
+                                               digest: Data(SHA256.hash(data: bytes))))
+        }
         try Task.checkCancellation()
         if let bytes = try? feature.encoded() { cache.write(bytes, id: id, fingerprint: fingerprint) }
         return feature
