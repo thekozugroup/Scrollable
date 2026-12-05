@@ -72,20 +72,30 @@ impl Store {
         Ok(json!({"deleted":deleted,"cleanup_pending":cleanup_pending}))
     }
 
-    pub(super) fn expire_trash(&self) -> Result<()> {
-        const EXPIRED: &str = "FROM captures WHERE trashed = 1 AND trash_expires_at <= unixepoch()";
-        let expired: bool =
-            self.db
-                .query_row(&format!("SELECT EXISTS(SELECT 1 {EXPIRED})"), [], |row| {
-                    row.get(0)
-                })?;
-        if !expired {
+    /// Retire captures due for automatic Trash cleanup before serving vault data.
+    pub fn expire_trash(&self) -> Result<()> {
+        if !self.trash_expiry_due()? {
             return Ok(());
         }
         let _lock = self.capture_file_lock(true)?;
+        self.expire_trash_locked()?;
+        Ok(())
+    }
+
+    pub(super) fn trash_expiry_due(&self) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM captures WHERE trashed = 1 AND trash_expires_at <= unixepoch())",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub(super) fn expire_trash_locked(&self) -> Result<(usize, bool)> {
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let ids = {
-            let mut query = tx.prepare(&format!("SELECT id {EXPIRED}"))?;
+            let mut query = tx.prepare(
+                "SELECT id FROM captures WHERE trashed = 1 AND trash_expires_at <= unixepoch()",
+            )?;
             let rows = query.query_map([], |row| row.get::<_, String>(0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
@@ -96,10 +106,10 @@ impl Store {
             Self::prune_empty_stacks(&tx)?;
         }
         tx.commit()?;
-        if !ids.is_empty() {
-            let _ = self.clean_deleted_files();
-        }
-        Ok(())
+        Ok((
+            ids.len(),
+            !ids.is_empty() && self.clean_deleted_files().is_err(),
+        ))
     }
 
     pub(super) fn retry_deleted_files(&self) -> Result<()> {

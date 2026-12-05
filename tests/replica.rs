@@ -124,6 +124,73 @@ fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
 }
 
 #[test]
+fn sync_publishes_automatic_expiry_even_on_a_cached_channel() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let vault = root.path().join("publisher");
+    let store = Store::open(&vault)?;
+    let row = store.call("save", &json!({"title":"Expired upstream","trashed":true}))?;
+    let id = row["id"].as_str().unwrap();
+    sync(&store, &shared)?;
+    sync(&store, &shared)?;
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM replica_inventory", [], |row| row
+            .get::<_, i64>(0))?,
+        1
+    );
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() WHERE id = ?",
+        [id],
+    )?;
+    assert_eq!(sync(&store, &shared)?["deletions_published"], 1);
+    let peer = Store::open(&root.path().join("peer"))?;
+    assert_eq!(sync(&peer, &shared)?["deletions_applied"], 1);
+    assert!(peer.call("read", &json!({"id":id})).is_err());
+    Ok(())
+}
+
+#[test]
+fn sync_applies_an_available_restore_before_expiring_trash() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let vault = root.path().join("publisher");
+    let store = Store::open(&vault)?;
+    let peer = Store::open(&root.path().join("peer"))?;
+    let row = store.call(
+        "save",
+        &json!({"title":"Restored before deadline","trashed":true}),
+    )?;
+    let id = row["id"].as_str().unwrap();
+    sync(&store, &shared)?;
+    sync(&peer, &shared)?;
+    peer.call("update", &json!({"id":id,"trashed":false}))?;
+    sync(&peer, &shared)?;
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    let revision: i64 = db.query_row(
+        "SELECT revision FROM replica_changes WHERE capture_id = ?",
+        [id],
+        |row| row.get(0),
+    )?;
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() WHERE id = ?",
+        [id],
+    )?;
+    // Move only the fixture clock. A real deadline becoming due does not edit the row.
+    db.execute(
+        "UPDATE replica_changes SET revision = ? WHERE capture_id = ?",
+        rusqlite::params![revision, id],
+    )?;
+    let result = sync(&store, &shared)?;
+    assert_eq!(result["applied"], 1);
+    assert!(result.get("deletions_published").is_none());
+    assert_eq!(store.call("read", &json!({"id":id}))?["trashed"], false);
+    Ok(())
+}
+
+#[test]
 fn permanent_deletion_wins_over_offline_restore_and_old_revisions() -> Result<()> {
     let root = tempfile::tempdir()?;
     let shared = root.path().join("shared");

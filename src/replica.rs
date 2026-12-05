@@ -562,11 +562,14 @@ impl Store {
             )
             .optional()?;
         let ids = dirty_ids(&self.db, channel)?;
-        if ids.is_empty() && cached.as_ref() == Some(&initial_inventory) {
+        if ids.is_empty()
+            && cached.as_ref() == Some(&initial_inventory)
+            && !self.trash_expiry_due()?
+        {
             check_guard()?;
             return Ok(serde_json::to_value(counts)?);
         }
-        deletions::sync(self, &deletions, &mut counts)?;
+        let known_deletions = deletions::receive(self, &deletions, &mut counts)?;
         if counts.deletions_applied > 0 && self.clean_deleted_files().is_err() {
             counts.deferred += 1;
         }
@@ -824,6 +827,10 @@ impl Store {
                 }
             }
         }
+        if self.trash_expiry_due()? && self.expire_trash_locked()?.1 {
+            counts.deferred += 1;
+        }
+        deletions::publish(self, &deletions, &known_deletions, &mut counts)?;
         if counts.deferred == 0 && counts.invalid == 0 && counts.published == 0 {
             let final_inventory = inventory(&[&replica.records, &replica.blobs, &deletions])?;
             check_guard()?;

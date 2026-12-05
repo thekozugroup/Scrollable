@@ -400,6 +400,23 @@ impl Store {
         if matches!(
             op,
             "library_page"
+                | "list"
+                | "list_ids"
+                | "count"
+                | "scope_counts"
+                | "read"
+                | "read_batch"
+                | "agent_read"
+                | "read_handoff"
+                | "update"
+                | "bulk_organize"
+                | "backup"
+        ) {
+            self.expire_trash()?;
+        }
+        if matches!(
+            op,
+            "library_page"
                 | "library_file_bytes"
                 | "list"
                 | "list_ids"
@@ -466,10 +483,7 @@ impl Store {
             )?),
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
-            "library_page" => {
-                self.expire_trash()?;
-                self.library_page(args)
-            }
+            "library_page" => self.library_page(args),
             "smart_views" => self.smart_views(),
             "add_smart_view" | "update_smart_view" | "delete_smart_view" => {
                 self.write_smart_view(op, args)

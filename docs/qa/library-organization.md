@@ -82,6 +82,12 @@ The foreground candidate showed **30 days left** for a fresh note and **1 day le
 
 Vaults upgraded to schema 30 give existing Trash a full 30-day window from migration. New Resurf vault imports use the source deletion date. Native CSV interchange still skips rows marked deleted. Preview 140 publishes deadlines with trashed capture revisions. Upgrade peers before syncing this build. Local tests covered the cutoff, restore and re-trash, reopening a migrated vault, import provenance, and receipt of a deadline that differs from the local default. Shared replica history and physical iCloud delivery remain open.
 
+### Trash expiry without a Library window in Preview 141
+
+The same MCP stdio session read a capture before its deadline and returned `not_found` after it. CLI Get returned `not_found` for a second expired capture. A local sync with an unchanged folder inventory published the due deletion in that call. A fresh peer received the deletion. When an already-published restore was available, sync applied it before expiry and the active capture survived.
+
+Shared-folder history still retains old revisions and deduplicated attachment blobs. Reclaiming those objects requires coordination with offline writers and a complete view of references from every surviving revision. Local expiry tests do not cover that reclamation or iCloud delivery.
+
 ## Library Peek in Preview 123
 
 Select one capture and press Space, or choose Peek from its actions. The preview follows the order of loaded cards in the current Library view. Use Left and Right or click the filmstrip to change captures. Space and Escape close the preview. Return or Open Capture opens the selected item in the full reader. [Resurf Open and peek guide](https://resurf.so/guides/peek)

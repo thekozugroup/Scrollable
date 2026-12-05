@@ -20,6 +20,62 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn expiry_is_enforced_in_a_long_running_mcp_session_and_cli() -> anyhow::Result<()> {
+    use std::io::{BufRead, BufReader};
+    let root = tempfile::tempdir()?;
+    let vault = root.path().to_str().unwrap();
+    let store = scrollable::Store::open(root.path())?;
+    let aged = store.call("save", &json!({"title":"Synthetic expiry","trashed":true}))?;
+    let cli_aged = store.call(
+        "save",
+        &json!({"title":"Synthetic CLI expiry","trashed":true}),
+    )?;
+    let id = aged["id"].as_str().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["mcp", "serve", "--vault", vault])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut get = |request_id| -> anyhow::Result<Value> {
+        writeln!(
+            input,
+            "{}",
+            json!({"jsonrpc":"2.0","id":request_id,"method":"tools/call",
+            "params":{"name":"scrollable_get","arguments":{"ids":[id]}}})
+        )?;
+        input.flush()?;
+        let mut line = String::new();
+        output.read_line(&mut line)?;
+        Ok(serde_json::from_str(&line)?)
+    };
+    assert_eq!(get(1)?["result"]["structuredContent"]["ok"], true);
+    let db = rusqlite::Connection::open(root.path().join("scrollable.sqlite3"))?;
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() WHERE id = ?",
+        [id],
+    )?;
+    let expired = get(2)?;
+    assert_eq!(
+        expired["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
+    drop(input);
+    assert!(child.wait()?.success());
+    let cli_id = cli_aged["id"].as_str().unwrap();
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() WHERE id = ?",
+        [cli_id],
+    )?;
+    let cli = run(&["capture", "get", cli_id, "--json", "--vault", vault], "");
+    let response: Value = serde_json::from_slice(&cli.stdout)?;
+    assert_eq!(response["error"]["code"], "not_found");
+    assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
+    Ok(())
+}
+
+#[test]
 fn find_rejects_text_in_deleted_or_all_states_but_can_browse_trash() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();

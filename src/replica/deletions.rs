@@ -1,9 +1,12 @@
 use super::*;
 use crate::capture_deletion;
 
-pub(super) fn sync(store: &Store, folder: &Path, counts: &mut Counts) -> Result<()> {
+pub(super) fn receive(
+    store: &Store,
+    folder: &Path,
+    counts: &mut Counts,
+) -> Result<HashSet<String>> {
     let remote = RemoteDir::open(folder)?;
-    let mut incoming = Vec::new();
     let mut valid = HashSet::new();
     for name in remote.names()? {
         if name.as_encoded_bytes().starts_with(b".") {
@@ -25,18 +28,17 @@ pub(super) fn sync(store: &Store, folder: &Path, counts: &mut Counts) -> Result<
         })();
         match result {
             Ok(id) => {
-                valid.insert(id.clone());
-                incoming.push(id);
+                valid.insert(id);
             }
             Err(_) => counts.invalid += 1,
         }
     }
-    if !incoming.is_empty() {
+    if !valid.is_empty() {
         let tx = Transaction::new_unchecked(&store.db, TransactionBehavior::Immediate)?;
         let mut applied = 0;
-        for id in incoming {
-            if !capture_deletion::retired(&tx, &id)? {
-                capture_deletion::retire(&tx, &id)?;
+        for id in &valid {
+            if !capture_deletion::retired(&tx, id)? {
+                capture_deletion::retire(&tx, id)?;
                 applied += 1;
             }
         }
@@ -47,13 +49,22 @@ pub(super) fn sync(store: &Store, folder: &Path, counts: &mut Counts) -> Result<
         tx.commit()?;
         counts.deletions_applied += applied;
     }
+    Ok(valid)
+}
+
+pub(super) fn publish(
+    store: &Store,
+    folder: &Path,
+    known: &HashSet<String>,
+    counts: &mut Counts,
+) -> Result<()> {
     let mut query = store
         .db
         .prepare("SELECT id FROM capture_deletions ORDER BY id")?;
     let ids = query.query_map([], |row| row.get::<_, String>(0))?;
     for id in ids {
         let id = id?;
-        if valid.contains(&id) {
+        if known.contains(&id) {
             continue;
         }
         let hash = digest(id.as_bytes());

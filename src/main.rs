@@ -1005,6 +1005,7 @@ fn execute_compat(
         return Ok((data, Value::Null, None));
     }
     let store = Store::open(&vault)?;
+    store.expire_trash()?;
     if command == "link.read" {
         let uri = &positional[0];
         return Ok(match mcp::read_link(&store, &vault, uri) {

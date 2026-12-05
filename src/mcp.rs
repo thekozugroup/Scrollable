@@ -1491,6 +1491,13 @@ fn handle(
     let id = id?;
     let method = request["method"].as_str().unwrap();
     let params = &request["params"];
+    if matches!(method, "tools/call" | "resources/read") && store.expire_trash().is_err() {
+        return Some(error(
+            id,
+            -32603,
+            "Could not finish scheduled Trash cleanup.",
+        ));
+    }
     if method == "tools/call" && params["name"] == image_similarity::TOOL {
         let command = image_similarity::COMMAND;
         return Some(
