@@ -34,6 +34,36 @@ const PNG: &[u8] = &[
 ];
 
 #[test]
+fn read_tool_errors_and_size_follow_the_uri_type() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let note = Store::open(&vault)?.call("save", &json!({"title":"A note","body":"Saved text"}))?;
+    let helper = Path::new(env!("CARGO_BIN_EXE_scrollable"));
+    let open = format!("scrollable://open/{}", note["id"].as_str().unwrap());
+    let file = format!("scrollable://file/{}/note", note["id"].as_str().unwrap());
+    for arguments in [
+        json!({}),
+        json!({"uri":" "}),
+        json!({"uri":null}),
+        json!({"uri":open,"extra":true}),
+        json!({"uri":file,"size":127}),
+        json!({"uri":file,"size":4097}),
+        json!({"uri":file,"size":"128"}),
+    ] {
+        let reply = call(helper, &vault, "scrollable_read", arguments)?;
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+        assert_eq!(reply["result"]["content"][0]["type"], "text");
+        assert!(reply["result"].get("structuredContent").is_none());
+    }
+    for size in [json!(127), json!(4097), json!("128"), json!(-1)] {
+        let reply = call(helper, &vault, "scrollable_read", json!({"uri":open,"size":size}))?;
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+        assert!(reply["result"]["content"][0]["text"].as_str().unwrap().contains("Saved text"));
+    }
+    Ok(())
+}
+
+#[test]
 fn get_id_limit_uses_a_tool_error_without_previews() -> Result<()> {
     let root = tempfile::tempdir()?;
     let vault = root.path().join("vault");

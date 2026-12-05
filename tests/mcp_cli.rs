@@ -795,7 +795,9 @@ fn scrollable_agent_tools_are_local_and_permission_scoped() {
         .unwrap()
         .contains("Agent note"));
     assert_eq!(responses[3]["error"]["code"], -32602);
-    assert_eq!(responses[4]["error"]["code"], -32602);
+    assert_eq!(responses[4]["result"]["isError"], true);
+    assert_eq!(responses[4]["result"]["content"][0]["type"], "text");
+    assert!(responses[4]["result"].get("structuredContent").is_none());
     let id = capture["id"].as_str().unwrap();
     let calls = [
         json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrollable_get","arguments":{"ids":[id]}}}),

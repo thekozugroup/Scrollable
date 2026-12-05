@@ -85,6 +85,8 @@ Effect: read-only content retrieval. Hints: readOnly=true, destructive=false, id
 
 Preview 144 applies the file size argument rule to imported text and binary files as well as images. The paired Build 144 MCP check on a synthetic image matched all 22 error and payload-type projections across its original, palette, OCR, and capture links. File reads accept 0 or 128–4096. Capture links ignored 127. The projection compares the resource or image block when the reference includes an additional status text block.
 
+In Preview 146 the Read tool also validates explicit sizes on saved note file links and ignores size on capture and handoff links. Missing or invalid text URIs and unknown arguments use text tool errors without a structured envelope. With a synthetic Build 144 note, 17 paired calls matched their response shapes, including invalid sizes, missing captures, missing handoffs and a rejected local-file URI. The Read discovery fields matched the Build 144 types, required URI, size bounds and default, and four action hints. Product-specific URIs and error wording remain visible.
+
 ### `resurf_create`
 
 - `markdown: s` (minimum length 1), `url: s`, or `file_path: s`; runtime requires exactly one.

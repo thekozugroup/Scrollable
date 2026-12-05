@@ -95,13 +95,16 @@ fn tools(p: Permissions) -> Vec<Value> {
         &["ids"],
     );
     get["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
+    let read_annotations = get["annotations"].clone();
     list.push(get);
-    list.push(tool(
+    let mut read = tool(
         "scrollable_read",
         "Read a capture or managed attachment using the URI returned by Get. A PDF preview URI returns a rendered first page.",
-        json!({"uri":{"type":"string"},"size":{"type":"integer","minimum":0,"maximum":4096,"description":"For images: 0 for original bytes or 128–4096 for preview size. Default preview size is 2048 when the native helper is installed."}}),
+        json!({"uri":{"type":"string","minLength":1},"size":{"type":"integer","minimum":0,"maximum":4096,"default":2048,"description":"For file links: 0 for original bytes or 128–4096 for image preview size. Capture and handoff links ignore size. Image resizing uses the native helper when available."}}),
         &["uri"],
-    ));
+    );
+    read["annotations"] = read_annotations;
+    list.push(read);
     for definition in &mut list {
         if matches!(
             definition["name"].as_str(),
@@ -1676,12 +1679,13 @@ fn handle(
             let empty = json!({});
             let arguments = params.get("arguments").unwrap_or(&empty);
             let Some(object) = arguments.as_object() else {
+                if name == "scrollable_read" {
+                    return Some(error(id, -32603, "Arguments must be an object"));
+                }
                 return Some(error(id, -32602, "Arguments must be an object"));
             };
             let invalid_argument = |message| {
-                if name == "scrollable_read" && object.contains_key("size") {
-                    images::read_error(id.clone(), message)
-                } else if name == "scrollable_find" {
+                if name == "scrollable_find" {
                     structured_error(id.clone(), "capture.find", "invalid_input", message)
                 } else if name == "scrollable_submit" {
                     structured_error(id.clone(), "capture.submit", "invalid_input", message)
@@ -1696,6 +1700,19 @@ fn handle(
             }
             let schema = &def["inputSchema"];
             let properties = schema["properties"].as_object().unwrap();
+            if name == "scrollable_read" {
+                if let Some(key) = object.keys().find(|key| !properties.contains_key(*key)) {
+                    return Some(images::read_error(id, &format!("Unknown tool argument: {key}.")));
+                }
+                match object.get("uri") {
+                    None => return Some(images::read_error(id, "Missing required tool argument: uri.")),
+                    Some(Value::String(uri)) if uri.trim().is_empty() => {
+                        return Some(images::read_error(id, "Missing required tool argument: uri."));
+                    }
+                    Some(Value::String(_)) => {}
+                    Some(_) => return Some(images::read_error(id, "uri must be a string.")),
+                }
+            }
             if name == "scrollable_get" {
                 let received: Vec<_> = object
                     .keys()
@@ -1744,6 +1761,7 @@ fn handle(
                             value.as_i64().is_some()
                         }
                     }
+                    Some("integer") if name == "scrollable_read" && key == "size" => true,
                     Some("integer") => value.as_i64().is_some_and(|value| value >= 0),
                     Some("array") => value.as_array().is_some_and(|values| {
                         if key == "update_comments" {
@@ -2098,8 +2116,20 @@ fn handle(
                     return Some(structured(id, value));
                 }
                 "scrollable_read" => {
-                    let uri = arguments["uri"].as_str().unwrap();
-                    let size = arguments["size"].as_u64();
+                    let uri = arguments["uri"].as_str().unwrap().trim();
+                    let size = if uri.starts_with(RESURF_FILE_PREFIX) || uri.starts_with("scrollable://file/") {
+                        match arguments.get("size") {
+                            None => None,
+                            Some(value) => match value.as_u64() {
+                                Some(size) if size == 0 || (128..=4096).contains(&size) => Some(size),
+                                _ => return Some(images::read_error(
+                                    id, "size must be 0 for the original, or between 128 and 4096 pixels.",
+                                )),
+                            },
+                        }
+                    } else {
+                        None
+                    };
                     if uri == "scrollable://skill" {
                         return Some(
                             json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":SKILL}],"isError":false}}),
@@ -2129,12 +2159,6 @@ fn handle(
                                 "Expected resurf://file/<captureId>/<fileId>.",
                             ));
                         };
-                        if size.is_some_and(|size| size != 0 && !(128..=4096).contains(&size)) {
-                            return Some(images::read_error(
-                                id,
-                                "Image size must be 0 or between 128 and 4096 pixels.",
-                            ));
-                        }
                         return Some(
                             match read_resurf_file(store, vault, uri, capture, file, size, false) {
                                 Ok(content) => {
@@ -2150,12 +2174,6 @@ fn handle(
                         else {
                             return Some(error(id, -32602, "Invalid attachment URI"));
                         };
-                        if size.is_some_and(|size| size != 0 && !(128..=4096).contains(&size)) {
-                            return Some(images::read_error(
-                                id,
-                                "Image size must be 0 or between 128 and 4096 pixels.",
-                            ));
-                        }
                         if let Some(size) = size.or_else(|| {
                             (preview_uri.is_some() || images::helper().is_some()).then_some(2048)
                         }) {
@@ -2188,7 +2206,7 @@ fn handle(
                         });
                     }
                     let Some(capture_id) = open_uri_id(uri) else {
-                        return Some(error(id, -32602, "Invalid capture URI"));
+                        return Some(images::read_error(id, "Use a Scrollable capture, handoff, or managed file URI."));
                     };
                     return Some(match capture_markdown(store, vault, capture_id) {
                         Ok(text) => {

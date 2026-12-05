@@ -17,6 +17,13 @@ const MAX_ANNOTATION_PROVENANCE: usize = 64 * 1024;
 type Fields = Map<String, Value>;
 type VideoSidecar = (&'static str, &'static str, &'static str, Vec<u8>, String);
 
+#[derive(Clone)]
+struct ImportedSpace {
+    name: String,
+    color: Option<String>,
+    icon: Option<String>,
+}
+
 struct Record {
     id: String,
     created: i64,
@@ -24,7 +31,7 @@ struct Record {
     trash_expires_at: Option<i64>,
     opened: Option<i64>,
     fields: Value,
-    memberships: Vec<(String, String)>,
+    memberships: Vec<(String, ImportedSpace)>,
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
     thumbnail: Option<(Vec<u8>, String)>,
@@ -127,11 +134,13 @@ impl Store {
                     }
                     return Ok(None);
                 }
-                for (id, label) in &record.memberships {
+                for (id, space) in &record.memberships {
                     super::transfer::restore_space_identity(
                         &self.db,
                         &source_space_id(vault_id, id),
-                        label,
+                        &space.name,
+                        space.color.as_deref(),
+                        space.icon.as_deref(),
                         true,
                         false,
                     )?;
@@ -268,9 +277,17 @@ impl Store {
             return Ok(false);
         }
         let mut space_ids = Vec::with_capacity(record.memberships.len());
-        for (id, label) in &record.memberships {
+        for (id, space) in &record.memberships {
             let id = source_space_id(vault, id);
-            super::transfer::restore_space_identity(&tx, &id, label, true, true)?;
+            super::transfer::restore_space_identity(
+                &tx,
+                &id,
+                &space.name,
+                space.color.as_deref(),
+                space.icon.as_deref(),
+                true,
+                true,
+            )?;
             space_ids.push(id);
         }
         record.fields["spaces"] = serde_json::json!(space_ids);
@@ -468,7 +485,7 @@ fn source_snapshot(data: &Value) -> Value {
 fn parse_record(
     directory: &Path,
     id: &str,
-    space_names: &BTreeMap<String, String>,
+    space_registry: &BTreeMap<String, ImportedSpace>,
 ) -> Result<Record> {
     let data = read_json(&confined(directory, Path::new("capture.json"), false)?)?;
     ensure!(
@@ -546,16 +563,17 @@ fn parse_record(
         ids.insert(0, primary);
     }
     let mut seen = HashSet::new();
-    let spaces = ids
+    let memberships = ids
         .iter()
         .map(|id| {
-            let name = space_names
+            let space = space_registry
                 .get(id)
                 .with_context(|| format!("unknown space {id}"))?;
             ensure!(seen.insert(id), "duplicate space membership");
-            Ok(name)
+            Ok((id.clone(), space.clone()))
         })
         .collect::<Result<Vec<_>>>()?;
+    let spaces: Vec<_> = memberships.iter().map(|(_, space)| &space.name).collect();
     let tags = strings(&data["organization"]["tags"], "tags")?;
     let content = object(&data["content"], "content")?;
     ensure!(
@@ -1027,7 +1045,7 @@ fn parse_record(
             .map(|deleted| deleted + super::capture_deletion::RETENTION_SECONDS),
         opened,
         fields,
-        memberships: ids.into_iter().zip(spaces.into_iter().cloned()).collect(),
+        memberships,
         primary,
         asset_hash,
         comments,
@@ -1051,7 +1069,7 @@ fn source_space_id(vault: &str, id: &str) -> String {
     format!("{:x}", Sha256::digest(format!("resurf-space:{vault}:{id}")))
 }
 
-fn load_spaces(shared: &Path) -> Result<BTreeMap<String, String>> {
+fn load_spaces(shared: &Path) -> Result<BTreeMap<String, ImportedSpace>> {
     let path = shared.join("spaces.json");
     if matches!(path.symlink_metadata(), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound) {
         return Ok(BTreeMap::new());
@@ -1064,8 +1082,21 @@ fn load_spaces(shared: &Path) -> Result<BTreeMap<String, String>> {
             .as_str()
             .filter(|name| !name.is_empty() && name.trim() == *name)
             .context("invalid space name")?;
+        let appearance = |key| -> Result<Option<String>> {
+            let value = optional(item, key)?;
+            ensure!(
+                value.is_none_or(|value| value.len() <= 128 && !value.chars().any(char::is_control)),
+                "invalid Space {key}"
+            );
+            Ok(value.map(str::to_owned))
+        };
+        let space = ImportedSpace {
+            name: name.to_owned(),
+            color: appearance("color")?,
+            icon: appearance("icon")?,
+        };
         ensure!(
-            out.insert(id.to_owned(), name.to_owned()).is_none(),
+            out.insert(id.to_owned(), space).is_none(),
             "duplicate space ID"
         );
     }

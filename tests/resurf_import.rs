@@ -218,7 +218,8 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     write_json(
         &shared.join("spaces.json"),
         &json!([
-            {"id":"space_A","name":"First"},{"id":"space_B","name":"Second"}
+            {"id":"space_A","name":"First","color":"#9151A0","icon":"folder"},
+            {"id":"space_B","name":"Second"}
         ]),
     )?;
     let folder = fixture.join("Library/2026/12/cap_A");
@@ -301,6 +302,13 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(imported["user_note"], "QA receipt annotation");
     assert_eq!(imported["source_app"], "Synthetic Studio");
     assert_eq!(imported["spaces"], json!(["Second", "First"]));
+    let spaces = store.call("space_details", &json!({}))?;
+    assert_eq!(spaces[0]["name"], "First");
+    assert_eq!(spaces[0]["color"], "#9151A0");
+    assert_eq!(spaces[0]["icon"], "folder");
+    assert_eq!(spaces[1]["name"], "Second");
+    assert!(spaces[1]["color"].is_null());
+    assert!(spaces[1]["icon"].is_null());
     assert_eq!(imported["tags"], json!(["qa"]));
     assert_eq!(imported["triage"], "archive");
     assert_eq!(imported["favorite"], true);
@@ -705,9 +713,18 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     }
     let image = store.call("read", &json!({"id":"cap_20AF35C894FF471BBC72"}))?;
     assert_eq!(image["spaces"], json!(["QA Layout", "QA Type"]));
+    let imported_spaces = store.call("space_details", &json!({}))?;
+    assert_eq!(imported_spaces.as_array().unwrap().len(), 2);
+    for space in imported_spaces.as_array().unwrap() {
+        assert_eq!(space["icon"], "folder");
+    }
+    let id = &imported_spaces[0]["id"];
+    store.call("update_space", &json!({"name":id,"icon":"star"}))?;
+    let edited_spaces = store.call("space_details", &json!({}))?;
     let note = store.call("read", &json!({"id":"cap_39FEC59734734A49BB61"}))?;
     assert_eq!(note["title"], "Editorial serif study");
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 9);
+    assert_eq!(store.call("space_details", &json!({}))?, edited_spaces);
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     let exchange = root.path().join("exchange");
@@ -746,6 +763,7 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
         fs::read(&pdfs[0])?
     );
     for copy in [Store::open(&backup)?, replica] {
+        assert_eq!(copy.call("space_details", &json!({}))?, edited_spaces);
         let capture = copy.call("read", &pdf)?;
         for index in [0, 1, 2] {
             assert_eq!(

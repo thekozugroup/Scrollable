@@ -709,6 +709,8 @@ pub(super) fn restore_space_identity(
     db: &rusqlite::Connection,
     id: &str,
     label: &str,
+    color: Option<&str>,
+    icon: Option<&str>,
     create: bool,
     write: bool,
 ) -> Result<bool> {
@@ -740,8 +742,8 @@ pub(super) fn restore_space_identity(
     ensure!(!deleted, "Space ID {id} was deleted");
     if write {
         db.execute(
-            "INSERT INTO spaces(sync_id, name) VALUES (?, ?)",
-            (id, label),
+            "INSERT INTO spaces(sync_id, name, color, icon) VALUES (?, ?, ?, ?)",
+            (id, label, color, icon),
         )?;
     }
     Ok(true)
@@ -761,7 +763,7 @@ fn resolve_csv_spaces(
         let label = label.as_str().context("invalid Space label")?;
         if let Some(ids) = &row.space_ids {
             let id = &ids[index];
-            if restore_space_identity(db, id, label, options.create_spaces, write)? {
+            if restore_space_identity(db, id, label, None, None, options.create_spaces, write)? {
                 resolved.push(id.clone());
             }
         } else {
