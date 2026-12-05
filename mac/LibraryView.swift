@@ -77,6 +77,7 @@ struct LibraryView: View {
     @State private var showingTagBrowser = false
     @State private var filterBarOverride: Bool?
     @State private var showingFilterType = false
+    @State private var showingFilterSpace = false
     @State private var showingFilterTags = false
     @State private var showingMeaningFilter = false
     @State private var meaningFilterDraft = ""
@@ -715,6 +716,7 @@ struct LibraryView: View {
             resetCaptureSelection()
         }
         .onChange(of: model.kinds) { _, _ in resetCaptureSelection() }
+        .onChange(of: model.spaceFilters) { _, _ in resetCaptureSelection() }
         .onChange(of: model.activeTags) { _, _ in resetCaptureSelection() }
         .onChange(of: model.loading) { _, loading in
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
@@ -749,6 +751,7 @@ struct LibraryView: View {
             showingTagBrowser = false
             filterBarOverride = nil
             showingFilterType = false
+            showingFilterSpace = false
             showingFilterTags = false
             showingMeaningFilter = false
             smartSpaceID = nil
@@ -1136,6 +1139,7 @@ struct LibraryView: View {
         clearRelatedResults()
         if next != previous {
             showingFilterType = false
+            showingFilterSpace = false
             showingMeaningFilter = false
             model.meaningFilter = nil
             closeSearch()
@@ -1162,6 +1166,9 @@ struct LibraryView: View {
         } else if next != previous {
             clearTextCriteria()
         }
+        if filters == nil && (next.scope != previous.scope || next.space != previous.space || next.directory != previous.directory) {
+            model.spaceFilters = []
+        }
         model.scope = next.scope
         model.space = next.space
         model.activeTags = next.tags
@@ -1176,7 +1183,8 @@ struct LibraryView: View {
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
                            color: model.color, named_color: model.namedColor,
-                           space: model.space, author: model.author, area: model.area,
+                           space: model.space, spaces: model.spaceFilters.isEmpty ? nil : model.spaceFilters,
+                           author: model.author, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
@@ -1194,6 +1202,7 @@ struct LibraryView: View {
     private func applySmartFilters(_ filters: SmartSpace.Filters) {
         model.scope = filters.scope ?? "all"
         model.space = filters.space
+        model.spaceFilters = filters.spaces ?? []
         model.activeTags = filters.activeTags.sorted()
         model.author = filters.author
         model.meaningFilter = filters.meaning
@@ -1703,7 +1712,7 @@ struct LibraryView: View {
 
     private func searchKindChip(_ kind: String) -> some View {
         let selected = model.kinds.contains(kind)
-        return Button(LibraryTypePicker.title(for: kind)) { toggleFilterKind(kind) }
+        return Button(LibraryCaptureTypes.title(for: kind)) { toggleFilterKind(kind) }
             .font(.caption)
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -1844,13 +1853,7 @@ struct LibraryView: View {
                     }
                     Button("Hex color…") { colorDraft = model.color ?? ""; editingColor = true }
                 }
-                filterChip("Space", value: model.space.map(model.spaceLabel), icon: "folder.fill",
-                           clear: { selectFilterSpace(nil) }) {
-                    if model.spaceRows.isEmpty { Text("No spaces") }
-                    ForEach(model.spaceRows, id: \.selector) { space in
-                        Button(model.spaceMenuLabel(space)) { selectFilterSpace(space.selector) }
-                    }
-                }
+                spaceFilterChip
                 extraFilterChips
                 if let meaning = model.meaningFilter {
                     HStack(spacing: 0) {
@@ -1880,15 +1883,15 @@ struct LibraryView: View {
     }
 
     private var typeFilterChip: some View {
-        let selected = model.kinds.sorted { LibraryTypePicker.title(for: $0).localizedStandardCompare(LibraryTypePicker.title(for: $1)) == .orderedAscending }
+        let selected = model.kinds.sorted { LibraryCaptureTypes.title(for: $0).localizedStandardCompare(LibraryCaptureTypes.title(for: $1)) == .orderedAscending }
         let first = selected.first
-        let title = first.map(LibraryTypePicker.title(for:)) ?? ""
+        let title = first.map(LibraryCaptureTypes.title(for:)) ?? ""
         let summary = selected.count > 1 ? "\(title) +\(selected.count - 1)" : title
         let clear = { model.kinds = [] }
         return HStack(spacing: 0) {
             Button { showingFilterType.toggle() } label: {
                 HStack(spacing: 6) {
-                    Label("Type", systemImage: first.map(LibraryTypePicker.icon(for:)) ?? "square.stack.3d.up")
+                    Label("Type", systemImage: first.map(LibraryCaptureTypes.icon(for:)) ?? "square.stack.3d.up")
                     if first != nil { Text(summary).foregroundStyle(.secondary) }
                 }
                 .fixedSize()
@@ -1899,11 +1902,50 @@ struct LibraryView: View {
         }
         .modifier(LibraryFilterChip(active: first != nil || showingFilterType))
         .popover(isPresented: $showingFilterType,
-                 attachmentAnchor: .rect(.rect(CGRect(x: LibraryTypePicker.width / 2, y: 33, width: 1, height: 1))),
+                 attachmentAnchor: .rect(.rect(CGRect(x: LibraryFilterPicker.width / 2, y: 33, width: 1, height: 1))),
                  arrowEdge: .bottom) {
-            LibraryTypePicker(entries: LibraryTypePicker.entries(additional: model.items.map(\.kind) + selected),
+            LibraryFilterPicker(entries: LibraryCaptureTypes.entries(additional: model.items.map(\.kind) + selected),
                               selected: Set(selected), choose: toggleFilterKind) {
                 showingFilterType = false
+            }
+        }
+    }
+
+    private var spaceFilterChip: some View {
+        let selected = Set(model.spaceFilters)
+        let required = smartSpaceID != nil ? model.space : nil
+        let names = selected.sorted { model.spaceLabel($0).localizedStandardCompare(model.spaceLabel($1)) == .orderedAscending }
+        let summary = (names.first ?? required).map(model.spaceLabel)
+        let additional = max(0, names.count + (required == nil ? 0 : 1) - 1)
+        let title = summary.map { additional == 0 ? $0 : "\($0) +\(additional)" }
+        let clear = {
+            model.spaceFilters = []
+            if smartSpaceID != nil { model.space = nil }
+        }
+        return HStack(spacing: 0) {
+            Button { showingFilterSpace.toggle() } label: {
+                HStack(spacing: 6) {
+                    Label("Space", systemImage: "folder.fill")
+                    if let title { Text(title).lineLimit(1).foregroundStyle(.secondary) }
+                }
+                .fixedSize()
+            }
+            .accessibilityLabel(title.map { "Space, \($0)" } ?? "Space")
+            .accessibilityActions { if title != nil { Button("Remove", action: clear) } }
+            if title != nil { removeFilter("Space", action: clear) }
+        }
+        .modifier(LibraryFilterChip(active: title != nil || showingFilterSpace))
+        .popover(isPresented: $showingFilterSpace,
+                 attachmentAnchor: .rect(.rect(CGRect(x: LibraryFilterPicker.width / 2, y: 33, width: 1, height: 1))),
+                 arrowEdge: .bottom) {
+            LibraryFilterPicker(entries: model.spaceRows.map { row in
+                .init(id: row.selector, title: model.spaceMenuLabel(row), icon: row.icon ?? "folder.fill", tint: spaceTint(row.color))
+            }, prompt: "Search spaces…", accessibilityTitle: "Search spaces", emptyTitle: "No spaces",
+            selected: selected, choose: { id in
+                if selected.contains(id) { model.spaceFilters.removeAll { $0 == id } }
+                else { model.spaceFilters.append(id) }
+            }) {
+                showingFilterSpace = false
             }
         }
     }
@@ -2079,11 +2121,6 @@ struct LibraryView: View {
         Button("Custom Range…") { startDateEditing() }
     }
 
-    private func selectFilterSpace(_ space: String?) {
-        if smartSpaceID != nil { model.space = space }
-        else { navigate(model.scope, space: space, tags: model.activeTags) }
-    }
-
     private func clearFilterColor() {
         model.color = nil
         model.namedColor = nil
@@ -2096,7 +2133,7 @@ struct LibraryView: View {
     }
 
     private var hasCaptureFilters: Bool {
-        !model.kinds.isEmpty || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
+        !model.kinds.isEmpty || !model.spaceFilters.isEmpty || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
             || model.relatedCaptureFilter != nil || model.namedColor != nil || model.meaningFilter != nil || !textCriteria.isEmpty
     }
@@ -2106,6 +2143,7 @@ struct LibraryView: View {
         model.meaningFilter = nil
         clearRelatedResults()
         model.kind = nil
+        model.spaceFilters = []
         model.color = nil
         model.namedColor = nil
         model.area = nil
@@ -2552,7 +2590,7 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && !showingFilterType && editor == nil && reader == nil && organization == nil
+        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && editor == nil && reader == nil && organization == nil
             && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
@@ -2843,12 +2881,13 @@ struct LibraryView: View {
         let sourceDestination = destination
         let sourceFilter = model.captureFilter
         let sourceKinds = model.kinds
+        let sourceSpaceFilters = model.spaceFilters
         let sourceTags = model.activeTags
         _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
             guard let data else { return }
             Task { @MainActor in
                 guard destination == sourceDestination, model.captureFilter == sourceFilter, model.kinds == sourceKinds,
-                      model.activeTags == sourceTags else { return }
+                      model.spaceFilters == sourceSpaceFilters, model.activeTags == sourceTags else { return }
                 _ = applyStackTransfer(data, into: target)
             }
         }

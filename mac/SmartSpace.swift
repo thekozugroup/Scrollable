@@ -40,6 +40,7 @@ struct SmartSpace: Decodable, Identifiable {
         var kind: String?
         var kinds: [String]?
         var space: String?
+        var spaces: [String]?
         var tag: String?
         var tags: [String]?
         var author: String?
@@ -82,6 +83,7 @@ struct SmartSpace: Decodable, Identifiable {
         var normalized: Self {
             var result = self
             result.activeKinds = Array(Set(activeKinds)).sorted()
+            if let spaces { result.spaces = spaces.isEmpty ? nil : Array(Set(spaces)).sorted() }
             result.activeTags = activeTags.sorted()
             result.color = result.color.flatMap { CaptureSwatch(hex: $0)?.hex }
             if result.like_this == nil { result.like_this_mode = nil }
@@ -219,18 +221,29 @@ struct SmartSpaceEditor: View {
                 }
             }
             Menu(draft.filters.activeKinds.isEmpty ? "Type" : "Type (\(draft.filters.activeKinds.count))") {
-                ForEach(LibraryTypePicker.entries(additional: model.items.map(\.kind) + draft.filters.activeKinds)) { entry in
+                ForEach(LibraryCaptureTypes.entries(additional: model.items.map(\.kind) + draft.filters.activeKinds)) { entry in
                     Toggle(entry.title, isOn: Binding(get: {
-                        draft.filters.activeKinds.contains(entry.kind)
+                        draft.filters.activeKinds.contains(entry.id)
                     }, set: { enabled in
-                        if enabled { draft.filters.activeKinds.append(entry.kind) }
-                        else { draft.filters.activeKinds.removeAll { $0 == entry.kind } }
+                        if enabled { draft.filters.activeKinds.append(entry.id) }
+                        else { draft.filters.activeKinds.removeAll { $0 == entry.id } }
                     }))
                 }
             }
-            filterPicker("Space", selection: $draft.filters.space) {
+            if let space = draft.filters.space {
+                Button("Remove required Space \(model.spaceLabel(space))") { draft.filters.space = nil }
+            }
+            let selectedSpaces = draft.filters.spaces ?? []
+            Menu(selectedSpaces.isEmpty ? "Space" : "Space (\(selectedSpaces.count))") {
                 ForEach(model.spaceRows, id: \.selector) { row in
-                    Text(model.spaceMenuLabel(row)).tag(Optional(row.selector))
+                    Toggle(model.spaceMenuLabel(row), isOn: Binding(get: {
+                        draft.filters.spaces?.contains(row.selector) == true
+                    }, set: { enabled in
+                        var spaces = draft.filters.spaces ?? []
+                        if enabled { spaces.append(row.selector) }
+                        else { spaces.removeAll { $0 == row.selector } }
+                        draft.filters.spaces = spaces.isEmpty ? nil : spaces
+                    }))
                 }
             }
             filterPicker("Area", selection: $draft.filters.area) {

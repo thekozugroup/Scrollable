@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 182 | Next verification |
+| Area | Preview 183 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1943,3 +1943,8 @@ Source commit `fd87247` is the release tag target. The independently downloaded 
 Build 144 supports selecting several types in its searchable popup while keeping the picker open. Scrollable now filters the Library by any selected type and saves the selection to a Smart Space. Foreground checks covered focused search, empty search, Return, arrow navigation, two simultaneous kinds, saved results, and accessible removal. The Rust Smart Space and CLI checks passed all 35 tests and strict Clippy passed. The scoped acceptance sample remains 39/47 (83%). Build 144 also exposed a searchable multi-select Space filter that preserves the current Library destination. Space and Color presentation remain open. [Paired filter QA](docs/qa/visual-comparison.md#searchable-type-picker-in-preview-182)
 
 Source commit `888d2a4` is the release tag target. The independently downloaded 15,538,574-byte archive matched SHA-256 `31da1d7de4ff2167bb2a760626e72a7a45968ed4b713290bec0cd7d3419fee38`. Strict signatures, seven universal executables, packaged MCP and local replica checks passed. The canonical app occupies 54,648 KiB in `dist/Scrollable.app`, with three extension registrations verified. CleanOS verified removal of the temporary vault, builds, release copies, caches and superseded app. The active parity run and private comparison evidence remain available. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.182)
+
+
+## Preview 183 searchable Space filter
+
+Space now opens a searchable multi-select picker and keeps the current Library destination. Filters match the selected Space IDs and persist in Smart Spaces. The Rust regression verified membership, Starred scope, rename stability and saved-rule validation. The 36 focused Rust tests and strict Clippy passed. The fixed one-Mac sample remains 39/47 (83%). The Color reference probe verified Return-based hex application and immediate preset application. [Paired filter QA](docs/qa/visual-comparison.md#searchable-space-filter-in-preview-183)

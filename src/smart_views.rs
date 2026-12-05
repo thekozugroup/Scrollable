@@ -14,6 +14,7 @@ const FILTERS: &[&str] = &[
     "color",
     "named_color",
     "space",
+    "spaces",
     "tag",
     "tags",
     "author",
@@ -113,6 +114,13 @@ impl Store {
                     ensure!(value.is_i64(), "{key} must be an integer")
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
+                "spaces" => {
+                    let spaces = value.as_array().context("spaces must be an array")?;
+                    ensure!(
+                        !spaces.is_empty() && spaces.iter().all(|space| space.as_str().is_some_and(|selector| !selector.trim().is_empty())),
+                        "spaces must contain nonempty selectors"
+                    );
+                }
                 "kinds" => {
                     let kinds = value.as_array().context("kinds must be an array")?;
                     ensure!(

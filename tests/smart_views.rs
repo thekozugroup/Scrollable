@@ -287,3 +287,38 @@ fn smart_view_type_selection_matches_any_saved_kind() -> Result<()> {
     assert_eq!(store.call("count", &views[0]["filters"])?, 2);
     Ok(())
 }
+
+#[test]
+fn smart_view_space_choices_use_stable_ids_and_preserve_required_scope() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    for name in ["Indigo", "Saffron", "Studio"] {
+        store.call("add_space", &json!({"name":name}))?;
+    }
+    let spaces = store.call("space_details", &json!({}))?;
+    let first = &spaces[0]["id"];
+    let second = &spaces[1]["id"];
+    let required = &spaces[2]["id"];
+    assert!(first.is_string() && second.is_string() && required.is_string());
+    for (title, spaces, favorite) in [
+        ("Indigo plus Studio", vec![first, required], true),
+        ("Saffron plus Studio", vec![second, required], true),
+        ("Indigo only", vec![first], true),
+        ("Outside Starred", vec![second, required], false),
+        ("Outside the filter", vec![required], true),
+    ] {
+        store.call("save", &json!({"title":title,"spaces":spaces,"favorite":favorite}))?;
+    }
+    let filters = json!({"scope":"favorites","space":required,"spaces":[first,second]});
+    let view = store.call("add_smart_view", &json!({"name":"Research","filters":filters}))?;
+    assert_eq!(view["filters"], filters);
+    assert_eq!(store.call("count", &filters)?, 2);
+    assert_eq!(store.call("count", &json!({"scope":"favorites","spaces":[first,second]}))?, 3);
+    store.call("rename_space", &json!({"name":first,"new_name":"Renamed"}))?;
+    assert_eq!(store.call("count", &filters)?, 2);
+    assert!(store.call("update_smart_view", &json!({"id":view["id"],"filters":{"spaces":[" "]}})).is_err());
+    drop(store);
+    let store = Store::open(root.path())?;
+    assert_eq!(store.call("smart_views", &json!({}))?[0]["filters"], filters);
+    Ok(())
+}
