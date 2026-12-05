@@ -1921,3 +1921,5 @@ The independently downloaded 15,223,494-byte archive matched SHA-256 `501c83c038
 ## Preview 179 persistent Assistant history
 
 The Rust vault stores completed Assistant exchanges with their reviewed sources. The packaged app upgraded a Preview 178 vault and reopened a synthetic answer and exact source excerpt after quitting and relaunching with Assistant disabled. The Rust history fixture and 30 CLI compatibility tests passed. A configured Build 144 Assistant comparison and multi-turn behavior remain open. The scoped acceptance sample stays at 39/47 (83%). [Assistant QA](docs/qa/visual-comparison.md#vault-scoped-assistant-history-in-preview-179)
+
+The independently downloaded 15,302,736-byte archive matched SHA-256 `6d43e773b4e445bb71e332d9a726d92c3c49719a0180868a79f60db5b99b3a33`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 53,288 KiB. CleanOS verified removal of the synthetic vault, local provider fixture, compiler output, caches and archive copies. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.179)
