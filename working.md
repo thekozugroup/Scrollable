@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 126 | Next verification |
+| Area | Preview 127 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1533,3 +1533,11 @@ Rust Anything 5.1.1 matched all four Build 144 CLI behavior projections with the
 The canonical local app occupies 48,592 KiB. All three extensions registered from that bundle. CleanOS verified removal of owned build outputs, caches, synthetic vaults, recordings, downloaded tool and ZIP copies, and the superseded app. Available space increased by 825,944 KiB during the release cleanup check. The one-Mac sample remains 39/48 (81%).
 
 The installed Craft Anything executable and a fresh MCP handshake returned 0.6.1, the current publisher release. This Codex session's Craft Anything tool bridge still reported 0.6.0. Rust Anything 5.1.1 ran the public CLI replay on synthetic vaults. Context Mode kept repository reads targeted. TokenEconomizer reported that it had no repository facts ready to inject.
+
+## Preview 127 main reader navigation
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.127). Full captures opened from Library use the main pane. The native foreground run verified both reader keyboard routes, Go menu navigation, Escape, text focus protection, Library endpoints, and traversal in an expanded Stack. The display fixture passed. The reader followed the loaded visible order, including when a Stack hid a member. Live Build 144 comparison and traversal beyond loaded results remain open. The paired one-Mac sample remains 39/48 (81%). [Reader QA](docs/qa/library-organization.md#main-reader-navigation-in-preview-127)
+
+The poster cutoff probe used all 132 directed pairs in each Scrollable image mode. The leave-one-anchor-out threshold reproduced 3/12 complete result sets for Visual and 1/12 for Composition. The result does not support using a cutoff in either production ranking mode. [Visual retrieval QA](docs/qa/similar-inspector.md#result-cutoff-against-build-144)
+
+The independently downloaded 14,280,918-byte archive from `4475e3c` matched SHA-256 `689f0cba677ef401e2bccf6f090707d5584cc1fa222950292275af2291ff95f7`. Seven universal executables passed architecture and signature checks. The packaged agent and replica smoke checks passed. The canonical app occupies 48,612 KiB and registered all three extensions. CleanOS verified removal of task-owned builds, ranker caches, poster inputs, vaults, duplicate archives, and the superseded bundle. Free space increased by 929,368 KiB during the cleanup check.
