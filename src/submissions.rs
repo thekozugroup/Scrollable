@@ -195,10 +195,7 @@ impl Store {
         let hash = Sha256::digest(serde_json::to_vec(&request)?);
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS cli_submission_receipts (
-                request_id TEXT PRIMARY KEY, fingerprint BLOB NOT NULL, result_json TEXT NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS cli_submission_assets (
+            "CREATE TABLE IF NOT EXISTS cli_submission_assets (
                 digest BLOB PRIMARY KEY, capture_id TEXT NOT NULL
              ) WITHOUT ROWID;",
         )?;
@@ -232,15 +229,11 @@ impl Store {
             return Ok(result);
         }
 
-        let mut sequence: u64 = tx
-            .query_row(
-                "SELECT coalesce(json_extract(result_json, '$.items[#-1].sequence'), 0)
-             FROM cli_submission_receipts ORDER BY rowid DESC LIMIT 1",
-                [],
-                |row| row.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
+        let mut sequence: u64 = tx.query_row(
+            "SELECT last_sequence FROM vault_intake_sequence WHERE singleton = 1",
+            [],
+            |row| row.get(0),
+        )?;
         let mut items = Vec::new();
         let mut counts = BTreeMap::<&str, usize>::new();
         let mut revision = 2;
@@ -433,6 +426,12 @@ impl Store {
                     "rejected"
                 }
             };
+            if state != "saved" {
+                tx.execute(
+                    "UPDATE vault_intake_sequence SET last_sequence = last_sequence + 1",
+                    [],
+                )?;
+            }
             *counts.entry(state).or_default() += 1;
             result["state"] = json!(state);
             items.push(result);

@@ -3,6 +3,34 @@ use serde_json::{json, Value};
 use std::{fs, process::Command};
 
 #[test]
+fn submit_sequence_includes_direct_captures_but_keeps_replays() -> Result<()> {
+    use scrollable::{LocalSubmission, Store};
+
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    store.call("save", &json!({"title":"Direct"}))?;
+    let submit = |request_id: &str, kind: &str, field: &str, value: &str| {
+        store.submit_mcp(LocalSubmission::parse(json!({"schemaVersion":1,"requestID":request_id,
+            "items":[{"id":"item","content":{"kind":kind,(field):value}}]}))?, true)
+    };
+    let link = "http://127.0.0.1:1/fixture";
+    let first = submit("first", "link", "url", link)?;
+    assert_eq!(first["items"][0]["sequence"], 2);
+    let reused = submit("second", "link", "url", link)?;
+    assert_eq!(reused["items"][0]["state"], "reused");
+    assert_eq!(reused["items"][0]["sequence"], 3);
+    let rejected = submit("third", "text", "text", " ")?;
+    assert_eq!(rejected["items"][0]["state"], "rejected");
+    assert_eq!(rejected["items"][0]["sequence"], 4);
+    store.call("save", &json!({"title":"Between batches"}))?;
+    let replay = submit("first", "link", "url", link)?;
+    assert_eq!(replay["items"], first["items"]);
+    let next = submit("fourth", "text", "text", "New note")?;
+    assert_eq!(next["items"][0]["sequence"], 6);
+    Ok(())
+}
+
+#[test]
 fn submit_resolves_stable_space_ids_and_rejects_unknown_ids_per_item() -> Result<()> {
     let root = tempfile::tempdir()?;
     let vault = root.path().join("vault");

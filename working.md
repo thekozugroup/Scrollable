@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 199 | Next verification |
+| Area | Preview 200 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2075,3 +2075,8 @@ Source commit `09daa01` is the release tag target. The independently downloaded 
 The light panel and first chip match three sampled Build 144 colors. Native checks verified focus, tag labels and dismissal in both appearances. Paired dark and full-pixel comparisons remain open. A separate ordered Submit replay matched the tested initial and replay projections in empty vaults and isolated a sequence offset when direct captures already existed. The fixed sample stays at 39/47 (83%). [Tags QA](docs/qa/visual-comparison.md#sidebar-tags-appearance-in-preview-199) · [Submit QA](docs/qa/reference-submit.md#ordered-text-and-link-receipts)
 
 Source commit `1ab52ac` is the release tag target. The independently downloaded 16,100,597-byte archive matched SHA-256 `75b8370f8787d38ded1a8633b78620f6051cb2e43f8d3c077b0524c2069b6710`. Strict signatures, seven universal executables, packaged agent and local replica checks passed. The canonical app occupies 57,340 KiB. CleanOS verified removal of the builds, synthetic vaults, scripts, logs, caches and archive copies. Available disk space increased by 877,740 KiB between cleanup checks. The window crops remain in private QA evidence. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.199)
+
+
+## Preview 200 shared Submit intake sequence
+
+The Rust vault now shares its Submit sequence with direct capture creation. Build 144 CLI and Scrollable MCP agreed on sequences 2, 3, 4, 2 and 6 across save, reuse, rejection, replay and a second intervening direct capture. Schema 35 migration kept the earlier receipt unchanged. The 65 focused checks and strict Clippy passed. One opt-in Preview 9 migration test was skipped. The fixed acceptance sample stays at 39/47 (83%). [Submit sequence QA](docs/qa/reference-submit.md#shared-intake-sequence-in-preview-200)

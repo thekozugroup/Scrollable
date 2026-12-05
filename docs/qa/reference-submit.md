@@ -107,3 +107,9 @@ The paired CLI replay matched all nine ordered cases for headings, links, fences
 Compared Build 144 CLI and Preview 198 versioned MCP with one synthetic Markdown note and one loopback link. Against initially empty vaults, both initial and replay receipts matched on batch ID, input closure, pause and cancellation state, counts, revision, and ordered item IDs, states, attempts, sequences, warnings and failure fields. Each implementation reused its own capture IDs and advanced the receipt revision from 6 to 7 on replay.
 
 With one existing synthetic note, Build 144 assigned sequence numbers 2 and 3. Scrollable assigned 1 and 2. The same offset appeared when the baseline note was imported and when both helpers captured it directly. After a new direct note between batches, Build 144 assigned sequence 5 to the next submitted item. The ordered receipts remain stable within each vault. The Build 144 MCP Submit success path remains open.
+
+### Shared intake sequence in Preview 200
+
+In the paired lifecycle, a direct note took the first sequence. The first submitted link returned 2, reusing the link returned 3, a rejected blank note returned 4, and a second direct note consumed 5. Retrying the first request kept its original sequence 2 and capture ID. The next new batch returned 6. Both helpers matched the receipt flags, counts, revisions, ordered item states, attempts and warnings.
+
+Schema 36 allocates sequences inside the vault write transaction. Reopening a schema 35 vault with one direct note and one older saved receipt preserved that receipt at sequence 1. The next batch received sequence 3. The upgrade reconstructs the starting counter from the highest retained receipt sequence and surviving captures outside those receipts.
