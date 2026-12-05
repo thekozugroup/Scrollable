@@ -345,3 +345,63 @@ The input was the medium CDN JPEG for each reproduction number. Each image was a
 Pairs with different subjects and publishers are still needed to isolate style preference. This holdout supplies no new Build 144 ranks. The 24 CLI and MCP rank lists agreed, and the source tie fix produced the same lists on the holdout.
 
 With five other solid-color captures and one exact copy, all six Composition distances were zero. Preview 141 put the copy sixth because its ID sorted last. Preview 142 puts it first before taking the result limit. Only a distance tie prefers identical original bytes. Distances, preference filters and the public model identifier retain their existing meaning.
+
+
+## Cross-subject poster holdout in Preview 170
+
+Eighteen previously unscored images came from three Library of Congress collections. Each set supplied six examples. Two visual reviews assigned a dominant composition label before inspecting the ranks. They agreed on 13 of 18 images. The labels describe style at the level of isolated emblems, layered shapes or text blocks, scenes with depth, and typography-led work. [Advertising Food](https://www.loc.gov/free-to-use/advertising-food/) · [Travel Posters](https://www.loc.gov/free-to-use/travel-posters/) · [World War I Posters](https://www.loc.gov/free-to-use/wwi-posters/)
+
+A relevant result shares the reviewer's style label and belongs to a different subject group, defined by collection in this sample. The stricter score also requires different visible commissioning or brand groups. The group labels are coarse, inferable from the poster face, and exclude unknown credits. The US federal group combines agencies and programs conservatively. This measures subject and sponsor changes. Printer and publisher attributions still need independent verification.
+
+The Preview 170 packaged CLI and MCP returned identical scores, order, and metadata on 36 full result lists and four explicit like/dislike filter cases. The palette control used L1 distance on eight bins per sRGB channel after downsampling to 64 × 64. The random baseline is the expected score for a uniform ordering of the other 17 images. nDCG@5 excludes anchors with zero relevant results.
+
+| Comparison | Eligible queries A / B | Visual nDCG@5 A / B | Composition nDCG@5 A / B | Palette nDCG@5 A / B | Random nDCG@5 A / B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Different subject | 14 / 17 | 0.200 / 0.197 | 0.448 / 0.278 | 0.289 / 0.274 | 0.279 / 0.263 |
+| Different subject and commissioning group | 12 / 15 | 0.099 / 0.153 | 0.327 / 0.215 | 0.314 / 0.240 | 0.245 / 0.245 |
+
+Composition placed a relevant cross-subject match first for 10/14 and 7/17 queries, compared with 4/14 and 4/17 for Visual. Under the stricter definition these counts were 5/12 and 4/15 for Composition, 0/12 and 1/15 for Visual. Visual put the same subject first for 12/18 queries, Composition for 2/18. This supports keeping Composition available for exploratory style retrieval. Its advantage over the palette control under the stricter criterion depends on the reviewer. The shipped default stays in use. The earlier Build 144 observations cover a separate set. This fixture supplies no new Build 144 native ranks.
+
+The scored files are the original JPEGs served on the collection pages. IDs H01–H06 are food, H07–H12 travel, and H13–H18 campaigns. The top five in each column are from the full gallery. Labels and ranks below make the scoring inputs inspectable.
+
+| ID | Catalog | Scored image | Review A / B | Commissioning group | SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| H01 | [Catalog](https://www.loc.gov/resource/cph.3g09739/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-1.jpg) | typography / typography | US federal | `0824f5ccd7ea1583d5a3af02eeed0977d03800551ff319b8fef6b67c00452f01` |
+| H02 | [Catalog](https://www.loc.gov/resource/cph.3b48160/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-5.jpg) | layered / emblem | Snider | `5c441170b0ea9762b0cccadaee538839232ceaa0665e9674e037658eafed23c0` |
+| H03 | [Catalog](https://www.loc.gov/resource/ppmsca.05583/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-6.jpg) | layered / layered | Loring | `2b0c890646c5e859fd7bdd1f4adb13df258942a0edd77a4542d661f65be2546d` |
+| H04 | [Catalog](https://www.loc.gov/resource/cph.3g09663/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-11.jpg) | scene / layered | US federal | `ecdc54f16a384dd327fb96a6da56d584595e427aa4dc48e5ec07d32479ccbdef` |
+| H05 | [Catalog](https://www.loc.gov/resource/ppmsca.43806/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-42.jpg) | scene / scene | Rohe | `c788eaaf38930bccc89de6ebc6e52ba0b3031c47391c7272802e4feaf02e15ed` |
+| H06 | [Catalog](https://www.loc.gov/resource/trmk.1t15762/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/advertising-food/food-43.jpg) | layered / layered | Brookmire | `38bb5659cd952487cbe044402a1d856afff9994f3ae8707b5e803be5c57b0aed` |
+| H07 | [Catalog](https://www.loc.gov/resource/ppmsca.13399/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/13399u.jpg) | scene / scene | US federal | `99b55a166f177ff604d6123cd79315013ae6dab2373e2f02c91e384baac8b1f5` |
+| H08 | [Catalog](https://www.loc.gov/resource/cph.3g05158/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/3g05158u.jpg) | scene / scene | US federal | `ca2b3c85165ad649a9874d8fed8db80d95adc7f8055c1cd1314742c694454f18` |
+| H09 | [Catalog](https://www.loc.gov/resource/ppmsca.13396/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/13396u.jpg) | scene / scene | US federal | `226cb7ab52e4003ac5c61c9a14e3733340b71d8955df42c809163bf3e153e6dd` |
+| H10 | [Catalog](https://www.loc.gov/resource/cph.3b48750/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/3b48750u.jpg) | layered / layered | US federal | `d5dfb191bebcc5b30aafa4bc4cfd727810f8a7e3f765ee364343eba40333e5f2` |
+| H11 | [Catalog](https://www.loc.gov/resource/ppmsca.43496/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/43496u.jpg) | scene / scene | Unknown | `aa30eba6a2a609a694c0866861431c207f2f875c3a051586056479462d23c1f7` |
+| H12 | [Catalog](https://www.loc.gov/resource/ppmsca.04892/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/travel-posters/04892u.jpg) | layered / layered | Sea Cliff | `83d2932667be3987dd422d01e19624715e10f6173664e90f962aed2a12f9425a` |
+| H13 | [Catalog](https://www.loc.gov/resource/ppmsca.40823/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/4.jpg) | layered / scene | YWCA | `db54282071be46840d8dc13b3a10420535af357b2bc14e5ae4997eb80ded8c58` |
+| H14 | [Catalog](https://www.loc.gov/resource/ppmsca.05663/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/9.jpg) | emblem / layered | Jewish Relief Campaign | `42e096fd0acd8d83a861d4c53f247acb8ea5e5a99ee7e1a94eaa4c9d18eb32d6` |
+| H15 | [Catalog](https://www.loc.gov/resource/cph.3g12191/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/13.jpg) | emblem / emblem | German loan campaign | `a20f1cbe4993da9a2022478dfb66ae069a42fdde69734fdd7c9c083fea43e66f` |
+| H16 | [Catalog](https://www.loc.gov/resource/cph.3g09547/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/15.jpg) | layered / layered | Unknown | `dda69281873bddaf94cb339609154bba22eac513dc8fc689d337e534e2888e7f` |
+| H17 | [Catalog](https://www.loc.gov/resource/ppmsca.40831/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/21.jpg) | scene / layered | American Library Association | `4fcba2682cc91b0b743968f731c630963e44c888676f1466abea083bf26c0da5` |
+| H18 | [Catalog](https://www.loc.gov/resource/ppmsca.40832/) | [JPEG](https://www.loc.gov/static/portals/free-to-use/public-domain/wwi-posters/23.jpg) | emblem / emblem | American Red Cross | `19b658b353b6180c9af62656b7edd3148dcbc663ddba916a0265ff6145d019b2` |
+
+| Anchor | Visual top five | Composition top five | Palette top five |
+| --- | --- | --- | --- |
+| H01 | H03, H16, H04, H08, H12 | H04, H02, H11, H03, H13 | H14, H09, H05, H03, H10 |
+| H02 | H16, H03, H17, H07, H11 | H13, H03, H01, H05, H04 | H17, H13, H12, H10, H16 |
+| H03 | H16, H01, H15, H11, H18 | H16, H05, H13, H17, H18 | H14, H09, H05, H07, H01 |
+| H04 | H12, H05, H18, H14, H01 | H11, H05, H07, H03, H13 | H17, H16, H08, H02, H13 |
+| H05 | H11, H06, H03, H04, H08 | H03, H07, H09, H11, H04 | H10, H18, H13, H14, H09 |
+| H06 | H16, H17, H11, H05, H03 | H09, H11, H04, H08, H05 | H18, H11, H12, H15, H05 |
+| H07 | H12, H10, H09, H16, H11 | H05, H15, H11, H14, H03 | H10, H13, H09, H14, H18 |
+| H08 | H10, H12, H07, H13, H03 | H15, H11, H03, H09, H07 | H02, H04, H17, H11, H16 |
+| H09 | H07, H11, H10, H17, H13 | H05, H11, H08, H10, H04 | H14, H05, H03, H01, H07 |
+| H10 | H12, H07, H13, H08, H11 | H16, H03, H11, H05, H09 | H05, H13, H07, H14, H17 |
+| H11 | H14, H07, H05, H10, H03 | H04, H07, H03, H05, H09 | H18, H05, H13, H15, H07 |
+| H12 | H10, H07, H13, H08, H17 | H03, H05, H13, H04, H18 | H14, H15, H02, H18, H13 |
+| H13 | H16, H10, H12, H08, H07 | H03, H16, H02, H05, H04 | H17, H10, H18, H05, H07 |
+| H14 | H16, H11, H17, H18, H07 | H07, H11, H16, H03, H08 | H09, H05, H01, H12, H03 |
+| H15 | H16, H14, H03, H07, H18 | H08, H07, H05, H03, H16 | H18, H12, H11, H14, H05 |
+| H16 | H18, H13, H14, H17, H15 | H03, H10, H13, H17, H14 | H13, H04, H02, H03, H10 |
+| H17 | H16, H14, H18, H12, H06 | H03, H05, H16, H13, H11 | H13, H02, H10, H07, H18 |
+| H18 | H16, H14, H17, H03, H11 | H03, H05, H12, H11, H04 | H13, H11, H05, H15, H06 |
