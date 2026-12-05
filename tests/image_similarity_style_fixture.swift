@@ -105,6 +105,31 @@ struct ImageSimilarityStyleFixture {
             try await checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
                                   expected: afterTrash.map(\.id), composition: composition.map(\.id))
         }
+
+        for index in 0..<16 {
+            _ = try await save("Later candidate \(index)", subject: .tree, style: .poster, root: root, vault: vault)
+        }
+        let laterDuplicate = try await save("Later duplicate", subject: anchor.subject, style: anchor.style,
+                                            root: root, vault: vault)
+        let candidateData = try await VaultRPC.call("image_candidates", ["anchor": anchor.capture.id], vault: vault)
+        let candidates = try JSONSerialization.jsonObject(with: candidateData) as! [[String: Any]]
+        let candidateIDs = candidates.compactMap { $0["id"] as? String }
+        precondition(candidateIDs.count > 24 && candidateIDs.firstIndex(of: laterDuplicate.id)! >= 24)
+        for mode in [ImageSimilarityMode.visual, .composition] {
+            let matches = try await search.search(itemID: anchor.capture.id, file: file, vault: vault, mode: mode)
+            precondition(matches.count == 3 && matches.first?.id == laterDuplicate.id)
+        }
+        _ = try await VaultRPC.call("update", ["id": laterDuplicate.id, "trashed": true], vault: vault)
+        let afterLaterTrash = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
+        precondition(afterLaterTrash.count == 3 && !afterLaterTrash.contains { $0.id == laterDuplicate.id })
+
+        let linked = try await save("Linked duplicate", subject: anchor.subject, style: anchor.style, root: root, vault: vault)
+        let linkedFile = URL(fileURLWithPath: linked.file!)
+        try FileManager.default.removeItem(at: linkedFile)
+        try FileManager.default.createSymbolicLink(at: linkedFile, withDestinationURL: file)
+        let withoutSymlink = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
+        precondition(!withoutSymlink.contains { $0.id == linked.id })
+        print("Native image snapshots include later candidates and exclude trashed and symlinked files.")
     }
 
     @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {

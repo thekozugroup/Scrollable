@@ -172,6 +172,12 @@ pub enum SemanticInput {
     Document(Value),
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct ImageCandidate {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Serialize)]
 struct Capture {
     id: String,
@@ -444,6 +450,9 @@ impl Store {
                 Ok(counts.into())
             }
             "semantic_documents" => self.semantic_documents(args),
+            "image_candidates" => Ok(serde_json::to_value(
+                self.image_candidates(required(args, "anchor")?, optional(args, "preference")?)?,
+            )?),
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
             "library_page" => self.library_page(args),
@@ -1322,7 +1331,7 @@ impl Store {
         &self,
         anchor: &str,
         preference: Option<&str>,
-    ) -> Result<Vec<(String, String)>> {
+    ) -> Result<Vec<ImageCandidate>> {
         let mut query = self.db.prepare(
             "SELECT id, file FROM captures
              WHERE kind = 'image' AND trashed = 0 AND file IS NOT NULL AND id != ?1
@@ -1330,16 +1339,19 @@ impl Store {
              ORDER BY created_at, seq",
         )?;
         let rows = query.query_map(params![anchor, preference], |row| {
-            Ok((row.get(0)?, row.get::<_, String>(1)?))
+            Ok(ImageCandidate {
+                id: row.get(0)?,
+                name: row.get(1)?,
+            })
         })?;
         let mut candidates = Vec::new();
         for row in rows {
-            let (id, file) = row?;
-            if Path::new(&file)
+            let candidate = row?;
+            if Path::new(&candidate.name)
                 .file_name()
-                .is_some_and(|name| name == file.as_str())
+                .is_some_and(|name| name == candidate.name.as_str())
             {
-                candidates.push((id, file));
+                candidates.push(candidate);
             }
         }
         Ok(candidates)

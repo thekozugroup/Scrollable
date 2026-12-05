@@ -192,8 +192,8 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
         send(
             &json!({"vault":vault,"anchor":{"id":request.id,"name":anchor_name},"limit":limit,"mode":request.mode}),
         )?;
-        for (id, name) in candidates {
-            send(&json!({"id":id,"name":name}))?;
+        for candidate in candidates {
+            send(&json!({"id":candidate.id,"name":candidate.name}))?;
         }
         writer.flush()?;
         drop(writer);

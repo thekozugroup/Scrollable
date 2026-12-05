@@ -108,7 +108,7 @@ SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" 
 image_similarity_args=("$work/image-similarity-style")
 if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+=("$helper"); fi
 "$fixture_app/Contents/MacOS/image_similarity_style_fixture" "${image_similarity_args[@]}"
-"${swift[@]}" "$src/ImageComposition.swift" "$src/VisualFeaturePrint.swift" "$tests/image_style_relevance.swift" -o "$work/image_style_relevance"
+"${swift[@]}" -D SCROLLABLE_MEANING_HELPER "$src/LocalSearchIndex.swift" "$src/ImageComposition.swift" "$src/VisualFeaturePrint.swift" "$tests/image_style_relevance.swift" -o "$work/image_style_relevance"
 "$work/image_style_relevance" "$work/design-cards"
 "$work/image_style_relevance" "$work/layout-stress-cards" --stress
 run_library_meaning_fixture

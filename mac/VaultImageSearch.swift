@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 actor VaultImageSearch {
@@ -12,6 +13,11 @@ actor VaultImageSearch {
     #endif
     private let cacheRoot: URL
 
+    private struct Candidate: Decodable {
+        let id: String
+        let name: String
+    }
+
     init(cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures")) {
         self.cacheRoot = cacheRoot
     }
@@ -19,47 +25,41 @@ actor VaultImageSearch {
     func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual,
                 limit: Int = 3) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
-        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-\(mode.cacheSuffix)", root: cacheRoot)
-        let source = try featurePrint(for: file, id: itemID, cache: cache, mode: mode)
-        var ranked = RankedSearchResults<ReaderImageInsights.ImageReference>(limit: limit)
-        var offset = 0
-        while true {
-            let page = try await LocalSearchPages.page(vault: vault, offset: offset, filters: ["kind": "image"])
-            for capture in page {
-                try Task.checkCancellation()
-                guard capture.id != itemID, let path = capture.file, path.hasPrefix("/") else { continue }
-                let file = URL(fileURLWithPath: path)
-                guard let feature = try? featurePrint(for: file, id: capture.id, cache: cache, mode: mode),
-                      let distance = try? source.distance(to: feature) else { continue }
-                let hit = ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
-                                                             file: file, createdAt: capture.created_at)
-                ranked.insert(hit, id: capture.id, distance: distance)
-            }
-            guard page.count == LocalSearchPages.pageSize else { break }
-            offset += page.count
+        let data = try await VaultRPC.call("image_candidates", ["anchor": itemID], vault: vault)
+        let candidates = try JSONDecoder().decode([Candidate].self, from: data)
+        try Task.checkCancellation()
+        let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
+        guard file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        defer { close(descriptor) }
+        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(mode.cacheSuffix)", root: cacheRoot)
+        let source = try ImageComparisonFeature.managed(id: itemID, name: file.lastPathComponent,
+                                                       directory: descriptor, cache: cache, mode: mode)
+        var ranked = RankedSearchResults<Candidate>(limit: limit)
+        for candidate in candidates {
+            try Task.checkCancellation()
+            guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
+                                                                  directory: descriptor, cache: cache, mode: mode),
+                  let distance = try? source.distance(to: feature) else { continue }
+            ranked.insert(candidate, id: candidate.id, distance: distance)
         }
         try Task.checkCancellation()
-        return ranked.values
-    }
-
-    private func featurePrint(for file: URL, id: String, cache: SearchFeatureCache, mode: ImageSimilarityMode) throws -> ImageComparisonFeature {
-        let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
-        guard values.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
-        let fingerprint = SearchFeatureCache.digest(
-            "\(file.path)\u{0}\(values.fileSize ?? -1)\u{0}\(values.contentModificationDate?.timeIntervalSince1970 ?? -1)"
-        )
-        if let data = cache.read(id: id, fingerprint: fingerprint),
-           let observation = ImageComparisonFeature(data: data, mode: mode) {
-            return observation
-        }
-        guard let image = ReaderImageInsights.thumbnail(for: file, maxPixels: 512) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        let observation = try ImageComparisonFeature(image: image, mode: mode)
+        let ordered = ranked.values
+        guard !ordered.isEmpty else { return [] }
+        let current = try await VaultRPC.call("list", ["kind": "image", "related_ids": ordered.map(\.id),
+                                                       "limit": ordered.count], vault: vault)
+        let captures = try JSONDecoder().decode([Capture].self, from: current)
         try Task.checkCancellation()
-        if let data = try? observation.encoded() {
-            cache.write(data, id: id, fingerprint: fingerprint)
+        return ordered.compactMap { candidate in
+            guard let capture = captures.first(where: { $0.id == candidate.id }), let path = capture.file else { return nil }
+            let file = URL(fileURLWithPath: path)
+            guard file.lastPathComponent == candidate.name,
+                  file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return nil }
+            return ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
+                                                       file: file, createdAt: capture.created_at)
         }
-        return observation
     }
 }

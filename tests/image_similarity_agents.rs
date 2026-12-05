@@ -64,7 +64,7 @@ fn image_candidates_keep_one_view_across_writes() {
                 .to_str()
                 .unwrap()
                 .to_owned();
-            (id, name)
+            scrollable::ImageCandidate { id, name }
         })
         .collect();
     save("dislike");
@@ -74,13 +74,20 @@ fn image_candidates_keep_one_view_across_writes() {
         .unwrap();
 
     let candidates = reader.image_candidates(anchor_id, Some("like")).unwrap();
+    let native_args = json!({"anchor":anchor_id,"preference":"like"});
+    let native = reader.call("image_candidates", &native_args).unwrap();
     writer
-        .call("update", &json!({"id":expected[0].0,"trashed":true}))
+        .call("update", &json!({"id":expected[0].id,"trashed":true}))
         .unwrap();
     assert_eq!(candidates, expected);
+    assert_eq!(native, json!(expected));
     assert_eq!(
         reader.image_candidates(anchor_id, Some("like")).unwrap(),
         expected[1..]
+    );
+    assert_eq!(
+        reader.call("image_candidates", &native_args).unwrap(),
+        json!(expected[1..])
     );
 }
 

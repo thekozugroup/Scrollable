@@ -279,3 +279,18 @@ The native ranker and the downloaded Preview 104 CLI agreed on 48/48 ordered top
 ## Stable CLI and MCP image candidates
 
 Preview 108 reads candidate IDs and managed filenames in one SQLite statement before invoking the native ranker. A concurrent edit can no longer shift candidates between offset pages. The helper rechecks each returned capture against the current vault and preference filter. If a ranked capture becomes ineligible during the search, the response can contain fewer than the requested number. Visual and Composition distance functions are unchanged.
+
+Preview 112 uses that snapshot in the native inspector, reader, and saved Like This views. The native ranker rechecks active state and the managed filename before returning each result. Native and agent ranking now share file loading, feature extraction, and cache validation. Both skip symbolic links and images outside the decoder's byte and pixel limits.
+
+## Recolored poster replay
+
+The 19 Poster Parade JPEGs matched their recorded SHA-256 values. Each poster was used as an original-color anchor, and again after grayscale conversion, luminance inversion, and blue/peach duotone conversion. The gallery used the original files and excluded the anchor's own poster. This kept exact copies out of the ranked list. The two existing human reviews defined related results as the same style across different themes. This replay tests palette changes on already labeled designs. Independent naturally recolored designs remain a separate comparison. [Library of Congress Poster Parade](https://www.loc.gov/free-to-use/poster-parade/)
+
+| Anchor color | Visual nDCG@5, A / B | Composition nDCG@5, A / B | Contrast-normalized Vision nDCG@5, A / B |
+| --- | ---: | ---: | ---: |
+| Original | 0.223 / 0.164 | 0.227 / 0.238 | 0.255 / 0.208 |
+| Grayscale | 0.251 / 0.195 | 0.227 / 0.238 | 0.269 / 0.210 |
+| Inverted luminance | 0.251 / 0.220 | 0.227 / 0.238 | 0.269 / 0.210 |
+| Blue/peach duotone | 0.182 / 0.141 | 0.227 / 0.238 | 0.275 / 0.209 |
+
+The contrast probe encoded absolute distance from the median luminance, scaled by the 5th-to-95th percentile span, before Apple Vision. The probe improved duotone scores over unmodified Vision. It ranked higher than Composition under review A and lower under review B for every palette. The optional edge-input probe also varied by reviewer and palette. Both shipped scoring modes retain their existing distances. The Build 144 ranks earlier in this document come from a different poster set, so this is a Scrollable-only comparison.

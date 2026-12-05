@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 import Vision
@@ -44,6 +45,35 @@ enum ImageComparisonFeature {
         default:
             throw CocoaError(.fileReadCorruptFile)
         }
+    }
+
+    static func managed(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
+                        mode: ImageSimilarityMode) throws -> Self {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        let limit = 64 * 1024 * 1024
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size > 0, info.st_size <= limit else { throw CocoaError(.fileReadUnknown) }
+        let fingerprint = SearchFeatureCache.digest("\(name)\u{0}\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)")
+        if let bytes = cache.read(id: id, fingerprint: fingerprint),
+           let feature = Self(data: bytes, mode: mode) { return feature }
+        guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit,
+              let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 32768, height <= 32768, width <= 100_000_000 / height,
+              let bitmap = VisualFeaturePrint.thumbnail(source) else { throw CocoaError(.fileReadCorruptFile) }
+        let feature = try Self(image: bitmap, mode: mode)
+        try Task.checkCancellation()
+        if let bytes = try? feature.encoded() { cache.write(bytes, id: id, fingerprint: fingerprint) }
+        return feature
     }
 }
 

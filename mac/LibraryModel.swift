@@ -110,7 +110,7 @@ enum VaultRPC {
 
     static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
         let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
-        let cancellation = operation == "library_meaning_ids" ? RankCancellation() : nil
+        let cancellation = ["library_meaning_ids", "image_candidates"].contains(operation) ? RankCancellation() : nil
         let task = Task.detached(priority: .userInitiated) {
             let process = Process()
             let stdin = Pipe(), stdout = Pipe()
