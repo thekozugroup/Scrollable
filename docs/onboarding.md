@@ -29,6 +29,7 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 | Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Skip** opens the default vault. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
 | Connect AI | Choose one of five providers or continue without AI. Connect and verify tests the selected model with a short prompt and saves a hosted provider's key in macOS Keychain after verification. Ollama uses a local model. |
+| Community | Open Scrollable’s public issue tracker or release notes. The primary community action also advances to Library location. Skip and Return advance directly. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
 | Finish | Open the selected folder or use Change folder to pick another directly. |
 
@@ -40,10 +41,11 @@ Launch at login reads the main app's macOS login-item status. Enabling it reques
 
 ## Manual checks
 
-- Step through all six pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
+- Step through all seven Scrollable pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
 - Switch between all seven Scrollable tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
 - Enter and leave the screen capture page without clicking Request screen access. Verify that macOS does not prompt. Request access explicitly and check the status when returning from System Settings.
-- Open the AI page and check the five providers and the model field. Choose **Continue without AI** to advance without changing Assistant preferences.
+- Open the AI page and check the five providers and the model field. Choose **Continue without AI** to reach the community page without changing Assistant preferences.
+- On the community page, verify the project links and use **Skip** or Return to continue without opening a browser.
 - Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.
 - Try a folder the store cannot open. Verify the error remains visible and use **Change folder** to recover.
 - On a fresh setup, choose **Get started**, then **Skip**. Verify that it opens the default vault.

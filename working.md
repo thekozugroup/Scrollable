@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 191 | Next verification |
+| Area | Preview 192 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2010,3 +2010,8 @@ Source commit `019029c` is the release tag target. The independently downloaded 
 Library and Smart Spaces can filter for captures without enrichment. The signed candidate returned the fresh note and excluded pending and accepted review fixtures. The same result and removable Status chip returned after relaunch and reopening the saved Smart Space. Schema 34 keeps accepted-review state in the local vault, and import reads known enrichment metadata and the saved status rule from Build 144 backups. All 79 focused Rust tests and strict Clippy passed. The fixed sample remains 39/47 (83%). Build 144's accepted and cleared states still need a paired check. [Native and import QA](docs/qa/visual-comparison.md#not-enriched-filter-in-preview-191)
 
 Source commit `798b3b9` is the release tag target. The independently downloaded 15,944,637-byte archive matched SHA-256 `c19d1176d56633cb9c7a0633a60679a4752a3327dd92aa1d4356f872c6d1028b` and passed strict signatures, universal architecture for seven executables, packaged agent tests and local replica tests. The 56,500 KiB canonical app is at `dist/Scrollable.app`, with three extensions registered there. CleanOS verified removal of this checkpoint's disposable vault, builds, QA scripts, caches, archives and superseded app. Available disk space increased by 1,795,428 KiB between checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.191)
+
+
+## Preview 192 optional community onboarding
+
+The new Community page matches the measured Build 144 layout and keeps Scrollable’s local-library completion. Both the mouse Skip action and Return advanced to folder selection. A fresh native run skipped AI setup and opened its disposable Library. The community routes point to the Scrollable issue tracker and releases. The fixed one-Mac sample remains 39/47 (83%). A fresh Rust Anything run matched 4/4 expanded CLI results and 0/4 full JSON responses. [Screen comparison](docs/qa/visual-comparison.md#onboarding-community-in-preview-192) · [CLI replay](docs/qa/cli.md#preview-192-replay)

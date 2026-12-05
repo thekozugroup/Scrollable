@@ -75,7 +75,7 @@ Reviewed six light appearance pairs on one Mac. A disposable fixture opened each
 | Capture tutorial | Both show the shortcut, a neighboring lesson and a Try it control. Scrollable places the pagination closer to the cards. Its disposable fixture displayed unavailable login-item status. No shortcut or login item was invoked in this review. |
 | Screen access | Build 144 shows access on. The first Scrollable fixture showed access off. The authorized render comparison below measures the matching state. |
 | AI | Both show an optional setup step and a way to proceed without credentials. Scrollable shows its standard provider form. Build 144 shows a list of providers and a verification action. |
-| Fifth page | Scrollable shows the local vault path and folder picker. Build 144 offers optional community links. |
+| Fifth page at initial comparison | Build 144 offers optional community links. The earlier Scrollable build displayed its local folder picker there. Preview 192 adds the optional community page. |
 | Finish | Scrollable shows the selected vault and opens the Library. Build 144 shows its trial and license options. |
 
 The fixtures established rendered content and dimensions. They did not activate the controls, verify focus, or start a live microphone or login-item check. The fixed acceptance counts are unchanged.
@@ -280,3 +280,9 @@ On a disposable vault upgraded to schema 34, the signed candidate opened the Lib
 The observed Build 144 baseline covers fresh links, a note with pending suggestions, and a saved rule in Starred. Scrollable also treats an accepted suggestion as enrichment after the last pending suggestion is removed. Discarding an unapplied review makes a capture eligible again. The accepted marker is stored in the vault and included in full backups. Local replica tests cover ordinary capture and Space exchange. They do not exercise replication of the accepted marker.
 
 A regression imports the observed Build 144 status and pin rule. A source capture with a valid generation timestamp and no clear timestamp remains enriched. An unchanged reimport can add that fact to an earlier receipt without replacing the capture, while preview keeps the receipt read-only. The accepted and cleared states still need paired Build 144 checks. Reviews accepted before schema 34 have no local accepted marker to migrate.
+
+## Onboarding community in Preview 192
+
+The preserved Build 144 light reference and signed Preview 192 foreground window each measured 820 × 580 points. The two link rows fill a centered 400-point column. The row actions and bottom pill centers were within six horizontal points and two vertical points in the comparison. The Scrollable version uses its GitHub issue tracker and release notes, with native symbols and project-specific wording. The link rows leave the page visible. The primary community action opens the issue tracker and advances, and Skip or Return advances directly to folder selection.
+
+A fresh disposable vault passed the no-credentials path from Welcome through Capture, Screen Capture, AI, Community, and local Library. The candidate tested Return and direct Skip, and verified both destinations separately on the web. The browser handoff and hosted-key setup were outside the live check. The 2× candidate image SHA-256 is `cfbdff14994a542442c9d740fd86af9304e286ce4ff09fa40b25a7c1bcccb7c3`. The preserved reference and candidate image stay in local QA evidence.

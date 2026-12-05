@@ -26,7 +26,7 @@ struct WelcomeView: View {
     }
 
     private enum Step {
-        case welcome, capture, screenCapture, ai, location, finish
+        case welcome, capture, screenCapture, ai, community, location, finish
 
         var icon: String? {
             switch self {
@@ -34,6 +34,7 @@ struct WelcomeView: View {
             case .capture: return "keyboard"
             case .screenCapture: return "viewfinder.circle"
             case .ai: return "sparkles"
+            case .community: return "bubble.left.and.bubble.right.fill"
             case .location: return "folder"
             case .finish: return "folder.fill"
             }
@@ -115,6 +116,10 @@ struct WelcomeView: View {
     @AppStorage("assistant.enabled") private var assistantEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+
+    private static let communityURL = URL(string: "https://github.com/thekozugroup/Scrollable/issues")!
+    private static let updatesURL = URL(string: "https://github.com/thekozugroup/Scrollable/releases")!
 
     private var vault: URL { selectedVault ?? model.vault }
     private var previewSurface: Color {
@@ -147,7 +152,7 @@ struct WelcomeView: View {
                         } else {
                             Image(systemName: icon)
                                 .font(.system(size: step == .capture ? 22 : 26, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(step == .community ? Color.indigo : Color.secondary)
                                 .frame(height: 32)
                         }
                     }
@@ -166,7 +171,7 @@ struct WelcomeView: View {
             .frame(width: 291)
             .background(railSurface)
         }
-        .frame(width: 820)
+        .frame(width: 820, height: step == .community ? 580 : nil)
         .disabled(opening)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if step == .screenCapture { updateScreenAccess(screenAccess.preflight()) }
@@ -194,6 +199,9 @@ struct WelcomeView: View {
         case .ai:
             heading("Connect AI", size: 19)
             detail("Optional. Powers suggestions and the Assistant (⌘J). Your key stays in Keychain.")
+        case .community:
+            heading("Join the community", size: 19)
+            detail("Get help, share ideas, and shape what we build next.")
         case .location:
             heading("Choose a library folder", size: 19)
             detail("Scrollable stores your captures in this folder on your Mac.")
@@ -277,6 +285,17 @@ struct WelcomeView: View {
                 action(providerConnecting ? "Verifying…" : "Connect and verify", primary: true, perform: connectProvider)
                     .disabled(!canConnectProvider)
                     .keyboardShortcut(.defaultAction)
+            case .community:
+                Text("Updates, tips and answers, straight from the team.")
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 7)
+                action("Skip", primary: false) { step = .location }
+                    .keyboardShortcut(.defaultAction)
+                action("Open community", primary: true) {
+                    openURL(Self.communityURL)
+                    step = .location
+                }
             case .location:
                 action("Choose folder…", primary: false, perform: chooseFolder)
                 action("Continue", primary: true) { step = .finish }
@@ -305,6 +324,13 @@ struct WelcomeView: View {
         case .ai:
             OnboardingProviderPicker(provider: Binding(get: { setupProvider }, set: { selectProvider($0) }),
                                      model: $setupModel, credential: $setupCredential, connecting: providerConnecting)
+        case .community:
+            VStack(spacing: 8) {
+                communityLink("Scrollable community", action: "Open", icon: "bubble.left.and.bubble.right.fill",
+                              color: .indigo, url: Self.communityURL)
+                communityLink("Follow updates", action: "View", icon: "bell", color: .primary, url: Self.updatesURL)
+            }
+            .frame(width: 400)
         case .finish:
             finishPreview
         case .location:
@@ -325,6 +351,29 @@ struct WelcomeView: View {
             .frame(width: 376, alignment: .leading)
             .background(.background, in: RoundedRectangle(cornerRadius: 20))
         }
+    }
+
+    private func communityLink(_ title: String, action: String, icon: String, color: Color, url: URL) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(color)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Text(title).font(.system(size: 15, weight: .medium))
+                Spacer()
+                Text(action).font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 16)
+            .frame(height: 56)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.09)) }
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private var verifiedProviders: [String: String] {
@@ -376,7 +425,7 @@ struct WelcomeView: View {
 
     private func finishProviderSetup() {
         setupCredential = ""
-        step = .location
+        step = .community
     }
 
     private var screenCapturePreview: some View {

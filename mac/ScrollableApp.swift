@@ -39,7 +39,7 @@ struct ScrollableApp: App {
                     WelcomeView(model: model, startAtCapture: startedWelcome,
                                 openCapture: { globalCapture?.show() },
                                 startTutorial: { startedWelcome = true }) { finishedWelcome = true }
-                        .frame(width: 820, height: 548)
+                        .frame(width: 820, height: 548, alignment: .top)
                         .ignoresSafeArea(.container, edges: .top)
                         .background(OnboardingLibraryBackdrop(showing: startedWelcome, model: model))
                 }

@@ -291,3 +291,8 @@ To reproduce the comparison, seed two disposable Build 144 vaults with the same 
 Both explicit JSON forms now return exit 6 for a mixed batch. Exit 3 covers batches with no matching IDs and a missing ID under `--require-all`. Mixed and all-missing batches keep the requested order and retain per-item errors. The top-level error gives the requested ID for a single failure or the failure count for a multi-item batch. MCP uses the same error in structured responses.
 
 The paired check used two synthetic notes and one text attachment from an isolated Build 144 vault. With the same imported IDs, both apps agreed on top-level status, error payload, and ordered item IDs, success flags, and item errors in 14 CLI cases and 14 MCP cases. Cases covered success, one missing ID, mixed batches in both orders, all missing, fail-fast, and duplicate IDs. Both CLI JSON flags and MCP with and without image previews were exercised. Three additional batch cases used a real synthetic PNG and checked the status, error and item order at a preview size of 128 pixels. The MCP metadata projection also matched 27 field values across the notes and text attachment. [MCP Get fields](../reference-mcp-inventory.md#resurf_get)
+
+
+### Preview 192 replay
+
+Rust Anything 5.1.1 replayed a known Find, empty Find, one-item List and Get against the Preview 192 source helper and the installed Build 144 helper. Both targeted copies of the same one-note synthetic fixture. Scrollable matched all four expanded projections and zero complete JSON responses. Build 144 matched all four complete responses on self-replay.
