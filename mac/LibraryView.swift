@@ -2553,35 +2553,23 @@ struct LibraryView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 15)
             Divider()
-            VStack(spacing: 10) {
+            VStack(spacing: 14) {
                 if currentLayout == .list {
                     Picker("List density", selection: $compactList) {
                         Text("Compact").tag(true)
                         Text("Comfortable").tag(false)
                     }.pickerStyle(.segmented)
                 } else {
-                    HStack {
-                        Text("Size").accessibilityHidden(true)
-                        Spacer(minLength: 10)
-                        Slider(value: tileScale, in: LibraryWallGeometry.tilePercentRange, step: 1) { Text("Tile size") }
-                            .labelsHidden()
-                            .accessibilityValue("\(Int(tileScale.wrappedValue.rounded())) percent")
-                        Text("\(Int(tileScale.wrappedValue.rounded()))%").monospacedDigit()
-                            .fixedSize().accessibilityHidden(true)
-                    }
-                    Toggle("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
-                    Toggle("Show file type", isOn: $showFileType)
+                    displaySlider("Size", value: tileScale, range: LibraryWallGeometry.tilePercentRange,
+                                  step: 1, unit: "%", accessibilityLabel: "Tile size", accessibilityUnit: "percent")
+                    displaySwitch("Show names", isOn: currentLayout == .justified ? $showJustifiedNames : $showNames)
+                    displaySwitch("Show file type", isOn: $showFileType)
                 }
                 if currentLayout.usesAdjustableGap {
-                    HStack {
-                        Text("Gap").accessibilityHidden(true)
-                        Spacer(minLength: 10)
-                        Slider(value: $tileGap, in: LibraryWallGeometry.tileGapRange, step: 2) { Text("Tile spacing") }
-                            .labelsHidden()
-                            .accessibilityValue("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) points")
-                        Text("\(Int(LibraryWallGeometry.tileSpacing(tileGap).rounded())) pt")
-                            .monospacedDigit().fixedSize().accessibilityHidden(true)
-                    }
+                    displaySlider("Gap", value: Binding(get: { LibraryWallGeometry.tileSpacing(tileGap) },
+                                                        set: { tileGap = $0 }),
+                                  range: LibraryWallGeometry.tileGapRange, step: 2, unit: " pt",
+                                  accessibilityLabel: "Tile spacing", accessibilityUnit: "points")
                 }
             }
             .toggleStyle(.switch)
@@ -2590,6 +2578,25 @@ struct LibraryView: View {
         }
         .font(.system(size: 13))
         .frame(width: 278)
+    }
+
+    private func displaySlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>,
+                               step: Double, unit: String, accessibilityLabel: String, accessibilityUnit: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary).accessibilityHidden(true)
+            Spacer(minLength: 10)
+            LibraryDisplaySlider(value: value, range: range, step: step, unit: unit,
+                                 label: accessibilityLabel, accessibilityUnit: accessibilityUnit)
+        }
+    }
+
+    private func displaySwitch(_ label: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary).accessibilityHidden(true)
+            Spacer()
+            Toggle(label, isOn: isOn).labelsHidden()
+        }
+        .frame(minHeight: 22)
     }
 
     private var results: some View {

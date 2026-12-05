@@ -72,3 +72,53 @@ struct LibraryLayoutTile: View {
         }
     }
 }
+
+struct LibraryDisplaySlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let unit: String
+    let label: String
+    let accessibilityUnit: String
+
+    var body: some View {
+        let width = 115.0
+        let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        let filled = min(width, max(0, width * fraction))
+        let number = Int(value.rounded())
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color.primary.opacity(0.09))
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.accentColor).frame(width: filled)
+            }
+            .overlay(alignment: .leading) {
+                if filled >= 8 {
+                    Capsule().fill(.white.opacity(0.72)).frame(width: 2, height: 10)
+                        .offset(x: filled - 6)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                Text("\(number)\(unit)").font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(filled > width - 28 ? Color.white : Color.secondary)
+                    .padding(.trailing, 7)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(width: width, height: 22)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let offset = min(1, max(0, drag.location.x / width)) * (range.upperBound - range.lowerBound)
+                set(range.lowerBound + (offset / step).rounded() * step)
+            })
+            .focusable()
+            .onKeyPress(.leftArrow) { set(value - step); return .handled }
+            .onKeyPress(.rightArrow) { set(value + step); return .handled }
+            .accessibilityRepresentation {
+                Slider(value: $value, in: range, step: step) { Text(label) }
+                    .accessibilityValue("\(number) \(accessibilityUnit)")
+            }
+    }
+
+    private func set(_ proposed: Double) {
+        value = min(range.upperBound, max(range.lowerBound, proposed))
+    }
+}
