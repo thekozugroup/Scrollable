@@ -1927,3 +1927,5 @@ The independently downloaded 15,302,736-byte archive matched SHA-256 `6d43e773b4
 ## Preview 180 Assistant follow-ups
 
 Assistant reviews earlier messages before sending a follow-up. The packaged app sent two synthetic turns to a loopback fixture and reopened both from one History entry after quitting. Rust history tests passed migration and pagination. The five provider fixtures and 30 CLI compatibility tests passed. A configured Build 144 comparison and live hosted-provider follow-ups remain open. The scoped acceptance sample stays at 39/47 (83%). [Follow-up QA](docs/qa/visual-comparison.md#assistant-follow-ups-in-preview-180)
+
+The independently downloaded 15,350,560-byte release matched SHA-256 `ad15b7750c5946b444a679d4e7e183793bd5cd70546e1f29b1b413b229f59c25`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 53,484 KiB. CleanOS verified removal of the disposable vault, loopback provider fixture, compiler outputs and archives. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.180)
