@@ -82,3 +82,9 @@ The universal build's native check exercised the same long synthetic article wit
 The Backup pane now presents the manual backup action, last backup time, and Automatic backups switch together. Its schedule controls appear when automatic backups are on. Opening an existing backup remains a separate action. Manual backups reuse the established vault backup operation and check that the library still matches after the save panel closes.
 
 The native check canceled the first save panel and verified that it wrote no file. It accepted the second save into a disposable folder, verified the new SQLite database with `PRAGMA quick_check`, and saw the last backup label update. Automatic scheduling and the reference's backup format are covered separately. The full enabled-state screen comparison remains open.
+
+## Shortcuts Settings in Preview 215
+
+Build 144 and Scrollable show 23 shortcuts under Navigation, Toolbar, Panels and layout, and Global capture. The light comparison used the same 660 × 660-point Settings window. Scrollable matches the 150 × 32-point chord controls and approximately 56-point rows. The popover uses the same placement and shows the current chord, validation and Clear. Focus outline, colors and sidebar spacing still differ.
+
+Session keyboard events in both apps changed Library from Command–1 to Control–Option–Command–9. Both rejected Command–2 as **Already used by Inbox**, dismissed with Escape, and cleared the existing chord. The reference's Library shortcut was restored afterward. Scrollable also reopened with the changed chord, restored its app defaults with Reset, identified an assigned global chord in the recorder, and opened a new Note draft from Finder with a newly assigned global shortcut. The fixture verifies saved and cleared values, reserved commands and reset conflict handling. Layout switching, Copy Hint re-recording with the current chord, and the other optional global capture routes need live checks.
