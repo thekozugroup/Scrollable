@@ -6,11 +6,11 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 108 | Next verification |
+| Area | Preview 109 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and native file-picker provenance |
+| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and compare remaining source fields |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -1372,3 +1372,13 @@ Forty-five targeted Rust tests and strict Clippy passed. The downloaded CLI and 
 The independent 14,087,284-byte release download matched SHA-256 `38337365e5ccb1f1bc4dc962530581fc13ca1aeed9832670de847957a493153d`. Seven universal executables passed strict signature verification. The downloaded app passed agent and local-replica smoke checks. The 47,640 KiB canonical app registered all three extensions. CleanOS verified removal of the owned builds, caches, fixtures, logs, duplicate archives, and superseded bundle. Private reference QA evidence remains local.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These tests add Scrollable-only evidence outside the fixed sample. The next agent comparison is source metadata from the native file picker. The next screen checks are the onboarding tutorial and finish flow. [Acceptance sample](docs/qa/acceptance.md) · [Native file-picker evidence](docs/qa/posts.md)
+
+## Preview 109 original file-picker sources
+
+[Download Preview 109](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.109). Commit `2590254` stores the original basename for individual files saved through native Media Capture. CLI List, Find and Get and MCP Find and Get matched the Build 144 file source kind and basename on the same synthetic PNG bytes. The reference also returned an `inApp` source metadata envelope. The native fixture used the downloaded helper and verified the filename across a title edit, the saved bytes, and separate treatment of grouped posts and screenshots. A separate check replaced the managed file and confirmed that the original source name survived and was readable from a restored backup. [File-picker comparison](docs/qa/posts.md#file-source-in-cli-and-mcp)
+
+A Preview 108 vault upgraded from schema 27 to 28, retained its capture, and did not acquire invented provenance. Sixty-three targeted Rust tests, strict Clippy, native media and agent selection fixtures, and the packaged MCP and replica smoke checks passed. CSV and local replica tests preserved the new field. Update peers before sending the new provenance in a replica revision.
+
+The independently downloaded 14,091,357-byte ZIP matched SHA-256 `b7ae194e8cc8cd7de19a96a3b308aace328410f42102a4b94b2c6dd67aa47e29`. Seven universal executables passed strict signature verification. The canonical app occupies 47,640 KiB and registered all three extensions. CleanOS verified removal of the build, disposable vaults, profiles, caches, logs, duplicate archives, and the superseded app. Private reference evidence remains local.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The five paired file-source comparisons fall outside the fixed sample. Remaining work includes the reference onboarding shortcut and finish flow, the selection link, and independently judged visual ranking across palettes. [Acceptance sample](docs/qa/acceptance.md)
