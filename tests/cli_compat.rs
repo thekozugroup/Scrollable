@@ -509,7 +509,15 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
     assert_eq!(item["matchedField"], "Title");
     assert_eq!(item["snippet"], "A glazed ceramic.");
     assert_eq!(item["capture"].get("url"), Some(&Value::Null));
-    let cursor = words["page"]["nextCursor"].as_str().unwrap();
+    assert_eq!(words["page"], json!({"returned":1,"total":1,"hasMore":false,"nextCursor":null}));
+    let page = success(
+        vault,
+        &["capture", "search", "cobalt", "--words-only", "--json", "--limit", "1", "--offset", "0"],
+    );
+    assert_eq!(page["data"]["results"], words["data"]["results"]);
+    assert_eq!(page["page"]["total"], 2);
+    assert_eq!(page["page"]["hasMore"], true);
+    let cursor = page["page"]["nextCursor"].as_str().unwrap();
     let next = success(
         vault,
         &[
@@ -553,6 +561,12 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
         assert!(output.contains(expected));
         assert!(output.contains("The sample is cobalt."));
         assert!(!output.contains("Search by meaning"));
+        let capped = run(
+            vault,
+            &["capture", "search", "cobalt", "--words-only", "--limit", "1", "--format", format],
+        );
+        assert!(capped.status.success());
+        assert!(!String::from_utf8(capped.stdout).unwrap().contains("Next: --cursor"));
         let paged = run(
             vault,
             &[
@@ -562,6 +576,8 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
                 "--words-only",
                 "--limit",
                 "1",
+                "--offset",
+                "0",
                 "--format",
                 format,
             ],
@@ -596,6 +612,17 @@ fn capture_search_reports_ranked_matches_and_words_only_status() {
         &["search", "cobalt", "--limit", "1", "--cursor", &old_cursor],
     );
     assert_eq!(old_page["data"]["results"][0]["capture"]["id"], body["id"]);
+
+    for index in 0..25 {
+        store.call("save", &json!({"title":format!("Cobalt fixture {index}")})).unwrap();
+    }
+    for command in [&["capture", "search"][..], &["search"][..]] {
+        let mut args = command.to_vec();
+        args.extend(["cobalt", "--words-only", "--json"]);
+        let capped = success(vault, &args);
+        assert_eq!(capped["data"]["results"].as_array().unwrap().len(), 20);
+        assert_eq!(capped["page"], json!({"returned":20,"total":20,"hasMore":false,"nextCursor":null}));
+    }
 }
 
 #[test]

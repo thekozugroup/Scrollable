@@ -72,6 +72,8 @@ In **Settings → MCP**, enable local meaning search to find related concepts wi
 
 The same vault setting enables meaning in `capture search`, `capture find`, and the MCP tool `scrollable_find`. Best Match keeps word hits first and then shows meaning-only hits. Use `--words-only` in the CLI or `words_only: true` in MCP to limit a request to words.
 
+`capture search` returns up to 20 matches by default. Use `--limit N` for a different cap, or start with `--offset 0` to get a continuation cursor and the full match count.
+
 For visual inspiration, call `scrollable_get` with capture IDs and `include_images: true`. It returns a preview alongside each available image or PDF and its saved context. Read a returned file URI with `size: 0` for the managed original. The bundled helper also supports `mcp skill --body` and `read LINK --md` for agents running shell commands. [Agent guide](docs/agent-guide.md) · [Image and PDF behavior](docs/qa/image-context.md)
 
 To compare a saved image with the active library, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Vision is the default. For layout comparison, pass `mode: "composition"` to MCP or `--mode composition` to the CLI. Results include a capture URI, the comparison model and its distance. Lower distances indicate closer matches within a model. [Image similarity QA](docs/qa/similar-inspector.md)

@@ -330,7 +330,7 @@ fn compatibility_usage(command: &str) -> &str {
         "capture.reveal" => "capture reveal ID [--allow-ui] [--file primary] [--format pretty|md|json]",
         "capture.pin" => "capture pin ID",
         "capture.unpin" => "capture unpin ID",
-        "capture.search" => "capture search QUERY [--words-only] [--limit N] [--cursor TOKEN | --offset N] [--order asc|desc] [--md | --format pretty|md|json]",
+        "capture.search" => "capture search QUERY [--words-only] [--limit N] [--offset N | --cursor TOKEN] [--order asc|desc] [--md | --format pretty|md|json] (start pagination with --offset 0)",
         "comment.add" => "comment add ID --text TEXT",
         "comment.list" => "comment list ID",
         "space.create" => "space create NAME [--color COLOR] [--icon ICON]",
@@ -1101,6 +1101,10 @@ fn execute_compat(
         }
         "capture.search" => {
             let words_only = options.remove("words_only").is_some();
+            let paginated = options.contains_key("offset") || options.contains_key("cursor");
+            if !paginated {
+                options.entry("limit").or_insert(json!(20));
+            }
             let query = positional[0].trim();
             options.insert("query".into(), json!(positional[0]));
             options.insert("precise_search".into(), json!(true));
@@ -1113,6 +1117,11 @@ fn execute_compat(
             );
             let list = list_rows(&store, options, false, true)?;
             page = list.page;
+            if !paginated {
+                page["total"] = page["returned"].clone();
+                page["hasMore"] = json!(false);
+                page["nextCursor"] = Value::Null;
+            }
             let mut results = Vec::with_capacity(list.rows.len());
             for (index, capture) in list.rows.into_iter().enumerate() {
                 let comments = capture["id"].as_str().and_then(|id| list.comments.get(id));
