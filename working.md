@@ -2029,3 +2029,5 @@ Source commit `e5644ce` is the release tag target. The independently downloaded 
 ## Preview 194 empty regular Space
 
 An empty regular Space now shows the Build 144 heading, filing instructions, and drop and paste hint. The signed candidate switched from an empty to a populated Space and back. The paired captures record differences in the tray symbol and vertical position. The fixed sample remains 39/47 (83%). [Space screen evidence](docs/qa/visual-comparison.md#empty-regular-space-in-preview-194)
+
+Source commit `26f5f0f` is the release tag target. The independently downloaded 16,079,680-byte archive matched SHA-256 `c36a596fbda543402f4abe25272df9270ab112822ef74c0db935224c7cbddccd`. Strict signatures, seven universal executables, packaged agent checks and local replica checks passed. The canonical app occupies 57,260 KiB. CleanOS verified removal of the synthetic vault, builds, caches, scripts, archives and superseded app. Available disk space increased by 869,936 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.194)
