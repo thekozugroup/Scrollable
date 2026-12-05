@@ -6,14 +6,16 @@ struct LibraryOverview: View {
     @ObservedObject var model: LibraryModel
     let title: String
     let close: () -> Void
+    let restoreAll: (() -> Void)?
     @ObservedObject private var backups: BackupCoordinator
     @State private var bytes: Int64?
     @State private var backupError: String?
 
-    init(model: LibraryModel, title: String, close: @escaping () -> Void) {
+    init(model: LibraryModel, title: String, close: @escaping () -> Void, restoreAll: (() -> Void)? = nil) {
         self.model = model
         self.title = title
         self.close = close
+        self.restoreAll = restoreAll
         backups = BackupCoordinator.shared(for: model)
     }
 
@@ -35,6 +37,10 @@ struct LibraryOverview: View {
                     LabeledContent("File size", value: bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
                     if model.totalCount == 0 && !model.loading {
                         Text("This view has no captures.").foregroundStyle(.secondary)
+                    }
+                    if let restoreAll {
+                        Button("Restore All", systemImage: "arrow.uturn.backward", action: restoreAll)
+                            .disabled(model.loading || model.scopeCounts["trash", default: 0] == 0)
                     }
                     Divider()
                     Text("Vault").font(.headline)

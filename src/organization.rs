@@ -81,10 +81,15 @@ impl Store {
     }
 
     pub(super) fn organize(&self, args: &Map<String, Value>) -> Result<Value> {
+        let action = required(args, "action")?;
+        if action == "restore_all_trash" {
+            self.db
+                .execute("UPDATE captures SET trashed = 0 WHERE trashed = 1", [])?;
+            return Ok(Value::Null);
+        }
         let ids = capture_selection(args)?;
 
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let action = required(args, "action")?;
         let name = if matches!(
             action,
             "add_space" | "remove_space" | "add_tag" | "remove_tag"

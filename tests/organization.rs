@@ -51,6 +51,32 @@ fn bulk_organization_is_atomic_and_preserves_unrelated_fields() -> Result<()> {
 }
 
 #[test]
+fn restore_all_trash_preserves_active_captures_and_organization() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let active = store.call("save", &json!({"title":"Active"}))?;
+    let selected = store.call(
+        "save",
+        &json!({"title":"Draft","tags":["work"],"spaces":["Keep"],"favorite":true,
+                "triage":"later","due_at":4102444800_i64,"trashed":true}),
+    )?;
+    let elsewhere = store.call("save", &json!({"title":"Elsewhere","trashed":true}))?;
+    for _ in 0..2 {
+        store.call("bulk_organize", &json!({"action":"restore_all_trash"}))?;
+        assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
+    }
+    assert_eq!(store.call("read", &json!({"id":active["id"]}))?, active);
+    for mut expected in [selected, elsewhere] {
+        let restored = store.call("read", &json!({"id":expected["id"]}))?;
+        assert!(restored["updated_at"].as_i64() >= expected["updated_at"].as_i64());
+        expected["trashed"] = json!(false);
+        expected["updated_at"] = restored["updated_at"].clone();
+        assert_eq!(restored, expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn bulk_add_spaces_binds_existing_selectors_and_preserves_memberships() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

@@ -58,6 +58,14 @@ The published macOS shortcut guide describes selection mode and shortcuts for pi
 
 The installed Build 144 Trash view showed a separate Select Items mode. Selecting four previous synthetic images produced a four-item counter and a Restore Selection button. The supported Restore Selection action reduced Trash from 109 to 105. Build 144 exited during the subsequent populated Library and Inbox checks. The macOS log reported a duplicate capture key on each exit. The temporary restoration left those four synthetic records active in the reference library. Live comparison of the selection shortcuts and populated layouts remains open.
 
+### Trash selection in Preview 138
+
+Build 144 opens the selection bar before any capture is checked. **Select All** selected all 105 discarded captures while 24 cards were available in the accessibility tree. The bar showed the total and enabled **Restore Selection**. Escape preserved the selection. **Done Selecting** dismissed it. The Trash inspector exposes **Restore All** and **Empty Trash**.
+
+Scrollable opened the bar empty, enabled **Restore Selection** after one check and selected all 65 synthetic trashed notes. Escape preserved the selection and **Done Selecting** closed the bar. Restoring the selection returned all 65 notes, including five beyond the first page. In a separate vault, **Restore All** from the inspector returned another 65 and disabled after Trash emptied. Both runs preserved their active control. The Rust regression also checked that repeated restore-all preserves Space and tag memberships, pin, and reminder.
+
+Build 144's **Delete selection forever** armed a second click and displayed **Delete 105 forever**. The reference test stopped at the first click and left all 105 captures in Trash. Scrollable's permanent deletion, file cleanup, replica replay and 30-day retention are open. Permanent deletion needs a durable deletion record that old replica revisions cannot resurrect, plus retryable managed-file cleanup that coordinates with snapshots and older peers. [Resurf Trash guide](https://resurf.so/guides/trash)
+
 ## Library Peek in Preview 123
 
 Select one capture and press Space, or choose Peek from its actions. The preview follows the order of loaded cards in the current Library view. Use Left and Right or click the filmstrip to change captures. Space and Escape close the preview. Return or Open Capture opens the selected item in the full reader. [Resurf Open and peek guide](https://resurf.so/guides/peek)

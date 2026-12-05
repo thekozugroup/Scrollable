@@ -169,6 +169,8 @@ struct LibraryView: View {
         return model.items.first { $0.id == selection }
     }
 
+    private var selectingTrash: Bool { selectingCaptures && model.scope == "trash" }
+
     private var showStacks: Bool {
         model.scope == "all" && model.tag == nil && model.query.isEmpty
             && !hasCaptureFilters
@@ -377,7 +379,9 @@ struct LibraryView: View {
                                     if let id { scroll.scrollTo(id) }
                                 }
                         }
-                        if selectedIDs.count > 1 {
+                        if selectingTrash {
+                            trashSelectionBar
+                        } else if selectedIDs.count > 1 {
                             selectionBar
                         } else if isInbox {
                             inboxBar
@@ -420,7 +424,7 @@ struct LibraryView: View {
                         if let selected {
                             inspector(selected)
                         } else if selectedIDs.isEmpty {
-                            LibraryOverview(model: model, title: title) { inspectorVisible = false }
+                            libraryOverview
                         }
                     }
                     .frame(minWidth: 235, idealWidth: selected == nil ? 250 : 290, maxWidth: 440)
@@ -1663,7 +1667,7 @@ struct LibraryView: View {
             if directory == nil { filterMenu }
             if directory == nil && (selectingCaptures || model.scope == "trash") {
                 Button(action: toggleCaptureSelection) {
-                    Label(selectingCaptures ? "Done Selecting" : "Select Captures",
+                    Label(selectingCaptures ? "Done Selecting" : "Select Items",
                           systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
                 }
             }
@@ -2211,12 +2215,12 @@ struct LibraryView: View {
 
     private func toggleCaptureSelection() {
         selectingCaptures.toggle()
-        if !selectingCaptures { selectOnly(nil) }
+        if model.scope == "trash" || !selectingCaptures { selectOnly(nil) }
         resultsFocused = true
     }
 
     private func selectAllVisible() {
-        guard !model.loading else { return }
+        guard !model.loading, !bulkBusy else { return }
         selectAllTask?.cancel()
         let vault = model.vault
         let generation = model.generation
@@ -2298,6 +2302,26 @@ struct LibraryView: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
         }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.quaternary))
+        .padding(.vertical, 8)
+    }
+
+    private var trashSelectionBar: some View {
+        HStack(spacing: 12) {
+            Text(selectedIDs.isEmpty ? "Select items" : "\(selectedIDs.count) selected")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Button("Select All", systemImage: "checkmark.circle") { selectAllVisible() }
+                .disabled(model.loading || model.totalCount == 0 || selectedIDs.count == model.totalCount)
+            Button("Restore Selection", systemImage: "arrow.uturn.backward") {
+                organize("restore", ids: selectedIDs.sorted())
+            }
+            .disabled(selectedIDs.isEmpty)
+        }
+        .disabled(bulkBusy)
         .padding(.horizontal, 12)
         .frame(height: 34)
         .background(.regularMaterial, in: Capsule())
@@ -2523,6 +2547,13 @@ struct LibraryView: View {
         mutate("bulk_organize", fields)
     }
 
+    private var libraryOverview: some View {
+        let restoreAll: (() -> Void)? = model.scope == "trash"
+            ? { mutate("bulk_organize", ["action": "restore_all_trash"]) } : nil
+        return LibraryOverview(model: model, title: title, close: { inspectorVisible = false },
+                               restoreAll: restoreAll)
+    }
+
     private func mutate(_ operation: String, _ fields: [String: Any]) {
         guard !bulkBusy else { return }
         let vault = model.vault
@@ -2547,7 +2578,7 @@ struct LibraryView: View {
                     model.refresh()
                     await loadStacks()
                 } else if operation == "bulk_organize" {
-                    if let action = fields["action"] as? String, ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {
+                    if let action = fields["action"] as? String, ["trash", "restore", "restore_all_trash", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {
                         selectOnly(nil)
                     }
                     model.refresh()
@@ -2770,6 +2801,7 @@ struct LibraryView: View {
             closeBeside()
             return .handled
         }
+        if key == .escape, selectingTrash { return .handled }
         if key == .escape, selectingCaptures || !selectedIDs.isEmpty {
             selectingCaptures = false
             selectOnly(nil)
