@@ -19,18 +19,18 @@ fn native_transfer_restores_a_registry_without_captures() -> Result<()> {
         {"id":"space_A","name":"Type","icon":"textformat","color":"#6644BB"},
         {"id":"space_B","name":"Motion","icon":"film"},
         {"id":"space_C","name":"Retired","deletedAt":"2026-12-03T20:50:37Z"},
-        {"id":"space_D","name":"Smart","smartQuery":{"tags":["type"]}}
+        {"id":"space_D","name":"Unsupported","smartQuery":"{\"tags\":[\"type\"]}"}
     ]))?;
     fs::write(shared.join("spaces.json"), &registry)?;
     let store = Store::open(&scratch.path().join("destination"))?;
     let args = json!({"path":source});
     let preview = store.call("resurf_preview", &args)?;
     assert_eq!(preview["valid"], 0);
-    assert_eq!(preview["spaces"], json!({"valid":2,"skipped":0,"invalid":0}));
+    assert_eq!(preview["spaces"], json!({"valid":2,"skipped":0,"invalid":1}));
     assert_eq!(store.call("space_details", &json!({}))?, json!([]));
     let result = store.call("resurf_import", &args)?;
     assert_eq!(result["imported"], 0);
-    assert_eq!(result["spaces"], json!({"imported":2,"skipped":0,"invalid":0}));
+    assert_eq!(result["spaces"], json!({"imported":2,"skipped":0,"invalid":1}));
     let details = store.call("space_details", &json!({}))?;
     assert_eq!(details[0]["name"], "Motion");
     assert_eq!(details[0]["icon"], "film");
@@ -39,8 +39,8 @@ fn native_transfer_restores_a_registry_without_captures() -> Result<()> {
     assert_eq!(details[1]["icon"], "textformat");
     store.call("delete_space", &json!({"name":details[0]["id"]}))?;
     store.call("rename_space", &json!({"name":details[1]["id"],"new_name":"Local Type"}))?;
-    assert_eq!(store.call("resurf_preview", &args)?["spaces"], json!({"valid":0,"skipped":2,"invalid":0}));
-    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":0,"skipped":2,"invalid":0}));
+    assert_eq!(store.call("resurf_preview", &args)?["spaces"], json!({"valid":0,"skipped":2,"invalid":1}));
+    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":0,"skipped":2,"invalid":1}));
     assert_eq!(store.call("spaces", &json!({}))?, json!(["Local Type"]));
     let exchange = scratch.path().join("exchange");
     fs::create_dir(&exchange)?;
@@ -49,6 +49,68 @@ fn native_transfer_restores_a_registry_without_captures() -> Result<()> {
     peer.call("sync", &json!({"path":exchange}))?;
     assert_eq!(peer.call("space_details", &json!({}))?, store.call("space_details", &json!({}))?);
     assert_eq!(fs::read(shared.join("spaces.json"))?, registry);
+    Ok(())
+}
+
+#[test]
+fn native_transfer_restores_smart_space_rules_and_preserves_local_deletion() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir(source.join("Library"))?;
+    let write = |path, value| fs::write(path, serde_json::to_vec(&value).unwrap());
+    write(shared.join("vault.json"), json!({
+        "schemaVersion":1,"vaultId":"vault_Smart","app":{"minimumSupportedVersion":"2.0.0"}
+    }))?;
+    let rule = json!({
+        "authorIDs":[],"contentTypes":[],"dateRange":{
+            "end":"2026-12-04T07:04:40Z","label":"Today","start":"2026-12-04T05:00:00Z"
+        },"facets":[],"has":[],"randomSeed":0,"sort":"random","sources":[],"spaceIDs":[],
+        "status":[],"tags":[],"terms":["synthetic qa nebula"],"text":""
+    });
+    write(shared.join("spaces.json"), json!([
+        {"id":"space_View","name":"Nebula","color":"#abcdef","smartQuery":rule.to_string()}
+    ]))?;
+    let destination = scratch.path().join("destination");
+    let store = Store::open(&destination)?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_preview", &args)?["spaces"]["valid"], 1);
+    assert_eq!(store.call("smart_views", &json!({}))?, json!([]));
+    assert_eq!(store.call("resurf_import", &args)?["spaces"]["imported"], 1);
+    assert_eq!(store.call("spaces", &json!({}))?, json!([]));
+    let view = store.call("smart_views", &json!({}))?[0].clone();
+    assert_eq!(view["name"], "Nebula");
+    assert_eq!(view["sidebar_color"], "#ABCDEF");
+    let timestamp = |time| chrono::DateTime::parse_from_rfc3339(time).unwrap().timestamp();
+    let start = timestamp("2026-12-04T05:00:00Z");
+    let end = timestamp("2026-12-04T07:04:40Z");
+    assert_eq!(view["filters"], json!({
+        "query":"synthetic qa nebula","text_criteria":["synthetic qa nebula"],
+        "created_since":start,"created_before":end,"sort":"shuffle","seed":0
+    }));
+    let db = rusqlite::Connection::open(destination.join("scrollable.sqlite3"))?;
+    for (title, date) in [
+        ("synthetic qa nebula inside", start),
+        ("synthetic qa nebula outside", end),
+        ("unrelated", start),
+    ] {
+        let capture = store.call("save", &json!({"title":title,"kind":"note"}))?;
+        db.execute("UPDATE captures SET created_at=?1 WHERE id=?2", (date, capture["id"].as_str().unwrap()))?;
+    }
+    let hits = store.call("list", &view["filters"])?;
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["title"], "synthetic qa nebula inside");
+    store.call("update_smart_view", &json!({"id":view["id"],"name":"Local name"}))?;
+    assert_eq!(store.call("resurf_import", &args)?["spaces"]["skipped"], 1);
+    assert_eq!(store.call("smart_views", &json!({}))?[0]["name"], "Local name");
+    store.call("delete_smart_view", &json!({"id":view["id"]}))?;
+    let backup = scratch.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    for vault in [&store, &Store::open(&backup)?] {
+        assert_eq!(vault.call("resurf_import", &args)?["spaces"]["skipped"], 1);
+        assert_eq!(vault.call("smart_views", &json!({}))?, json!([]));
+    }
     Ok(())
 }
 

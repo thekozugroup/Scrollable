@@ -324,6 +324,15 @@ final class LibraryModel: ObservableObject {
         if previousSort == .shuffle { scheduleRefresh() } else { sort = .shuffle }
     }
 
+    func applySavedShuffle(seed: Int) {
+        if isSearching {
+            searchShuffleSeed = seed
+        } else {
+            browseShuffleSeed = seed
+        }
+        if sort == .shuffle { scheduleRefresh() } else { sort = .shuffle }
+    }
+
     func undoShuffle() {
         guard sort == .shuffle else { return }
         if isSearching {

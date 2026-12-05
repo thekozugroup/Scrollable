@@ -22,7 +22,8 @@ struct ImportedSpace {
     name: String,
     color: Option<String>,
     icon: Option<String>,
-    ordinary_active: bool,
+    deleted: bool,
+    smart_query: Value,
 }
 
 struct Record {
@@ -196,16 +197,30 @@ impl Store {
                     OR EXISTS(SELECT 1 FROM space_replica_properties
                               WHERE id = ?1 AND field = 'deleted' AND value = '1')",
             )?;
-            for (source_id, space) in spaces.iter().filter(|(_, space)| space.ordinary_active) {
+            for (source_id, space) in spaces.iter().filter(|(_, space)| !space.deleted) {
                 let id = source_space_id(vault, source_id);
-                if known.query_row([&id], |row| row.get::<_, bool>(0))? {
+                let exists = if space.smart_query.is_null() {
+                    known.query_row([&id], |row| row.get::<_, bool>(0))?
+                } else {
+                    tx.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM resurf_smart_view_imports WHERE id = ?1)
+                            OR EXISTS(SELECT 1 FROM smart_views WHERE id = ?1)",
+                        [&id], |row| row.get::<_, bool>(0),
+                    )?
+                };
+                if exists {
                     skipped += 1;
                     continue;
                 }
-                match super::transfer::restore_space_identity(
-                    &tx, &id, &space.name, space.color.as_deref(), space.icon.as_deref(), true, !preview,
-                ) {
-                    Ok(_) => new += 1,
+                let restored = if space.smart_query.is_null() {
+                    super::transfer::restore_space_identity(
+                        &tx, &id, &space.name, space.color.as_deref(), space.icon.as_deref(), true, !preview,
+                    ).map(|_| ())
+                } else {
+                    self.restore_resurf_smart_view(&tx, &id, space, preview)
+                };
+                match restored {
+                    Ok(()) => new += 1,
                     Err(error) => {
                         invalid += 1;
                         if problems.len() < 10 {
@@ -217,6 +232,32 @@ impl Store {
         }
         tx.commit()?;
         Ok((new, skipped, invalid))
+    }
+
+    fn restore_resurf_smart_view(
+        &self,
+        tx: &Transaction<'_>,
+        id: &str,
+        space: &ImportedSpace,
+        preview: bool,
+    ) -> Result<()> {
+        let filters = self.saved_filters(&resurf_smart_filters(&space.smart_query)?)?;
+        let color = space.color.as_deref().map(color_search::normalized).transpose()?;
+        if !preview {
+            tx.execute_batch("SAVEPOINT import_smart_view")?;
+            let result = (|| -> Result<()> {
+                tx.execute("INSERT INTO smart_views(id, name, filters, sidebar_color) VALUES (?, ?, ?, ?)",
+                    params![id, space.name, filters, color])?;
+                tx.execute("INSERT INTO resurf_smart_view_imports(id) VALUES (?)", [id])?;
+                Ok(())
+            })();
+            if result.is_err() {
+                tx.execute_batch("ROLLBACK TO import_smart_view")?;
+            }
+            tx.execute_batch("RELEASE import_smart_view")?;
+            result?;
+        }
+        Ok(())
     }
 
     pub(super) fn imported_find_sample_ids(&self, args: &Fields) -> Result<Vec<String>> {
@@ -1142,7 +1183,8 @@ fn load_spaces(shared: &Path) -> Result<BTreeMap<String, ImportedSpace>> {
             name: name.to_owned(),
             color: appearance("color")?,
             icon: appearance("icon")?,
-            ordinary_active: item["deletedAt"].is_null() && item["smartQuery"].is_null(),
+            deleted: !item["deletedAt"].is_null(),
+            smart_query: item["smartQuery"].clone(),
         };
         ensure!(
             out.insert(id.to_owned(), space).is_none(),
@@ -1150,6 +1192,50 @@ fn load_spaces(shared: &Path) -> Result<BTreeMap<String, ImportedSpace>> {
         );
     }
     Ok(out)
+}
+
+fn resurf_smart_filters(value: &Value) -> Result<Value> {
+    let query: Value = serde_json::from_str(
+        value.as_str().context("Smart Space rule must be encoded as text")?,
+    )?;
+    let rule = query.as_object().context("Smart Space rule must be an object")?;
+    for (key, value) in rule {
+        match key.as_str() {
+            "terms" | "text" | "dateRange" | "sort" | "randomSeed" => {}
+            "authorIDs" | "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" | "tags" => {
+                ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
+            }
+            _ => bail!("unsupported Smart Space field {key}"),
+        }
+    }
+    let mut terms = strings(&query["terms"], "Smart Space terms")?;
+    ensure!(terms.iter().all(|term| !term.trim().is_empty()), "empty Smart Space term");
+    if let Some(text) = optional(&query, "text")?.filter(|text| !text.trim().is_empty()) {
+        ensure!(terms.is_empty(), "unsupported combination of Smart Space text and terms");
+        terms.push(text.to_owned());
+    }
+    let mut filters = json!({});
+    if !terms.is_empty() {
+        filters["query"] = json!(terms.join(" "));
+        filters["text_criteria"] = json!(terms);
+    }
+    if !query["dateRange"].is_null() {
+        let range = query["dateRange"].as_object().context("invalid Smart Space date range")?;
+        ensure!(range.keys().all(|key| matches!(key.as_str(), "start" | "end" | "label")),
+                "unsupported Smart Space date field");
+        let start = date(&query["dateRange"]["start"], "Smart Space start")?.context("missing Smart Space start")?;
+        let end = date(&query["dateRange"]["end"], "Smart Space end")?.context("missing Smart Space end")?;
+        filters["created_since"] = json!(start);
+        filters["created_before"] = json!(end);
+    }
+    if let Some(sort) = optional(&query, "sort")? {
+        ensure!(sort == "random", "unsupported Smart Space sort {sort}");
+        filters["sort"] = json!("shuffle");
+        filters["seed"] = json!(query["randomSeed"].as_i64().context("invalid Smart Space random seed")?);
+    } else {
+        ensure!(query["randomSeed"].is_null(), "Smart Space random seed requires random sort");
+    }
+    Ok(filters)
 }
 
 fn children(path: &Path) -> Result<Vec<PathBuf>> {

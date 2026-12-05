@@ -27,6 +27,8 @@ const FILTERS: &[&str] = &[
     "created_today",
     "created_since",
     "created_before",
+    "sort",
+    "seed",
 ];
 
 impl Store {
@@ -92,7 +94,7 @@ impl Store {
             .context("Smart Space not found")
     }
 
-    fn saved_filters(&self, value: &Value) -> Result<String> {
+    pub(super) fn saved_filters(&self, value: &Value) -> Result<String> {
         let filters = value.as_object().context("filters must be an object")?;
         for (key, value) in filters {
             ensure!(
@@ -108,6 +110,11 @@ impl Store {
                     ensure!(value.is_i64(), "{key} must be an integer")
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
+                "sort" => ensure!(value.as_str() == Some("shuffle"), "saved sort must be shuffle"),
+                "seed" => ensure!(
+                    value.is_i64() && filters.get("sort").and_then(Value::as_str) == Some("shuffle"),
+                    "seed must be an integer for random sort"
+                ),
                 "text_criteria" => {
                     let criteria = value.as_array().context("text_criteria must be an array")?;
                     let terms = criteria

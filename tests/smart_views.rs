@@ -2,6 +2,22 @@ use anyhow::Result;
 use scrollable::Store;
 use serde_json::json;
 
+fn remove_later_storage(db: &rusqlite::Connection) -> Result<()> {
+    db.execute_batch(
+        "DROP TABLE resurf_smart_view_imports;
+         DROP TRIGGER capture_trash_clock_insert;
+         DROP TRIGGER capture_trash_clock_change;
+         DROP INDEX captures_trash_expiry;
+         ALTER TABLE captures DROP COLUMN trash_expires_at;
+         DROP TRIGGER capture_deletion_invalidates_replica;
+         DROP TRIGGER capture_id_is_not_retired;
+         DROP TABLE capture_deletions;
+         DROP TABLE deleted_capture_files;
+         ALTER TABLE captures DROP COLUMN source_file_name;",
+    )?;
+    Ok(())
+}
+
 #[test]
 fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -23,13 +39,14 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     drop(store);
 
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    remove_later_storage(&db)?;
     db.execute_batch("DROP TABLE vault_identity; DROP TABLE capture_ai_attempts; DROP TABLE capture_ai_reviews; DROP TABLE smart_views; ALTER TABLE captures DROP COLUMN link_cover; DROP TRIGGER capture_search_metadata_update; DROP TRIGGER capture_search_annotation_insert; DROP TRIGGER capture_search_annotation_update; DROP TRIGGER capture_search_annotation_delete; DROP VIEW capture_literal_search_fields; DROP VIEW capture_search_fields; PRAGMA user_version = 17;")?;
     drop(db);
     let store = Store::open(&vault)?;
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
-        27
+        31
     );
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]}))?["title"],
@@ -165,6 +182,7 @@ fn sidebar_color_keeps_capture_filters_and_survives_backup() -> Result<()> {
     let vault = root.path().join("vault");
     drop(Store::open(&vault)?);
     let database = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    remove_later_storage(&database)?;
     database.execute_batch(
         r##"ALTER TABLE smart_views DROP COLUMN sidebar_color;
          INSERT INTO smart_views(id, name, filters) VALUES ('legacy', 'Legacy', '{"color":"#AA5533"}');

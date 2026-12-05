@@ -29,6 +29,8 @@ Preview 139 upgrades vaults to schema 29 for permanent Trash deletion. Back up b
 
 Preview 140 upgrades vaults to schema 30 for 30-day Trash retention. Existing Trash receives a full 30-day window beginning at upgrade. New Resurf vault imports preserve the source deletion time. Update all replica peers before syncing this preview so each peer understands the saved expiry.
 
+Preview 148 upgrades vaults to schema 31 to remember imported Smart Spaces across retries. Back up before upgrading and update the app and helper together.
+
 To sync between Macs with iCloud Drive, keep a separate local Scrollable vault on each Mac. In **Settings → Sync**, turn on **Sync using a shared folder** and select the same dedicated iCloud Drive folder on each Mac. Your local vault stays available when the shared folder is offline. **Local exchange completed** means Scrollable finished exchanging changes with the selected folder on this Mac. iCloud Drive handles uploads and downloads separately.
 
 In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Review the result in the capture inspector or open **AI Actions** to apply several suggestions together.

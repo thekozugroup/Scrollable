@@ -53,6 +53,8 @@ struct SmartSpace: Decodable, Identifiable {
         var created_today: Bool?
         var created_since: Int?
         var created_before: Int?
+        var sort: String?
+        var seed: Int?
 
         var relatedCaptureFilter: LibraryModel.RelatedCaptureFilter? {
             like_this.map { .init(id: $0, mode: like_this_mode == "composition" ? .composition : .visual) }
@@ -64,6 +66,7 @@ struct SmartSpace: Decodable, Identifiable {
             if result.like_this == nil { result.like_this_mode = nil }
             if result.scope == "all" { result.scope = nil }
             if let query = result.query, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.query = nil }
+            if let query = result.query, result.text_criteria == [query] { result.text_criteria = nil }
             if result.pinned == false { result.pinned = nil }
             if result.untagged == false { result.untagged = nil }
             if result.unopened == false { result.unopened = nil }

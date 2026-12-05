@@ -1107,7 +1107,8 @@ struct LibraryView: View {
     }
 
     private var smartFilters: SmartSpace.Filters {
-        SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
+        let savesShuffle = model.sort == .shuffle
+        return SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
                            text_criteria: textCriteria.count > 1 ? textCriteria : nil,
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
@@ -1118,7 +1119,8 @@ struct LibraryView: View {
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
                            has_note: savedFlag(.note), has_comments: savedFlag(.comments), has_reminder: savedFlag(.reminder),
                            created_days: model.createdDays, created_today: model.createdToday ? true : nil,
-                           created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end)
+                           created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end,
+                           sort: savesShuffle ? "shuffle" : nil, seed: savesShuffle ? model.shuffleSeed : nil)
     }
 
     private func savedFlag(_ filter: CaptureStatusFilter) -> Bool? { model.statusFilters.contains(filter) ? true : nil }
@@ -1144,6 +1146,8 @@ struct LibraryView: View {
         model.createdToday = filters.created_today == true
         model.absoluteDateRange = filters.created_since == nil && filters.created_before == nil ? nil :
             CaptureDateRange(start: filters.created_since, end: filters.created_before)
+        if filters.sort == "shuffle" { model.applySavedShuffle(seed: filters.seed ?? 0) }
+        else if model.sort == .shuffle { model.undoShuffle() }
         closeSearch()
     }
 
