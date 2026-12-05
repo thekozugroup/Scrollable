@@ -77,6 +77,7 @@ struct WelcomeView: View {
         _step = State(initialValue: startAtFinish ? .finish : (startAtCapture ? .capture : .welcome))
     }
     @State private var lesson: CaptureLesson = .shortcut
+    @FocusState private var focusedLesson: CaptureLesson?
     @State private var shortcutReceived = false
     @State private var screenCaptureAllowed = false
     @State private var requestedScreenCapture = false
@@ -338,7 +339,7 @@ struct WelcomeView: View {
                     lessonCard(next, interactive: false)
                         .opacity(0.45)
                         .accessibilityHidden(true)
-                        .onTapGesture { lesson = next }
+                        .onTapGesture { showLesson(next) }
                 }
             }
             .fixedSize()
@@ -348,25 +349,37 @@ struct WelcomeView: View {
             .clipped()
             HStack(spacing: 2) {
                 ForEach(CaptureLesson.allCases, id: \.self) { option in
-                    Button { lesson = option } label: {
+                    Button { showLesson(option) } label: {
                         Circle().fill(option == lesson ? Color.primary : Color.secondary.opacity(0.45))
                             .frame(width: 6, height: 6)
                             .frame(width: 26, height: 26)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focusable()
+                    .focused($focusedLesson, equals: option)
+                    .onKeyPress(.leftArrow) {
+                        if let previous = neighbors.previous { showLesson(previous) }
+                        return .handled
+                    }
+                    .onKeyPress(.rightArrow) {
+                        if let next = neighbors.next { showLesson(next) }
+                        return .handled
+                    }
                     .help(option.rawValue)
                     .accessibilityLabel(option.accessibilityPageLabel)
                     .accessibilityAddTraits(option == lesson ? .isSelected : [])
                 }
             }
             .padding(.bottom, 4)
+            .onAppear { focusedLesson = lesson }
         }
         .frame(width: 529, height: 500)
-        .onMoveCommand { direction in
-            if direction == .left, let previous = neighbors.previous { lesson = previous }
-            if direction == .right, let next = neighbors.next { lesson = next }
-        }
+    }
+
+    private func showLesson(_ next: CaptureLesson) {
+        lesson = next
+        focusedLesson = next
     }
 
     private func lessonCard(_ option: CaptureLesson, interactive: Bool) -> some View {

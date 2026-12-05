@@ -4,7 +4,7 @@ The Build 144 screenshot shows a Shortcut card, part of a neighboring Copy card,
 
 Try it opens the same global capture picker as the existing shortcut. Saving from that picker uses the active library captured when the draft opens. The onboarding folder chooser occurs later; a capture saved before changing folders remains in the library where it was saved.
 
-The offscreen native fixture checks all seven page labels, ordered neighbors and both endpoints. It also renders the tutorial to check Shortcut, Try it, and the introduction. Foreground key handling and spoken VoiceOver output need a live check. No screen-recording or login-item setting was changed in this check.
+The offscreen native fixture checks all seven page labels, ordered neighbors and both endpoints. It also renders the tutorial to check Shortcut, Try it, and the introduction. No screen-recording or login-item setting was changed in this check.
 
 ## Signed Preview 13 native Try it
 
@@ -15,3 +15,9 @@ On **Capture from anywhere**, clicking **Try it** opened standalone **Quick Capt
 ## Preview 62 feedback
 
 **Try it** opens Quick Capture. The **Shortcut received** acknowledgment is driven by the global shortcut event. The offscreen SwiftUI fixture confirmed the acknowledgment is absent at first and appears after the event. This fixture did not activate **Try it**. The paired first-run interaction in Build 144 remains open.
+
+## Foreground keyboard and provider checks
+
+Preview 119 exposed all seven page buttons. Clicking Color selected lesson seven. Left and Right had no effect while the window held keyboard focus. On its AI page, the Ollama connection sheet opened and Cancel returned to setup. Skip AI setup advanced to the disposable library location. No connection was submitted and no microphone, screen-recording, or login-item setting was changed.
+
+The Preview 120 source gave the page buttons explicit keyboard focus. After Get started, the accessibility tree reported both focus and selection on Shortcut. Right advanced through the lessons to Color and stopped there on an extra press. Left returned to Voice. Clicking Shortcut and pressing Left left focus and selection on Shortcut. Tab moved focus to Copy and keep without selecting it. The accessibility tree exposed Shift-Command-C for the shortcut graphic. Spoken VoiceOver output and paired Build 144 tutorial interaction remain open.

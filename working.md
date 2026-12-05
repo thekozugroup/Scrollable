@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 119 | Next verification |
+| Area | Preview 120 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1477,3 +1477,7 @@ The 14,167,219-byte archive has SHA-256 `4bf75af438cd1b4178dcc6079187eeb9ec3048a
 The optional AI setup page reuses the Providers settings flow. Connect verifies the selected model before saving a hosted key. The provider fixture exercised all five providers with synthetic inputs and verified that a failed connection does not save the key. A 1640 × 1160-pixel onboarding render showed all five Connect controls and the option to skip. Live hosted credentials and sheet interaction on the onboarding page were outside this check. The one-Mac sample remains 39/48 (81%).
 
 The 14,151,266-byte download from source commit `d054dc9` matched SHA-256 `04ce4393c4423cfd0bab3adf462fff197ef48e03afb08bd545b2b56af412b37d`. Seven universal executables passed verification. The packaged agent and local replica smoke tests passed.
+
+## Preview 120 foreground onboarding keyboard navigation
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.120). A foreground test reproduced missing arrow-key navigation in Preview 119. The repaired native build moved keyboard focus and selection together between lesson buttons and stopped at both endpoints. The same session verified the previous build's Ollama connection sheet opens and cancels, and that skipping setup reaches the selected local library. The tests used disposable vaults and submitted no provider requests. The one-Mac sample remains 39/48 (81%) pending paired Build 144 interaction. [Tutorial and provider evidence](docs/qa/capture-tutorial.md#foreground-keyboard-and-provider-checks)
