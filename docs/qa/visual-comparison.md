@@ -71,9 +71,24 @@ Reviewed six light appearance pairs on one Mac. A disposable fixture opened each
 | --- | --- |
 | Welcome | Scrollable uses its bundled app icon and offers a direct path to the Library. Both screens show a primary setup action. |
 | Capture tutorial | Both show the shortcut, a neighboring lesson and a Try it control. Scrollable places the pagination closer to the cards. Its disposable fixture displayed unavailable login-item status. No shortcut or login item was invoked in this review. |
-| Screen access | Build 144 shows access on. The Scrollable fixture shows access off and the option to continue. A comparison with the same permission state remains open. |
+| Screen access | Build 144 shows access on. The first Scrollable fixture showed access off. The authorized render comparison below measures the matching state. |
 | AI | Both show an optional setup step and a way to proceed without credentials. Scrollable shows its standard provider form. Build 144 shows a list of providers and a verification action. |
 | Fifth page | Scrollable shows the local vault path and folder picker. Build 144 offers optional community links. |
 | Finish | Scrollable shows the selected vault and opens the Library. Build 144 shows its trial and license options. |
 
 The fixtures established rendered content and dimensions. They did not activate the controls, verify focus, or start a live microphone or login-item check. The fixed acceptance counts are unchanged.
+
+
+### Screen capture access on
+
+Compared the preserved light Build 144 capture with an offscreen rendering of the Scrollable screen-access view at 820 × 580 points. A disposable source copy starts on that page with permission represented as granted. No macOS permission or app profile changed.
+
+| Label center in points | Build 144 | Scrollable |
+| --- | --- | --- |
+| Screen capture is on | (643.0, 120.0) | (648.4, 119.1) |
+| Continue | (676.0, 534.0) | (674.6, 533.6) |
+| Preview status | (265.0, 418.0) | (264.0, 357.9) |
+
+Both screens show the granted state, one Continue action, and a System Settings note. The preview differs in composition and status placement. Scrollable shows a viewfinder illustration and progress dots. Its body text still explains how to grant access. The reference body confirms that capture is ready. The simulated render provides no evidence of granting or revoking permission, focus, or the Continue transition. This does not change the fixed acceptance sample.
+
+Build 144 PNG SHA-256: `ae204ac7b9ed04a889ee2e485f3d351f82c308107467ba5cb22e3416bde8c823`. Scrollable 2× PNG SHA-256: `db0555b5b593f756c1a8f15128116694379864eda66f13db3e60994c1f664029`.
