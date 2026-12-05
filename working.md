@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 138 | Next verification |
+| Area | Preview 139 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1617,3 +1617,11 @@ The independently downloaded 14,472,756-byte archive matched SHA-256 `c356becd1a
 Build 144 also exposes Empty Trash, a second-click confirmation for batch permanent deletion, and a 30-day retention period. Confirmation was observed without committing the deletion. Implementing that workflow requires durable deletion records across replicas, retryable cleanup of managed files, and rules for importing an ID that was previously deleted. The fixed one-Mac sample remains 39/48 (81%).
 
 The independently downloaded 14,492,323-byte archive matched SHA-256 `cf228b49795c0a255b3e588f757806d16439e0e8c6e40ed3a516c0c5ac4e7229`. Seven universal executables passed strict verification. The 49,344 KiB canonical app registered all three extensions. CleanOS verified removal of the 1,066,400 KiB task scratch, including the temporary app, build caches, scripts, archives, and test vaults.
+
+## Preview 139 permanent Trash deletion
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.139). Commit `5759d43` adds single and batch permanent deletion plus Empty Trash. The reference's Empty Trash control armed a second click without changing the 105 discarded captures. In the downloaded preview, changing an armed selection preserved all three synthetic captures. Confirming one selection removed just its capture. Confirming Empty Trash removed the last two and preserved the active control. [Trash QA](docs/qa/library-organization.md#permanent-trash-deletion-in-preview-139)
+
+Schema 29 stores deletion records and retries cleanup of managed files. A batch with an active capture rolls back. A failed unlink recovered on reopen. CSV import with preserved IDs skips retired captures. Local replicas apply deletion records before replay, including an offline restore and a fresh peer. Fifty-seven targeted Rust tests passed, along with strict Clippy, native type-check, packaged MCP and local replica smoke. Upgrade all peers before permanent deletion. Existing backups and published history can retain older copies. Automatic 30-day expiry and shared-history reclamation remain open. The fixed one-Mac sample remains 39/48 (81%).
+
+The independently downloaded 14,558,598-byte archive matched SHA-256 `2021ed4037c97da1dae2bfebf5dfdd92dd521359b53561b972bcba06a2763554`. Seven universal executables passed verification. The 49,528 KiB canonical bundle registered all three extensions. CleanOS verified removal of the build, temporary app and vaults, scripts, and archive copies.
