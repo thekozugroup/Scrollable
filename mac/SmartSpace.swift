@@ -38,6 +38,7 @@ struct SmartSpace: Decodable, Identifiable {
         var color: String?
         var named_color: String?
         var kind: String?
+        var kinds: [String]?
         var space: String?
         var tag: String?
         var tags: [String]?
@@ -62,6 +63,14 @@ struct SmartSpace: Decodable, Identifiable {
             like_this.map { .init(id: $0, mode: like_this_mode == "composition" ? .composition : .visual) }
         }
 
+        var activeKinds: [String] {
+            get { kinds ?? kind.map { [$0] } ?? [] }
+            set {
+                kind = newValue.count == 1 ? newValue.first : nil
+                kinds = newValue.count > 1 ? newValue : nil
+            }
+        }
+
         var activeTags: [String] {
             get { tags ?? tag.map { [$0] } ?? [] }
             set {
@@ -72,6 +81,7 @@ struct SmartSpace: Decodable, Identifiable {
 
         var normalized: Self {
             var result = self
+            result.activeKinds = Array(Set(activeKinds)).sorted()
             result.activeTags = activeTags.sorted()
             result.color = result.color.flatMap { CaptureSwatch(hex: $0)?.hex }
             if result.like_this == nil { result.like_this_mode = nil }
@@ -208,9 +218,14 @@ struct SmartSpaceEditor: View {
                     Text(label).tag(value)
                 }
             }
-            filterPicker("Kind", selection: $draft.filters.kind) {
-                ForEach(Set(["note", "quote", "link", "image", "pdf", "audio", "video", "file", "markdown", "code", "text", "color"] + model.items.map(\.kind)).sorted(), id: \.self) { value in
-                    Text(value.capitalized).tag(Optional(value))
+            Menu(draft.filters.activeKinds.isEmpty ? "Type" : "Type (\(draft.filters.activeKinds.count))") {
+                ForEach(LibraryTypePicker.entries(additional: model.items.map(\.kind) + draft.filters.activeKinds)) { entry in
+                    Toggle(entry.title, isOn: Binding(get: {
+                        draft.filters.activeKinds.contains(entry.kind)
+                    }, set: { enabled in
+                        if enabled { draft.filters.activeKinds.append(entry.kind) }
+                        else { draft.filters.activeKinds.removeAll { $0 == entry.kind } }
+                    }))
                 }
             }
             filterPicker("Space", selection: $draft.filters.space) {

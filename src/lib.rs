@@ -1215,7 +1215,7 @@ impl Store {
         let empty = serde_json::json!({});
         let kinds = if args.get("include_search_kinds") == Some(&Value::Bool(true)) {
             let mut scope = args.clone();
-            for key in ["kind", "query", "meaning_ids", "meaning_only"] {
+            for key in ["kind", "kinds", "query", "meaning_ids", "meaning_only"] {
                 scope.remove(key);
             }
             let (filter, values) = self.capture_filter(&scope)?;

@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 181 | Next verification |
+| Area | Preview 182 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1936,3 +1936,8 @@ The independently downloaded 15,350,560-byte release matched SHA-256 `ad15b7750c
 Matched the observed Build 144 Meaning editor flow and added the four missing Type entries. The packaged app selected each of the four stored kinds, applied a Meaning query with Return, displayed the meaning-specific empty state, saved the criterion to a Smart Space and restored normal ordering on leaving it. The native ranking fixture and 259 default Rust tests passed, with three opt-in tests skipped by the default run. The separate Preview 9 upgrade test passed. Native Type popup styling and automatic type classification remain open. Paid-account designs are outside the visual scope. The one-Mac sample stays at 39/47 (83%). [Filter QA](docs/qa/visual-comparison.md#inline-meaning-and-type-in-preview-181)
 
 Source commit `fd87247` is the release tag target. The independently downloaded 15,450,383-byte archive matched SHA-256 `c725b5bfdcdcb15517f25eb9ec205402381b303c51e3c1f25583bb93e96ef1dd`. Strict code signatures, all seven universal executables, packaged MCP and local replica checks passed. The 54,116 KiB canonical app is in `dist/Scrollable.app`, with all three extensions registered from that path. CleanOS verified removal of the candidate, test vaults, legacy download, build outputs, archive copies and superseded app. The ongoing parity run and private comparison evidence are retained. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.181)
+
+
+## Preview 182 searchable Type picker
+
+Build 144 supports selecting several types in its searchable popup while keeping the picker open. Scrollable now filters the Library by any selected type and saves the selection to a Smart Space. Foreground checks covered focused search, empty search, Return, arrow navigation, two simultaneous kinds, saved results, and accessible removal. The Rust Smart Space and CLI checks passed all 35 tests and strict Clippy passed. The scoped acceptance sample remains 39/47 (83%). Build 144 also exposed a searchable multi-select Space filter that preserves the current Library destination. Space and Color presentation remain open. [Paired filter QA](docs/qa/visual-comparison.md#searchable-type-picker-in-preview-182)

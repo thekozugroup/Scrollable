@@ -279,7 +279,11 @@ final class LibraryModel: ObservableObject {
         get { statusFilters.contains(.pinned) }
         set { if newValue { statusFilters.insert(.pinned) } else { statusFilters.remove(.pinned) } }
     }
-    @Published var kind: String? { didSet { if oldValue != kind { scheduleRefresh() } } }
+    @Published var kinds: [String] = [] { didSet { if oldValue != kinds { scheduleRefresh() } } }
+    var kind: String? {
+        get { kinds.count == 1 ? kinds.first : nil }
+        set { kinds = newValue.map { [$0] } ?? [] }
+    }
     @Published var preference: String? { didSet { if oldValue != preference { scheduleRefresh() } } }
     @Published var createdDays: Int? { didSet { if oldValue != createdDays { scheduleRefresh() } } }
     @Published var createdToday = false { didSet { if oldValue != createdToday { scheduleRefresh() } } }
@@ -508,6 +512,7 @@ final class LibraryModel: ObservableObject {
 
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
+        if kinds.count > 1 { args["kinds"] = kinds }
         if !activeTags.isEmpty { args["tags"] = activeTags }
         args.removeValue(forKey: "meaning")
         if meaningFilter != nil { args["meaning_filter_ids"] = meaningFilterIDs }

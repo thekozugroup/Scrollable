@@ -10,6 +10,7 @@ const FILTERS: &[&str] = &[
     "like_this",
     "like_this_mode",
     "kind",
+    "kinds",
     "color",
     "named_color",
     "space",
@@ -112,6 +113,14 @@ impl Store {
                     ensure!(value.is_i64(), "{key} must be an integer")
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
+                "kinds" => {
+                    let kinds = value.as_array().context("kinds must be an array")?;
+                    ensure!(
+                        !kinds.is_empty() && kinds.iter().all(|kind| kind.as_str().is_some_and(|name| !name.trim().is_empty())),
+                        "kinds must contain nonempty strings"
+                    );
+                    ensure!(!filters.contains_key("kind"), "kind and kinds cannot be combined");
+                }
                 "tags" => {
                     let tags = value.as_array().context("tags must be an array")?;
                     ensure!(

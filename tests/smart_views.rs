@@ -265,3 +265,25 @@ fn sidebar_color_keeps_capture_filters_and_survives_backup() -> Result<()> {
     assert_eq!(cleared["filters"], filters);
     Ok(())
 }
+
+#[test]
+fn smart_view_type_selection_matches_any_saved_kind() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    for kind in ["note", "quote", "image"] {
+        store.call("save", &json!({"title":kind,"kind":kind}))?;
+    }
+    let filters = json!({"kinds":["note","quote"]});
+    let view = store.call("add_smart_view", &json!({"name":"Writing","filters":filters}))?;
+    assert_eq!(view["filters"], filters);
+    let page = store.call("library_page", &json!({"kinds":["note","quote"],"include_search_kinds":true}))?;
+    assert_eq!(page["total"], 2);
+    assert_eq!(page["search_kinds"], json!(["image","note","quote"]));
+    assert!(store.call("add_smart_view", &json!({"name":"Invalid","filters":{"kind":"note","kinds":["quote"]}})).is_err());
+    drop(store);
+    let store = Store::open(root.path())?;
+    let views = store.call("smart_views", &json!({}))?;
+    assert_eq!(views[0]["filters"], filters);
+    assert_eq!(store.call("count", &views[0]["filters"])?, 2);
+    Ok(())
+}

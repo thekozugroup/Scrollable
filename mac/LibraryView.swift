@@ -76,6 +76,7 @@ struct LibraryView: View {
     @State private var directory: Directory?
     @State private var showingTagBrowser = false
     @State private var filterBarOverride: Bool?
+    @State private var showingFilterType = false
     @State private var showingFilterTags = false
     @State private var showingMeaningFilter = false
     @State private var meaningFilterDraft = ""
@@ -713,6 +714,7 @@ struct LibraryView: View {
         .onChange(of: model.captureFilter) { _, _ in
             resetCaptureSelection()
         }
+        .onChange(of: model.kinds) { _, _ in resetCaptureSelection() }
         .onChange(of: model.activeTags) { _, _ in resetCaptureSelection() }
         .onChange(of: model.loading) { _, loading in
             guard isInbox, !loading, selectedIDs.isEmpty, let first = model.items.first else { return }
@@ -746,6 +748,7 @@ struct LibraryView: View {
             selectingCaptures = false
             showingTagBrowser = false
             filterBarOverride = nil
+            showingFilterType = false
             showingFilterTags = false
             showingMeaningFilter = false
             smartSpaceID = nil
@@ -1132,6 +1135,7 @@ struct LibraryView: View {
         closeReader()
         clearRelatedResults()
         if next != previous {
+            showingFilterType = false
             showingMeaningFilter = false
             model.meaningFilter = nil
             closeSearch()
@@ -1172,7 +1176,7 @@ struct LibraryView: View {
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
                            color: model.color, named_color: model.namedColor,
-                           kind: model.kind, space: model.space, author: model.author, area: model.area,
+                           space: model.space, author: model.author, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
                            untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
@@ -1180,6 +1184,7 @@ struct LibraryView: View {
                            created_days: model.createdDays, created_today: model.createdToday ? true : nil,
                            created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end,
                            sort: savesShuffle ? "shuffle" : nil, seed: savesShuffle ? model.shuffleSeed : nil)
+        filters.activeKinds = model.kinds
         filters.activeTags = model.activeTags
         return filters
     }
@@ -1196,7 +1201,7 @@ struct LibraryView: View {
         model.relatedCaptureFilter = filters.relatedCaptureFilter
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
         model.namedColor = filters.named_color
-        model.kind = filters.kind
+        model.kinds = filters.activeKinds
         model.area = filters.area
         model.preference = filters.preference
         model.source = filters.source
@@ -1697,8 +1702,8 @@ struct LibraryView: View {
     }
 
     private func searchKindChip(_ kind: String) -> some View {
-        let selected = model.kind == kind
-        return Button(kind == "pdf" ? "PDF" : kind.capitalized) { model.kind = selected ? nil : kind }
+        let selected = model.kinds.contains(kind)
+        return Button(LibraryTypePicker.title(for: kind)) { toggleFilterKind(kind) }
             .font(.caption)
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -1819,13 +1824,7 @@ struct LibraryView: View {
     private var captureFilterBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                filterChip("Type", value: model.kind.map(filterKindName), icon: "square.stack.3d.up",
-                           clear: { model.kind = nil }) {
-                    Picker("Type", selection: $model.kind) {
-                        Text("Any Type").tag(nil as String?)
-                        ForEach(kinds, id: \.self) { Text(filterKindName($0)).tag(Optional($0)) }
-                    }
-                }
+                typeFilterChip
                 let tags = model.activeTags
                 HStack(spacing: 0) {
                     Button { showingFilterTags.toggle() } label: {
@@ -1878,6 +1877,40 @@ struct LibraryView: View {
         }
         .scrollIndicators(.hidden)
         .accessibilityLabel("Capture filters")
+    }
+
+    private var typeFilterChip: some View {
+        let selected = model.kinds.sorted { LibraryTypePicker.title(for: $0).localizedStandardCompare(LibraryTypePicker.title(for: $1)) == .orderedAscending }
+        let first = selected.first
+        let title = first.map(LibraryTypePicker.title(for:)) ?? ""
+        let summary = selected.count > 1 ? "\(title) +\(selected.count - 1)" : title
+        let clear = { model.kinds = [] }
+        return HStack(spacing: 0) {
+            Button { showingFilterType.toggle() } label: {
+                HStack(spacing: 6) {
+                    Label("Type", systemImage: first.map(LibraryTypePicker.icon(for:)) ?? "square.stack.3d.up")
+                    if first != nil { Text(summary).foregroundStyle(.secondary) }
+                }
+                .fixedSize()
+            }
+            .accessibilityLabel(first == nil ? "Type" : "Type, \(summary)")
+            .accessibilityActions { if first != nil { Button("Remove", action: clear) } }
+            if first != nil { removeFilter("Type", action: clear) }
+        }
+        .modifier(LibraryFilterChip(active: first != nil || showingFilterType))
+        .popover(isPresented: $showingFilterType,
+                 attachmentAnchor: .rect(.rect(CGRect(x: LibraryTypePicker.width / 2, y: 33, width: 1, height: 1))),
+                 arrowEdge: .bottom) {
+            LibraryTypePicker(entries: LibraryTypePicker.entries(additional: model.items.map(\.kind) + selected),
+                              selected: Set(selected), choose: toggleFilterKind) {
+                showingFilterType = false
+            }
+        }
+    }
+
+    private func toggleFilterKind(_ kind: String) {
+        if model.kinds.contains(kind) { model.kinds.removeAll { $0 == kind } }
+        else { model.kinds.append(kind) }
     }
 
     private func filterChip<Content: View>(_ title: String, value: String?, icon: String, clear: @escaping () -> Void,
@@ -2046,14 +2079,6 @@ struct LibraryView: View {
         Button("Custom Range…") { startDateEditing() }
     }
 
-    private func filterKindName(_ kind: String) -> String {
-        switch kind {
-        case "pdf": "PDF"
-        case "voiceNote": "Voice note"
-        default: kind.capitalized
-        }
-    }
-
     private func selectFilterSpace(_ space: String?) {
         if smartSpaceID != nil { model.space = space }
         else { navigate(model.scope, space: space, tags: model.activeTags) }
@@ -2071,7 +2096,7 @@ struct LibraryView: View {
     }
 
     private var hasCaptureFilters: Bool {
-        model.kind != nil || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
+        !model.kinds.isEmpty || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
             || model.relatedCaptureFilter != nil || model.namedColor != nil || model.meaningFilter != nil || !textCriteria.isEmpty
     }
@@ -2332,13 +2357,6 @@ struct LibraryView: View {
         .frame(width: 278)
     }
 
-    private var kinds: [String] {
-        let standard = ["note", "quote", "color", "link", "product", "article", "pdf", "image", "video",
-                        "audio", "voiceNote", "file", "social"]
-        let extra = Set(["markdown", "code", "text"] + model.items.map(\.kind) + [model.kind].compactMap { $0 })
-        return standard + extra.subtracting(standard).sorted()
-    }
-
     private var results: some View {
         let mode = layout.wrappedValue
         let items = visibleCaptures
@@ -2534,7 +2552,7 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && editor == nil && reader == nil && organization == nil
+        resultsFocused && !searchFocused && !showingFilterType && editor == nil && reader == nil && organization == nil
             && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
@@ -2824,11 +2842,12 @@ struct LibraryView: View {
         guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) }) else { return false }
         let sourceDestination = destination
         let sourceFilter = model.captureFilter
+        let sourceKinds = model.kinds
         let sourceTags = model.activeTags
         _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
             guard let data else { return }
             Task { @MainActor in
-                guard destination == sourceDestination, model.captureFilter == sourceFilter,
+                guard destination == sourceDestination, model.captureFilter == sourceFilter, model.kinds == sourceKinds,
                       model.activeTags == sourceTags else { return }
                 _ = applyStackTransfer(data, into: target)
             }
