@@ -853,10 +853,20 @@ pub(super) fn derived_text_sections(
     (sections, body_is_indexed)
 }
 
-const CONTEXT_TEXT_LIMIT: usize = 256 * 1024;
+pub(super) const CONTEXT_TEXT_LIMIT: usize = 256 * 1024;
 
 pub(super) fn text_section(kind: &str, mime: &str, text: &str, size: u64) -> Value {
-    let max = text.floor_char_boundary(text.len().min(CONTEXT_TEXT_LIMIT));
+    bounded_text_section(kind, mime, text, size, CONTEXT_TEXT_LIMIT)
+}
+
+pub(super) fn bounded_text_section(
+    kind: &str,
+    mime: &str,
+    text: &str,
+    size: u64,
+    limit: usize,
+) -> Value {
+    let max = text.len().min(limit).min(CONTEXT_TEXT_LIMIT);
     let end = text
         .grapheme_indices(true)
         .map(|(i, grapheme)| i + grapheme.len())

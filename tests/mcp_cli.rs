@@ -284,6 +284,97 @@ fn mcp_attachment_metadata_is_bounded_and_matches_original_bytes() {
     assert_eq!(capture["files"][0]["uri"], attachments[0]["uri"]);
     assert!(capture["files"][0].get("path").is_none());
     assert!(capture["files"][0].get("width").is_none());
+    assert_eq!(capture["context"], json!({"complete":true,"sections":[]}));
+}
+
+#[test]
+fn mcp_get_hydrates_managed_text_by_default() {
+    let vault = tempfile::tempdir().unwrap();
+    let sources = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let note = store
+        .call("save", &json!({"title":"Notes","body":"# Saffron\n"}))
+        .unwrap();
+    let save = |name: &str, bytes: &[u8]| {
+        let file = sources.path().join(name);
+        std::fs::write(&file, bytes).unwrap();
+        store
+            .call("save", &json!({"title":name,"kind":"file","file":file}))
+            .unwrap()
+    };
+    let json_file = save("Colors.JSON", b"\xef\xbb\xbf{\"colors\":[\"saffron\"]}");
+    let csv_file = save("Colors.csv", b"\xef\xbb\xbfColor,Name\nsaffron,Accent\n");
+    let binary = save("Colors.bin", b"UTF-8 in a binary file");
+    let unicode = "a".repeat(16_383) + "👩🏽‍💻" + &"x".repeat(3617);
+    let long = save("Colors.txt", unicode.as_bytes());
+    let mut corrupt = vec![b'a'; 300_000];
+    corrupt.push(0xff);
+    let invalid = save("Invalid.txt", &corrupt);
+    let removed = save("Removed.txt", b"inside");
+    let outside = sources.path().join("Private.txt");
+    std::fs::write(&outside, b"outside sentinel").unwrap();
+    let managed = removed["file"].as_str().unwrap();
+    std::fs::remove_file(managed).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, managed).unwrap();
+    let call = |method, params: Value| {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string();
+        let output = run(
+            &["mcp", "serve", "--vault", vault.path().to_str().unwrap()],
+            &request,
+        );
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["result"].clone()
+    };
+    let ids: Vec<_> = [
+        &note, &json_file, &binary, &long, &invalid, &removed, &csv_file,
+    ]
+    .into_iter()
+    .map(|capture| &capture["id"])
+    .collect();
+    let response = call(
+        "tools/call",
+        json!({"name":"scrollable_get","arguments":{"ids":ids}}),
+    );
+    assert_eq!(response["isError"], false);
+    let rows = response["structuredContent"]["data"]["items"]
+        .as_array()
+        .unwrap();
+    let context = |index: usize| &rows[index]["capture"]["context"];
+    for index in [0, 1, 3] {
+        let capture = &rows[index]["capture"];
+        let section = &context(index)["sections"][0];
+        assert_eq!(section["fileId"], capture["files"][0]["id"]);
+        assert!(section.get("path").is_none());
+    }
+    assert_eq!(context(0)["sections"][0]["text"], "# Saffron\n");
+    assert_eq!(context(0)["complete"], true);
+    assert_eq!(context(1)["complete"], true);
+    let json_section = &context(1)["sections"][0];
+    assert_eq!(json_section["mimeType"], "application/json");
+    assert_eq!(json_section["text"], "{\"colors\":[\"saffron\"]}");
+    assert_eq!(json_section["sizeBytes"], 25);
+    assert_eq!(context(2), &json!({"complete":true,"sections":[]}));
+    assert_eq!(context(3)["complete"], false);
+    assert_eq!(context(3)["sections"][0]["truncated"], true);
+    assert_eq!(
+        context(3)["sections"][0]["text"],
+        &unicode[..unicode.len() - 1]
+    );
+    for (index, error) in [(4, "invalid_encoding"), (5, "content_unavailable")] {
+        assert_eq!(context(index)["complete"], false);
+        assert_eq!(context(index)["sections"][0]["errorCode"], error);
+        assert_eq!(context(index)["sections"][0]["available"], false);
+        assert!(context(index)["sections"][0].get("text").is_none());
+    }
+    assert!(!response.to_string().contains("outside sentinel"));
+    let csv = &rows[6]["capture"];
+    let resource = call("resources/read", json!({"uri":csv["files"][0]["uri"]}));
+    assert_eq!(resource["contents"][0]["mimeType"], "text/csv");
+    assert_eq!(
+        resource["contents"][0]["text"],
+        context(6)["sections"][0]["text"]
+    );
 }
 
 #[test]

@@ -1,3 +1,5 @@
+#[path = "mcp_get_context.rs"]
+mod get_context;
 #[path = "mcp_images.rs"]
 mod images;
 #[path = "mcp_meaning.rs"]
@@ -352,7 +354,9 @@ pub(super) fn attachment_metadata(
             _ => "application/octet-stream",
         }
     } else {
-        "application/octet-stream"
+        get_context::original_mime(path)
+            .filter(|_| attachment_role(kind) == "original")
+            .unwrap_or("application/octet-stream")
     };
     let mut result = json!({"sizeBytes":size,"mimeType":mime});
     if matches!(mime, "image/png" | "image/jpeg") && *dimension_budget > 0 {
@@ -523,12 +527,16 @@ fn encode_attachment(
         }
         "html" if kind == scrollable::READER_HTML_KIND => "text/html",
         "md" if kind == scrollable::READER_MARKDOWN_KIND => "text/markdown",
-        _ => images::signature(bytes).unwrap_or("application/octet-stream"),
+        _ => images::signature(bytes)
+            .or_else(|| {
+                get_context::original_mime(path).filter(|_| attachment_role(kind) == "original")
+            })
+            .unwrap_or("application/octet-stream"),
     };
     if mime.starts_with("text/") || mime == "application/octet-stream" && !bytes.contains(&0) {
         if let Ok(text) = std::str::from_utf8(bytes) {
             return Ok(text_attachment(
-                text,
+                text.strip_prefix('\u{feff}').unwrap_or(text),
                 if mime.starts_with("text/") {
                     mime
                 } else {
@@ -1726,6 +1734,7 @@ fn handle(
                     let mut items = Vec::new();
                     let mut metadata_budget = 8 * 1024 * 1024;
                     let mut dimension_budget = 4 * 1024 * 1024;
+                    let mut context_budget = get_context::Budget::new();
                     for item_id in ids {
                         let original = item_id.as_str().unwrap();
                         let Some(capture_id) = capture_id(original) else {
@@ -1852,6 +1861,7 @@ fn handle(
                                 capture["commentCount"] = json!(comments);
                                 capture["fileCount"] = json!(files.len());
                                 capture["files"] = json!(files);
+                                capture["context"] = context_budget.capture(vault, &capture);
                                 items.push(json!({"id":capture_id,"ok":true,"capture":capture}))
                             }
                             Err(error)
