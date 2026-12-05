@@ -6,12 +6,12 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 143 | Next verification |
+| Area | Preview 144 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Continue checks on the current Mac. Build 144 onboarding and controlled microphone comparisons remain open |
-| MCP | 4/4 · 100% | Compare Get's remaining metadata and verify a successful Build 144 selection link |
+| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and close remaining response and discovery differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test visual styles across subjects and publishers |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -1653,3 +1653,9 @@ Eight targeted Rust tests, packaged agent checks and local replica smoke passed.
 Commit `29b6994` continues Peek past the first Library page. The downloaded app passed separate Right Arrow and Next Capture checks, skipped a page hidden by a collapsed Stack, disabled Next at the final item, and preserved the Library selection and open history. The full reader still crossed the hidden page. Live Build 144 paging remains open. The fixed one-Mac sample stays at 39/48 (81%). [Native paging QA](docs/qa/library-organization.md#peek-navigation-across-library-pages) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.143)
 
 The independently downloaded 14,600,559-byte archive matched SHA-256 `4c99d4acaa1331b74447ebacc7f0be12070ba446e6b9d6a7ae675b68a1340a64`. Seven universal executables passed strict verification, and the packaged agent and local replica checks passed. The 49,772 KiB canonical app registered all three extensions. CleanOS verified removal of both temporary app bundles, the build and caches, test vaults, scripts, archives and the superseded local bundle.
+
+## Preview 144 imported agent metadata and file reads
+
+Commit `f0ee6e9` preserves the declared note path and exposes the live screenshot cover choice in Get. Read checks explicit sizes for imported files even when the payload is text or a binary resource. The downloaded helper matched Build 144's content metadata and file counts in 15/15 CLI and 15/15 MCP Get cases. All 22 paired file and capture read projections matched. Unchanged re-import backfilled an older receipt without replacing a locally edited title. The fixed sample remains 39/48 (81%). [MCP evidence](docs/reference-mcp-inventory.md#imported-get-content-metadata-in-preview-144) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.144)
+
+Thirteen integration tests passed, including the three opt-in tests with their Build 144 backups supplied. Strict Clippy and the downloaded agent and local replica smoke checks passed. The independently downloaded 14,601,993-byte archive matched SHA-256 `0338756ae2adfd8789223c47e451044e6ae6ee655037fef334e1353dcf29fa91`. Seven universal executables passed strict verification. The 49,788 KiB canonical app registered all three extensions. CleanOS verified removal of the task scratch, including test vaults, builds, caches, scripts, duplicate archives, and the superseded local app.

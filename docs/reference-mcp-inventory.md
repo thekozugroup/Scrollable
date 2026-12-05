@@ -129,6 +129,10 @@ The seven tools other than `resurf_read` advertise the same output schema: objec
 
 The reference listed `resurf://skill` as a Markdown resource and advertised templates `resurf://handoff/{id}`, `resurf://open/{id}`, and `resurf://file/{captureId}/{fileId}`. Prior synthetic resource observations, including Markdown open and registered-file reads, are in [agent handoffs QA](qa/agent-handoffs.md). Successful reference handoff creation, expiry, and contents remain unmeasured.
 
+### Read-only discovery recheck
+
+Build 144 and the Preview 144 source each advertised the same four Get input names, required fields, types and bounds. Find advertises all 15 reference input names and adds color, offset, preference, scope, and the `archive` alias for `archived`. Find and Get advertise the same four action hints. Read advertises the same input names and numeric bounds. Build 144 additionally advertises action hints, a nonempty URI constraint and a 2048 size default on Read. Neither Read tool advertises an output schema. This recheck covers discovery under read-only settings on synthetic vaults.
+
 ## Discrepancies for a Rust implementer
 
 This comparison uses `tools/list` from the available pass5 Scrollable binary with all three local permissions enabled; it may not reflect later working-tree edits. Local `scrollable_*` names and `scrollable.cli/v1` identity are intentional differences. Retain existing security boundaries: reference support for server-side arbitrary `file_path` is not a reason to expose unrestricted local file access.
