@@ -92,3 +92,8 @@ Compared the preserved light Build 144 capture with an offscreen rendering of th
 Both screens show the granted state, one Continue action, and a System Settings note. The preview differs in composition and status placement. Scrollable shows a viewfinder illustration and progress dots. Its body text still explains how to grant access. The reference body confirms that capture is ready. The simulated render provides no evidence of granting or revoking permission, focus, or the Continue transition. This does not change the fixed acceptance sample.
 
 Build 144 PNG SHA-256: `ae204ac7b9ed04a889ee2e485f3d351f82c308107467ba5cb22e3416bde8c823`. Scrollable 2× PNG SHA-256: `db0555b5b593f756c1a8f15128116694379864eda66f13db3e60994c1f664029`.
+
+
+Preview 153 confirms readiness in the granted state. The updated fixture enters from the capture tutorial with access off and uses the production reactivation handler to simulate a grant. The initial entry makes one permission preflight without requesting access. The simulated grant changes the visible instruction and calls the announcement once. Repeated reactivation leaves the announcement count at one.
+
+At 820 × 580 points the preview's heading centered at (648.4, 118.5) and Continue at (674.6, 533.6), each within six points of Build 144. Both bodies now confirm readiness. Scrollable retains its own illustration, progress dots, and status position. The 1640 × 1160 render SHA-256 is `1fefb879efc83444c390516648780cabb35da624dd857221c2539793b2845413`. VoiceOver output and the macOS permission prompt remain unverified.
