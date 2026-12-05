@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 180 | Next verification |
+| Area | Preview 181 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1929,3 +1929,8 @@ The independently downloaded 15,302,736-byte archive matched SHA-256 `6d43e773b4
 Assistant reviews earlier messages before sending a follow-up. The packaged app sent two synthetic turns to a loopback fixture and reopened both from one History entry after quitting. Rust history tests passed migration and pagination. The five provider fixtures and 30 CLI compatibility tests passed. A configured Build 144 comparison and live hosted-provider follow-ups remain open. The scoped acceptance sample stays at 39/47 (83%). [Follow-up QA](docs/qa/visual-comparison.md#assistant-follow-ups-in-preview-180)
 
 The independently downloaded 15,350,560-byte release matched SHA-256 `ad15b7750c5946b444a679d4e7e183793bd5cd70546e1f29b1b413b229f59c25`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 53,484 KiB. CleanOS verified removal of the disposable vault, loopback provider fixture, compiler outputs and archives. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.180)
+
+
+## Preview 181 inline Meaning and Type filters
+
+Matched the observed Build 144 Meaning editor flow and added the four missing Type entries. The packaged app selected each of the four stored kinds, applied a Meaning query with Return, displayed the meaning-specific empty state, saved the criterion to a Smart Space and restored normal ordering on leaving it. The native ranking fixture and 259 default Rust tests passed, with three opt-in tests skipped by the default run. The separate Preview 9 upgrade test passed. Native Type popup styling and automatic type classification remain open. Paid-account designs are outside the visual scope. The one-Mac sample stays at 39/47 (83%). [Filter QA](docs/qa/visual-comparison.md#inline-meaning-and-type-in-preview-181)

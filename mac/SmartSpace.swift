@@ -31,6 +31,7 @@ struct SmartSpace: Decodable, Identifiable {
     struct Filters: Codable, Equatable {
         var scope: String?
         var query: String?
+        var meaning: String?
         var text_criteria: [String]?
         var like_this: String?
         var like_this_mode: String?
@@ -187,6 +188,9 @@ struct SmartSpaceEditor: View {
                     draft.filters.like_this = nil
                     draft.filters.like_this_mode = nil
                 }
+            }
+            if draft.filters.meaning != nil {
+                Button("Remove Meaning Filter") { draft.filters.meaning = nil }
             }
             if let name = draft.filters.named_color {
                 Button("Remove Color Filter \(name.capitalized)") { draft.filters.named_color = nil }

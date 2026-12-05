@@ -333,3 +333,27 @@ fn bundled_ranker_feeds_main_library_request_and_missing_helper_falls_back() -> 
     }
     Ok(())
 }
+
+#[test]
+fn explicit_meaning_filter_preserves_rank_and_intersects_words_and_type() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let first = store.call("save", &json!({"title":"Cobalt", "kind":"article"}))?;
+    let second = store.call("save", &json!({"title":"Bicycle", "kind":"note"}))?;
+    let outside = store.call("save", &json!({"title":"Cobalt outside", "kind":"article"}))?;
+    let ranked = json!([second["id"], first["id"]]);
+    let mut filters = json!({"meaning_filter_ids":ranked});
+    let entries = store.call("list", &filters)?;
+    assert_eq!(entries[0]["id"], second["id"]);
+    assert_eq!(entries[1]["id"], first["id"]);
+    assert_eq!(store.call("count", &filters)?, 2);
+    filters["kind"] = json!("article");
+    filters["query"] = json!("cobalt");
+    let page = store.call("library_page", &filters)?;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["id"], first["id"]);
+    assert_ne!(page["items"][0]["id"], outside["id"]);
+    filters["meaning_filter_ids"] = json!([]);
+    assert_eq!(store.call("count", &filters)?, 0);
+    Ok(())
+}

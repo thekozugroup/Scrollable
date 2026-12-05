@@ -5,6 +5,7 @@ const MAX_QUERY_BYTES: usize = 4096;
 const FILTERS: &[&str] = &[
     "scope",
     "query",
+    "meaning",
     "text_criteria",
     "like_this",
     "like_this_mode",
@@ -129,6 +130,11 @@ impl Store {
                 "seed" => ensure!(
                     value.is_i64() && filters.get("sort").and_then(Value::as_str) == Some("shuffle"),
                     "seed must be an integer for random sort"
+                ),
+                "meaning" => ensure!(
+                    value.as_str().is_some_and(|query| !query.trim().is_empty()
+                        && query.chars().count() <= 512 && !query.contains('\0')),
+                    "meaning must be nonempty text up to 512 characters"
                 ),
                 "text_criteria" => {
                     let criteria = value.as_array().context("text_criteria must be an array")?;

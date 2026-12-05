@@ -214,7 +214,7 @@ final class LibraryModel: ObservableObject {
         guard threshold != meaningThreshold else { return }
         meaningThreshold = threshold
         UserDefaults.standard.set(threshold, forKey: MeaningThreshold.preference)
-        if relatedCaptureFilter != nil || (useMeaningInLibrary && Self.hasTextQuery(query)) { scheduleRefresh() }
+        if relatedCaptureFilter != nil || meaningFilter != nil || (useMeaningInLibrary && Self.hasTextQuery(query)) { scheduleRefresh() }
     }
 
     @Published var query = "" {
@@ -226,6 +226,16 @@ final class LibraryModel: ObservableObject {
             else { resultSource = .all }
         }
     }
+    @Published var meaningFilter: String? {
+        didSet {
+            guard oldValue != meaningFilter else { return }
+            if (oldValue == nil) != (meaningFilter == nil), relatedCaptureFilter == nil,
+               color == nil, namedColor == nil, !Self.hasTextQuery(query) { resetSearchSort() }
+            scheduleRefresh()
+        }
+    }
+    private var meaningFilterIDs: [String] = []
+
     struct RelatedCaptureFilter: Equatable {
         let id: String
         let mode: ImageSimilarityMode
@@ -282,7 +292,7 @@ final class LibraryModel: ObservableObject {
     private var browseSortBeforeShuffle: LibrarySort?
     private var searchSortBeforeShuffle: LibrarySort?
 
-    private var isSearching: Bool { relatedCaptureFilter != nil || color != nil || namedColor != nil || Self.hasTextQuery(query) }
+    private var isSearching: Bool { relatedCaptureFilter != nil || meaningFilter != nil || color != nil || namedColor != nil || Self.hasTextQuery(query) }
 
     private func resetSearchSort() {
         searchSort = nil
@@ -427,6 +437,7 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         relatedCaptureFilter = nil
+        meaningFilter = nil
         scope = "all"; query = ""; space = nil; area = nil; activeTags = []; author = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
@@ -454,6 +465,7 @@ final class LibraryModel: ObservableObject {
     private func scheduleRefresh(delay: Bool = true) {
         generation += 1
         meaningIDs = []
+        meaningFilterIDs = []
         reload?.cancel()
         loading = true
         let number = generation
@@ -474,6 +486,7 @@ final class LibraryModel: ObservableObject {
     var captureFilter: [String: String] {
         var filter = ["scope": scope, "sort": sort.rawValue, "seed": String(shuffleSeed)]
         filter["query"] = query.isEmpty ? nil : query
+        filter["meaning"] = meaningFilter
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
         filter["like_this"] = relatedCaptureFilter?.id
         filter["like_this_mode"] = relatedCaptureFilter?.mode == .composition ? "composition" : nil
@@ -496,6 +509,8 @@ final class LibraryModel: ObservableObject {
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
         if !activeTags.isEmpty { args["tags"] = activeTags }
+        args.removeValue(forKey: "meaning")
+        if meaningFilter != nil { args["meaning_filter_ids"] = meaningFilterIDs }
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "like_this")
         args.removeValue(forKey: "like_this_mode")
@@ -546,7 +561,7 @@ final class LibraryModel: ObservableObject {
                 if let item {
                     do {
                         var imageFilters = args
-                        for key in ["related_ids", "meaning_ids", "meaning_only"] {
+                        for key in ["related_ids", "meaning_filter_ids", "meaning_ids", "meaning_only"] {
                             imageFilters.removeValue(forKey: key)
                         }
                         if rankMeaning, item.kind == "image", item.file != nil {
@@ -579,6 +594,14 @@ final class LibraryModel: ObservableObject {
                 relatedAnchorTitle = item?.displayTitle
                 args["related_ids"] = matches
             }
+            if !append, let meaningFilter {
+                var search = args
+                for key in ["meaning_filter_ids", "meaning_ids", "meaning_only"] { search.removeValue(forKey: key) }
+                search["query"] = meaningFilter
+                let ids = try await libraryMeaningIDs(search, vault: target)
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
+                args["meaning_filter_ids"] = ids
+            }
             if rankMeaning, args["search_ranked_ids"] == nil {
                 let ids = try await libraryMeaningIDs(args, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
@@ -601,6 +624,7 @@ final class LibraryModel: ObservableObject {
                 if relatedCaptureFilter != nil {
                     rankedRelatedIDs = args["related_ids"] as? [String] ?? []
                 }
+                meaningFilterIDs = args["meaning_filter_ids"] as? [String] ?? []
                 meaningIDs = args["search_ranked_ids"] as? [String] ?? []
                 pageDateRange = CaptureDateRange(start: args["created_since"] as? Int, end: args["created_before"] as? Int)
                 items = page.items

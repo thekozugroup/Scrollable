@@ -93,7 +93,9 @@ esac
         )["result"]["structuredContent"]
             .clone()
     };
-    let first = ["capture", "search", "bicycle", "--limit", "1", "--json"];
+    let first = [
+        "capture", "search", "bicycle", "--limit", "1", "--offset", "0", "--json",
+    ];
     let disabled = cli(&first);
     assert_eq!(disabled["data"]["meaning"]["status"], "not_ready");
     assert_eq!(disabled["page"]["total"], 1);
@@ -113,7 +115,7 @@ esac
         words["id"]
     );
     let cursor = enabled["page"]["nextCursor"].as_str().unwrap();
-    let mut next = first.to_vec();
+    let mut next = vec!["capture", "search", "bicycle", "--limit", "1", "--json"];
     next.extend(["--cursor", cursor]);
     let second = cli(&next);
     assert_eq!(second["data"]["results"][0]["capture"]["id"], meaning["id"]);

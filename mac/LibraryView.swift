@@ -77,6 +77,9 @@ struct LibraryView: View {
     @State private var showingTagBrowser = false
     @State private var filterBarOverride: Bool?
     @State private var showingFilterTags = false
+    @State private var showingMeaningFilter = false
+    @State private var meaningFilterDraft = ""
+    @FocusState private var meaningFilterFocused: Bool
     @State private var collapsedAreas: Set<String> = []
     @State private var targetedSpaceArea: String?
     @State private var peekID: Capture.ID?
@@ -677,6 +680,7 @@ struct LibraryView: View {
                 navigate(receipt.destination == "Later" ? "later" : "inbox")
             }
             model.query = ""
+            model.meaningFilter = nil
             textCriteria = []
             closeSearch()
             model.color = nil
@@ -743,6 +747,7 @@ struct LibraryView: View {
             showingTagBrowser = false
             filterBarOverride = nil
             showingFilterTags = false
+            showingMeaningFilter = false
             smartSpaceID = nil
             smartSpaceEditor = nil
             smartSpaceSave = nil
@@ -1127,6 +1132,8 @@ struct LibraryView: View {
         closeReader()
         clearRelatedResults()
         if next != previous {
+            showingMeaningFilter = false
+            model.meaningFilter = nil
             closeSearch()
             openStack = nil
             selectingCaptures = false
@@ -1160,6 +1167,7 @@ struct LibraryView: View {
     private var smartFilters: SmartSpace.Filters {
         let savesShuffle = model.sort == .shuffle
         var filters = SmartSpace.Filters(scope: model.scope, query: model.query.isEmpty ? nil : model.query,
+                           meaning: model.meaningFilter,
                            text_criteria: textCriteria.count > 1 ? textCriteria : nil,
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
@@ -1183,6 +1191,7 @@ struct LibraryView: View {
         model.space = filters.space
         model.activeTags = filters.activeTags.sorted()
         model.author = filters.author
+        model.meaningFilter = filters.meaning
         setTextCriteria(filters.text_criteria ?? filters.query.map { [$0] } ?? [])
         model.relatedCaptureFilter = filters.relatedCaptureFilter
         model.color = filters.color.flatMap { CaptureSwatch(hex: $0)?.hex }
@@ -1844,7 +1853,19 @@ struct LibraryView: View {
                     }
                 }
                 extraFilterChips
+                if let meaning = model.meaningFilter {
+                    HStack(spacing: 0) {
+                        Button { editMeaningFilter() } label: {
+                            Label(meaning, systemImage: "sparkle.magnifyingglass")
+                        }
+                        .accessibilityLabel("Meaning, \(meaning)")
+                        .accessibilityAction(named: Text("Remove")) { model.meaningFilter = nil }
+                        removeFilter("Meaning") { model.meaningFilter = nil }
+                    }
+                    .modifier(LibraryFilterChip(active: true))
+                }
                 addFilterMenu
+                    .popover(isPresented: $showingMeaningFilter, arrowEdge: .bottom) { meaningFilterEditor }
                 if hasCaptureFilters || !tags.isEmpty || (smartSpaceID != nil && model.space != nil) {
                     Button("Clear filters", systemImage: "xmark.circle", action: clearVisibleFilters)
                         .modifier(LibraryFilterChip(active: false))
@@ -1918,7 +1939,7 @@ struct LibraryView: View {
                 Text("Any Source").tag(nil as String?)
                 Text("YouTube").tag(Optional("youtube"))
             }
-            Button("Meaning…") { openWindow(id: "semantic-search") }
+            Button("Meaning") { editMeaningFilter() }
             Menu("Date") { dateFilters }
             Menu("Status") {
                 ForEach([CaptureStatusFilter.pinned, .untagged, .unopened], id: \.self) { statusToggle($0) }
@@ -1948,6 +1969,73 @@ struct LibraryView: View {
         .modifier(LibraryFilterChip(active: false))
     }
 
+    private func editMeaningFilter() {
+        meaningFilterDraft = model.meaningFilter ?? ""
+        showingMeaningFilter = true
+    }
+
+    private var meaningFilterValue: String {
+        meaningFilterDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func saveMeaningFilter() {
+        let value = meaningFilterValue
+        guard !value.isEmpty, value.unicodeScalars.count <= 512, !value.contains("\0") else { return }
+        model.meaningFilter = value
+        showingMeaningFilter = false
+    }
+
+    private var meaningFilterEditor: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Meaning").fontWeight(.medium)
+                Spacer()
+                Text("Hit enter to save").foregroundStyle(.secondary)
+            }
+            .padding(14)
+            Divider()
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $meaningFilterDraft)
+                    .scrollContentBackground(.hidden)
+                    .background(.clear)
+                    .accessibilityLabel("Meaning query")
+                    .focused($meaningFilterFocused)
+                    .onKeyPress(phases: .down) { press in
+                        guard press.key == .return, !press.modifiers.contains(.shift) else { return .ignored }
+                        saveMeaningFilter()
+                        return .handled
+                    }
+                if meaningFilterDraft.isEmpty {
+                    Text("Words, or describe what you're looking for")
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 3)
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 5)
+            HStack(spacing: 6) {
+                Button("Cancel") { showingMeaningFilter = false }
+                    .keyboardShortcut(.cancelAction)
+                    .frame(maxWidth: .infinity)
+                Button("Save", action: saveMeaningFilter)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.primary.opacity(0.8))
+                    .disabled(meaningFilterValue.isEmpty || meaningFilterValue.unicodeScalars.count > 512 || meaningFilterValue.contains("\0"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .padding(14)
+        }
+        .frame(width: 280, height: 196)
+        .onAppear { meaningFilterFocused = true }
+    }
+
     @ViewBuilder
     private var dateFilters: some View {
         Button("Any Date") { applyDateFilter(days: nil) }
@@ -1959,7 +2047,11 @@ struct LibraryView: View {
     }
 
     private func filterKindName(_ kind: String) -> String {
-        kind == "pdf" ? "PDF" : kind.capitalized
+        switch kind {
+        case "pdf": "PDF"
+        case "voiceNote": "Voice note"
+        default: kind.capitalized
+        }
     }
 
     private func selectFilterSpace(_ space: String?) {
@@ -1981,11 +2073,12 @@ struct LibraryView: View {
     private var hasCaptureFilters: Bool {
         model.kind != nil || model.area != nil || model.author != nil || model.preference != nil || model.createdDays != nil || model.createdToday
             || model.absoluteDateRange != nil || model.source != nil || model.color != nil || !model.statusFilters.isEmpty
-            || model.relatedCaptureFilter != nil || model.namedColor != nil || !textCriteria.isEmpty
+            || model.relatedCaptureFilter != nil || model.namedColor != nil || model.meaningFilter != nil || !textCriteria.isEmpty
     }
 
     private func clearCaptureFilters() {
         clearTextCriteria()
+        model.meaningFilter = nil
         clearRelatedResults()
         model.kind = nil
         model.color = nil
@@ -2240,7 +2333,10 @@ struct LibraryView: View {
     }
 
     private var kinds: [String] {
-        Set(["note", "link", "image", "pdf", "audio", "video", "file", "markdown", "code", "text", "color"] + model.items.map(\.kind) + [model.kind].compactMap { $0 }).sorted()
+        let standard = ["note", "quote", "color", "link", "product", "article", "pdf", "image", "video",
+                        "audio", "voiceNote", "file", "social"]
+        let extra = Set(["markdown", "code", "text"] + model.items.map(\.kind) + [model.kind].compactMap { $0 })
+        return standard + extra.subtracting(standard).sorted()
     }
 
     private var results: some View {
@@ -2382,47 +2478,57 @@ struct LibraryView: View {
         let starred = model.scope == "favorites" && model.query.isEmpty
             && !filtered
         return VStack(spacing: 8) {
-            Image(systemName: filtered ? "line.3.horizontal.decrease" : starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
-                .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
-                .padding(.bottom, 8)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(filtered ? "No matches for these filters" : unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
-                .font(.system(size: 16, weight: .semibold))
-            if filtered {
-                Text("Remove a filter to widen the results.").foregroundStyle(.secondary)
-                Button("Clear filters", action: clearVisibleFilters)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .padding(.top, 6)
-            }
-            if starred {
-                Text("Star a capture to keep it one click away.").foregroundStyle(.secondary)
-            }
-            if unfilteredLibrary {
-                Button(action: { createPicker = true }) {
-                    Label("Add capture", systemImage: "plus")
-                        .font(.callout.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-                        .background(Color.primary, in: Capsule())
+            if let meaning = model.meaningFilter {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 30, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("No results for “\(meaning)”").font(.system(size: 16, weight: .semibold))
+                Text("Search by meaning looks for what you mean, not just the words you typed.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Image(systemName: filtered ? "line.3.horizontal.decrease" : starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
+                    .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
+                    .padding(.bottom, 8)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(filtered ? "No matches for these filters" : unfilteredLibrary ? "Library is empty" : !model.query.isEmpty ? "No matching captures" : model.scope == "favorites" ? "No starred captures" : "No captures")
+                    .font(.system(size: 16, weight: .semibold))
+                if filtered {
+                    Text("Remove a filter to widen the results.").foregroundStyle(.secondary)
+                    Button("Clear filters", action: clearVisibleFilters)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .padding(.top, 6)
                 }
-                .buttonStyle(.plain)
-                HStack(spacing: 4) {
-                    Text("Or press")
-                    ForEach(["⇧", "⌘", "C"], id: \.self) { key in
-                        Text(key)
-                            .frame(minWidth: 20)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                if starred {
+                    Text("Star a capture to keep it one click away.").foregroundStyle(.secondary)
+                }
+                if unfilteredLibrary {
+                    Button(action: { createPicker = true }) {
+                        Label("Add capture", systemImage: "plus")
+                            .font(.callout.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                            .background(Color.primary, in: Capsule())
                     }
-                    Text("in any app")
+                    .buttonStyle(.plain)
+                    HStack(spacing: 4) {
+                        Text("Or press")
+                        ForEach(["⇧", "⌘", "C"], id: \.self) { key in
+                            Text(key)
+                                .frame(minWidth: 20)
+                                .padding(.vertical, 2)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        Text("in any app")
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Or press Shift Command C in any app")
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Or press Shift Command C in any app")
             }
         }
     }

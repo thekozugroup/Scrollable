@@ -47,7 +47,18 @@ struct LibraryMeaningNativeFixture {
         model.useMeaningInLibrary = false
         try await waitUntil { !model.loading && model.items.isEmpty }
         precondition(model.captureArguments["meaning_ids"] == nil)
-        print("Library meaning fixture passed: semantic-only hit, stale request cancellation, threshold refresh, word fallback.")
+        model.query = ""
+        model.meaningFilter = "orchard"
+        try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
+        precondition(model.sort == .relevance && !model.useMeaningInLibrary)
+        precondition(model.captureArguments["meaning_filter_ids"] as? [String] == [id])
+        model.query = "ocean"
+        try await waitUntil { !model.loading && model.items.isEmpty }
+        model.query = ""
+        model.meaningFilter = nil
+        try await waitUntil { !model.loading && model.items.map(\.id) == [id] }
+        precondition(model.sort == .newest && model.captureArguments["meaning_filter_ids"] == nil)
+        print("Library meaning fixture passed: semantic-only hit, stale request cancellation, threshold refresh, word fallback, and explicit Meaning.")
     }
 
     @MainActor private static func waitUntil(attempts: Int = 240, _ predicate: () -> Bool) async throws {

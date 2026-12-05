@@ -724,9 +724,11 @@ impl Store {
             );
             values.push(id.to_owned().into());
         }
-        if let Some(ids) = library_related_ids(args)? {
-            sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
-            values.push(ids.into());
+        for key in ["related_ids", "meaning_filter_ids"] {
+            if let Some(ids) = library_capture_ids(args, key)? {
+                sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
+                values.push(ids.into());
+            }
         }
         if let Some(color) = color_search::filter(args)? {
             sql.push_str(" AND ");
@@ -896,10 +898,12 @@ impl Store {
         let named_color = color_search::named_filter(args)?;
         let query_colors = args.get("query_colors");
         let related = library_related_ids(args)?;
+        let meaning_filter = library_capture_ids(args, "meaning_filter_ids")?;
         let default_sort = if query.is_some()
             || color.is_some()
             || named_color.is_some()
             || query_colors.is_some()
+            || meaning_filter.is_some()
         {
             "relevance"
         } else {
@@ -911,6 +915,7 @@ impl Store {
             && named_color.is_none()
             && query_colors.is_none()
             && related.is_none()
+            && meaning_filter.is_none()
         {
             if let Some(query) = query {
                 let title = literal_search::condition(query, values, true);
@@ -944,6 +949,10 @@ impl Store {
             }
             "relevance" if related.is_some() => {
                 values.push(related.unwrap().into());
+                "(SELECT key FROM json_each(?) WHERE value=c.id), c.seq ASC"
+            }
+            "relevance" if meaning_filter.is_some() => {
+                values.extend(meaning_filter.map(SqlValue::from));
                 "(SELECT key FROM json_each(?) WHERE value=c.id), c.seq ASC"
             }
             "relevance" => "c.created_at DESC, c.seq DESC",
