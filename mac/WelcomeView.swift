@@ -9,6 +9,22 @@ struct WelcomeView: View {
     let startTutorial: () -> Void
     let onComplete: () -> Void
 
+    struct ScreenAccess {
+        var preflight: () -> Bool
+        var request: () -> Bool
+        var announce: (String) -> Void
+
+        @MainActor static let system = Self(
+            preflight: CGPreflightScreenCaptureAccess,
+            request: CGRequestScreenCaptureAccess,
+            announce: { message in
+                NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
+                                     userInfo: [.announcement: message,
+                                                .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            }
+        )
+    }
+
     private enum Step: Int, CaseIterable {
         case welcome, capture, screenCapture, ai, location, finish
 
@@ -66,13 +82,16 @@ struct WelcomeView: View {
     }
 
     @State private var step: Step
+    private let screenAccess: ScreenAccess
 
     init(model: LibraryModel, startAtFinish: Bool = false, startAtCapture: Bool = false,
          openCapture: @escaping () -> Void = {}, startTutorial: @escaping () -> Void = {},
+         screenAccess: ScreenAccess? = nil,
          onComplete: @escaping () -> Void) {
         self.model = model
         self.openCapture = openCapture
         self.startTutorial = startTutorial
+        self.screenAccess = screenAccess ?? .system
         self.onComplete = onComplete
         _step = State(initialValue: startAtFinish ? .finish : (startAtCapture ? .capture : .welcome))
     }
@@ -141,11 +160,8 @@ struct WelcomeView: View {
         }
         .frame(width: 820)
         .disabled(opening)
-        .onChange(of: step) { _, current in
-            if current == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if step == .screenCapture { screenCaptureAllowed = CGPreflightScreenCaptureAccess() }
+            if step == .screenCapture { updateScreenAccess(screenAccess.preflight()) }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableGlobalCapture"))) { _ in
             if step == .capture, lesson == .shortcut { shortcutReceived = true }
@@ -164,7 +180,9 @@ struct WelcomeView: View {
             detail("Pick whatever's handy. It all lands in your Inbox.")
         case .screenCapture:
             heading(screenCaptureAllowed ? "Screen capture is on" : "Set up screen capture", size: 19)
-            detail("Allow screen recording to capture screenshots from other apps. You can set this up later.")
+            detail(screenCaptureAllowed
+                   ? "You’re ready to save screenshots from other apps."
+                   : "Allow screen recording to capture screenshots from other apps. You can set this up later.")
         case .ai:
             heading("Connect AI", size: 19)
             detail("Set up a provider to use the Library Assistant.")
@@ -179,6 +197,16 @@ struct WelcomeView: View {
 
     private func detail(_ message: String) -> some View {
         Text(message).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+    }
+
+    private var screenAccessStatus: String {
+        screenCaptureAllowed ? "Screen recording allowed" : "Screen recording access is off"
+    }
+
+    private func updateScreenAccess(_ allowed: Bool) {
+        guard screenCaptureAllowed != allowed else { return }
+        screenCaptureAllowed = allowed
+        screenAccess.announce(screenAccessStatus)
     }
 
     private var controls: some View {
@@ -204,7 +232,10 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 LaunchAtLoginControl()
                 action("Skip to library", primary: false, perform: openLibrary)
-                action("Next", primary: true) { step = .screenCapture }
+                action("Next", primary: true) {
+                    screenCaptureAllowed = screenAccess.preflight()
+                    step = .screenCapture
+                }
                     .keyboardShortcut(.defaultAction)
             case .screenCapture:
                 Text("Change access in System Settings under Privacy & Security.")
@@ -219,7 +250,7 @@ struct WelcomeView: View {
                     } else {
                         action("Request screen access", primary: false) {
                             requestedScreenCapture = true
-                            screenCaptureAllowed = CGRequestScreenCaptureAccess()
+                            updateScreenAccess(screenAccess.request())
                         }
                     }
                 }
@@ -263,7 +294,7 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 158)
                     .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityHidden(true)
-                Label(screenCaptureAllowed ? "Screen recording allowed" : "Screen recording access is off",
+                Label(screenAccessStatus,
                       systemImage: screenCaptureAllowed ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(screenCaptureAllowed ? Color.green : Color.secondary)
             }

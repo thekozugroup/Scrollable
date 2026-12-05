@@ -15,7 +15,17 @@ enum CaptureTutorialFixture {
         }
         let model = LibraryModel()
         let bounds = CGRect(x: 0, y: 0, width: 820, height: 580)
-        let host = NSHostingView(rootView: WelcomeView(model: model, startAtCapture: true, openCapture: {}) {}.environment(\.colorScheme, .light))
+        var granted = false
+        var preflights = 0
+        var announcements: [String] = []
+        let access = WelcomeView.ScreenAccess(preflight: {
+            preflights += 1
+            return granted
+        }, request: {
+            preconditionFailure("Entering the permission page should only preflight")
+        }, announce: { announcements.append($0) })
+        let host = NSHostingView(rootView: WelcomeView(model: model, startAtCapture: true, screenAccess: access) {}
+            .environment(\.colorScheme, .light))
         let panel = NSPanel(contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.contentView = host
         defer { panel.contentView = nil }
@@ -25,12 +35,10 @@ enum CaptureTutorialFixture {
             let bitmap = host.bitmapImageRepForCachingDisplay(in: bounds)!
             host.cacheDisplay(in: bounds, to: bitmap)
             let png = bitmap.representation(using: .png, properties: [:])!
-            return try await Task.detached {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                try VNImageRequestHandler(data: png).perform([request])
-                return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
-            }.value
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            try VNImageRequestHandler(data: png).perform([request])
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
         }
         let text = try await recognizedText()
         precondition(text.localizedCaseInsensitiveContains("Shortcut"), text)
@@ -42,6 +50,32 @@ enum CaptureTutorialFixture {
         let acknowledged = try await recognizedText()
         precondition(acknowledged.localizedCaseInsensitiveContains("Shortcut received"), acknowledged)
         precondition(!panel.isVisible && !panel.isKeyWindow)
+
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                   windowNumber: panel.windowNumber, context: nil, characters: "\r",
+                                   charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+        precondition(host.performKeyEquivalent(with: key), "Return should enter the permission page")
+        try await Task.sleep(for: .milliseconds(40))
+        let denied = try await recognizedText()
+        precondition(denied.contains("Set up screen capture") && denied.contains("Continue without access"), denied)
+        precondition(preflights == 1 && announcements.isEmpty)
+
+        granted = true
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(40))
+        let allowed = try await recognizedText()
+        precondition(allowed.contains("Screen capture is on") && allowed.contains("ready to save screenshots"), allowed)
+        precondition(!allowed.contains("Request screen access") && !allowed.contains("Continue without access"), allowed)
+        precondition(announcements == ["Screen recording allowed"])
+        if CommandLine.arguments.count == 2 {
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: bounds)!
+            host.cacheDisplay(in: bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+        }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(announcements == ["Screen recording allowed"])
+        print("Screen-access copy follows simulated authorization and announces a grant once.")
 
         let anchor = OnboardingLibraryBackdrop.Anchor()
         host.addSubview(anchor)
