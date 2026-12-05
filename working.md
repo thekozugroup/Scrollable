@@ -1503,3 +1503,5 @@ The 14,159,345-byte download from source commit `91766e0` matched SHA-256 `27c0f
 ## Preview 123 Library Peek navigation
 
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.123). Peek now follows the visible Library order with arrows and a filmstrip. Space and Escape dismiss it. Return opens the capture currently shown in Peek. Testing three synthetic notes confirmed the foreground keyboard and filmstrip behavior and verified that only opening the full reader wrote an open event. Build 144 comparison, hover entry and media behavior remain open. The one-Mac sample remains 39/48 (81%). [Library Peek QA](docs/qa/library-organization.md#library-peek-in-preview-123)
+
+The 14,177,282-byte download from source commit `b937069` matched SHA-256 `3a6d309a8ca79e75e1e9a9f9ffad4158f51fbe2d7cbfaf3c57e010513f23e42f`. Seven universal executables verified and the packaged agent and local replica checks passed.
