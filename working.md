@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 127 | Next verification |
+| Area | Preview 128 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1541,3 +1541,11 @@ The installed Craft Anything executable and a fresh MCP handshake returned 0.6.1
 The poster cutoff probe used all 132 directed pairs in each Scrollable image mode. The leave-one-anchor-out threshold reproduced 3/12 complete result sets for Visual and 1/12 for Composition. The result does not support using a cutoff in either production ranking mode. [Visual retrieval QA](docs/qa/similar-inspector.md#result-cutoff-against-build-144)
 
 The independently downloaded 14,280,918-byte archive from `4475e3c` matched SHA-256 `689f0cba677ef401e2bccf6f090707d5584cc1fa222950292275af2291ff95f7`. Seven universal executables passed architecture and signature checks. The packaged agent and replica smoke checks passed. The canonical app occupies 48,612 KiB and registered all three extensions. CleanOS verified removal of task-owned builds, ranker caches, poster inputs, vaults, duplicate archives, and the superseded bundle. Free space increased by 929,368 KiB during the cleanup check.
+
+## Preview 128 reader pages and PDF quote copy
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.128). One Next action in the 124-capture test crossed a page whose 60 captures were hidden in a collapsed Stack. Previous returned to the original capture, and Next disabled at the last result. The Recently Opened test preserved forward and reverse order while writing open history. All four Rust library-scale tests passed. Live Build 144 paging remains open. [Reader paging QA](docs/qa/library-organization.md#reader-navigation-across-pages-in-preview-128)
+
+Copy Quote placed the full saved PDF highlight on the clipboard while the reader stayed on page 1. The retained Build 144 check recorded the same quote recovery. These checks add no passes to the fixed 39/48 one-Mac sample. [PDF annotation QA](docs/qa/pdf-native.md)
+
+The independently downloaded 14,319,044-byte archive from `7aa5e3e` matched SHA-256 `6472cd377b3a57ff7bb36f938490e5b3ac70bfa706b8e188a459fecad03bf502`. Seven universal executables passed architecture and signature checks. Packaged MCP and replica smoke checks passed. The canonical app occupies 48,764 KiB and registered all three extensions. CleanOS removed the task builds, vault, fixtures, caches, duplicate archives, and superseded bundle. Free space increased by 919,076 KiB during the cleanup check.
