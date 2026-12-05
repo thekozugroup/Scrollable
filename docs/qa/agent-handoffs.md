@@ -44,7 +44,7 @@ In the GitHub-downloaded Preview 86 app, a two-note selection opened the directo
 
 ## Structured source records in Preview 99
 
-`Manifest.json` adds `open_uri`, `created_at` in Unix seconds, and `body` to each ordered capture record. `user_note` and `reader_article.text` are included when present. Agents can read the exported text and follow the local capture links directly from JSON. The source fixture checks distinct saved timestamps, exact multiline Unicode bodies and notes, a cached article, relative attachment paths, file bytes, and the order in the version 1 receipt. Build 144's prior native file export confirms the matching source-record purpose and selected note order. Its file names and field conventions differ. [Build 144 file export](reference-handoff.md#native-file-handoff-comparison)
+`Manifest.json` adds `open_uri`, `created_at` in Unix seconds, and `body` to each ordered capture record. `user_note` and `reader_article.text` are included when present. Agents can read the exported text and follow the local capture links directly from JSON. The exporter writes one record at a time. The fixture checks distinct saved timestamps, exact multiline Unicode bodies and notes, a cached article, relative attachment paths, file bytes, the version 1 receipt, and the order of a 17-capture export across two read batches. Build 144's prior native file export confirms the matching source-record purpose and selected note order. Its file names and field conventions differ. [Build 144 file export](reference-handoff.md#native-file-handoff-comparison)
 
 ## Shared capture context
 

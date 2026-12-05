@@ -125,7 +125,8 @@ enum AgentSelectionFixtures {
 
         let failed = directory.appendingPathComponent("Incomplete Export", isDirectory: true)
         do {
-            try await selection.export([post.id, "missing-fixture"], question: "", to: failed)
+            let incomplete = [post.id] + Array(additionalIDs.prefix(15)) + ["missing-fixture"]
+            try await selection.export(incomplete, question: "", to: failed)
             preconditionFailure("Missing captures must fail the export")
         } catch {
             precondition(!FileManager.default.fileExists(atPath: failed.path))
