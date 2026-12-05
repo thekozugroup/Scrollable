@@ -275,7 +275,8 @@ struct AIActionSettings: View {
     }
 }
 
-private struct ProviderSettings: View {
+struct ProviderSettings: View {
+    var includeActions = false
     @AppStorage("assistant.provider") private var active = AIProvider.openAI
     @AppStorage("assistant.model") private var activeModel = ""
     @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
@@ -313,6 +314,7 @@ private struct ProviderSettings: View {
             }
             Text("Sent content goes to the provider. Keys stay in your Keychain.")
                 .foregroundStyle(.secondary)
+            if includeActions { AIActionSettings() }
         }
         .formStyle(.grouped)
         .sheet(item: $selected) { provider in

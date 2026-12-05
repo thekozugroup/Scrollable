@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 118 | Next verification |
+| Area | Preview 119 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1469,3 +1469,9 @@ The 14,177,369-byte archive has SHA-256 `60bf7a19a3e148ed0cd1f042231cd832b73eda1
 Settings now explains how to use a dedicated iCloud Drive folder for replica transport. The status indicates completion of the local exchange. The production coordinator passed the four local configure, replacement, retry and reselection phases. Live iCloud delivery remains outside this run. [Sync evidence](docs/qa/sync-folder-identity.md)
 
 The 14,167,219-byte archive has SHA-256 `4bf75af438cd1b4178dcc6079187eeb9ec3048a41104ecff94da0337a72de75c`. The one-Mac fixed sample remains 39/48. The applied visual change and local replica checks do not add passes to that sample.
+
+## Preview 119 capture lessons and provider verification
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.119). The tutorial now exposes all seven lessons through its page controls. The capture tutorial fixture checked every label, both navigation endpoints, the existing shortcut acknowledgment and the Library backdrop. Foreground key handling and VoiceOver output remain open. [Tutorial evidence](docs/qa/capture-tutorial.md)
+
+The optional AI setup page reuses the Providers settings flow. Connect verifies the selected model before saving a hosted key. The provider fixture exercised all five providers with synthetic inputs and verified that a failed connection does not save the key. A 1640 × 1160-pixel onboarding render showed all five Connect controls and the option to skip. Live hosted credentials and sheet interaction on the onboarding page were outside this check. The one-Mac sample remains 39/48 (81%).

@@ -26,7 +26,7 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 | Welcome | The window shows Scrollable's app icon. Start guided setup or use **Skip to library** to open the current default vault. |
 | Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
-| Connect AI | Configure the Library Assistant in the same settings form as the main app, or skip AI setup. Provider settings and keys use the existing preferences and Keychain. |
+| Connect AI | Use the provider connection controls from Settings or skip AI setup. Connect tests the model with a short prompt and saves the key in macOS Keychain after verification. |
 | Library location | Keep the folder displayed by default or choose another with the native folder picker. |
 | Finish | Open the selected folder or use Change folder to pick another directly. |
 
@@ -39,7 +39,7 @@ Launch at login reads the main app's macOS login-item status. Enabling it reques
 ## Manual checks
 
 - Step through all six pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
-- Switch between all six tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
+- Switch between all seven Scrollable tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
 - Enter and leave the screen capture page without clicking Request screen access. Verify that macOS does not prompt. Request access explicitly and check the status when returning from System Settings.
 - Open the AI page and verify that its settings match the Library Assistant preferences. Continue with the Assistant disabled.
 - Cancel the folder picker and verify the displayed folder stays the same. Choose or create a folder, then open it.

@@ -24,9 +24,21 @@ struct WelcomeView: View {
         }
     }
 
-    private enum CaptureLesson: String, CaseIterable {
+    enum CaptureLesson: String, CaseIterable {
         case shortcut = "Shortcut", copy = "Copy and keep", note = "Note", link = "Link"
         case screenshot = "Screenshot", voice = "Voice", color = "Color"
+
+        var adjacent: (previous: Self?, next: Self?) {
+            let lessons = Self.allCases
+            let index = lessons.firstIndex(of: self)!
+            return (index > 0 ? lessons[index - 1] : nil,
+                    index + 1 < lessons.count ? lessons[index + 1] : nil)
+        }
+
+        var accessibilityPageLabel: String {
+            let lessons = Self.allCases
+            return "\(rawValue), page \(lessons.firstIndex(of: self)! + 1) of \(lessons.count)"
+        }
 
         var icon: String {
             switch self {
@@ -258,7 +270,7 @@ struct WelcomeView: View {
             .frame(width: 376)
             .background(.background, in: RoundedRectangle(cornerRadius: 20))
         case .ai:
-            AISettings()
+            ProviderSettings(includeActions: true)
                 .frame(width: 440, height: 428)
                 .background(.background, in: RoundedRectangle(cornerRadius: 20))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -318,16 +330,15 @@ struct WelcomeView: View {
     }
 
     private var captureTutorial: some View {
-        let lessons: [CaptureLesson] = [.shortcut, .copy, .note, .link, .screenshot, .voice, .color]
-        let index = lessons.firstIndex(of: lesson) ?? 0
+        let neighbors = lesson.adjacent
         return ZStack(alignment: .bottom) {
             HStack(spacing: 28) {
                 lessonCard(lesson, interactive: true)
-                if index + 1 < lessons.count {
-                    lessonCard(lessons[index + 1], interactive: false)
+                if let next = neighbors.next {
+                    lessonCard(next, interactive: false)
                         .opacity(0.45)
                         .accessibilityHidden(true)
-                        .onTapGesture { lesson = lessons[index + 1] }
+                        .onTapGesture { lesson = next }
                 }
             }
             .fixedSize()
@@ -335,23 +346,26 @@ struct WelcomeView: View {
             .offset(x: 120)
             .frame(width: 529, height: 450)
             .clipped()
-            HStack(spacing: 6) {
-                ForEach(Array(lessons.prefix(6).enumerated()), id: \.offset) { page, option in
+            HStack(spacing: 2) {
+                ForEach(CaptureLesson.allCases, id: \.self) { option in
                     Button { lesson = option } label: {
-                        Circle().fill(page == index ? Color.primary : Color.secondary.opacity(0.45))
-                            .frame(width: 5, height: 5).frame(width: 12, height: 20)
+                        Circle().fill(option == lesson ? Color.primary : Color.secondary.opacity(0.45))
+                            .frame(width: 6, height: 6)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(option.rawValue), page \(page + 1) of 6")
-                    .accessibilityAddTraits(page == index ? .isSelected : [])
+                    .help(option.rawValue)
+                    .accessibilityLabel(option.accessibilityPageLabel)
+                    .accessibilityAddTraits(option == lesson ? .isSelected : [])
                 }
             }
             .padding(.bottom, 4)
         }
         .frame(width: 529, height: 500)
         .onMoveCommand { direction in
-            if direction == .left, index > 0 { lesson = lessons[index - 1] }
-            if direction == .right, index + 1 < lessons.count { lesson = lessons[index + 1] }
+            if direction == .left, let previous = neighbors.previous { lesson = previous }
+            if direction == .right, let next = neighbors.next { lesson = next }
         }
     }
 
@@ -366,14 +380,16 @@ struct WelcomeView: View {
                                 .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Shift-Command-C")
                 } else {
                     Image(systemName: option.icon).font(.system(size: 48, weight: .light))
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity).frame(height: 167)
             .foregroundStyle(Color.accentColor)
             .background(Color.primary.opacity(0.06))
-            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(option.rawValue).font(.headline)
                 Text(option.instructions).font(.system(size: 13)).foregroundStyle(.secondary)
@@ -386,8 +402,6 @@ struct WelcomeView: View {
                 if option == .shortcut {
                     action("Try it", primary: true, perform: openCapture)
                         .disabled(!interactive)
-                } else if option == .voice && interactive {
-                    Button("Color") { lesson = .color }
                 }
             }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -1,10 +1,10 @@
 # Capture tutorial comparison
 
-The build 144 reference shows a 290 × 329 Shortcut card, a partial neighboring Copy card, six page indicators, and a Try it button. Scrollable now renders a Shortcut card and neighboring preview, with six accessible page controls and keyboard navigation. The visible Copy text is limited to the portion observed in the reference; other lesson descriptions remain Scrollable's existing guidance.
+The Build 144 screenshot shows a Shortcut card, part of a neighboring Copy card, six page indicators, and a Try it button. Scrollable gives each of its seven lessons a page control, including Color. The page controls expose the title, position and selected state to accessibility. The Shortcut card exposes Shift-Command-C as spoken text. The descriptions give instructions for Scrollable's controls.
 
 Try it opens the same global capture picker as the existing shortcut. Saving from that picker uses the active library captured when the draft opens. The onboarding folder chooser occurs later; a capture saved before changing folders remains in the library where it was saved.
 
-The offscreen native fixture rendered the tutorial without a foreground window and detected Shortcut, Try it, and the introduction. It does not exercise button activation, save a capture, or establish pixel-level parity. No screen-recording or login-item setting was changed in this check.
+The offscreen native fixture checks all seven page labels, ordered neighbors and both endpoints. It also renders the tutorial to check Shortcut, Try it, and the introduction. Foreground key handling and spoken VoiceOver output need a live check. No screen-recording or login-item setting was changed in this check.
 
 ## Signed Preview 13 native Try it
 
