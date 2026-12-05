@@ -1097,6 +1097,7 @@ struct LibraryView: View {
         let canShowInspector = directory == nil && !isInbox && openStack == nil
         return LibraryGoActions(
             open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture,
+            selecting: selectingCaptures, toggleSelection: directory == nil && !showingSearch && !searchFocused ? toggleCaptureSelection : nil,
             toggleInspector: canShowInspector ? { inspectorVisible.toggle() } : nil,
             toggleSimilar: canShowInspector && showSimilarInspector && selected != nil ? {
                 inspectorVisible = !(inspectorVisible && similarInspectorSelected)
@@ -2009,10 +2010,6 @@ struct LibraryView: View {
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard handlesLibraryKeys else { return .ignored }
-            if press.modifiers == [.command, .shift], press.key == "s" {
-                if press.phase == .down { toggleCaptureSelection() }
-                return .handled
-            }
             if press.modifiers == .command {
                 switch press.key {
                 case "a":
@@ -2606,30 +2603,31 @@ struct LibraryView: View {
             organize("trash", ids: selectedIDs.sorted())
             return .handled
         }
-        guard let selected else { return .ignored }
-        if !extending, !repeating, !selected.trashed, !bulkBusy,
-           ["p", "s", "t", "l", "r"].contains(key) {
+        if !extending, !repeating, !bulkBusy, model.scope != "trash",
+           ["p", "s", "t", "l", "r"].contains(key),
+           let current = items.first(where: { $0.id == selection }), !current.trashed {
             let ids = selectionIDsForCopy
             let batch = ids.count > 1 ? ids : []
             switch key {
             case "p": organize("star", ids: ids); return .handled
             case "s" where !model.spaceRows.isEmpty:
-                organization = OrganizationAction(item: selected, later: false, batchIDs: batch)
+                organization = OrganizationAction(item: current, later: false, batchIDs: batch)
                 return .handled
             case "t":
                 newTag = ""
                 newTagIDs = ids
                 return .handled
             case "l":
-                organization = OrganizationAction(item: selected, later: true, batchIDs: batch)
+                organization = OrganizationAction(item: current, later: true, batchIDs: batch)
                 return .handled
             case "r" where batch.isEmpty:
-                captureTitle = selected.title
-                captureToRename = selected
+                captureTitle = current.title
+                captureToRename = current
                 return .handled
             default: break
             }
         }
+        guard let selected else { return .ignored }
         switch key {
         case .return:
             guard !repeating else { return .handled }
