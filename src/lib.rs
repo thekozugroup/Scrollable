@@ -264,7 +264,19 @@ impl Store {
             1,
             rusqlite::functions::FunctionFlags::SQLITE_UTF8
                 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
-            |context| Ok(context.get::<Option<String>>(0)?.is_some_and(is_youtube)),
+            |context| {
+                let url = context.get::<Option<String>>(0)?;
+                Ok(url.as_deref().and_then(web_source_host).is_some_and(|host| {
+                    host == "youtube.com" || host == "youtu.be" || host.ends_with(".youtube.com")
+                }))
+            },
+        )?;
+        db.create_scalar_function(
+            "capture_source_host",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| Ok(context.get::<Option<String>>(0)?.as_deref().and_then(web_source_host)),
         )?;
         db.create_scalar_function(
             "capture_shuffle",
@@ -411,6 +423,7 @@ impl Store {
         if matches!(
             op,
             "library_page"
+                | "library_sources"
                 | "list"
                 | "list_ids"
                 | "count"
@@ -428,6 +441,7 @@ impl Store {
         if matches!(
             op,
             "library_page"
+                | "library_sources"
                 | "library_file_bytes"
                 | "list"
                 | "list_ids"
@@ -443,6 +457,7 @@ impl Store {
             "read_assistant_exchange" => self.read_assistant_exchange(args),
             "save_assistant_exchange" => self.save_assistant_exchange(args),
             "library_color_swatches" => color_search::library_swatches(&self.db, &self.files),
+            "library_sources" => self.library_sources(args),
             "library_color_options" => Ok(color_search::library_options(
                 optional(args, "query")?.unwrap_or_default(),
             )),
@@ -855,8 +870,13 @@ impl Store {
             }
         }
         if let Some(source) = optional(args, "source")? {
-            ensure!(source == "youtube", "unknown source {source}");
-            sql.push_str(" AND capture_is_youtube(c.url)");
+            if source == "youtube" {
+                sql.push_str(" AND capture_is_youtube(c.url)");
+            } else {
+                let host = normalized_source_host(source).context("invalid source hostname")?;
+                sql.push_str(" AND capture_source_host(c.url) = ?");
+                values.push(host.into());
+            }
         }
         if let Some(author) = optional(args, "author")? {
             sql.push_str(
@@ -1142,6 +1162,20 @@ impl Store {
             params_from_iter(values),
             |row| row.get(0),
         )?)
+    }
+
+    fn library_sources(&self, args: &Map<String, Value>) -> Result<Value> {
+        let (filter, values) = self.capture_filter(args)?;
+        let mut statement = self.db.prepare(&format!(
+            "WITH sourced AS MATERIALIZED (
+                SELECT capture_source_host(c.url) AS host FROM captures c {filter} AND c.url IS NOT NULL
+             ) SELECT host, count(*) FROM sourced WHERE host IS NOT NULL
+             GROUP BY host ORDER BY count(*) DESC, host ASC"
+        ))?;
+        let rows = statement.query_map(params_from_iter(values), |row| {
+            Ok(serde_json::json!({"host": row.get::<_, String>(0)?, "count": row.get::<_, i64>(1)?}))
+        })?;
+        Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
     }
 
     fn find_refinement_counts(&self, args: &Map<String, Value>) -> Result<FindRefinementCounts> {
@@ -2132,28 +2166,44 @@ fn ensure_space(db: &Connection, selector: &str) -> Result<String> {
     )?)
 }
 
-// SplitMix64's mixing function produces a repeatable rank for an insertion ID and seed.
-fn is_youtube(url: String) -> bool {
-    let Some((scheme, path)) = url.split_once("://") else {
-        return false;
-    };
+fn web_source_host(url: &str) -> Option<String> {
+    let (scheme, path) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return false;
+        return None;
     }
-    let authority = path.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') {
-        return false;
-    }
-    let host = if let Some((host, port)) = authority.split_once(':') {
-        if port.parse::<u16>().is_err() {
-            return false;
-        }
-        host
+    let authority = path.split(['/', '?', '#']).next()?;
+    let (host, port) = if authority.starts_with('[') {
+        let (address, suffix) = authority.split_once(']')?;
+        let port = if suffix.is_empty() {
+            None
+        } else {
+            Some(suffix.strip_prefix(':')?)
+        };
+        (&authority[..address.len() + 1], port)
     } else {
         authority
+            .split_once(':')
+            .map_or((authority, None), |(host, port)| (host, Some(port)))
     };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    host == "youtube.com" || host == "youtu.be" || host.ends_with(".youtube.com")
+    if let Some(port) = port {
+        port.parse::<u16>().ok()?;
+    }
+    normalized_source_host(host)
+}
+
+fn normalized_source_host(host: &str) -> Option<String> {
+    if let Some(address) = host.strip_prefix('[').and_then(|address| address.strip_suffix(']')) {
+        return Some(format!("[{}]", address.parse::<std::net::Ipv6Addr>().ok()?));
+    }
+    let host = host.trim_end_matches('.').to_lowercase();
+    let host = host.trim_start_matches("www.");
+    let valid = host.contains('.') && host.len() <= 253 && host.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.chars().all(|character| character.is_alphanumeric() || character == '-')
+    });
+    valid.then(|| host.to_owned())
 }
 
 fn library_meaning_ids(args: &Map<String, Value>) -> Result<Option<String>> {

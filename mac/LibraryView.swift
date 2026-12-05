@@ -99,6 +99,7 @@ struct LibraryView: View {
     @State private var editingDates = false
     @State private var showingFilterColor = false
     @State private var showingAuthorChoices = false
+    @State private var showingSourceChoices = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
     private struct ExternalLinkCover {
@@ -480,7 +481,7 @@ struct LibraryView: View {
             GeometryReader { geometry in
                 if showingAddFilters, let anchor {
                     let button = geometry[anchor]
-                    let width: CGFloat = showingAuthorChoices ? 220 + LibraryFilterPicker.width + 6 : 220
+                    let width: CGFloat = showingAuthorChoices || showingSourceChoices ? 220 + LibraryFilterPicker.width + 6 : 220
                     Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeAddFilters)
                         .accessibilityHidden(true)
                     addFilterPanels
@@ -2014,8 +2015,20 @@ struct LibraryView: View {
             .modifier(LibraryFilterChip(active: true))
         }
         if let source = model.source {
-            Button(source == "youtube" ? "YouTube" : source, systemImage: "xmark") { model.source = nil }
-                .help("Remove Source filter").modifier(LibraryFilterChip(active: true))
+            HStack(spacing: 0) {
+                Button {
+                    model.source = nil
+                } label: {
+                    HStack(spacing: 6) {
+                        Label("Source", systemImage: "link")
+                        Text(LibraryCaptureSources.title(source)).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("Source, \(LibraryCaptureSources.title(source))")
+                .accessibilityAction(named: Text("Remove")) { model.source = nil }
+                removeFilter("Source") { model.source = nil }
+            }
+            .modifier(LibraryFilterChip(active: true))
         }
         if model.createdToday || model.createdDays != nil || model.absoluteDateRange != nil {
             filterChip("Date", value: model.createdToday ? "Today" : model.createdDays.map { "Last \($0) days" } ?? model.absoluteDateRange?.title ?? "Date range",
@@ -2068,22 +2081,25 @@ struct LibraryView: View {
         HStack(alignment: .top, spacing: 6) {
             VStack(spacing: 0) {
                 filterMenuButton("Author", icon: "person", submenu: true) {
+                    showingSourceChoices = false
                     showingStatusChoices = false
                     showingHasChoices = false
                     showingAuthorChoices.toggle()
                 }
-                Menu {
-                    Picker("Source", selection: $model.source) {
-                        Text("Any Source").tag(nil as String?)
-                        Text("YouTube").tag(Optional("youtube"))
+                if model.source == nil {
+                    filterMenuButton("Source", icon: "link", submenu: true) {
+                        showingAuthorChoices = false
+                        showingStatusChoices = false
+                        showingHasChoices = false
+                        showingSourceChoices.toggle()
                     }
-                } label: { filterMenuRow("Source", icon: "link", submenu: true) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                }
                 filterMenuButton("Meaning", icon: "sparkles") { closeAddFilters(); editMeaningFilter() }
                 Menu { dateFilters } label: { filterMenuRow("Date", icon: "calendar", submenu: true) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden)
                 if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
                     filterMenuButton("Status", icon: "flag", submenu: true) {
+                        showingSourceChoices = false
                         showingAuthorChoices = false
                         showingHasChoices = false
                         showingStatusChoices.toggle()
@@ -2094,6 +2110,7 @@ struct LibraryView: View {
                 }
                 if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
                     filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
+                        showingSourceChoices = false
                         showingAuthorChoices = false
                         showingStatusChoices = false
                         showingHasChoices.toggle()
@@ -2126,6 +2143,11 @@ struct LibraryView: View {
             if showingAuthorChoices {
                 AuthorFilterPicker(vault: model.vault, selected: model.author, close: closeAddFilters) { model.author = $0 }
                     .id(model.vault)
+                    .modifier(AddFilterPanelStyle())
+            }
+            if showingSourceChoices {
+                LibraryCaptureSources(vault: model.vault, filters: model.captureArguments, inLibraryWindow: true,
+                                      choose: { model.source = $0; closeAddFilters() }, dismiss: closeAddFilters)
                     .modifier(AddFilterPanelStyle())
             }
         }
@@ -2173,6 +2195,7 @@ struct LibraryView: View {
 
     private func closeAddFilters() {
         showingAuthorChoices = false
+        showingSourceChoices = false
         showingStatusChoices = false
         showingHasChoices = false
         showingAddFilters = false

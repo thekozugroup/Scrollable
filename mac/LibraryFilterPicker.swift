@@ -8,12 +8,14 @@ struct LibraryFilterPicker: View {
         let title: String
         let icon: String
         var tint: Color? = nil
+        var count: Int? = nil
     }
 
     let entries: [Entry]
     var prompt = "Search…"
     var accessibilityTitle = "Search capture types"
     var emptyTitle = "No matches"
+    var inLibraryWindow = false
     let selected: Set<String>
     let choose: (String) -> Void
     let dismiss: () -> Void
@@ -72,9 +74,18 @@ struct LibraryFilterPicker: View {
         .font(.system(size: 13))
         .onAppear {
             highlighted = entries.first { selected.contains($0.id) }?.id ?? entries.first?.id
-            searchFocused = true
+            if !inLibraryWindow { searchFocused = true }
+        }
+        .task {
+            if inLibraryWindow {
+                await Task.yield()
+                if !Task.isCancelled { searchFocused = true }
+            }
         }
         .onChange(of: query) { _, _ in highlighted = self.matches.first?.id }
+        .onChange(of: entries.map(\.id)) { _, _ in
+            if !matches.contains(where: { $0.id == highlighted }) { highlighted = matches.first?.id }
+        }
         .onExitCommand(perform: dismiss)
     }
 
@@ -88,6 +99,7 @@ struct LibraryFilterPicker: View {
                     .accessibilityHidden(true)
                 Text(entry.title).lineLimit(1)
                 Spacer(minLength: 0)
+                if let count = entry.count { Text(count, format: .number).foregroundStyle(.secondary) }
                 if selected.contains(entry.id) {
                     Image(systemName: "checkmark").accessibilityHidden(true)
                 }
@@ -110,6 +122,40 @@ struct LibraryFilterPicker: View {
         let current = matches.firstIndex { $0.id == highlighted } ?? (step > 0 ? -1 : matches.count)
         highlighted = matches[min(matches.count - 1, max(0, current + step))].id
         return .handled
+    }
+}
+
+struct LibraryCaptureSources: View {
+    let vault: URL
+    let filters: [String: Any]
+    var inLibraryWindow = false
+    let choose: (String) -> Void
+    let dismiss: () -> Void
+    @State private var sources: [Source]?
+    @State private var loadFailed = false
+
+    private struct Source: Decodable {
+        let host: String
+        let count: Int
+    }
+
+    static func title(_ source: String) -> String { source == "youtube" ? "YouTube" : source }
+
+    var body: some View {
+        LibraryFilterPicker(entries: (sources ?? []).map {
+            .init(id: $0.host, title: $0.host, icon: "globe", count: $0.count)
+        }, prompt: "Search sources…", accessibilityTitle: "Search sources",
+        emptyTitle: loadFailed ? "Could not load sources" : (sources == nil ? "Loading sources…" : "No sources"),
+        inLibraryWindow: inLibraryWindow, selected: [], choose: choose, dismiss: dismiss)
+        .task(id: vault) {
+            do {
+                let data = try await VaultRPC.call("library_sources", filters, vault: vault)
+                try Task.checkCancellation()
+                sources = try JSONDecoder().decode([Source].self, from: data)
+            } catch {
+                if !Task.isCancelled { loadFailed = true }
+            }
+        }
     }
 }
 

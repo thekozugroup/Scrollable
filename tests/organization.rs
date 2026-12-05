@@ -538,6 +538,35 @@ fn command_filters_respect_scope_and_match_youtube_authorities() -> Result<()> {
 }
 
 #[test]
+fn library_source_hosts_group_www_and_use_the_same_filters_as_saved_views() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let save = |url, space, favorite| {
+        store.call("save", &json!({"title":"Fixture","url":url,"space":space,"favorite":favorite}))
+    };
+    let first = save("https://example.com/one", "Sources", true)?;
+    let second = save("https://WWW.Example.COM:8443/two", "Sources", true)?;
+    save("https://example.org/three", "Sources", true)?;
+    save("https://example.com@elsewhere.invalid/four", "Sources", true)?;
+    save("https://other.example.com/five", "Sources", false)?;
+    save("https://elsewhere.invalid/six", "Other", true)?;
+    let filters = json!({"scope":"favorites","space":"Sources"});
+    assert_eq!(store.call("library_sources", &filters)?, json!([
+        {"host":"example.com","count":2}, {"host":"example.org","count":1}
+    ]));
+    let mut filters = filters;
+    filters["source"] = json!("example.com");
+    let view = store.call("add_smart_view", &json!({"name":"Saved source","filters":filters}))?;
+    let reopened = Store::open(vault.path())?;
+    let views = reopened.call("smart_views", &json!({}))?;
+    assert_eq!(views[0], view);
+    assert_eq!(reopened.call("count", &views[0]["filters"])?, 2);
+    assert_eq!(reopened.call("list_ids", &views[0]["filters"])?, json!([second["id"], first["id"]]));
+    assert!(reopened.call("count", &json!({"source":"example.com/path"})).is_err());
+    Ok(())
+}
+
+#[test]
 fn space_counts_include_empty_spaces_and_follow_trash_restore() -> anyhow::Result<()> {
     let root = tempfile::tempdir()?;
     let store = scrollable::Store::open(root.path())?;

@@ -258,3 +258,11 @@ Automated paste into the nested Author panel unexpectedly created a note in the 
 ## In-window Add filter in Preview 188
 
 An instrumented Preview 187 build showed that the Add filter popover closed before SwiftUI dispatched Paste to the capture wall. Moving Add filter and its Author column into the Library window keeps the text field active. In the foreground fixture, pasting `Reed` narrowed the author list and left the capture count unchanged. Return applied the filtered capture. Clearing the Author chip restored the original list. An independent paste from the focused capture wall still saved one note. The Status submenu still applied Pinned and showed its removable chip.
+
+## Populated Source filter in Preview 189
+
+Build 144 captured three synthetic links in an empty regular Space. Source showed `example.com` with a count of two for the bare and `www` hosts, and `example.org` with a count of one. Selecting `example.com` kept that Space active and returned two captures. Add filter hid Source while the criterion was active. A saved Smart Space reopened with the originating Space and Source chips and the same two results. The three fixture links moved to recoverable Trash, leaving the regular Space empty. The empty saved view `QA Scrollable Source Host` remains in the reference. No backup was exported, so its serialized rule remains unverified.
+
+Scrollable builds the hostname list from the current Rust filters and uses the same predicate for results, counts, selection, and saved views. It keeps the legacy YouTube rule for earlier Smart Spaces and the YouTube command. Build 144's behavior for app-only metadata, internationalized hosts, and native backup import of Source rules remains open. The Not enriched option admitted both newly captured example.com links. That test did not include enriched controls.
+
+The universal candidate displayed the same two host rows and counts. Pasting a nonmatching value showed No matches while the Library still held three captures. Pasting `example.com` and pressing Return selected the same two cards. Saving the rule, leaving for Starred and reopening the Smart Space retained both results and the Source chip.

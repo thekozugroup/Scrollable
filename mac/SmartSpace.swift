@@ -40,6 +40,29 @@ enum CaptureStatusFilter: String {
     }
 }
 
+private struct SmartSpaceSourceControl: View {
+    @Binding var source: String?
+    let vault: URL
+    let scope: String?
+    @State private var choosing = false
+
+    var body: some View {
+        LabeledContent("Source") {
+            Button(source.map(LibraryCaptureSources.title) ?? "Any") { choosing = true }
+                .popover(isPresented: $choosing) {
+                    LibraryCaptureSources(vault: vault, filters: ["scope": scope ?? "all"], choose: {
+                        source = $0
+                        choosing = false
+                    }, dismiss: { choosing = false })
+                }
+            if source != nil {
+                Button("Clear Source", systemImage: "xmark.circle") { source = nil }
+                    .labelStyle(.iconOnly)
+            }
+        }
+    }
+}
+
 struct SmartSpace: Decodable, Identifiable {
     let id: String
     let name: String
@@ -284,9 +307,7 @@ struct SmartSpaceEditor: View {
             filterPicker("Preference", selection: $draft.filters.preference) {
                 ForEach(["like", "dislike", "neutral"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
             }
-            filterPicker("Source", selection: $draft.filters.source) {
-                Text("YouTube").tag(Optional("youtube"))
-            }
+            SmartSpaceSourceControl(source: $draft.filters.source, vault: model.vault, scope: draft.filters.scope)
             Picker("Saved", selection: dateChoice) {
                 Text("Any Date").tag(nil as Int?)
                 Text("Today").tag(Optional(0))
