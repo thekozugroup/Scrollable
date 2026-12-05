@@ -51,6 +51,102 @@ fn bulk_organization_is_atomic_and_preserves_unrelated_fields() -> Result<()> {
 }
 
 #[test]
+fn bulk_add_spaces_binds_existing_selectors_and_preserves_memberships() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let inbox = store.call(
+        "save",
+        &json!({"title":"Inbox","spaces":["Keep","First"],"due_at":4102444800_i64}),
+    )?;
+    let later = store.call(
+        "save",
+        &json!({"title":"Later","spaces":["Second"],"triage":"later","due_at":4102444800_i64}),
+    )?;
+    let trash = store.call("save", &json!({"title":"Trash","trashed":true}))?;
+    let first_space = &inbox["space_ids"][1];
+    let spaces = json!([first_space, " second ", "First"]);
+    let organize = |ids, spaces| {
+        store.call(
+            "bulk_organize",
+            &json!({"action":"add_spaces","ids":ids,"spaces":spaces}),
+        )
+    };
+    let read = |item: &serde_json::Value| store.call("read", &json!({"id":item["id"]}));
+    let ids = json!([inbox["id"], later["id"], inbox["id"]]);
+    for (selection, selectors) in [
+        (ids.clone(), json!([first_space, "Missing Space"])),
+        (ids.clone(), json!([first_space, " "])),
+        (ids.clone(), json!(["First", 1])),
+        (ids.clone(), json!([])),
+        (json!([inbox["id"], "zz-missing"]), spaces.clone()),
+        (json!([inbox["id"], trash["id"]]), spaces.clone()),
+    ] {
+        assert!(organize(selection, selectors).is_err());
+        assert_eq!(read(&inbox)?, inbox);
+        assert_eq!(read(&later)?, later);
+        assert_eq!(read(&trash)?, trash);
+    }
+    assert!(store
+        .resolve_space_selector("Missing Space", false)
+        .is_err());
+    assert!(organize(ids, spaces)?.is_null());
+    let filed = read(&inbox)?;
+    assert_eq!(filed["spaces"], json!(["Keep", "First", "Second"]));
+    assert_eq!(filed["triage"], "archive");
+    assert!(filed["due_at"].is_null());
+    let delayed = read(&later)?;
+    assert_eq!(delayed["spaces"], json!(["Second", "First"]));
+    assert_eq!(delayed["triage"], "later");
+    assert_eq!(delayed["due_at"], later["due_at"]);
+    Ok(())
+}
+
+#[test]
+fn bulk_schedule_sets_later_or_clears_to_inbox_atomically() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let inbox = store.call(
+        "save",
+        &json!({"title":"Inbox","spaces":["Keep"],"tags":["reference"]}),
+    )?;
+    let archive = store.call("save", &json!({"title":"Archive","triage":"archive"}))?;
+    let trash = store.call("save", &json!({"title":"Trash","trashed":true}))?;
+    let ids = json!([inbox["id"], archive["id"]]);
+    let due = 4102444800_i64;
+    let read = |item: &serde_json::Value| store.call("read", &json!({"id":item["id"]}));
+    for args in [
+        json!({"action":"schedule","ids":ids}),
+        json!({"action":"schedule","ids":ids,"due_at":"4102444800"}),
+        json!({"action":"schedule","ids":ids,"due_at":1.5}),
+        json!({"action":"schedule","ids":ids,"due_at":u64::MAX}),
+        json!({"action":"schedule","ids":[inbox["id"],"zz-missing"],"due_at":due}),
+        json!({"action":"schedule","ids":[inbox["id"],trash["id"]],"due_at":due}),
+    ] {
+        assert!(store.call("bulk_organize", &args).is_err(), "{args}");
+        assert_eq!(read(&inbox)?, inbox);
+        assert_eq!(read(&archive)?, archive);
+        assert_eq!(read(&trash)?, trash);
+    }
+    for (due_at, triage) in [(json!(due), "later"), (json!(null), "inbox")] {
+        assert!(store
+            .call(
+                "bulk_organize",
+                &json!({"action":"schedule","ids":ids,"due_at":due_at}),
+            )?
+            .is_null());
+        for item in [&inbox, &archive] {
+            let updated = read(item)?;
+            assert_eq!(updated["triage"], triage);
+            assert_eq!(updated["inbox"], triage == "inbox");
+            assert_eq!(updated["due_at"], due_at);
+            assert_eq!(updated["spaces"], item["spaces"]);
+            assert_eq!(updated["tags"], item["tags"]);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn stacks_survive_reopen_and_ungroup_keeps_captures() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

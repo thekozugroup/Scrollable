@@ -98,6 +98,9 @@ struct LibraryView: View {
     @State private var bulkBusy = false
     @State private var newTagIDs: [String] = []
     @State private var newTag = ""
+    @State private var captureToRename: Capture?
+    @State private var captureTitle = ""
+    @State private var selectingCaptures = false
     @State private var aiCapture: Capture?
     @State private var showingAISetup = false
     @State private var inboxPreviewVisible = true
@@ -188,6 +191,7 @@ struct LibraryView: View {
     private struct OrganizationAction: Identifiable {
         let item: Capture
         let later: Bool
+        var batchIDs: [String] = []
         var id: String { item.id }
     }
 
@@ -424,14 +428,29 @@ struct LibraryView: View {
             Button("Add") { organize("add_tag", ids: newTagIDs, name: newTag) }
                 .disabled(newTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        .alert("Rename Capture", isPresented: Binding(
+            get: { captureToRename != nil }, set: { if !$0 { captureToRename = nil } }
+        ), presenting: captureToRename) { item in
+            TextField("Title", text: $captureTitle)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { model.update(item.id, ["title": captureTitle]) }
+                .disabled(captureTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
         .sheet(item: $organization) { action in
             if action.later {
                 LaterEditor(dueAt: action.item.due_at) { date in
-                    if let date {
+                    if !action.batchIDs.isEmpty {
+                        let dueAt: Any = date.map { Int($0.timeIntervalSince1970) as Any } ?? NSNull()
+                        mutate("bulk_organize", ["action": "schedule", "ids": action.batchIDs, "due_at": dueAt])
+                    } else if let date {
                         triage(action.item, ["triage": "later", "due_at": Int(date.timeIntervalSince1970)])
                     } else {
                         triage(action.item, ["triage": "inbox", "due_at": NSNull()])
                     }
+                }
+            } else if !action.batchIDs.isEmpty {
+                SpaceAssignment(spaces: model.spaceRows, selected: [], additive: true) { spaces in
+                    mutate("bulk_organize", ["action": "add_spaces", "ids": action.batchIDs, "spaces": spaces])
                 }
             } else {
                 SpaceAssignment(spaces: model.spaceRows, selected: action.item.space_ids ?? action.item.spaces) { spaces in
@@ -626,6 +645,8 @@ struct LibraryView: View {
             pendingExternalLinkCover = nil
             reader = nil
             newTagIDs = []
+            captureToRename = nil
+            selectingCaptures = false
             showingTagBrowser = false
             smartSpaceID = nil
             previousSmartFilters = nil
@@ -979,6 +1000,7 @@ struct LibraryView: View {
         if next != previous {
             closeSearch()
             openStack = nil
+            selectingCaptures = false
             model.resetSortForNavigation()
         }
         selectOnly(nil)
@@ -1538,6 +1560,12 @@ struct LibraryView: View {
                     .popover(isPresented: $createPicker) { capturePicker }
             }
             if directory == nil { filterMenu }
+            if directory == nil && (selectingCaptures || model.scope == "trash") {
+                Button(action: toggleCaptureSelection) {
+                    Label(selectingCaptures ? "Done Selecting" : "Select Captures",
+                          systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+            }
             Button {
                 showingSearch = true
                 searchFocused = true
@@ -1981,6 +2009,10 @@ struct LibraryView: View {
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard handlesLibraryKeys else { return .ignored }
+            if press.modifiers == [.command, .shift], press.key == "s" {
+                if press.phase == .down { toggleCaptureSelection() }
+                return .handled
+            }
             if press.modifiers == .command {
                 switch press.key {
                 case "a":
@@ -2005,7 +2037,8 @@ struct LibraryView: View {
                 if next != percent { tileScale.wrappedValue = next }
                 return .handled
             }
-            return handleLibraryKey(press.key, extending: press.modifiers.contains(.shift))
+            return handleLibraryKey(press.key, extending: press.modifiers.contains(.shift),
+                                    repeating: press.phase == .repeat)
         }
     }
 
@@ -2054,7 +2087,15 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && !(NSApp.keyWindow?.firstResponder is NSTextView)
+        resultsFocused && !searchFocused && editor == nil && reader == nil && organization == nil
+            && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
+            && !(NSApp.keyWindow?.firstResponder is NSTextView)
+    }
+
+    private func toggleCaptureSelection() {
+        selectingCaptures.toggle()
+        if !selectingCaptures { selectOnly(nil) }
+        resultsFocused = true
     }
 
     private func selectAllVisible() {
@@ -2389,7 +2430,7 @@ struct LibraryView: View {
                     model.refresh()
                     await loadStacks()
                 } else if operation == "bulk_organize" {
-                    if let action = fields["action"] as? String, ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar"].contains(action) {
+                    if let action = fields["action"] as? String, ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {
                         selectOnly(nil)
                     }
                     model.refresh()
@@ -2544,7 +2585,7 @@ struct LibraryView: View {
         model.save(fields, detectSocial: detectSocial)
     }
 
-    private func handleLibraryKey(_ key: KeyEquivalent, extending: Bool) -> KeyPress.Result {
+    private func handleLibraryKey(_ key: KeyEquivalent, extending: Bool, repeating: Bool = false) -> KeyPress.Result {
         let items = visibleCaptures
         if [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(key) {
             let step = key == .upArrow || key == .leftArrow ? -1 : 1
@@ -2556,7 +2597,8 @@ struct LibraryView: View {
             }
             return .handled
         }
-        if key == .escape, !selectedIDs.isEmpty {
+        if key == .escape, selectingCaptures || !selectedIDs.isEmpty {
+            selectingCaptures = false
             selectOnly(nil)
             return .handled
         }
@@ -2565,16 +2607,37 @@ struct LibraryView: View {
             return .handled
         }
         guard let selected else { return .ignored }
+        if !extending, !repeating, !selected.trashed, !bulkBusy,
+           ["p", "s", "t", "l", "r"].contains(key) {
+            let ids = selectionIDsForCopy
+            let batch = ids.count > 1 ? ids : []
+            switch key {
+            case "p": organize("star", ids: ids); return .handled
+            case "s" where !model.spaceRows.isEmpty:
+                organization = OrganizationAction(item: selected, later: false, batchIDs: batch)
+                return .handled
+            case "t":
+                newTag = ""
+                newTagIDs = ids
+                return .handled
+            case "l":
+                organization = OrganizationAction(item: selected, later: true, batchIDs: batch)
+                return .handled
+            case "r" where batch.isEmpty:
+                captureTitle = selected.title
+                captureToRename = selected
+                return .handled
+            default: break
+            }
+        }
         switch key {
         case .return:
+            guard !repeating else { return .handled }
             let count = showStacks ? stacks[selected.id].flatMap { stackCounts[$0] } ?? 0 : 0
             openLibraryCapture(selected, stackCount: count)
-        case .space: peeking.toggle()
-        case "s" where isInbox && !model.spaces.isEmpty:
-            organization = OrganizationAction(item: selected, later: false)
-        case "a" where isInbox: archive(selected)
-        case "l" where isInbox: organization = OrganizationAction(item: selected, later: true)
-        case "d" where isInbox: trash(selected)
+        case .space: if !repeating { peeking.toggle() }
+        case "a" where isInbox && !repeating: archive(selected)
+        case "d" where isInbox && !repeating: trash(selected)
         default: return .ignored
         }
         return .handled
@@ -2613,9 +2676,9 @@ struct LibraryView: View {
             ? linkTitleVisibility.visible(layoutShowsNames: layoutShowsNames) : layoutShowsNames
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-            pick(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
+            pick(item.id, extending: modifiers.contains(.shift), toggling: selectingCaptures || modifiers.contains(.command))
             resultsFocused = true
-            if cardOpening.opens(on: 1, modifiers: modifiers) {
+            if !selectingCaptures, cardOpening.opens(on: 1, modifiers: modifiers) {
                 openLibraryCapture(item, stackCount: stackCount)
             }
         } label: {
@@ -2645,9 +2708,10 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
         .simultaneousGesture(TapGesture(count: 2).onEnded {
-            guard cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
+            guard !selectingCaptures, cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
             selectOnly(item.id)
             openLibraryCapture(item, stackCount: stackCount)
         })
@@ -3481,11 +3545,12 @@ private struct SpaceAssignment: View {
     @Environment(\.dismiss) private var dismiss
     let spaces: [LibraryModel.SpaceAppearance]
     @State var selected: [String]
+    var additive = false
     let save: ([String]) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Assign Spaces").font(.headline)
+            Text(additive ? "Add to Spaces" : "Assign Spaces").font(.headline)
             SpacesMenu(spaces: spaces, selected: $selected)
             HStack {
                 Spacer()
@@ -3495,6 +3560,7 @@ private struct SpaceAssignment: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(additive && selected.isEmpty)
             }
         }
         .padding(20)

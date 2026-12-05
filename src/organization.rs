@@ -116,11 +116,39 @@ impl Store {
             tx.commit()?;
             return Ok(Value::Null);
         }
+        let mut shared_fields = Map::new();
+        match action {
+            "add_spaces" => {
+                let selectors: Vec<String> = serde_json::from_value(
+                    args.get("spaces").cloned().context("spaces are required")?,
+                )
+                .context("spaces must be an array of strings")?;
+                ensure!(!selectors.is_empty(), "select at least one Space");
+                let space_ids = selectors
+                    .iter()
+                    .map(|selector| resolve_space_selector(&tx, selector, false))
+                    .collect::<Result<Vec<_>>>()?;
+                shared_fields.insert("add_spaces".into(), serde_json::to_value(space_ids)?);
+            }
+            "schedule" => {
+                ensure!(args.contains_key("due_at"), "due_at is required");
+                let due_at = optional_integer(args, "due_at")?;
+                let triage = if due_at.is_some() { "later" } else { "inbox" };
+                shared_fields.insert("triage".into(), triage.into());
+                shared_fields.insert("due_at".into(), serde_json::to_value(due_at)?);
+            }
+            _ => {}
+        }
         for id in ids {
             let capture = self.read(&tx, &id)?;
-            let mut fields = Map::new();
+            let mut fields = shared_fields.clone();
+            if matches!(action, "add_spaces" | "schedule") {
+                ensure!(!capture.trashed, "capture {id} is in Trash");
+            }
             fields.insert("id".into(), id.into());
             match action {
+                "add_spaces" => archive_filed_inbox(capture.inbox, &mut fields),
+                "schedule" => {}
                 "add_space" | "remove_space" | "add_tag" | "remove_tag" => {
                     let name = name.context("name is required")?;
                     ensure!(!name.is_empty(), "name must not be empty");
