@@ -8,11 +8,12 @@ struct CaptureReader: View {
     var onNavigate: ((String) -> Void)? = nil
 
     var recordsOpen = true
+    var navigationItems: [Capture]? = nil
 
     @State private var selectedID: Capture.ID?
 
     var body: some View {
-        let items = model.items
+        let items = navigationItems ?? model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
         let neighbors = ReaderNeighbors(id: current.id, in: items)
         CaptureReaderContent(item: current, neighbors: neighbors) { id in

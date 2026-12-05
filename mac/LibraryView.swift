@@ -58,7 +58,8 @@ struct LibraryView: View {
     @State private var showingTagBrowser = false
     @State private var collapsedAreas: Set<String> = []
     @State private var targetedSpaceArea: String?
-    @State private var peeking = false
+    @State private var peekID: Capture.ID?
+    @State private var openAfterPeek: Capture.ID?
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
     @State private var smartSpaceToDelete: SmartSpace?
@@ -386,6 +387,13 @@ struct LibraryView: View {
         }
         .sheet(item: $agentSelection) { selection in
             SendToAgentSheet(selection: selection)
+        }
+        .sheet(isPresented: Binding(get: { peekID != nil }, set: { if !$0 { peekID = nil } }),
+               onDismiss: finishPeek) {
+            LibraryPeek(items: visibleCaptures, selection: $peekID) { id in
+                openAfterPeek = id
+                peekID = nil
+            }
         }
         .alert("Rename Stack", isPresented: Binding(
             get: { stackToRename != nil }, set: { if !$0 { stackToRename = nil } }
@@ -1004,7 +1012,7 @@ struct LibraryView: View {
             model.resetSortForNavigation()
         }
         selectOnly(nil)
-        peeking = false
+        peekID = nil
         inboxPreviewVisible = true
         showingTagBrowser = false
         directory = next.directory
@@ -2112,7 +2120,7 @@ struct LibraryView: View {
                 stackSelectionOrder = ids
                 selection = ids.first
                 anchor = ids.first
-                peeking = false
+                peekID = nil
             } catch {
                 if !Task.isCancelled, model.vault == vault, model.generation == generation { model.error = error.localizedDescription }
             }
@@ -2125,12 +2133,12 @@ struct LibraryView: View {
         anchor = id
         selectedIDs = id.map { [$0] } ?? []
         stackSelectionOrder = id.map { [$0] } ?? []
-        peeking = false
+        peekID = nil
     }
 
     private func pick(_ id: String, extending: Bool, toggling: Bool = false) {
         selectAllTask?.cancel()
-        peeking = false
+        peekID = nil
         if extending, let anchor {
             let ids = visibleCaptures.map(\.id)
             if let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
@@ -2485,6 +2493,19 @@ struct LibraryView: View {
         }
     }
 
+    private func finishPeek() {
+        let id = openAfterPeek
+        openAfterPeek = nil
+        resultsFocused = true
+        guard let id, let item = visibleCaptures.first(where: { $0.id == id }) else { return }
+        selectOnly(id)
+        reader = item
+    }
+
+    private func showPeek(_ id: Capture.ID) {
+        if visibleCaptures.contains(where: { $0.id == id }) { peekID = id }
+    }
+
     private var selectionIDsForCopy: [String] {
         let loaded = visibleCaptures.map(\.id).filter(selectedIDs.contains)
         return loaded + selectedIDs.subtracting(loaded).sorted()
@@ -2635,7 +2656,9 @@ struct LibraryView: View {
             guard !repeating else { return .handled }
             let count = showStacks ? stacks[selected.id].flatMap { stackCounts[$0] } ?? 0 : 0
             openLibraryCapture(selected, stackCount: count)
-        case .space: if !repeating { peeking.toggle() }
+        case .space:
+            guard selectedIDs.count == 1 else { return .ignored }
+            if !repeating { showPeek(selected.id) }
         case "a" where isInbox && !repeating: archive(selected)
         case "d" where isInbox && !repeating: trash(selected)
         default: return .ignored
@@ -2735,18 +2758,6 @@ struct LibraryView: View {
                 .padding(6)
                 .accessibilityLabel("Open stack of \(stackCount) captures")
             }
-        }
-        .popover(isPresented: Binding(
-            get: { selection == item.id && selectedIDs.count == 1 && peeking }, set: { if !$0 { peeking = false } }
-        )) {
-            VStack {
-                CaptureReader(item: item, recordsOpen: false)
-                    .frame(width: 460, height: 320)
-                Button("Close Preview") { peeking = false }
-                    .keyboardShortcut(.cancelAction)
-                    .keyboardShortcut(.space, modifiers: [])
-            }
-            .padding(10)
         }
         .accessibilityAddTraits(active ? .isSelected : [])
         .overlay(alignment: .trailing) {
@@ -3084,6 +3095,9 @@ struct LibraryView: View {
     @ViewBuilder
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
+        if visibleCaptures.contains(where: { $0.id == item.id }) {
+            Button("Peek") { showPeek(item.id) }
+        }
         Button("Edit…") { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) }
         Button("Send to Agent…") { sendToAgent([item.id]) }
         if !item.trashed {

@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 122 | Next verification |
+| Area | Preview 123 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1499,3 +1499,7 @@ The 14,154,286-byte download from source commit `59c36c9` matched SHA-256 `69281
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.122). The native app, CLI and MCP now recheck the source and ranked captures together before displaying or returning image matches. Results scored against a source that was replaced or moved to Trash are discarded. The Rust fixture replaced the source through MCP and moved it to Trash during a CLI search. The native fixture verified that a search using a stale view of a trashed source returns no matches. Existing unfiltered and preference-scoped image ranking still passed in both modes. The one-Mac acceptance sample remains 39/48 (81%). This change has no new Build 144 evidence. [Image similarity evidence](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
 
 The 14,159,345-byte download from source commit `91766e0` matched SHA-256 `27c0f12173a710eed9c2ccc12cc531036f97e6f3d7068ad438f6a3d806264df2`. Seven universal executables verified. The packaged agent and local replica smoke checks, the native style fixture with the Preview 122 helper, and all three Rust image similarity tests passed.
+
+## Preview 123 Library Peek navigation
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.123). Peek now follows the visible Library order with arrows and a filmstrip. Space and Escape dismiss it. Return opens the capture currently shown in Peek. Testing three synthetic notes confirmed the foreground keyboard and filmstrip behavior and verified that only opening the full reader wrote an open event. Build 144 comparison, hover entry and media behavior remain open. The one-Mac sample remains 39/48 (81%). [Library Peek QA](docs/qa/library-organization.md#library-peek-in-preview-123)
