@@ -72,18 +72,35 @@ impl Store {
         let vault_id = identity(&manifest["vaultId"], "vault_")?;
         let spaces = load_spaces(&shared)?;
         let library = confined(&root, Path::new("Library"), true)?;
-        let mut candidates = BTreeMap::<String, Vec<PathBuf>>::new();
-        for year in children(&library)? {
-            for month in children(&year)? {
+        let mut candidates = BTreeMap::<String, Vec<(usize, PathBuf)>>::new();
+        let mut years = children(&library)?;
+        years.sort_unstable();
+        let mut layout = Sha256::new();
+        let mut size = 0;
+        for year in years {
+            let mut months = children(&year)?;
+            months.sort_unstable();
+            for month in months {
                 for capture in children(&month)? {
                     let name = capture
                         .file_name()
                         .and_then(|name| name.to_str())
                         .unwrap_or("");
-                    candidates.entry(name.to_owned()).or_default().push(capture);
+                    let relative = capture
+                        .strip_prefix(&library)?
+                        .as_os_str()
+                        .as_encoded_bytes();
+                    layout.update((relative.len() as u64).to_be_bytes());
+                    layout.update(relative);
+                    candidates
+                        .entry(name.to_owned())
+                        .or_default()
+                        .push((size, capture));
+                    size += 1;
                 }
             }
         }
+        let layout = format!("{:x}", layout.finalize());
 
         let preview = op == "resurf_preview";
         let (mut valid, mut imported, mut skipped, mut invalid) = (0, 0, 0, 0);
@@ -91,8 +108,16 @@ impl Store {
         for (id, paths) in candidates {
             let result = (|| -> Result<Option<bool>> {
                 ensure!(paths.len() == 1, "duplicate capture identity in source");
-                let directory = confined(&library, paths[0].strip_prefix(&library)?, true)?;
-                let record = parse_record(&directory, &id, &spaces)?;
+                let (rank, path) = &paths[0];
+                let relative = path.strip_prefix(&library)?;
+                let directory = confined(&library, relative, true)?;
+                let mut record = parse_record(&directory, &id, &spaces)?;
+                let created = parse_date(&record.source_receipt["createdAt"], "createdAt")?
+                    .context("missing creation date")?;
+                if relative.parent() == Some(Path::new(&created.format("%Y/%m").to_string())) {
+                    record.source_receipt["browseOrder"] =
+                        json!({"layout":layout,"rank":rank,"size":size});
+                }
                 if let Some(missing_receipt_fields) = check_identity(&self.db, vault_id, &record)? {
                     if !preview && missing_receipt_fields {
                         backfill_source_receipt(&self.db, vault_id, &record)?;
@@ -132,6 +157,33 @@ impl Store {
         } else {
             serde_json::json!({"imported":imported,"skipped":skipped,"invalid":invalid,"problems":problems})
         })
+    }
+
+    pub(super) fn imported_find_sample_ids(&self, args: &Fields) -> Result<Vec<String>> {
+        let (filter, values) = self.capture_filter(args)?;
+        // Use the recorded order only when one complete layout accounts for every eligible capture.
+        let mut statement = self.db.prepare(&format!(
+            "WITH eligible AS MATERIALIZED (
+                SELECT c.id, r.vault_id,
+                       json_extract(r.source_dates, '$.browseOrder.layout') AS layout,
+                       json_extract(r.source_dates, '$.browseOrder.rank') AS rank,
+                       json_extract(r.source_dates, '$.browseOrder.size') AS size
+                FROM captures c LEFT JOIN resurf_imports r ON r.capture_id = c.id {filter}
+             ), cohort AS (
+                SELECT min(vault_id) AS vault_id, min(layout) AS layout, min(size) AS size
+                FROM eligible
+                HAVING count(rank) = count(*) AND min(vault_id) = max(vault_id)
+                   AND min(layout) = max(layout) AND min(size) = max(size)
+             )
+             SELECT eligible.id FROM eligible CROSS JOIN cohort
+             WHERE cohort.size = (
+                SELECT count(*) FROM resurf_imports r WHERE r.vault_id = cohort.vault_id
+                AND json_extract(r.source_dates, '$.browseOrder.layout') = cohort.layout
+             )
+             ORDER BY eligible.rank LIMIT 3"
+        ))?;
+        let rows = statement.query_map(params_from_iter(values), |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     fn import_resurf_record(&self, vault: &str, mut record: Record) -> Result<bool> {
@@ -279,14 +331,19 @@ impl Store {
     }
 }
 
-// A matching receipt reports whether it predates the source snapshot.
+// A matching receipt reports whether it can be filled in from this source record.
 fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Option<bool>> {
     let previous: Option<(String, bool)> = db
         .query_row(
             "SELECT fingerprint, json_type(source_dates, '$.sourceSnapshot') IS NULL
                 OR json_type(source_dates, '$.fileAliases') IS NULL
-             FROM resurf_imports WHERE vault_id = ? AND source_id = ?",
-            params![vault, record.id],
+                OR (?3 AND json_type(source_dates, '$.browseOrder') IS NULL)
+             FROM resurf_imports WHERE vault_id = ?1 AND source_id = ?2",
+            params![
+                vault,
+                record.id,
+                record.source_receipt.get("browseOrder").is_some()
+            ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
@@ -312,17 +369,22 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
 fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Result<()> {
     db.execute(
         "UPDATE resurf_imports
-         SET source_dates = json_set(source_dates,
-             '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
-             '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases')))
+         SET source_dates = json_patch(
+             json_set(source_dates,
+                 '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
+                 '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases'))),
+             CASE WHEN json_type(source_dates, '$.browseOrder') IS NULL
+                       AND json_type(?1, '$.browseOrder') = 'object'
+                  THEN json_object('browseOrder', json_extract(?1, '$.browseOrder'))
+                  ELSE '{}' END)
          WHERE vault_id = ?2 AND source_id = ?3
            AND (json_type(source_dates, '$.sourceSnapshot') IS NULL
-                OR json_type(source_dates, '$.fileAliases') IS NULL)
+                OR json_type(source_dates, '$.fileAliases') IS NULL
+                OR (json_type(?1, '$.browseOrder') IS NOT NULL
+                    AND json_type(source_dates, '$.browseOrder') IS NULL))
            AND fingerprint IN (?4, ?5, ?6, ?7)",
         params![
-            json!({"sourceSnapshot":record.source_receipt["sourceSnapshot"],
-                "fileAliases":record.source_receipt["fileAliases"]})
-            .to_string(),
+            record.source_receipt.to_string(),
             vault,
             record.id,
             record.fingerprint,

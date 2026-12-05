@@ -268,6 +268,12 @@ For queryless Find alternatives, Build 144 selected the first three entries in t
 
 A follow-up used two synthetic layouts spanning three years and two months with capture timestamps matching their folders. All 16 Build 144 CLI and MCP probes agreed with ascending year and month, followed by APFS enumeration within each month. The primary page was empty and the alternative count was eight. The two layouts used opposite insertion orders. In two deliberately inconsistent layouts with capture dates outside their folder months, neither whole-tree enumeration nor the older single-month result predicted the three sample IDs. This evidence supports the calendar-ordered walk only for valid dated layouts on this Mac. It does not establish a portable rule for imported captures from other filesystems.
 
+### Imported browse samples in Preview 131
+
+When a queryless Find has zero filtered hits, Scrollable can replay the order of an imported dated library. Import receipts record the source's calendar and directory order. A complete recorded layout must account for all eligible captures. Native, mixed, incomplete or undated results use Scrollable's newest-first fallback. An unchanged re-import can fill missing receipts from older imports. Previewing an import leaves receipts alone.
+
+To reproduce the comparison, seed two disposable Build 144 vaults with the same eight synthetic notes under matching `Library/YYYY/MM` folders across three years. Create the folders in opposite insertion orders. Measure each month's directory enumeration in place. Import each fixture into a separate Scrollable vault and run structured CLI Find and MCP Find with an image type filter and limit one. Use the default arguments, a whitespace query, ascending creation, and descending last-opened sort. Both helpers matched the empty primary page, alternative count of eight, and all three ordered sample IDs in all 16 projections. Keyword ranking and primary browse ordering are separate paths.
+
 ## Batch Get errors in Preview 114
 
 Both explicit JSON forms now return exit 6 for a mixed batch. Exit 3 covers batches with no matching IDs and a missing ID under `--require-all`. Mixed and all-missing batches keep the requested order and retain per-item errors. The top-level error gives the requested ID for a single failure or the failure count for a multi-item batch. MCP uses the same error in structured responses.

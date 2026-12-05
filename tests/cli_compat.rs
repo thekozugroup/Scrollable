@@ -325,6 +325,149 @@ fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
 }
 
 #[test]
+fn queryless_find_alternatives_preserve_resurf_folder_order_for_a_complete_import() {
+    use serde_json::json;
+    use std::{fs, io::Write, process::Stdio};
+
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("reference");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(
+        shared.join("vault.json"),
+        json!({"schemaVersion":1,"vaultId":"vault_Test","app":{"minimumSupportedVersion":"2.0.0"}})
+            .to_string(),
+    )
+    .unwrap();
+    let library = source.join("Library");
+    let rows = [
+        ("2024/02", "cap_B", "2024-02-10T12:00:00Z"),
+        ("2024/01", "cap_Z", "2024-01-22T12:00:00Z"),
+        ("2023/12", "cap_M", "2023-12-10T12:00:00Z"),
+        ("2024/01", "cap_A", "2024-01-15T12:00:00Z"),
+        ("2024/01", "cap_K", "2024-01-02T12:00:00Z"),
+    ];
+    for (month, id, created) in rows {
+        let folder = library.join(month).join(id);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join("capture.json"),
+            json!({"schemaVersion":1,"id":id,"type":"link","title":id,"createdAt":created,
+                "source":{"url":"https://example.invalid/"},"state":{},"organization":{},"content":{},"files":[]})
+                .to_string(),
+        )
+        .unwrap();
+    }
+    let source_order: Vec<_> = ["2023/12", "2024/01", "2024/02"]
+        .into_iter()
+        .flat_map(|month| fs::read_dir(library.join(month)).unwrap())
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(source_order.len(), rows.len());
+
+    let vault = root.path().join("candidate");
+    let store = scrollable::Store::open(&vault).unwrap();
+    assert_eq!(
+        store
+            .call("resurf_import", &json!({"path":source}))
+            .unwrap(),
+        json!({"imported":rows.len(),"skipped":0,"invalid":0,"problems":[]})
+    );
+
+    let check_find = |query: Option<&str>, explicit_sort: bool, expected: &[String]| {
+        let mut args = vec![
+            "capture", "find", "--format", "json", "--type", "image", "--limit", "1",
+        ];
+        let mut arguments = json!({"types":["image"],"limit":1});
+        if let Some(query) = query {
+            args.push(query);
+            arguments["query"] = json!(query);
+        }
+        if explicit_sort {
+            args.extend(["--sort", "created", "--order", "desc"]);
+            arguments["sort"] = json!("created");
+            arguments["order"] = json!("desc");
+        }
+        let cli = success(&vault, &args);
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":arguments
+        }});
+        let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["mcp", "serve", "--vault"])
+            .arg(&vault)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let mcp = json_output(&output);
+        for (surface, result) in [("CLI", &cli), ("MCP", &mcp["result"]["structuredContent"])] {
+            let case = format!("{surface}, query={query:?}, explicit_sort={explicit_sort}");
+            assert_eq!(result["ok"], true, "{case}: {result}");
+            assert_eq!(result["data"]["items"], json!([]), "{case}");
+            assert_eq!(result["page"]["returned"], 0, "{case}");
+            assert_eq!(result["page"]["total"], 0, "{case}");
+            let alternative = &result["data"]["alternatives"]["withoutFilters"];
+            assert_eq!(alternative["count"], expected.len(), "{case}");
+            let ids: Vec<_> = alternative["samples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| item.get("capture").unwrap_or(item)["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                ids,
+                expected[..3].iter().map(String::as_str).collect::<Vec<_>>(),
+                "{case}"
+            );
+        }
+    };
+
+    let mut newest_first = rows;
+    newest_first.sort_unstable_by_key(|&(_, _, created)| std::cmp::Reverse(created));
+    let mut created_order: Vec<_> = newest_first
+        .into_iter()
+        .map(|(_, id, _)| id.to_owned())
+        .collect();
+    check_find(None, false, &source_order);
+    check_find(Some("  "), false, &source_order);
+    check_find(None, true, &source_order);
+    check_find(Some("  "), true, &source_order);
+
+    let receipts = rusqlite::Connection::open(vault.join("scrollable.sqlite3")).unwrap();
+    receipts
+        .execute(
+            "UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.browseOrder')
+             WHERE capture_id = 'cap_M'",
+            [],
+        )
+        .unwrap();
+    check_find(None, false, &created_order);
+    assert_eq!(
+        store
+            .call("resurf_preview", &json!({"path":source}))
+            .unwrap()["skipped"],
+        rows.len()
+    );
+    check_find(None, false, &created_order);
+    assert_eq!(
+        store
+            .call("resurf_import", &json!({"path":source}))
+            .unwrap()["skipped"],
+        rows.len()
+    );
+    check_find(None, false, &source_order);
+
+    let native = store
+        .call("save", &json!({"title":"Native capture"}))
+        .unwrap();
+    created_order.insert(0, native["id"].as_str().unwrap().to_owned());
+    check_find(None, false, &created_order);
+}
+
+#[test]
 fn capture_search_reports_ranked_matches_and_words_only_status() {
     use serde_json::json;
 

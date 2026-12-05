@@ -1273,6 +1273,12 @@ impl Store {
         unfiltered.insert("limit".into(), Value::from(3));
         unfiltered.remove("sort");
         unfiltered.insert("find_sample".into(), Value::Bool(true));
+        if optional(&unfiltered, "query")?.is_none_or(|query| query.trim().is_empty()) {
+            let ids = self.imported_find_sample_ids(&unfiltered)?;
+            if !ids.is_empty() {
+                unfiltered.insert("page_ids".into(), serde_json::json!(ids));
+            }
+        }
         let (rows, comments) = self.find_rows(&unfiltered, self.list(&unfiltered)?)?;
         Ok(Some(FindAlternatives {
             total,
