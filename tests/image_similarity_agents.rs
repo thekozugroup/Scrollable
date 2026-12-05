@@ -37,6 +37,54 @@ fn mcp(binary: &Path, vault: &str, method: &str, params: Value) -> Value {
 }
 
 #[test]
+fn image_candidates_keep_one_view_across_writes() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let reader = scrollable::Store::open(&vault).unwrap();
+    let writer = scrollable::Store::open(&vault).unwrap();
+    let source = root.path().join("image.png");
+    fs::write(&source, b"synthetic image").unwrap();
+    let save = |preference| {
+        writer
+            .call(
+                "save",
+                &json!({"title":"Image","kind":"image","file":source,"preference":preference}),
+            )
+            .unwrap()
+    };
+    let anchor = save("like");
+    let anchor_id = anchor["id"].as_str().unwrap();
+    let expected: Vec<_> = (0..67)
+        .map(|_| {
+            let row = save("like");
+            let id = row["id"].as_str().unwrap().to_owned();
+            let name = Path::new(row["file"].as_str().unwrap())
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned();
+            (id, name)
+        })
+        .collect();
+    save("dislike");
+    let trashed = save("like");
+    writer
+        .call("update", &json!({"id":trashed["id"],"trashed":true}))
+        .unwrap();
+
+    let candidates = reader.image_candidates(anchor_id, Some("like")).unwrap();
+    writer
+        .call("update", &json!({"id":expected[0].0,"trashed":true}))
+        .unwrap();
+    assert_eq!(candidates, expected);
+    assert_eq!(
+        reader.image_candidates(anchor_id, Some("like")).unwrap(),
+        expected[1..]
+    );
+}
+
+#[test]
 fn similar_images_discovery_and_failure_paths() {
     let root = tempfile::tempdir().unwrap();
     let vault = root.path().join("vault");

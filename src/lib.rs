@@ -1308,6 +1308,34 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// Copy only the ranker's inputs so a slow image decode cannot hold a SQLite read open.
+    pub fn image_candidates(
+        &self,
+        anchor: &str,
+        preference: Option<&str>,
+    ) -> Result<Vec<(String, String)>> {
+        let mut query = self.db.prepare(
+            "SELECT id, file FROM captures
+             WHERE kind = 'image' AND trashed = 0 AND file IS NOT NULL AND id != ?1
+               AND (?2 IS NULL OR preference = ?2)
+             ORDER BY created_at, seq",
+        )?;
+        let rows = query.query_map(params![anchor, preference], |row| {
+            Ok((row.get(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut candidates = Vec::new();
+        for row in rows {
+            let (id, file) = row?;
+            if Path::new(&file)
+                .file_name()
+                .is_some_and(|name| name == file.as_str())
+            {
+                candidates.push((id, file));
+            }
+        }
+        Ok(candidates)
+    }
+
     pub fn save_local_file(&self, fields: &Map<String, Value>, enrich: bool) -> Result<Value> {
         required(fields, "file")?;
         Ok(serde_json::to_value(self.write("save", fields, enrich)?)?)

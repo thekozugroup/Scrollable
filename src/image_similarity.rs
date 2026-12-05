@@ -175,6 +175,7 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
         );
     };
 
+    let candidates = store.image_candidates(&request.id, request.preference.as_deref())?;
     let mut child = Command::new(helper)
         .arg("--similar-images")
         .stdin(Stdio::piped())
@@ -191,24 +192,8 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
         send(
             &json!({"vault":vault,"anchor":{"id":request.id,"name":anchor_name},"limit":limit,"mode":request.mode}),
         )?;
-        let mut args = json!({"kind":"image","limit":64,"sort":"oldest"});
-        if let Some(preference) = &request.preference {
-            args["preference"] = json!(preference);
-        }
-        let mut offset = 0;
-        loop {
-            args["offset"] = json!(offset);
-            let page = store.call("list", &args)?;
-            let rows = page.as_array().context("Invalid image page")?;
-            for row in rows.iter().filter(|row| row["id"] != request.id) {
-                if let Some(name) = image_name(row, &files) {
-                    send(&json!({"id":row["id"],"name":name}))?;
-                }
-            }
-            if rows.len() < 64 {
-                break;
-            }
-            offset += rows.len();
+        for (id, name) in candidates {
+            send(&json!({"id":id,"name":name}))?;
         }
         writer.flush()?;
         drop(writer);
