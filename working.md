@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 140 | Next verification |
+| Area | Preview 141 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1633,3 +1633,11 @@ The independently downloaded 14,558,598-byte archive matched SHA-256 `2021ed4037
 Schema 30 gives existing Trash a full window from migration because the prior schema does not establish the current trash transition time. New Resurf vault imports use the source deletion time. Upgraded replica peers share deadlines, including one that differs from the local default. The regression run covered cutoff, restore and re-trash, migration, and replica replay. Fifty-nine targeted Rust cases passed, as did strict Clippy, packaged MCP and local replica checks. Upgrade peers before exchanging new trashed revisions. Shared-history reclamation remains open. The fixed one-Mac sample stays at 39/48 (81%).
 
 The independently downloaded 14,575,844-byte archive matched SHA-256 `431a555e0e21e969f87590e3b585c27d4dcf2d5eef0163f88ae9e9e584e26103`. Seven universal executables passed strict verification. The 49,672 KiB canonical bundle registered all three extensions. CleanOS verified removal of the temporary builds, test vaults, scripts, archive copies, and superseded local app.
+
+## Preview 141 Trash expiry outside the Library
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.141). Commit `4ad46a9` enforces expired Trash deadlines in CLI, MCP, and shared-folder sync. The same MCP connection read a synthetic capture before expiry and returned `not_found` after its deadline. The downloaded helper also returned `not_found` through CLI Get. Sync published all three due deletion records, and a fresh local peer preserved the active control. A separate regression confirmed that an available peer restore is applied before automatic expiry. [Trash QA](docs/qa/library-organization.md#trash-expiry-without-a-library-window-in-preview-141)
+
+The targeted run passed 108 Rust tests and strict Clippy. The separate restore regression passed afterward. Shared-folder reclamation remains open because old revisions share attachment blobs and a local lock cannot fence offline peer writers. No physical iCloud verification was added. The fixed one-Mac sample remains 39/48 (81%).
+
+The independently downloaded 14,577,268-byte archive matched SHA-256 `beab7b652725ac3e66c167c98d6c3bc9f77f02eec265522bbc362e4e483b79df`. Seven universal executables passed strict verification. Packaged MCP, local replica, and the downloaded-headless expiry checks passed. The 49,672 KiB canonical bundle registered all three extensions. CleanOS removed and verified the task scratch, including compiler output, temporary data and archive copies.
