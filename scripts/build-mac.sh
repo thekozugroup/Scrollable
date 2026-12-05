@@ -80,7 +80,7 @@ done
 cp browser/capture.html browser/capture.js browser/draft.js browser/menu.js "$safari/Contents/Resources/"
 cp browser/manifest.safari.json "$safari/Contents/Resources/manifest.json"
 cp mac/Info.plist "$app/Contents/Info.plist"
-if [ -f mac/AppIcon.icns ]; then cp mac/AppIcon.icns "$app/Contents/Resources/"; fi
+cp mac/AppIcon.icns "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-meaning"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-preview"

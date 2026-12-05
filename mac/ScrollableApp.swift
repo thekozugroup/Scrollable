@@ -9,6 +9,7 @@ struct ScrollableApp: App {
     @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
     @State private var captureService: CaptureService?
     @State private var sharedPDFFailure: String?
     @State private var shortcuts: CaptureShortcuts?
@@ -66,6 +67,7 @@ struct ScrollableApp: App {
                 }
                 recoverSharedPDFs()
                 NSApp.setActivationPolicy(.regular)
+                dockIcon.apply()
                 CopyHintController.shared.attach(model: model)
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil {

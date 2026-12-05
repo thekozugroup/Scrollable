@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+enum SpaceIconStyle: String {
+    static let preference = "appearance.spaceIcons"
+    case folders, symbols
+
+    func symbol(for saved: String?) -> String {
+        guard self == .symbols, let saved, !saved.isEmpty,
+              NSImage(systemSymbolName: saved, accessibilityDescription: nil) != nil else { return "folder.fill" }
+        return saved == "folder" ? "folder.fill" : saved
+    }
+}
+
 enum StackKeyboardNavigation {
     static func next(in members: [String], current: String, step: Int) -> String? {
         guard let index = members.firstIndex(of: current), !members.isEmpty else { return members.first }
@@ -56,6 +67,7 @@ struct LibraryView: View {
     @AppStorage("libraryShowNames") private var showNames = true
     @AppStorage("libraryShowJustifiedNames") private var showJustifiedNames = false
     @AppStorage("libraryCompactList") private var compactList = false
+    @AppStorage(SpaceIconStyle.preference) private var spaceIcons = SpaceIconStyle.folders
     @AppStorage("libraryShowFileType") private var showFileType = true
     @State private var displaySettings = false
     @State private var sortSettings = false
@@ -297,7 +309,7 @@ struct LibraryView: View {
     }
 
     private static let workspaceIcon = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { bounds in
-        NSApp.applicationIconImage.draw(in: bounds)
+        DockIcon.brand.draw(in: bounds)
         return true
     }
 
@@ -940,7 +952,9 @@ struct LibraryView: View {
         let id = appearance.id
         let space = appearance.selector
         let library = model.spaceDragLibrary
-        let row = destination(model.spaceMenuLabel(appearance), icon: appearance.icon ?? "folder.fill", active: model.space == space, count: appearance.count, iconColor: spaceTint(appearance.color)) { navigate("all", space: space) }
+        let row = destination(model.spaceMenuLabel(appearance), icon: spaceIcons.symbol(for: appearance.icon),
+                              active: model.space == space, count: appearance.count,
+                              iconColor: spaceIcons == .folders ? spaceTint(appearance.color) : nil) { navigate("all", space: space) }
             .contextMenu {
                 Button("Send Space to Agent…") { sendToAgent(space: space) }
                 Divider()
@@ -2011,7 +2025,8 @@ struct LibraryView: View {
                  attachmentAnchor: .rect(.rect(CGRect(x: LibraryFilterPicker.width / 2, y: 33, width: 1, height: 1))),
                  arrowEdge: .bottom) {
             LibraryFilterPicker(entries: model.spaceRows.map { row in
-                .init(id: row.selector, title: model.spaceMenuLabel(row), icon: row.icon ?? "folder.fill", tint: spaceTint(row.color))
+                .init(id: row.selector, title: model.spaceMenuLabel(row), icon: spaceIcons.symbol(for: row.icon),
+                      tint: spaceIcons == .folders ? spaceTint(row.color) : nil)
             }, prompt: "Search spaces…", accessibilityTitle: "Search spaces", emptyTitle: "No spaces",
             selected: selected, choose: { id in
                 if selected.contains(id) { model.spaceFilters.removeAll { $0 == id } }

@@ -7,6 +7,8 @@ struct ScrollableSettings: View {
     var openMeaningSearch: () -> Void = {}
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
+    @AppStorage(SpaceIconStyle.preference) private var spaceIcons = SpaceIconStyle.folders
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @AppStorage(LibraryLinkOpening.preference) private var linkOpening = LibraryLinkOpening.reader
@@ -159,6 +161,17 @@ struct ScrollableSettings: View {
                                 ("light", "Light", "sun.max"),
                                 ("dark", "Dark", "moon")
                             ], selection: $appearance)
+                            appearanceChoices("Dock icon", choices: DockIcon.allCases.map { ($0, $0.rawValue) },
+                                              selection: Binding(get: { dockIcon }, set: { icon in
+                                dockIcon = icon
+                                icon.apply()
+                            })) { icon in
+                                Image(nsImage: icon.image).resizable().scaledToFit().frame(width: 32, height: 32)
+                            }
+                            appearanceChoices("Space icons", choices: [
+                                (SpaceIconStyle.folders, "Folders", "folder.fill"),
+                                (SpaceIconStyle.symbols, "Symbols", "square.on.circle")
+                            ], selection: $spaceIcons)
                         }
                         Section("Library layout") {
                             appearanceChoices("Default layout", choices: LibraryLayout.allCases.map {
@@ -284,17 +297,25 @@ struct ScrollableSettings: View {
 
     private func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
                                                    selection: Binding<Value>) -> some View {
+        appearanceChoices(title, choices: choices.map { ($0.0, $0.1) }, selection: selection) { value in
+            Image(systemName: choices.first { $0.0 == value }?.2 ?? "")
+                .font(.system(size: 18, weight: .semibold))
+        }
+    }
+
+    private func appearanceChoices<Value: Hashable, Artwork: View>(_ title: String, choices: [(Value, String)],
+                                                                    selection: Binding<Value>,
+                                                                    @ViewBuilder artwork: @escaping (Value) -> Artwork) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
-                ForEach(choices, id: \.0) { value, label, symbol in
+                ForEach(choices, id: \.0) { value, label in
                     let selected = selection.wrappedValue == value
                     Button {
                         selection.wrappedValue = value
                     } label: {
                         VStack(spacing: 6) {
-                            Image(systemName: symbol)
-                                .font(.system(size: 18, weight: .semibold))
+                            artwork(value)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 56)
                                 .background(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),

@@ -447,7 +447,7 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Capsule().fill(Color.primary.opacity(0.06)).frame(width: 146, height: 8)
                     HStack(spacing: 9) {
-                        Image(nsImage: NSApp.applicationIconImage)
+                        Image(nsImage: DockIcon.brand)
                             .resizable()
                             .frame(width: 24, height: 24)
                         Text("Scrollable").fontWeight(.semibold)
@@ -640,7 +640,7 @@ struct WelcomeView: View {
             }
         }
         .overlay {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: DockIcon.brand)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 84, height: 84)

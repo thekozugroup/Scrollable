@@ -34,3 +34,11 @@ In light and dark appearance, the native check filtered Settings by typing into 
 The Settings window measures 660 × 660 points, matching Build 144. Both place the traffic lights over the sidebar, and the content starts at the top of the window. Scrollable presents Theme and Default layout as rows of icon buttons with visible and Accessibility selection states. The application menu and Command–comma open the same window. Connect AI Agents opens MCP in that window, and Command–W closes it. The OpenAI connection sheet opened and dismissed with Escape.
 
 The light Appearance comparison still shows different section spacing, surfaces and icon artwork. Build 144 shows Dock icon and Space icons controls above Library layout. Scrollable still needs those controls, and uses different slider and list-density treatments. The reference Account row was excluded. Private QA retains the window crops.
+
+## Dock and Space icons in Preview 210
+
+Build 144 showed colored folders in Folders mode and neutral symbols in Symbols mode. Its default Spaces used a folder glyph in both modes. Smart Space icons stayed unchanged. The prior preference was restored after the comparison.
+
+Scrollable adds both control rows above Library layout. Dock colors derive from the bundled Scrollable logo and apply to the running app. Space icon style applies in the sidebar, Spaces directory and Space filter. Folders uses the folder and the Space tint. Symbols uses the saved supported symbol and a neutral tint, with a folder fallback. No Space record is rewritten when the display mode changes. The quit-state Dock icon uses the bundled image. Slider and list-density comparisons remain open.
+
+The native check selected all three Dock colors and both Space modes and relaunched with Black and Symbols selected. The sidebar changed a synthetic Star Space from a blue folder to a neutral star. Its saved icon metadata stayed `star`. An AppKit fixture observed three distinct icon images and restoration of the original Dock image. The light screenshots still show different group spacing, background surfaces, and layout glyphs. Private QA retains those screenshots.
