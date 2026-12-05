@@ -37,3 +37,10 @@ A separate Scrollable control verified that a scoped `--allow-add`, `--allow-org
 After unlock, the operator confirmed Add off, Organize off, and Move to Trash on. On the original PID, discovery returned Find, Get, Read, and Trash. Create, Submit, and Comment were denied for Add. Metadata Update and Organize were denied for Organize. Comment-only Update was denied for Add, and the mixed Update was denied for Organize. Trash and Restore both succeeded. A fresh Get after restore matched the prior active record's ID, note body, title, pin, tags, Spaces, and comments. The lifecycle timestamp advanced as expected.
 
 The helper exited after the probe closed stdin. The disposable probe vault and logs were removed. The reference app and mount were left open with the operator-confirmed baseline settings.
+
+
+## Trash receipts in Preview 152
+
+Build 144 advertises the Trash tool as destructive and idempotent and uses the same output-envelope schema as Find and Get. Its success receipt returns the capture and one outcome: `trashed`, `restored`, or `unchanged`. The downloaded Preview 152 matches the discovery projection, validation and permission errors, and repeated Trash and Restore outcomes on a disposable note. Both helpers reported each app's current revision on stale requests and kept it stable across unchanged operations.
+
+Scrollable also keeps its original raw capture text block for compatibility. Structured receipts carry its own URIs and monotonic revision. The deletion date has whole-second precision. The synthetic archive opened as Inbox in the reference and initially imported as Archived in Scrollable. The replay set both copies to Inbox before measuring the Trash lifecycle.
