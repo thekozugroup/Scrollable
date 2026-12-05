@@ -266,6 +266,8 @@ Build 144 created six synthetic notes in a disposable vault. Scrollable imported
 
 For queryless Find alternatives, Build 144 selected the first three entries in the measured filesystem enumeration. The same set and order appeared after building three vault copies in different insertion orders. CLI results were identical with no query, whitespace, ascending creation, and descending opened sort. MCP returned the same three in the original synthetic vault and one copy. Scrollable uses its SQLite creation order. This probe establishes the difference on APFS and leaves the portable ordering rule open.
 
+A follow-up used two synthetic layouts spanning three years and two months with capture timestamps matching their folders. All 16 Build 144 CLI and MCP probes agreed with ascending year and month, followed by APFS enumeration within each month. The primary page was empty and the alternative count was eight. The two layouts used opposite insertion orders. In two deliberately inconsistent layouts with capture dates outside their folder months, neither whole-tree enumeration nor the older single-month result predicted the three sample IDs. This evidence supports the calendar-ordered walk only for valid dated layouts on this Mac. It does not establish a portable rule for imported captures from other filesystems.
+
 ## Batch Get errors in Preview 114
 
 Both explicit JSON forms now return exit 6 for a mixed batch. Exit 3 covers batches with no matching IDs and a missing ID under `--require-all`. Mixed and all-missing batches keep the requested order and retain per-item errors. The top-level error gives the requested ID for a single failure or the failure count for a multi-item batch. MCP uses the same error in structured responses.
