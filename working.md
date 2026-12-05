@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 162 | Next verification |
+| Area | Preview 163 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1806,3 +1806,9 @@ Commit `ece9626` preserves an absent title when importing a note. A Build 144 ba
 A foreground Scrollable fixture used the production Library view and the imported records. Its Library card and Inbox row exposed **Untitled**, and Inbox preview displayed the original body. The related Build 144 screen was outside this fixture. The fixed one-Mac sample remains 39/48 (81%).
 
 Forty-four targeted Rust tests and strict Clippy passed. The independently downloaded 14,717,352-byte archive matched SHA-256 `0712c92019aa1a6f9202b0f6083a249b13fd39de5a71bf9a43b5acc178b86b30`. All seven executable signatures and architectures passed, along with the import replay, MCP, and local replicas. The canonical app took 50,060 KiB and registered all three extensions. CleanOS verified removal of the vault copies, build outputs, archive, scripts, fixture, and superseded bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.162)
+
+## Preview 163 word-search excerpts
+
+Commit `11fa174` preserves source line endings in rendered search excerpts and keeps the paragraph break after a tight list. The downloaded helper improved from 1/10 to 6/10 paired `Content` and exact-snippet matches on each of CLI Find, CLI Search, and MCP Find. The four remaining cases cover CRLF code fences, hard breaks, list prefixes, and extra blank lines. Rust Anything 5.1.1 reproduced the CLI Find counts and matched 10/10 on reference self-replay. Craft Anything's bundled CLI, public release metadata, and MCP handshake agreed on 0.6.1. The one-Mac acceptance sample stays at 39/48 (81%). [Excerpt QA](docs/qa/find-excerpts.md#line-endings-in-preview-163)
+
+Seventy-five targeted Rust tests and strict Clippy passed. The independently downloaded 14,720,941-byte archive matched SHA-256 `1cc44092caf0c92790476f8df4fb6cc480a50a587fedc96f97f7eee515ec1c9c`. All seven executables passed signature and architecture checks. Packaged MCP and local replicas passed. The canonical app took 50,060 KiB and registered all three extensions. CleanOS verified removal of both excerpt scratch trees, including the compiler output, fixture vaults, archive copies, replay tools, scripts, and superseded bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.163)
