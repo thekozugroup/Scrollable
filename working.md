@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 192 | Next verification |
+| Area | Preview 193 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2017,3 +2017,8 @@ Source commit `798b3b9` is the release tag target. The independently downloaded 
 The new Community page matches the measured Build 144 layout and keeps Scrollable’s local-library completion. Both the mouse Skip action and Return advanced to folder selection. A fresh native run skipped AI setup and opened its disposable Library. The community routes point to the Scrollable issue tracker and releases. The fixed one-Mac sample remains 39/47 (83%). A fresh Rust Anything run matched 4/4 expanded CLI results and 0/4 full JSON responses. [Screen comparison](docs/qa/visual-comparison.md#onboarding-community-in-preview-192) · [CLI replay](docs/qa/cli.md#preview-192-replay)
 
 Source commit `5441c44` is the release tag target. The independently downloaded 15,969,967-byte archive matched SHA-256 `358c908431417253fd1da3a328217196e1fcac1039d086ffc76cb749a0c0fd61` and passed strict signatures, seven universal executables, packaged agent tests and local replica tests. The 56,648 KiB canonical app retains all three extension registrations. CleanOS verified removal of this checkpoint’s temporary builds, vaults, replay tool, scripts, caches and archives. Available disk space increased by 1,178,436 KiB between cleanup checks. Private QA retains the paired window evidence. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.192)
+
+
+## Preview 193 Sidebar Tags
+
+The Tags picker now wraps hashtag chips alongside the sidebar. Live verification covered search focus, an unmatched query, Escape, Return selection, and creation of a tag before attaching it to a capture. The Rust vault keeps explicitly created tag names visible after reopen. Existing capture-derived tags retain their previous behavior. All 49 focused Rust checks and strict Clippy passed. The fixed sample remains 39/47 (83%). The reference also supplied a distinct empty Space screen, then exited on a populated Smart Space. [Tag and Space comparison](docs/qa/visual-comparison.md#sidebar-tags-and-empty-space-in-build-144)

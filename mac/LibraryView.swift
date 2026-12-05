@@ -313,9 +313,11 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        libraryContent.alert("Load External Page Image?", isPresented: externalCoverPresented,
-                             presenting: pendingExternalLinkCover, actions: externalCoverActions,
-                             message: externalCoverMessage)
+        libraryContent
+            .overlayPreferenceValue(SidebarTagsAnchor.self, sidebarTagsOverlay)
+            .alert("Load External Page Image?", isPresented: externalCoverPresented,
+                   presenting: pendingExternalLinkCover, actions: externalCoverActions,
+                   message: externalCoverMessage)
     }
 
     private var libraryContent: some View {
@@ -327,7 +329,10 @@ struct LibraryView: View {
                         HStack(spacing: 10) {
                             Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
                                 .popover(isPresented: $createPicker) { capturePicker }
-                            Button { sidebarVisible = false } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
+                            Button {
+                                closeTagBrowser()
+                                sidebarVisible = false
+                            } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
                                 .keyboardShortcut("b")
                         }
                         .labelStyle(.iconOnly)
@@ -781,10 +786,10 @@ struct LibraryView: View {
                 destination("Library", icon: "tray.full", active: smartSpaceID == nil && directory == nil && model.scope == "all" && model.space == nil && model.activeTags.isEmpty, count: model.scopeCounts["all"]) { navigate("all") }
                 destination("Inbox", icon: "tray.fill", active: smartSpaceID == nil && isInbox, count: model.scopeCounts["inbox"]) { navigate("inbox") }
                 destination("Starred", icon: "bookmark.fill", active: smartSpaceID == nil && model.scope == "favorites", count: model.scopeCounts["favorites"]) { navigate("favorites") }
-                destination("Tags", icon: "tag.fill", active: showingTagBrowser || !model.activeTags.isEmpty, count: model.tags.count) {
-                    showingTagBrowser.toggle()
+                destination("Tags", icon: "tag.fill", active: !model.activeTags.isEmpty, count: model.tags.count) {
+                    toggleTagBrowser()
                 }
-                .popover(isPresented: $showingTagBrowser, arrowEdge: .trailing) { tagBrowser }
+                .anchorPreference(key: SidebarTagsAnchor.self, value: .bounds) { $0 }
                 destination("Trash", icon: "trash", active: smartSpaceID == nil && model.scope == "trash", count: model.scopeCounts["trash"]) { navigate("trash") }
 
                 HStack {
@@ -1051,7 +1056,38 @@ struct LibraryView: View {
     }
 
     private var tagBrowser: some View {
-        TagBrowser(tags: model.tags, activeTags: model.activeTags, toggle: { toggleTag($0) }) { applyTags([]) }
+        TagBrowser(tags: model.tags, activeTags: model.activeTags, toggle: { toggleTag($0) }, clear: { applyTags([]) },
+                   close: closeTagBrowser, create: { model.createTag($0) })
+    }
+
+    private func toggleTagBrowser() {
+        if showingTagBrowser {
+            closeTagBrowser()
+        } else {
+            resultsFocused = false
+            showingTagBrowser = true
+        }
+    }
+
+    private func closeTagBrowser() {
+        guard showingTagBrowser else { return }
+        showingTagBrowser = false
+        if reader == nil && !showingSearch { resultsFocused = true }
+    }
+
+    private func sidebarTagsOverlay(_ anchor: Anchor<CGRect>?) -> some View {
+        GeometryReader { geometry in
+            if sidebarVisible, showingTagBrowser, let anchor {
+                let button = geometry[anchor]
+                Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeTagBrowser)
+                    .accessibilityHidden(true)
+                tagBrowser
+                    .modifier(AddFilterPanelStyle())
+                    .fixedSize()
+                    .offset(x: min(button.maxX + 16, geometry.size.width - TagBrowser.width - 8),
+                            y: max(6, min(button.minY, geometry.size.height - 194)))
+            }
+        }
     }
 
     private func toggleTag(_ tag: String, keepPickerOpen: Bool = true) {
@@ -1322,7 +1358,7 @@ struct LibraryView: View {
         case "Inbox": navigate("inbox")
         case "Starred": navigate("favorites")
         case "Trash": navigate("trash")
-        case "Tags": showingTagBrowser.toggle()
+        case "Tags": toggleTagBrowser()
         case "Spaces": navigate("all", directory: .spaces)
         default: navigate("all")
         }
@@ -1364,7 +1400,7 @@ struct LibraryView: View {
         guard reader != nil else { return }
         readerPageRequest = nil
         reader = nil
-        resultsFocused = true
+        if !showingTagBrowser { resultsFocused = true }
         if [.opened, .oldestOpened].contains(model.sort) { model.refresh() }
     }
 
@@ -1713,7 +1749,7 @@ struct LibraryView: View {
     private var toolbarControls: some View {
         HStack(spacing: 7) {
             if !sidebarVisible {
-                Button { showingTagBrowser.toggle() } label: { Label("Tags", systemImage: "tag") }
+                Button(action: toggleTagBrowser) { Label("Tags", systemImage: "tag") }
                     .help("Tags")
                     .popover(isPresented: $showingTagBrowser) { tagBrowser }
                 Button { sidebarVisible = true } label: { Label("Show Sidebar", systemImage: "sidebar.left") }
@@ -1831,7 +1867,8 @@ struct LibraryView: View {
                     }
                     .help("Filter by tags")
                     .popover(isPresented: $showingFilterTags, arrowEdge: .bottom) {
-                        TagBrowser(tags: model.tags, activeTags: tags, toggle: { toggleTag($0, keepPickerOpen: false) }) { applyTags([]) }
+                        TagBrowser(tags: model.tags, activeTags: tags, toggle: { toggleTag($0, keepPickerOpen: false) },
+                                   clear: { applyTags([]) }, create: { model.createTag($0) })
                     }
                     if !tags.isEmpty { removeFilter("Tags") { applyTags([]) } }
                 }
@@ -2204,6 +2241,14 @@ struct LibraryView: View {
 
     private struct AddFilterAnchor: PreferenceKey {
         static var defaultValue: Anchor<CGRect>? { nil }
+
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+            value = nextValue() ?? value
+        }
+    }
+
+    private struct SidebarTagsAnchor: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>?
 
         static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
             value = nextValue() ?? value
@@ -2607,7 +2652,7 @@ struct LibraryView: View {
         .focusEffectDisabled()
         .focused($resultsFocused)
         .onAppear {
-            if !showingSearch { resultsFocused = true }
+            if !showingSearch && !showingTagBrowser { resultsFocused = true }
         }
         .onCommand(#selector(NSResponder.selectAll(_:))) {
             if handlesLibraryKeys { selectAllVisible() }

@@ -4,6 +4,25 @@ use serde_json::json;
 use std::{fs, path::Path};
 
 #[test]
+fn explicit_tag_exists_without_captures_and_survives_reopen() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    assert!(store.call("create_tag", &json!({"name":" "})).is_err());
+    for name in ["  Alder  ", "Alder"] {
+        assert_eq!(store.call("create_tag", &json!({"name":name}))?, "Alder");
+    }
+    let capture = store.call("save", &json!({"title":"Fixture","tags":["Alder","Birch"]}))?;
+    assert_eq!(store.call("tags", &json!({}))?, json!(["Alder", "Birch"]));
+    store.call("update", &json!({"id":capture["id"],"tags":[]}))?;
+    drop(store);
+    let reopened = Store::open(vault.path())?;
+    let page = reopened.call("library_page", &json!({"scope":"favorites","tag":"Alder"}))?;
+    assert_eq!(page["total"], 0);
+    assert_eq!(page["tags"], json!(["Alder"]));
+    Ok(())
+}
+
+#[test]
 fn search_filters_pagination_and_restore_survive_reopen() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

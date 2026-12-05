@@ -1,68 +1,92 @@
 import SwiftUI
 
 struct TagBrowser: View {
+    static let width: CGFloat = 280
     let tags: [String]
     let activeTags: [String]
     let toggle: (String) -> Void
     let clear: () -> Void
+    var close: (() -> Void)? = nil
+    var create: ((String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @FocusState private var searchFocused: Bool
     @State private var query = ""
     @State private var highlightedTag: String?
 
+    private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var matches: [String] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? tags : tags.filter { $0.localizedCaseInsensitiveContains(text) }
+        searchText.isEmpty ? tags : tags.filter { $0.localizedCaseInsensitiveContains(searchText) }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField("Search tags…", text: $query)
                     .textFieldStyle(.plain)
+                    .accessibilityLabel("Search tags")
                     .focused($searchFocused)
                     .onSubmit {
                         let results = matches
                         if let tag = highlightedTag.flatMap({ results.contains($0) ? $0 : nil }) ?? results.first {
                             toggle(tag)
+                        } else if !searchText.isEmpty {
+                            create?(searchText)
                         }
                     }
                     .onKeyPress(.upArrow) { move(-1) }
                     .onKeyPress(.downArrow) { move(1) }
             }
-            .padding(6)
+            .padding(.horizontal, 16)
+            .frame(height: 40)
             if !activeTags.isEmpty {
                 Button("Clear Tag Filter", systemImage: "xmark.circle", action: clear)
                     .buttonStyle(.borderless)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 5)
             }
             Divider()
-            if matches.isEmpty {
+            if matches.isEmpty, !searchText.isEmpty, let create {
+                Button("Create tag “\(searchText)”", systemImage: "plus") { create(searchText) }
+                    .buttonStyle(.bordered)
+                    .lineLimit(1)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 106, alignment: .topLeading)
+            } else if matches.isEmpty {
                 Text(query.isEmpty ? "No tags" : "No matching tags")
                     .foregroundStyle(.secondary)
-                    .padding(6)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
             } else {
                 ScrollViewReader { scroll in
                     ScrollView {
-                        LazyVStack(spacing: 2) {
+                        TagChipLayout {
                             ForEach(matches, id: \.self) { tag in
                                 Button {
                                     toggle(tag)
                                 } label: {
-                                    HStack {
-                                        Label(tag, systemImage: "tag")
-                                        Spacer()
-                                        if activeTags.contains(tag) {
-                                            Image(systemName: "checkmark").accessibilityHidden(true)
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "number")
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityHidden(true)
+                                        Text(tag).lineLimit(1)
+                                    }
+                                    .font(.system(size: 13, weight: .medium))
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 28)
+                                    .background(
+                                        activeTags.contains(tag) ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.07),
+                                        in: RoundedRectangle(cornerRadius: 6)
+                                    )
+                                    .overlay {
+                                        if highlightedTag == tag {
+                                            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 1.5)
                                         }
                                     }
-                                    .padding(6)
-                                    .background(
-                                        highlightedTag == tag ? Color.accentColor.opacity(0.16) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 5)
-                                    )
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -71,21 +95,29 @@ struct TagBrowser: View {
                             }
                         }
                     }
-                    .frame(height: min(240, CGFloat(matches.count) * 30))
+                    .contentMargins(.horizontal, 16)
+                    .contentMargins(.vertical, 6)
+                    .frame(maxHeight: 114)
+                    .fixedSize(horizontal: false, vertical: true)
                     .onChange(of: highlightedTag, initial: true) { _, tag in
                         if let tag { scroll.scrollTo(tag) }
                     }
                 }
             }
         }
-        .padding(10)
-        .frame(width: 240)
+        .frame(width: Self.width)
         .onAppear {
             highlightedTag = activeTags.first
+        }
+        .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
             searchFocused = true
         }
         .onChange(of: query) { _, _ in highlightedTag = nil }
-        .onExitCommand { dismiss() }
+        .onExitCommand {
+            if let close { close() } else { dismiss() }
+        }
     }
 
     private func move(_ offset: Int) -> KeyPress.Result {
@@ -94,5 +126,35 @@ struct TagBrowser: View {
         let current = highlightedTag.flatMap { tags.firstIndex(of: $0) } ?? (offset > 0 ? -1 : tags.count)
         highlightedTag = tags[min(tags.count - 1, max(0, current + offset))]
         return .handled
+    }
+}
+
+private struct TagChipLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 248
+        return CGSize(width: width, height: frames(width: width, subviews: subviews).last?.maxY ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        return subviews.map { subview in
+            let size = subview.sizeThatFits(.unspecified)
+            let chipWidth = min(width, size.width)
+            if x > 0 && x + chipWidth > width {
+                x = 0
+                y += 36
+            }
+            let frame = CGRect(x: x, y: y, width: chipWidth, height: 28)
+            x += chipWidth + 6
+            return frame
+        }
     }
 }

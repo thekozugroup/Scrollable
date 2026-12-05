@@ -1025,6 +1025,9 @@ final class LibraryModel: ObservableObject {
     func renameSpace(_ old: String, _ new: String) {
         change("rename_space", ["name": old, "new_name": new])
     }
+    func createTag(_ tag: String) {
+        change("create_tag", ["name": tag])
+    }
     func deleteSpace(_ name: String) {
         change("delete_space", ["name": name]) {
             if self.space == name { self.space = nil }

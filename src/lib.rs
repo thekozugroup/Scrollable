@@ -300,7 +300,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 34 {
+        if version(&db)? < 35 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -410,10 +410,13 @@ impl Store {
             if version(&tx)? == 33 {
                 tx.execute_batch(include_str!("store_v34.sql"))?;
             }
+            if version(&tx)? == 34 {
+                tx.execute_batch(include_str!("store_v35.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 34, "unsupported vault schema version {version}");
+        ensure!(version == 35, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         let store = Self { db, files };
         let _ = store.retry_deleted_files();
@@ -607,9 +610,22 @@ impl Store {
                 args.get("identity").context("sync identity is required")?,
             ),
             "backup" => self.backup(required(args, "path")?),
+            "create_tag" => {
+                let name = required(args, "name")?.trim();
+                ensure!(
+                    !name.is_empty() && name.len() <= 500 && !name.chars().any(char::is_control),
+                    "invalid tag name"
+                );
+                self.db.execute(
+                    "INSERT OR IGNORE INTO tag_catalog (tag) VALUES (?1)",
+                    [name],
+                )?;
+                Ok(Value::String(name.to_owned()))
+            }
             "tags" => {
                 let mut statement = self.db.prepare(
-                    "SELECT DISTINCT tag FROM capture_tags ORDER BY tag COLLATE NOCASE, tag",
+                    "SELECT tag FROM (SELECT tag FROM capture_tags UNION SELECT tag FROM tag_catalog)
+                     ORDER BY tag COLLATE NOCASE, tag",
                 )?;
                 let tags = statement.query_map([], |row| row.get::<_, String>(0))?;
                 Ok(serde_json::to_value(
