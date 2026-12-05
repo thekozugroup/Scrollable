@@ -39,6 +39,7 @@ struct SmartSpace: Decodable, Identifiable {
         var kind: String?
         var space: String?
         var tag: String?
+        var tags: [String]?
         var author: String?
         var area: String?
         var preference: String?
@@ -60,8 +61,17 @@ struct SmartSpace: Decodable, Identifiable {
             like_this.map { .init(id: $0, mode: like_this_mode == "composition" ? .composition : .visual) }
         }
 
+        var activeTags: [String] {
+            get { tags ?? tag.map { [$0] } ?? [] }
+            set {
+                tag = newValue.count == 1 ? newValue.first : nil
+                tags = newValue.count > 1 ? newValue : nil
+            }
+        }
+
         var normalized: Self {
             var result = self
+            result.activeTags = activeTags.sorted()
             result.color = result.color.flatMap { CaptureSwatch(hex: $0)?.hex }
             if result.like_this == nil { result.like_this_mode = nil }
             if result.scope == "all" { result.scope = nil }
@@ -207,8 +217,15 @@ struct SmartSpaceEditor: View {
             filterPicker("Area", selection: $draft.filters.area) {
                 ForEach(model.areas, id: \.self) { Text($0).tag(Optional($0)) }
             }
-            filterPicker("Tag", selection: $draft.filters.tag) {
-                ForEach(model.tags, id: \.self) { Text($0).tag(Optional($0)) }
+            Menu(draft.filters.activeTags.isEmpty ? "Tags" : "Tags (\(draft.filters.activeTags.count))") {
+                ForEach(model.tags, id: \.self) { name in
+                    Toggle(name, isOn: Binding {
+                        draft.filters.activeTags.contains(name)
+                    } set: { enabled in
+                        if enabled { draft.filters.activeTags.append(name) }
+                        else { draft.filters.activeTags.removeAll { $0 == name } }
+                    })
+                }
             }
             AuthorFilterControl(author: $draft.filters.author, vault: model.vault)
                 .id(model.vault)

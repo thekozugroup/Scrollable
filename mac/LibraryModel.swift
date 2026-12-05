@@ -256,7 +256,7 @@ final class LibraryModel: ObservableObject {
     @Published var scope = "all" { didSet { if oldValue != scope { scheduleRefresh() } } }
     @Published var space: String? { didSet { if oldValue != space { scheduleRefresh() } } }
     @Published var area: String? { didSet { if oldValue != area { scheduleRefresh() } } }
-    @Published var tag: String? { didSet { if oldValue != tag { scheduleRefresh() } } }
+    @Published var activeTags: [String] = [] { didSet { if oldValue != activeTags { scheduleRefresh() } } }
     @Published var author: String? { didSet { if oldValue != author { scheduleRefresh() } } }
     @Published var source: String? { didSet { if oldValue != source { scheduleRefresh() } } }
     @Published var statusFilters: Set<CaptureStatusFilter> = [] { didSet { if oldValue != statusFilters { scheduleRefresh() } } }
@@ -422,7 +422,7 @@ final class LibraryModel: ObservableObject {
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
         relatedCaptureFilter = nil
-        scope = "all"; query = ""; space = nil; area = nil; tag = nil; author = nil; kind = nil; preference = nil; createdDays = nil; source = nil
+        scope = "all"; query = ""; space = nil; area = nil; activeTags = []; author = nil; kind = nil; preference = nil; createdDays = nil; source = nil
         statusFilters = []; absoluteDateRange = nil; createdToday = false; color = nil
         items = []; spaces = []; spaceRows = []; smartSpaces = []; tags = []; areas = []
         scopeCounts = [:]; searchKinds = []; totalCount = 0
@@ -476,7 +476,6 @@ final class LibraryModel: ObservableObject {
         filter["named_color"] = namedColor
         filter["space"] = space
         filter["area"] = area
-        filter["tag"] = tag
         filter["author"] = author
         filter["kind"] = kind
         filter["source"] = source
@@ -491,6 +490,7 @@ final class LibraryModel: ObservableObject {
 
     var captureArguments: [String: Any] {
         var args: [String: Any] = captureFilter
+        if !activeTags.isEmpty { args["tags"] = activeTags }
         args.removeValue(forKey: "library_meaning")
         args.removeValue(forKey: "like_this")
         args.removeValue(forKey: "like_this_mode")

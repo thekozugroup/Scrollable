@@ -13,6 +13,7 @@ const FILTERS: &[&str] = &[
     "named_color",
     "space",
     "tag",
+    "tags",
     "author",
     "area",
     "preference",
@@ -110,6 +111,20 @@ impl Store {
                     ensure!(value.is_i64(), "{key} must be an integer")
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
+                "tags" => {
+                    let tags = value.as_array().context("tags must be an array")?;
+                    ensure!(
+                        tags.iter()
+                            .all(|tag| tag.as_str().is_some_and(|name| !name.trim().is_empty())),
+                        "tags must contain only nonempty strings"
+                    );
+                    if let Some(tag) = filters.get("tag") {
+                        ensure!(
+                            tags.as_slice() == std::slice::from_ref(tag),
+                            "tag and tags must specify the same single tag"
+                        );
+                    }
+                }
                 "sort" => ensure!(value.as_str() == Some("shuffle"), "saved sort must be shuffle"),
                 "seed" => ensure!(
                     value.is_i64() && filters.get("sort").and_then(Value::as_str) == Some("shuffle"),

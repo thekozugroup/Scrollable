@@ -107,3 +107,9 @@ Build 144 opened its Tags pane while Trash stayed selected. The pane exposed a s
 In Preview 163, selecting a tag from Trash kept Trash selected and showed the trashed note with that tag. Scrollable uses a searchable popover. Preview 164 routes the selection to the active Library and records the prior Trash view in navigation history.
 
 The downloaded Preview 164 app opened the tagged active note and excluded a trashed note with the same tag and an active control with a different tag. Back restored Trash. Forward restored the filtered Library. Clearing the tag showed both active notes. Selecting the same tag from Inbox independently kept Inbox selected. The Build 144 comparison used an empty result because the chosen reference tag had no active captures. Populated results and matching current screen imagery remain open.
+
+### Selecting multiple tags
+
+From the empty filtered Build 144 Library, choosing a second synthetic tag kept both selected and left the picker open. Clicking the second tag again removed it while keeping the first. Both reference selections returned zero results, so this probe did not distinguish intersection from union. The Build 144 CLI documents and defaults to matching all selected tags. The reference's earlier selection was restored.
+
+Scrollable uses the same Rust intersection as its CLI, with independent tag toggles in its native popover. Existing Smart Spaces with a single tag can still open, and a newly saved multi-tag Smart Space stores the array of selected tag names. Build 144 Smart Space import for tags remains open. [Reference navigation guide](https://resurf.so/guides/mac-navigation)

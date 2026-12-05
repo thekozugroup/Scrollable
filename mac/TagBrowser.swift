@@ -2,8 +2,9 @@ import SwiftUI
 
 struct TagBrowser: View {
     let tags: [String]
-    let activeTag: String?
-    let select: (String?) -> Void
+    let activeTags: [String]
+    let toggle: (String) -> Void
+    let clear: () -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var searchFocused: Bool
     @State private var query = ""
@@ -26,15 +27,15 @@ struct TagBrowser: View {
                     .onSubmit {
                         let results = matches
                         if let tag = highlightedTag.flatMap({ results.contains($0) ? $0 : nil }) ?? results.first {
-                            select(tag)
+                            toggle(tag)
                         }
                     }
                     .onKeyPress(.upArrow) { move(-1) }
                     .onKeyPress(.downArrow) { move(1) }
             }
             .padding(6)
-            if activeTag != nil {
-                Button("Clear Tag Filter", systemImage: "xmark.circle") { select(nil) }
+            if !activeTags.isEmpty {
+                Button("Clear Tag Filter", systemImage: "xmark.circle", action: clear)
                     .buttonStyle(.borderless)
             }
             Divider()
@@ -48,12 +49,12 @@ struct TagBrowser: View {
                         LazyVStack(spacing: 2) {
                             ForEach(matches, id: \.self) { tag in
                                 Button {
-                                    select(tag)
+                                    toggle(tag)
                                 } label: {
                                     HStack {
                                         Label(tag, systemImage: "tag")
                                         Spacer()
-                                        if tag == activeTag {
+                                        if activeTags.contains(tag) {
                                             Image(systemName: "checkmark").accessibilityHidden(true)
                                         }
                                     }
@@ -65,7 +66,7 @@ struct TagBrowser: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityAddTraits(tag == activeTag ? .isSelected : [])
+                                .accessibilityAddTraits(activeTags.contains(tag) ? .isSelected : [])
                                 .id(tag)
                             }
                         }
@@ -80,7 +81,7 @@ struct TagBrowser: View {
         .padding(10)
         .frame(width: 240)
         .onAppear {
-            highlightedTag = activeTag
+            highlightedTag = activeTags.first
             searchFocused = true
         }
         .onChange(of: query) { _, _ in highlightedTag = nil }

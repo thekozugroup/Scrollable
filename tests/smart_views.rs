@@ -78,7 +78,9 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let renamed = store.call("update_smart_view", &json!({"id":id,"name":"Renamed"}))?;
     assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
     store.call("update", &json!({"id":capture["id"],"trashed":false}))?;
-    let composition_filters = json!({"like_this":capture["id"],"like_this_mode":"composition"});
+    let composition_filters = json!({
+        "like_this":capture["id"],"like_this_mode":"composition","tags":["test","reference"]
+    });
     let composition = store.call(
         "add_smart_view",
         &json!({"name":"Composition","filters":composition_filters}),
@@ -140,6 +142,14 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"related_ids":[]}),
         json!({"pinned":"yes"}),
         json!({"tag":null}),
+        json!({"tags":null}),
+        json!({"tags":"test"}),
+        json!({"tags":["test",1]}),
+        json!({"tags":["test",""]}),
+        json!({"tags":[" \t "]}),
+        json!({"tag":"test","tags":[]}),
+        json!({"tag":"test","tags":["other"]}),
+        json!({"tag":"test","tags":["test","other"]}),
         json!({"query":"\0"}),
         json!({"query":"x".repeat(4097)}),
         json!({"query":"original text","text_criteria":["original","other"]}),
@@ -173,6 +183,32 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         .call("delete_smart_view", &json!({"id":"missing"}))
         .is_err());
     assert_eq!(store.call("smart_views", &json!({}))?, json!([view]));
+    Ok(())
+}
+
+#[test]
+fn smart_view_tags_match_all_by_default() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    for tags in [
+        json!(["test", "reference"]),
+        json!(["test"]),
+        json!(["reference"]),
+    ] {
+        store.call("save", &json!({"title":"Example","tags":tags}))?;
+    }
+    for (filters, expected) in [
+        (json!({"tags":["test","reference"]}), 1),
+        (json!({"tag":"test","tags":["test"]}), 2),
+        (json!({"tags":[]}), 3),
+    ] {
+        let view = store.call(
+            "add_smart_view",
+            &json!({"name":"Tagged","filters":filters}),
+        )?;
+        assert_eq!(view["filters"], filters);
+        assert_eq!(store.call("count", &view["filters"])?, expected);
+    }
     Ok(())
 }
 

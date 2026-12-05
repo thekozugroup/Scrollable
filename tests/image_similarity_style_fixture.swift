@@ -126,9 +126,9 @@ struct ImageSimilarityStyleFixture {
         }!.capture
         _ = try await VaultRPC.call("update", ["id": tagged.id, "tags": ["Fixture style"],
                                              "favorite": true], vault: vault)
-        library.tag = "Fixture style"
+        library.activeTags = ["Fixture style"]
         try await waitForRanks(library, expected: [tagged.id])
-        library.tag = nil
+        library.activeTags = []
         library.scope = "favorites"
         try await waitForRanks(library, expected: [tagged.id])
         library.scope = "all"
