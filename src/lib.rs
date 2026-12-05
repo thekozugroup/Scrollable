@@ -1173,10 +1173,15 @@ impl Store {
         } else {
             None
         };
+        let ordered_ids = if args.get("include_ordered_ids") == Some(&Value::Bool(true)) {
+            Some(self.list_ids(args)?)
+        } else {
+            None
+        };
         let page = serde_json::json!({"items":items, "total":total,
         "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
         "counts":self.call("scope_counts", &empty)?, "smart_views":self.smart_views()?,
-            "search_kinds":kinds, "search_counts":search_counts,
+            "search_kinds":kinds, "search_counts":search_counts, "ordered_ids":ordered_ids,
         });
         tx.commit()?;
         Ok(page)
@@ -1308,14 +1313,21 @@ impl Store {
     }
 
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
-        let (filter, mut values) = self.capture_filter(args)?;
+        let (mut filter, mut values) = self.capture_filter(args)?;
         let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
         ensure!(
             limit <= MAX_PAGE_SIZE,
             "limit must be at most {MAX_PAGE_SIZE}"
         );
         let offset = page_number(args, "offset", 0)?;
-        let order = self.capture_order(args, &mut values)?;
+        let order = if let Some(ids) = library_capture_ids(args, "page_ids")? {
+            filter.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
+            values.push(ids.clone().into());
+            values.push(ids.into());
+            "(SELECT key FROM json_each(?) WHERE value=c.id)".into()
+        } else {
+            self.capture_order(args, &mut values)?
+        };
         values.push(limit.into());
         values.push(offset.into());
 

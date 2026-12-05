@@ -6,6 +6,8 @@ In the Scrollable Preview 5 candidate, the Find button focused the Find in PDF f
 
 A separate fixture links the production controls to a PDFKit PDFView. It checked an 80-match search, next and previous, cancellation, document replacement, page bounds and selection recovery from the Rust store.
 
+Preview 128 adds **Copy Quote** to saved annotations. In a foreground 80-page PDF, the control copied the exact saved string `Page 71: synthetic anchor passage` while the page field remained at 1. Clicking the quote still provides the separate navigation action. The comparison uses the retained Build 144 copy observation above.
+
 ## Repeat the fixture
 
 Set `SCRATCH` to a new disposable directory outside the checkout, `CACHE` to a local Swift module cache, and `HELPER` to the candidate's built `scrollable` helper. From the repository root:

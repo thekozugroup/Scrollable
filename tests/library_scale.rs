@@ -4,6 +4,37 @@ use serde_json::json;
 use tempfile::tempdir;
 
 #[test]
+fn opened_sort_page_keeps_its_order_as_reader_history_changes() -> anyhow::Result<()> {
+    let root = tempdir()?;
+    let store = Store::open(root.path())?;
+    let mut ids = Vec::new();
+    for title in ["First", "Second", "Third", "Fourth"] {
+        let capture = store.call("save", &json!({"title":title,"kind":"note"}))?;
+        ids.push(capture["id"].clone());
+    }
+    for sort in ["opened", "opened_asc"] {
+        let page = store.call(
+            "library_page",
+            &json!({"limit":2,"sort":sort,"include_ordered_ids":true}),
+        )?;
+        let order = page["ordered_ids"].as_array().unwrap();
+        assert_eq!(order.len(), 4);
+        assert_eq!(page["items"][1]["id"], order[1]);
+        store.call("record_open", &json!({"id":order[0]}))?;
+        store.call("record_open", &json!({"id":order[1]}))?;
+        let next = store.call("list", &json!({"sort":sort,"page_ids":order[2..]}))?;
+        assert_eq!(next[0]["id"], order[2]);
+        assert_eq!(next[1]["id"], order[3]);
+    }
+    store.call("update", &json!({"id":ids[1],"trashed":true}))?;
+    let next = store.call("list", &json!({"page_ids":[ids[2],ids[1],ids[0]]}))?;
+    assert_eq!(next.as_array().unwrap().len(), 2);
+    assert_eq!(next[0]["id"], ids[2]);
+    assert_eq!(next[1]["id"], ids[0]);
+    Ok(())
+}
+
+#[test]
 fn overview_file_size_uses_the_full_filtered_view() -> anyhow::Result<()> {
     let root = tempdir()?;
     let store = Store::open(root.path())?;

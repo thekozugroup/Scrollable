@@ -124,6 +124,7 @@ struct LibraryView: View {
     @State private var createPicker = false
     @State private var editor: CaptureDraft?
     @State private var reader: Capture?
+    @State private var readerPageRequest: UUID?
     @State private var nameAction: NameAction?
     @State private var spaceName = ""
     @State private var spaceColor = ""
@@ -331,16 +332,21 @@ struct LibraryView: View {
                 }
                 .id(draft.id)
             } else if let reader {
+                let captures = readerCaptures
                 VStack(spacing: 0) {
                     HStack {
                         Button("Back to Library", systemImage: "chevron.left") { closeReader() }
                             .keyboardShortcut(.cancelAction)
                         Spacer()
+                        if readerPageRequest != nil {
+                            ProgressView().controlSize(.small).accessibilityLabel("Loading next capture")
+                        }
                     }
                     .padding(.horizontal, 14).frame(height: 52)
                     Divider()
-                    CaptureReader(item: reader, onNavigate: stepReader, navigationItems: readerCaptures,
-                                  mainPane: true)
+                    CaptureReader(item: reader, onNavigate: stepReader, navigationItems: captures,
+                                  mainPane: true, nextPage: canLoadReaderPage(reader.id, in: captures)
+                                      ? { loadReaderPage(after: reader.id) } : nil)
                 }
                 .background(librarySurface)
             } else {
@@ -1200,12 +1206,38 @@ struct LibraryView: View {
 
     private func stepReader(_ id: Capture.ID) {
         guard let capture = readerCaptures.first(where: { $0.id == id }) else { return }
+        readerPageRequest = nil
         if openStack?.members.contains(id) != true { selectOnly(id) }
         reader = capture
     }
 
+    private func canLoadReaderPage(_ id: Capture.ID, in captures: [Capture]) -> Bool {
+        readerPageRequest == nil && model.hasMore && !model.loading
+            && openStack?.members.contains(id) != true && captures.last?.id == id
+    }
+
+    private func loadReaderPage(after id: Capture.ID) {
+        guard canLoadReaderPage(id, in: readerCaptures) else { return }
+        let request = UUID()
+        let generation = model.generation
+        readerPageRequest = request
+        Task {
+            defer { if readerPageRequest == request { readerPageRequest = nil } }
+            while readerPageRequest == request && model.generation == generation && reader?.id == id {
+                let captures = readerCaptures
+                if let next = ReaderNeighbors(id: id, in: captures).next {
+                    stepReader(next)
+                    return
+                }
+                guard captures.last?.id == id, openStack?.members.contains(id) != true,
+                      await model.loadMore() else { return }
+            }
+        }
+    }
+
     private func closeReader() {
         guard reader != nil else { return }
+        readerPageRequest = nil
         reader = nil
         resultsFocused = true
         if [.opened, .oldestOpened].contains(model.sort) { model.refresh() }
@@ -2020,7 +2052,7 @@ struct LibraryView: View {
                             if model.loading {
                                 ProgressView().controlSize(.small).accessibilityLabel("Loading Captures")
                             } else if model.hasMore {
-                                Button("Load More", action: model.loadMore)
+                                Button("Load More") { Task { await model.loadMore() } }
                             }
                         }
                         .padding(.horizontal, mode == .grid ? LibraryWallGeometry.gridInset : 14)

@@ -180,6 +180,14 @@ struct AnnotatedReader<Surface: View>: View {
                             }
                         }
                         Spacer()
+                        if let quote = annotation.quote, !quote.isEmpty {
+                            Button("Copy Quote", systemImage: "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(quote, forType: .string)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                        }
                         Button(role: .destructive) { remove(annotation) } label: {
                             Image(systemName: "trash").accessibilityLabel("Delete annotation")
                         }

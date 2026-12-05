@@ -357,6 +357,7 @@ final class LibraryModel: ObservableObject {
     private let pageSize = 60
     private var reload: Task<Void, Never>?
     private var nextOffset = 0
+    private var orderedPageIDs: [Capture.ID]?
     private var pageDateRange = CaptureDateRange()
     private(set) var generation = 0
     @Published private(set) var captureDateRevision = 0
@@ -436,15 +437,15 @@ final class LibraryModel: ObservableObject {
         reload = Task {
             if delay { try? await Task.sleep(nanoseconds: 140_000_000) }
             guard !Task.isCancelled else { return }
-            await fetchPage(number: number, append: false)
+            _ = await fetchPage(number: number, append: false)
         }
     }
 
-    func loadMore() {
-        guard !loading, hasMore else { return }
+    @discardableResult
+    func loadMore() async -> Bool {
+        guard !loading, hasMore, !Task.isCancelled else { return false }
         loading = true
-        let number = generation
-        Task { await fetchPage(number: number, append: true) }
+        return await fetchPage(number: generation, append: true)
     }
 
     var captureFilter: [String: String] {
@@ -500,15 +501,18 @@ final class LibraryModel: ObservableObject {
         return try JSONDecoder().decode(Int64.self, from: await VaultRPC.call("library_file_bytes", args, vault: vault))
     }
 
-    private func fetchPage(number: Int, append: Bool) async {
+    private func fetchPage(number: Int, append: Bool) async -> Bool {
         let target = vault
+        defer { if generation == number { loading = false } }
         var args = captureArguments
+        let pageIDs = append ? orderedPageIDs.map { Array($0.dropFirst(nextOffset).prefix(pageSize)) } : nil
         if append {
             args["created_since"] = pageDateRange.start
             args["created_before"] = pageDateRange.end
+            args["page_ids"] = pageIDs
         }
         args["limit"] = pageSize
-        args["offset"] = append ? nextOffset : 0
+        args["offset"] = append && pageIDs == nil ? nextOffset : 0
         do {
             let decoder = JSONDecoder()
             if !append, let relatedCaptureFilter {
@@ -520,16 +524,16 @@ final class LibraryModel: ObservableObject {
                             threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
                             imagePreference: args["preference"] as? String).items.map(\.id)
                     } catch is CancellationError {
-                        return
+                        return false
                     } catch {
-                        guard generation == number, !Task.isCancelled, vault == target else { return }
+                        guard generation == number, !Task.isCancelled, vault == target else { return false }
                         self.error = "Could not compare related captures. \(error.localizedDescription)"
                         matches = []
                     }
                 } else {
                     matches = []
                 }
-                guard generation == number, !Task.isCancelled, vault == target else { return }
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
                 relatedAnchorTitle = item.map { $0.title.isEmpty ? "Untitled" : $0.title }
                 rankedRelatedIDs = matches
                 args["related_ids"] = matches
@@ -538,25 +542,28 @@ final class LibraryModel: ObservableObject {
                 var search = args
                 search["meaning_threshold"] = meaningThreshold
                 let ranked = try? await VaultRPC.call("library_meaning_ids", search, vault: target)
-                guard generation == number, !Task.isCancelled, vault == target else { return }
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
                 let ids = ranked.flatMap { try? decoder.decode([String].self, from: $0) } ?? []
                 args["search_ranked_ids"] = ids
                 if resultSource != .words { args["meaning_ids"] = ids }
             }
             if append {
                 let page = try decoder.decode([Capture].self, from: await VaultRPC.call("list", args, vault: target))
-                guard generation == number else { return }
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
                 let known = Set(items.map(\.id))
                 items.append(contentsOf: page.filter { !known.contains($0.id) })
-                nextOffset += page.count
-                hasMore = page.count == pageSize
+                nextOffset += pageIDs?.count ?? page.count
+                hasMore = nextOffset < totalCount && (pageIDs != nil || page.count == pageSize)
             } else {
                 args["include_search_kinds"] = showsSearchKinds || isSearching
+                // Opening a capture writes its history and can move it across an offset boundary.
+                args["include_ordered_ids"] = [.opened, .oldestOpened].contains(sort)
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
-                guard generation == number else { return }
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
                 meaningIDs = args["search_ranked_ids"] as? [String] ?? []
                 pageDateRange = CaptureDateRange(start: args["created_since"] as? Int, end: args["created_before"] as? Int)
                 items = page.items
+                orderedPageIDs = page.ordered_ids
                 nextOffset = items.count
                 hasMore = nextOffset < page.total
                 totalCount = page.total
@@ -571,10 +578,11 @@ final class LibraryModel: ObservableObject {
                 overviewRevision += 1
             }
         } catch {
-            guard generation == number else { return }
+            guard generation == number, !Task.isCancelled, vault == target else { return false }
             self.error = error.localizedDescription
+            return false
         }
-        if generation == number { loading = false }
+        return true
     }
 
     private func relatedCapture(_ id: String, vault: URL) async throws -> Capture? {
@@ -874,6 +882,7 @@ final class LibraryModel: ObservableObject {
 
     private struct LibraryPage: Decodable {
         let items: [Capture]
+        let ordered_ids: [Capture.ID]?
         let spaces: [SpaceAppearance]
         let smart_views: [SmartSpace]?
         let search_kinds: [String]?

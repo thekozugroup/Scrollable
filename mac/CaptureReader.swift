@@ -14,6 +14,7 @@ struct CaptureReader: View {
     var navigationItems: [Capture]? = nil
     var peeking = false
     var mainPane = false
+    var nextPage: (() -> Void)? = nil
 
     @State private var selectedID: Capture.ID?
 
@@ -21,9 +22,9 @@ struct CaptureReader: View {
         let items = navigationItems ?? model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
         let neighbors = ReaderNeighbors(id: current.id, in: items)
-        let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } },
+        let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } } ?? nextPage,
                                       previous: neighbors.previous.map { id in { navigate(id) } })
-        CaptureReaderContent(item: current, neighbors: neighbors, peeking: peeking, navigate: navigate)
+        CaptureReaderContent(item: current, actions: actions, peeking: peeking)
             .id(ReaderIdentity(item: current.id, vault: model.vault))
             .task(id: ReaderIdentity(item: current.id, vault: model.vault)) {
                 guard recordsOpen, !Task.isCancelled else { return }
@@ -110,9 +111,8 @@ struct ReaderNeighbors {
 private struct CaptureReaderContent: View {
     @EnvironmentObject private var model: LibraryModel
     let item: Capture
-    let neighbors: ReaderNeighbors
+    let actions: ReaderGoActions
     let peeking: Bool
-    let navigate: (Capture.ID) -> Void
     @State private var copied = false
     @State private var copiedColor = false
 
@@ -123,15 +123,11 @@ private struct CaptureReaderContent: View {
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)
                 Spacer()
-                if neighbors.previous != nil || neighbors.next != nil {
-                    Button("Previous Capture", systemImage: "chevron.left") {
-                        if let previous = neighbors.previous { navigate(previous) }
-                    }
-                    .disabled(neighbors.previous == nil)
-                    Button("Next Capture", systemImage: "chevron.right") {
-                        if let next = neighbors.next { navigate(next) }
-                    }
-                    .disabled(neighbors.next == nil)
+                if actions.previous != nil || actions.next != nil {
+                    Button("Previous Capture", systemImage: "chevron.left") { actions.previous?() }
+                        .disabled(actions.previous == nil)
+                    Button("Next Capture", systemImage: "chevron.right") { actions.next?() }
+                        .disabled(actions.next == nil)
                 }
             }
             .labelStyle(.iconOnly)
