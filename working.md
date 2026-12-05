@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 139 | Next verification |
+| Area | Preview 140 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1625,3 +1625,11 @@ The independently downloaded 14,492,323-byte archive matched SHA-256 `cf228b4979
 Schema 29 stores deletion records and retries cleanup of managed files. A batch with an active capture rolls back. A failed unlink recovered on reopen. CSV import with preserved IDs skips retired captures. Local replicas apply deletion records before replay, including an offline restore and a fresh peer. Fifty-seven targeted Rust tests passed, along with strict Clippy, native type-check, packaged MCP and local replica smoke. Upgrade all peers before permanent deletion. Existing backups and published history can retain older copies. Automatic 30-day expiry and shared-history reclamation remain open. The fixed one-Mac sample remains 39/48 (81%).
 
 The independently downloaded 14,558,598-byte archive matched SHA-256 `2021ed4037c97da1dae2bfebf5dfdd92dd521359b53561b972bcba06a2763554`. Seven universal executables passed verification. The 49,528 KiB canonical bundle registered all three extensions. CleanOS verified removal of the build, temporary app and vaults, scripts, and archive copies.
+
+## Preview 140 Trash retention
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.140). Commit `80a6426` adds a 30-day Trash deadline and per-card countdown. Build 144 showed **30 days left**. The independently downloaded preview showed **30 days left** and **1 day left** for two disposable captures. Library refresh removed a third expired capture, recorded the deletion and preserved the active control. [Trash QA](docs/qa/library-organization.md#trash-retention-in-preview-140)
+
+Schema 30 gives existing Trash a full window from migration because the prior schema does not establish the current trash transition time. New Resurf vault imports use the source deletion time. Upgraded replica peers share deadlines, including one that differs from the local default. The regression run covered cutoff, restore and re-trash, migration, and replica replay. Fifty-nine targeted Rust cases passed, as did strict Clippy, packaged MCP and local replica checks. Upgrade peers before exchanging new trashed revisions. Shared-history reclamation remains open. The fixed one-Mac sample stays at 39/48 (81%).
+
+The independently downloaded 14,575,844-byte archive matched SHA-256 `431a555e0e21e969f87590e3b585c27d4dcf2d5eef0163f88ae9e9e584e26103`. Seven universal executables passed strict verification. The 49,672 KiB canonical bundle registered all three extensions. CleanOS verified removal of the temporary builds, test vaults, scripts, archive copies, and superseded local app.
