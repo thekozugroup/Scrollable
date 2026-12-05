@@ -22,6 +22,7 @@ struct ImportedSpace {
     name: String,
     color: Option<String>,
     icon: Option<String>,
+    ordinary_active: bool,
 }
 
 struct Record {
@@ -115,6 +116,8 @@ impl Store {
         let preview = op == "resurf_preview";
         let (mut valid, mut imported, mut skipped, mut invalid) = (0, 0, 0, 0);
         let mut problems = Vec::new();
+        let (new_spaces, skipped_spaces, invalid_spaces) =
+            self.transfer_resurf_spaces(vault_id, &spaces, preview, &mut problems)?;
         for (id, paths) in candidates {
             let result = (|| -> Result<Option<bool>> {
                 ensure!(paths.len() == 1, "duplicate capture identity in source");
@@ -165,10 +168,55 @@ impl Store {
             }
         }
         Ok(if preview {
-            serde_json::json!({"valid":valid,"skipped":skipped,"invalid":invalid,"problems":problems})
+            json!({"valid":valid,"skipped":skipped,"invalid":invalid,"problems":problems,
+                "spaces":{"valid":new_spaces,"skipped":skipped_spaces,"invalid":invalid_spaces}})
         } else {
-            serde_json::json!({"imported":imported,"skipped":skipped,"invalid":invalid,"problems":problems})
+            json!({"imported":imported,"skipped":skipped,"invalid":invalid,"problems":problems,
+                "spaces":{"imported":new_spaces,"skipped":skipped_spaces,"invalid":invalid_spaces}})
         })
+    }
+
+    fn transfer_resurf_spaces(
+        &self,
+        vault: &str,
+        spaces: &BTreeMap<String, ImportedSpace>,
+        preview: bool,
+        problems: &mut Vec<String>,
+    ) -> Result<(usize, usize, usize)> {
+        let behavior = if preview {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        };
+        let tx = Transaction::new_unchecked(&self.db, behavior)?;
+        let (mut new, mut skipped, mut invalid) = (0, 0, 0);
+        {
+            let mut known = tx.prepare(
+                "SELECT EXISTS(SELECT 1 FROM spaces WHERE sync_id = ?1)
+                    OR EXISTS(SELECT 1 FROM space_replica_properties
+                              WHERE id = ?1 AND field = 'deleted' AND value = '1')",
+            )?;
+            for (source_id, space) in spaces.iter().filter(|(_, space)| space.ordinary_active) {
+                let id = source_space_id(vault, source_id);
+                if known.query_row([&id], |row| row.get::<_, bool>(0))? {
+                    skipped += 1;
+                    continue;
+                }
+                match super::transfer::restore_space_identity(
+                    &tx, &id, &space.name, space.color.as_deref(), space.icon.as_deref(), true, !preview,
+                ) {
+                    Ok(_) => new += 1,
+                    Err(error) => {
+                        invalid += 1;
+                        if problems.len() < 10 {
+                            problems.push(format!("{source_id}: {error:#}"));
+                        }
+                    }
+                }
+            }
+        }
+        tx.commit()?;
+        Ok((new, skipped, invalid))
     }
 
     pub(super) fn imported_find_sample_ids(&self, args: &Fields) -> Result<Vec<String>> {
@@ -1094,6 +1142,7 @@ fn load_spaces(shared: &Path) -> Result<BTreeMap<String, ImportedSpace>> {
             name: name.to_owned(),
             color: appearance("color")?,
             icon: appearance("icon")?,
+            ordinary_active: item["deletedAt"].is_null() && item["smartQuery"].is_null(),
         };
         ensure!(
             out.insert(id.to_owned(), space).is_none(),

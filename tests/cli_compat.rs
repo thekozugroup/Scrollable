@@ -371,7 +371,8 @@ fn queryless_find_alternatives_preserve_resurf_folder_order_for_a_complete_impor
         store
             .call("resurf_import", &json!({"path":source}))
             .unwrap(),
-        json!({"imported":rows.len(),"skipped":0,"invalid":0,"problems":[]})
+        json!({"imported":rows.len(),"skipped":0,"invalid":0,"problems":[],
+               "spaces":{"imported":0,"skipped":0,"invalid":0}})
     );
 
     let check_find = |query: Option<&str>, explicit_sort: bool, expected: &[String]| {

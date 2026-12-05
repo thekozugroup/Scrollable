@@ -31,3 +31,7 @@ The probes found no syntax or enum validation for those values. They do not esta
 `System/shared/spaces.json` in the build-144 mixed backup is an array. The two synthetic UI-created Spaces, **QA Layout** and **QA Type**, have `icon: "folder"`, no `color` key, and `needsUpload: true`. Their `sortOrder` values are 10 and 20. The same `needsUpload` field appeared on CLI-created registry records but was omitted by CLI list and create responses. No UI-created custom color or icon was present in this backup.
 
 The Amber capture's `capture.json` references those records by ID in `organization.spaceIds` and designates **QA Layout** via `organization.primarySpaceId`. Display names and appearance belong to the shared Space registry. [Mixed backup evidence](mixed-backup.md)
+
+## Empty Space import in Preview 147
+
+Build 144's public helper created two ordinary Spaces in a disposable copy of the empty backup. Its capture list returned zero records and its Space list returned both names, two icon values and one color. Preview 146 imported zero Spaces from that folder. The Preview 147 preview reported two new Spaces and zero captures with no destination change. Import reported two Spaces and zero captures, and the Space name, color and icon projections matched both records. A retry skipped both and source hashes stayed identical. The integration test also verifies that a retry preserves a local rename and deletion, Smart and deleted registry entries are not created as empty ordinary Spaces, and the remaining empty Space arrives at a local replica.

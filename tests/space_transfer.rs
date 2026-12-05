@@ -5,6 +5,55 @@ use sha2::{Digest, Sha256};
 use std::fs;
 
 #[test]
+fn native_transfer_restores_a_registry_without_captures() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir(source.join("Library"))?;
+    fs::write(
+        shared.join("vault.json"),
+        serde_json::to_vec(&json!({"schemaVersion":1,"vaultId":"vault_Empty","app":{"minimumSupportedVersion":"2.0.0"}}))?,
+    )?;
+    let registry = serde_json::to_vec(&json!([
+        {"id":"space_A","name":"Type","icon":"textformat","color":"#6644BB"},
+        {"id":"space_B","name":"Motion","icon":"film"},
+        {"id":"space_C","name":"Retired","deletedAt":"2026-12-03T20:50:37Z"},
+        {"id":"space_D","name":"Smart","smartQuery":{"tags":["type"]}}
+    ]))?;
+    fs::write(shared.join("spaces.json"), &registry)?;
+    let store = Store::open(&scratch.path().join("destination"))?;
+    let args = json!({"path":source});
+    let preview = store.call("resurf_preview", &args)?;
+    assert_eq!(preview["valid"], 0);
+    assert_eq!(preview["spaces"], json!({"valid":2,"skipped":0,"invalid":0}));
+    assert_eq!(store.call("space_details", &json!({}))?, json!([]));
+    let result = store.call("resurf_import", &args)?;
+    assert_eq!(result["imported"], 0);
+    assert_eq!(result["spaces"], json!({"imported":2,"skipped":0,"invalid":0}));
+    let details = store.call("space_details", &json!({}))?;
+    assert_eq!(details[0]["name"], "Motion");
+    assert_eq!(details[0]["icon"], "film");
+    assert_eq!(details[1]["name"], "Type");
+    assert_eq!(details[1]["color"], "#6644BB");
+    assert_eq!(details[1]["icon"], "textformat");
+    store.call("delete_space", &json!({"name":details[0]["id"]}))?;
+    store.call("rename_space", &json!({"name":details[1]["id"],"new_name":"Local Type"}))?;
+    assert_eq!(store.call("resurf_preview", &args)?["spaces"], json!({"valid":0,"skipped":2,"invalid":0}));
+    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":0,"skipped":2,"invalid":0}));
+    assert_eq!(store.call("spaces", &json!({}))?, json!(["Local Type"]));
+    let exchange = scratch.path().join("exchange");
+    fs::create_dir(&exchange)?;
+    store.call("sync", &json!({"path":exchange}))?;
+    let peer = Store::open(&scratch.path().join("peer"))?;
+    peer.call("sync", &json!({"path":exchange}))?;
+    assert_eq!(peer.call("space_details", &json!({}))?, store.call("space_details", &json!({}))?);
+    assert_eq!(fs::read(shared.join("spaces.json"))?, registry);
+    Ok(())
+}
+
+
+#[test]
 fn csv_and_backup_preserve_ordered_duplicate_space_labels() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let source_path = scratch.path().join("source");

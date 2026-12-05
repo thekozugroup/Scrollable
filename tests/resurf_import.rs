@@ -654,13 +654,15 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     let preview = store.call("resurf_preview", &args)?;
     assert_eq!(
         preview,
-        json!({"valid":9,"skipped":0,"invalid":0,"problems":[]})
+        json!({"valid":9,"skipped":0,"invalid":0,"problems":[],
+               "spaces":{"valid":2,"skipped":0,"invalid":0}})
     );
     assert_eq!(store.call("count", &json!({}))?, 0);
     assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
     assert_eq!(
         store.call("resurf_import", &args)?,
-        json!({"imported":9,"skipped":0,"invalid":0,"problems":[]})
+        json!({"imported":9,"skipped":0,"invalid":0,"problems":[],
+               "spaces":{"imported":2,"skipped":0,"invalid":0}})
     );
     assert_eq!(store.call("count", &json!({}))?, 3);
     assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 6);

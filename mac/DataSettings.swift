@@ -3,19 +3,31 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private struct CSVPreview: Decodable {
+    struct Spaces: Decodable {
+        let valid: Int
+        let skipped: Int
+        let invalid: Int
+    }
     let valid: Int
     let valid_rows: Int?
     let invalid: Int
     let skipped: Int
     let problems: [String]
     let hosted_assets: [HostedCSVAsset]?
+    let spaces: Spaces?
 }
 
 private struct CSVImportResult: Decodable {
+    struct Spaces: Decodable {
+        let imported: Int
+        let skipped: Int
+        let invalid: Int
+    }
     let imported: Int
     let skipped: Int
     let invalid: Int
     let problems: [String]?
+    let spaces: Spaces?
 }
 
 private struct CSVExportResult: Decodable {
@@ -96,27 +108,31 @@ struct DataSettings: View {
                 }
             }
             Section("Resurf 2.x vault") {
-                Text("Choose an unzipped Resurf vault folder. Scrollable previews supported captures and copies them into this library.")
+                Text("Choose an unzipped Resurf vault folder to preview the captures and Spaces to import.")
                 Button("Choose Resurf Vault…") { chooseResurf() }
                     .disabled(status.working)
                 if status.isResurf, let preview = status.preview {
-                    Text("\(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                    Text("Captures: \(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                    if let spaces = preview.spaces {
+                        Text("Spaces: \(spaces.valid) new · \(spaces.invalid) invalid · \(spaces.skipped) skipped")
+                    }
                     ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
                         Text(problem).textSelection(.enabled)
                     }
-                    Button("Import Valid Captures…") { confirmingResurf = true }
-                        .disabled(status.working || preview.valid == 0 || status.previewVault != model.vault)
+                    Button("Import Resurf Vault…") { confirmingResurf = true }
+                        .disabled(status.working || (preview.valid == 0 && (preview.spaces?.valid ?? 0) == 0)
+                                  || status.previewVault != model.vault)
                 }
             }
             if status.working { ProgressView().controlSize(.small) }
             if let message = status.message { Text(message).textSelection(.enabled) }
         }
         .padding()
-        .confirmationDialog("Import Resurf Captures?", isPresented: $confirmingResurf) {
-            Button("Import Valid Captures") { importTransfer() }
+        .confirmationDialog("Import Resurf Vault?", isPresented: $confirmingResurf) {
+            Button("Import") { importTransfer() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Copy \(status.preview?.valid ?? 0) supported captures into this Scrollable library. The original vault stays read-only.")
+            Text("Copy \(status.preview?.valid ?? 0) captures and create \(status.preview?.spaces?.valid ?? 0) Spaces. The original vault stays read-only.")
         }
         .onChange(of: model.vault) { _, _ in
             status.preview = nil
@@ -198,8 +214,11 @@ struct DataSettings: View {
                 status.preview = nil
                 status.source = nil
                 status.previewVault = nil
-                status.message = (["Imported \(result.imported); skipped \(result.skipped); invalid \(result.invalid)."] +
-                    (result.problems ?? [])).joined(separator: "\n")
+                var messages = ["Imported \(result.imported) captures. Skipped \(result.skipped). Invalid \(result.invalid)."]
+                if let spaces = result.spaces {
+                    messages.append("Imported \(spaces.imported) Spaces. Skipped \(spaces.skipped). Invalid \(spaces.invalid).")
+                }
+                status.message = (messages + (result.problems ?? [])).joined(separator: "\n")
                 if model.vault == vault { model.refresh() }
             } catch {
                 status.message = "Import failed: \(error.localizedDescription). Preview the source again before retrying."
