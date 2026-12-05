@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 205 | Next verification |
+| Area | Preview 206 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2116,3 +2116,9 @@ Source commit `0864af7` is the release tag target. The independently downloaded 
 The Library Gap range matches Build 144 at 8–48 points. Native Accessibility reported the same bounds in Grid, Masonry, Justified and Appearance, with no slider in List. The normal value stayed at 32 points and a persisted 4-point value displayed at 8. The wall geometry fixture passed. Build 144 Accessibility increments Gap by four points. Scrollable still increments by two points. The fixed sample remains 39/47 (83%). [Gap comparison](docs/qa/visual-comparison.md#display-gap-range-in-preview-205)
 
 Source commit `b4a2868` is the release tag target. The independently downloaded 16,143,072-byte archive matched SHA-256 `6721ceb6d6511715c3878b8e2cf6efdb47df01b47a0962ab155fb4c505546012`. Strict signatures, seven universal executables, packaged agent tests and local replica tests passed. The canonical app occupies 57,500 KiB and registers all three extensions. CleanOS verified removal of temporary apps, builds, caches, scripts, vaults, archives and the superseded bundle. Available disk space increased by 914,180 KiB between cleanup checks. Private QA retains the control measurements. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.205)
+
+## Preview 206 Display pointer and Accessibility input
+
+At the same pointer location, Build 144 and the packaged candidate returned Size 145.12% and Gap 29 points. Accessibility moved Size from 100% to 116% and Gap from 32 to 36 points. The paired Gap checks also covered 29 to 33, clamping 47 to 48 and retaining 8 on decrement. Hardware-key parity and a paired check of the separate Appearance sliders remain open. The fixed sample remains 39/47 (83%). [Display input comparison](docs/qa/visual-comparison.md#display-pointer-and-accessibility-input-in-preview-206)
+
+Source commit `e885b31` is the release tag target. The independently downloaded 16,143,370-byte archive matched SHA-256 `5a5fd7e4a4fc11cae66cbc60e7f55313e20030517a9345a3e88cfd27e00d7bad`. All seven universal executables passed strict signature verification. Packaged agent tests and local replica tests passed. The canonical app occupies 57,500 KiB and registers all three extensions. CleanOS removed the builds, apps, caches, scripts, vaults, archives and superseded bundle. Available disk space increased by 897,052 KiB between cleanup checks. Private QA retains the input measurements. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.206)
