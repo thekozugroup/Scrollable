@@ -1267,8 +1267,9 @@ fn versioned_mcp_submit_shares_receipts_and_preserves_scope() {
         let response: Value = serde_json::from_slice(&output.stdout).unwrap();
         response["result"].clone()
     };
-    let note = json!({"id":"note","content":{"kind":"text","text":"# First line\nSecond line."},
-        "metadata":{"description":"  Saved description  ","sourceURL":url},
+    let markdown = "# **First line**\nSecond line.  \n";
+    let note = json!({"id":"note","content":{"kind":"text","text":markdown},
+        "metadata":{"title":"  ","description":"  Saved description  ","sourceURL":url},
         "organization":{"tags":["Reference"],"spaceIDs":[space]}});
     let link = json!({"id":"link","content":{"kind":"link","url":url},
         "organization":{"tags":["New tag"],"spaceIDs":[space]}});
@@ -1285,6 +1286,7 @@ fn versioned_mcp_submit_shares_receipts_and_preserves_scope() {
         .call("read", &json!({"id":receipt["items"][0]["captureID"]}))
         .unwrap();
     assert_eq!(saved["title"], "First line");
+    assert_eq!(saved["body"], markdown);
     assert_eq!(saved["description"], "Saved description");
     assert_eq!(saved["url"], url);
     assert_eq!(saved["tags"], json!(["Reference"]));
@@ -1338,6 +1340,7 @@ fn versioned_mcp_submit_shares_receipts_and_preserves_scope() {
     assert_eq!(cli.status.code(), Some(6));
     let replay_cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
     assert_eq!(replay_cli["data"]["items"], receipt["items"]);
+    assert_eq!(store.call("read", &json!({"id":saved["id"]})).unwrap(), saved);
 
     for invalid in [
         json!({"schemaVersion":1,"items":[note]}),

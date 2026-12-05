@@ -4,7 +4,6 @@ use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
-use unicode_segmentation::UnicodeSegmentation;
 
 impl Store {
     pub(super) fn submit_once(&self, args: &Map<String, Value>) -> Result<Value> {
@@ -263,19 +262,8 @@ impl Store {
             let mut digest = None;
             let fields = match item.content {
                 LocalContent::Text { text } if !text.trim().is_empty() => {
-                    let fallback = text.trim().lines().next().unwrap_or_default();
-                    let fallback = fallback.trim().trim_start_matches('#').trim();
-                    let mut characters = fallback.graphemes(true);
-                    let mut headline: String = characters.by_ref().take(80).collect();
-                    if characters.next().is_some() {
-                        headline.push('…');
-                    }
-                    let headline = if headline.is_empty() {
-                        "Untitled note"
-                    } else {
-                        &headline
-                    };
-                    Ok(json!({"kind":"note","title":title.unwrap_or(headline),"body":text}))
+                    let title = title.map_or_else(|| super::note_title::from_markdown(&text), str::to_owned);
+                    Ok(json!({"kind":"note","title":title,"body":text}))
                 }
                 LocalContent::Text { .. } => {
                     Err(("invalidInput", "There's no text to capture.", false))
