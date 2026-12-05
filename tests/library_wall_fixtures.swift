@@ -71,15 +71,34 @@ struct LibraryWallFixtures {
                 }
             }
         }
-        let row = LibraryWallGeometry.frames(width: 600, tileSize: 155, gap: 20, justified: true,
+        let row = LibraryWallGeometry.frames(width: 700, tileSize: 155, gap: 20, justified: true,
                                              aspects: [3, 1, 0.5]) { i, w in w / [3, 1, 0.5][i] }
-        precondition(row[0].minY == row[1].minY && abs(row[1].maxX - 600) < 0.001)
-        precondition(row[2].minY > row[1].maxY && row[2].width == 77.5)
-        let masonry = LibraryWallGeometry.frames(width: 340, tileSize: 155, gap: 20, justified: false,
+        precondition(row[0].minY == row[1].minY && abs(row[1].maxX - 700) < 0.001)
+        precondition(row[2].minY > row[1].maxY && row[2].width == 110)
+        let masonry = LibraryWallGeometry.frames(width: 460, tileSize: 155, gap: 20, justified: false,
                                                  aspects: [3, 0.5, 1]) { i, w in w / [3, 0.5, 1][i] }
         precondition(masonry[2].minX == masonry[0].minX && abs(masonry[2].minY - masonry[0].maxY - 20) < 0.001)
         let grid = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 32)
         precondition(grid.count == 4 && grid.width == 224)
+        let sixImages: [CGFloat] = [1.75, 2 / 3, 1.275, 1, 0.6, 2]
+        for (width, firstRow) in [(CGFloat(992), 4), (CGFloat(742), 3)] {
+            func frames(justified: Bool) -> [CGRect] {
+                LibraryWallGeometry.frames(
+                    width: width, tileSize: 155, gap: 32, justified: justified, aspects: sixImages
+                ) { index, width in width / sixImages[index] }
+            }
+            let columns = frames(justified: false)
+            let rows = frames(justified: true)
+            precondition(columns.filter { $0.minY == 0 }.count == firstRow)
+            precondition(rows.filter { $0.minY == 0 }.count == firstRow)
+            precondition(abs(rows[firstRow - 1].maxX - width) < 0.001)
+            precondition(abs(rows[0].height - (firstRow == 4 ? 190.98 : 183.66)) < 0.5)
+            precondition(abs(rows[firstRow].height - (firstRow == 4 ? 220 : 188.33)) < 0.5)
+        }
+        let panorama: [CGFloat] = [1, 1, 1, 12]
+        let panoramaRows = LibraryWallGeometry.frames(width: 600, tileSize: 155, gap: 32, justified: true,
+                                                      aspects: panorama) { index, w in w / panorama[index] }
+        precondition(panoramaRows[0].height > 100 && panoramaRows[3].minY > panoramaRows[2].maxY)
         let inset = LibraryWallGeometry.tileSpacing(32)
         let coverHeight = grid.width / LibraryWallGeometry.gridAspect
         let positions = (0..<grid.count).map { 224 + inset + CGFloat($0) * (grid.width + 32) }

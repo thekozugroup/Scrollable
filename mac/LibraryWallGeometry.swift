@@ -5,6 +5,7 @@ enum LibraryWallGeometry {
     static let gridCaptionHeight: CGFloat = 28
     static let tilePercentRange = 60.0...220.0
     static let tileGapRange = 4.0...44.0
+    private static let defaultWallSize: CGFloat = 220
 
     static func listRowHeight(compact: Bool) -> CGFloat { compact ? 44 : 76 }
 
@@ -43,7 +44,7 @@ enum LibraryWallGeometry {
         let gap = tileSpacing(gap)
         let containerWidth = containerWidth.isFinite ? min(containerWidth, 16_384) : 360
         let width = max(1, containerWidth - 2 * gap)
-        let minimum = 220 * clampedTilePercent(scale) / 100
+        let minimum = defaultWallSize * clampedTilePercent(scale) / 100
         let count = max(1, Int((width + gap) / (minimum + gap)))
         return (count, (width - CGFloat(count - 1) * gap) / CGFloat(count))
     }
@@ -54,9 +55,7 @@ enum LibraryWallGeometry {
     ) -> [CGRect] {
         guard width.isFinite, width > 0, !aspects.isEmpty else { return [] }
         let width = min(width, 16_384)
-        let minimum = Self.tileSize(for: tilePercentRange.lowerBound)
-        let maximum = Self.tileSize(for: tilePercentRange.upperBound)
-        let size = tileSize.isFinite ? min(max(tileSize, minimum), maximum) : Self.tileSize(for: 100)
+        let size = defaultWallSize * tilePercent(for: tileSize) / 100
         let gap = gap.isFinite ? min(max(gap, 0), 44) : 32
         let columns = max(1, Int((width + gap) / (size + gap)))
         let columnWidth = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)
@@ -79,15 +78,19 @@ enum LibraryWallGeometry {
         while start < ratios.count {
             var end = start
             var sum: CGFloat = 0
-            var naturalWidth: CGFloat = 0
-            repeat {
-                sum += ratios[end]
+            while end < ratios.count {
+                let available = width - CGFloat(end - start) * gap
+                if available <= 0 { break }
+                let nextSum = sum + ratios[end]
+                // Keep an unusually wide image from reducing the whole row to a strip.
+                if end > start && available / nextSum < size / 2 { break }
+                sum = nextSum
                 end += 1
-                naturalWidth = sum * size + CGFloat(end - start - 1) * gap
-            } while end < ratios.count && naturalWidth < width && CGFloat(end - start) * gap < width
+                if sum * size >= available { break }
+            }
 
             let available = width - gap * CGFloat(end - start - 1)
-            let imageHeight = naturalWidth < width ? size : available / sum
+            let imageHeight = min(size, available / sum)
             var x: CGFloat = 0
             var bottom = y
             for index in start..<end {

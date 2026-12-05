@@ -127,3 +127,16 @@ With the known reference quote visible and the Display popover open, lowering Ga
 Scrollable used 32-point Grid margins and 14-point Masonry and Justified margins regardless of the slider. Preview 168 uses the saved Gap for all three wall modes, both around the wall and between cards. The Display slider shows the current spacing in points. Grid still fits complete columns into the available width. List retains its own insets and density. Full multi-card matching remains open because the reference image Smart Space exited with a Swift assertion when opened in this session.
 
 In the downloaded Preview 168 app, changing Gap from 32 to 20 moved the first Masonry card 12 points left and up. Grid and Justified each kept the 20-point setting and the quote visible. List showed Comfortable and Compact without the gap slider. The reference and candidate windows had different dimensions, so the screenshots compare movement within each window. They leave absolute positions and multi-card geometry open.
+
+## Populated wall geometry in Preview 171
+
+Build 144 imported six synthetic PNGs into an empty regular Space through Media Capture. The regular Space opened all six without the Swift assertion seen in the image Smart Space. Newest-first order was teal, purple, yellow, blue, green, red. Both Display measurements used 100% size and a 32-point gap. The reference window was 1280 × 800 points.
+
+| Available wall width inside the margins | Build 144 Masonry | Build 144 Justified |
+| ---: | --- | --- |
+| 742 points, inspector open | Three columns about 226 points wide | Rows of three with cover heights about 184 and 188 points |
+| 992 points, inspector closed | Four columns 224 points wide | Rows of four and two with cover heights about 191 and 220 points |
+
+Preview 170 used a base of 155 points for Masonry columns and Justified rows. At the same logical widths its geometry would yield four and five Masonry columns, and Justified splits of four plus two and all six in one row. Preview 171 uses 220 points internally at the displayed 100% while retaining existing saved slider values. The Swift fixture checks both measured widths, exact row membership and cover heights within half a point. It also checks that a 12:1 panorama starts a new row when adding it would shrink the previous row below half the target height. The extreme-ratio policy is a Scrollable edge case.
+
+Scrollable keeps its own card captions, file-type presentation and window controls. Those choices affect absolute vertical placement. The paired comparison checks column widths, row grouping, cover sizes and spacing.
