@@ -6,10 +6,10 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 109 | Next verification |
+| Area | Preview 110 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
-| App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
+| App interface and native workflows | 24/28 · 86% | Isolated Build 144 Library and onboarding, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify a successful Build 144 selection link and compare remaining source fields |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
@@ -1382,3 +1382,13 @@ A Preview 108 vault upgraded from schema 27 to 28, retained its capture, and did
 The independently downloaded 14,091,357-byte ZIP matched SHA-256 `b7ae194e8cc8cd7de19a96a3b308aace328410f42102a4b94b2c6dd67aa47e29`. Seven universal executables passed strict signature verification. The canonical app occupies 47,640 KiB and registered all three extensions. CleanOS verified removal of the build, disposable vaults, profiles, caches, logs, duplicate archives, and the superseded app. Private reference evidence remains local.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The five paired file-source comparisons fall outside the fixed sample. Remaining work includes the reference onboarding shortcut and finish flow, the selection link, and independently judged visual ranking across palettes. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 110 Library selection shortcuts
+
+[Download Preview 110](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.110). Commits `045f93a`, `8814eda`, and `756d4d9` add Library selection mode and selected-capture keyboard actions. The foreground candidate used Shift–Command–S to enter selection mode, selected two synthetic notes with ordinary clicks, pinned and tagged both, added both to the same Space, scheduled both for Tomorrow, and exited selection mode with Escape. R renamed a third note. Rust readback confirmed the exact same due time on the two selections, the original text in all three notes, and no batch changes to the third. The action sequence follows the publisher's macOS shortcuts. [Library selection QA](docs/qa/library-organization.md#library-selection-keys)
+
+The installed Build 144 Trash screen showed a dedicated batch selection and Restore Selection. Restoring four existing synthetic images moved them out of Trash. The reference process then repeatedly exited with a duplicate capture key while initializing the populated view. Reopening without saved windows still exited. The restored records remain active in the reference QA vault. Full layout and live key-by-key comparisons need a usable reference session.
+
+Fifty-three targeted Rust tests, strict Clippy, and native Swift type-checking passed. The independently downloaded 14,126,138-byte ZIP matched SHA-256 `7796297c869d5295fc5596ba885e26fc690d69f0b4984c562feae812a7a20fa6`. Seven universal executables passed strict signature verification. Packaged agent and local replica smoke checks passed. The canonical app occupies 47,840 KiB and registered all three extensions. The task app exited, and CleanOS removed its build, preferences, test vault, caches, archive copies, and the superseded bundle.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The published shortcut check adds evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
