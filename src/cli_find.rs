@@ -386,9 +386,52 @@ fn markdown_excerpt(markdown: &str) -> String {
     let mut text = String::new();
     let mut in_code_block = false;
     let mut crlf_fence = false;
+    let mut quote_depth = 0;
+    let mut quote_line = None;
     for (event, range) in Parser::new(markdown).into_offset_iter() {
         let source = &markdown[range.clone()];
+        if quote_depth > 0
+            && !in_code_block
+            && matches!(
+                event,
+                Event::Text(_)
+                    | Event::Code(_)
+                    | Event::Start(Tag::Emphasis | Tag::Strong | Tag::Link { .. })
+            )
+        {
+            let start = markdown[..range.start]
+                .rfind(['\r', '\n'])
+                .map_or(0, |i| i + 1);
+            let prefix = &markdown[start..range.start];
+            if quote_line != Some(start)
+                && start > 0
+                && (markdown[..start].ends_with('\r') || markdown[..start].ends_with("\r\n"))
+                && prefix.trim_start_matches(' ').starts_with('>')
+            {
+                let mut prefix = prefix.trim_start_matches(' ');
+                if markdown[start..range.start].starts_with(' ') {
+                    text.push(' ');
+                }
+                while let Some(rest) = prefix.strip_prefix('>') {
+                    text.push('>');
+                    prefix = rest;
+                    if let Some(rest) = prefix.strip_prefix(' ') {
+                        text.push(' ');
+                        prefix = rest;
+                    }
+                }
+                quote_line = Some(start);
+            }
+        }
         let mut breaks = match event {
+            Event::Start(Tag::BlockQuote(_)) => {
+                quote_depth += 1;
+                0
+            }
+            Event::End(TagEnd::BlockQuote(_)) => {
+                quote_depth -= 1;
+                0
+            }
             Event::Start(Tag::CodeBlock(ref kind)) => {
                 in_code_block = true;
                 crlf_fence = matches!(kind, CodeBlockKind::Fenced(info) if info.is_empty())

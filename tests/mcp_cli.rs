@@ -161,6 +161,41 @@ fn word_excerpts_preserve_source_line_endings() {
     let store = scrollable::Store::open(vault.path()).unwrap();
     for (query, body, expected) in [
         (
+            "Spinel",
+            "> Spinel start\r\n> second",
+            "Spinel start\r\n> second",
+        ),
+        (
+            "Peridot",
+            "> Peridot start\r> second",
+            "Peridot start\r> second",
+        ),
+        (
+            "Tourmaline",
+            "> Tourmaline start\n> second",
+            "Tourmaline start\nsecond",
+        ),
+        (
+            "Garnet",
+            "Garnet start\r\n\r\n> Quoted\r\n> text\r\n\r\nLast",
+            "Garnet start\r\n\r\n> Quoted\r\n> text\r\n\r\nLast",
+        ),
+        (
+            "Agate",
+            "Agate start\r\r> **Bold** *slant* [site](https://example.com)\r> `literal` text\r\rLast",
+            "Agate start\r\r> Bold slant site\r> literal text\r\rLast",
+        ),
+        (
+            "Beryl",
+            "Beryl start\r\n\r\n> Quoted\r\nwithout quote marker\r\n\r\nLast",
+            "Beryl start\r\n\r\n> Quoted\r\nwithout quote marker\r\n\r\nLast",
+        ),
+        (
+            "Opal",
+            "Opal start\n\n> Quoted\n> text\n\nLast",
+            "Opal start\n\nQuoted\ntext\n\nLast",
+        ),
+        (
             "Intro",
             "Intro **paint** indigo.\r\nsecond\n\nThird\r\n \nLast",
             "Intro paint indigo.\r\nsecond\n\nThird\r\n\nLast",

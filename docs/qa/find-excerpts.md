@@ -101,3 +101,9 @@ The installed Build 144 helper searched disposable vaults containing synthetic n
 | Total per surface | 78 | 19 | 50 |
 
 The shared Rust renderer retains CR list and heading markers, nested item breaks, escaped hard breaks, and extra CR paragraph gaps in the measured cases. Uniform CRLF fences without a language label retain the observed extra line breaks. The regression fixture verifies that the original saved Markdown survives byte for byte. Preview 169 preserved every match from Preview 168 in these fixtures. Mixed fences, quoted lists, indented blocks and some inline syntax still differ. Rust Anything 5.1.1 independently replayed the 33 basic CLI Find projections. Build 144 matched 33, Preview 168 matched 11, and Preview 169 matched 28.
+
+## Quote markers in Preview 202
+
+Separate disposable Build 144 and Scrollable vaults held 27 synthetic notes covering nine Markdown structures with LF, CRLF and bare CR. Scrollable matched Build 144 on exact excerpt and `Content` field in 21 of 27 cases on each of CLI Find, CLI Search and MCP Find, up from 11 in Preview 201. All 11 previous matches held. The ten added matches cover consecutive, styled, lazy-continuation, nested and indented quote lines after CRLF and bare CR. LF quote markers still disappear. A separate check verifies that the marker on the first line of a note disappears in all three endings. The tests also read back the original Markdown byte for byte.
+
+Quoted lists, marker-only CR quote lines and a bare-CR fence account for the six remaining differences in this fixture.
