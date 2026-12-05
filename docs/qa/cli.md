@@ -28,6 +28,8 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 
 `capture create` accepts `--body TEXT` or `--stdin`, an optional title and description, source URL and application, repeatable tags, and existing Spaces. It uses the shared Rust note transaction. With the same synthetic multiline Markdown, build 144 and the Scrollable source build returned the same fallback heading, description, note type, source app and URL, tag, Inbox state, and one Space. Get returned the same Markdown bytes. Both rejected an unknown Space with `not_found` and exit 3. IDs, the raw response and default source attribution remain product-specific. The existing `file` and `note` commands retain their outputs.
 
+A later replay found differences in the fallback. Build 144 removed inline emphasis, link destinations, and inline code markers, collapsed repeated whitespace, and truncated after 80 characters plus an ellipsis. It derived no title from a leading fenced code block, empty heading, or horizontal rule. With an explicit blank title, it saved an untitled note. Scrollable's grouped command strips leading heading markers, keeps inline emphasis, and takes up to 120 characters. It rejects an explicit blank title. The legacy `note` command requires a title. These cases used synthetic stdin input and disposable vaults. Native title presentation remains a separate comparison.
+
 ### Markdown capture reads
 
 `capture get` and `get` accept `--md` or `--format md`. Note content is included by default. `--include context` adds file resources, annotations, and stored text sections. An ordered batch keeps failed items in place. Mixed results exit 6, all missing exits 3, and `--require-all` exits 3 with its diagnostic on stderr before printing any captures.
