@@ -1,7 +1,7 @@
 //! Build 144-shaped read output assembled from Scrollable's local fields.
 use super::{capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read, path::Path};
@@ -385,11 +385,20 @@ pub(super) fn browse_excerpt(capture: &Value) -> Option<String> {
 fn markdown_excerpt(markdown: &str) -> String {
     let mut text = String::new();
     let mut in_code_block = false;
+    let mut crlf_fence = false;
     for (event, range) in Parser::new(markdown).into_offset_iter() {
         let source = &markdown[range.clone()];
         let mut breaks = match event {
-            Event::Start(Tag::CodeBlock(_)) => {
+            Event::Start(Tag::CodeBlock(ref kind)) => {
                 in_code_block = true;
+                crlf_fence = matches!(kind, CodeBlockKind::Fenced(info) if info.is_empty())
+                    && source.contains("\r\n")
+                    && source
+                        .match_indices('\n')
+                        .all(|(index, _)| source[..index].ends_with('\r'));
+                if crlf_fence && !text.is_empty() {
+                    text.push_str("\r\n");
+                }
                 0
             }
             Event::Text(ref value) | Event::Code(ref value) => {
@@ -402,11 +411,62 @@ fn markdown_excerpt(markdown: &str) -> String {
                 text.push_str(value);
                 0
             }
-            Event::HardBreak | Event::SoftBreak | Event::End(TagEnd::Item) => 1,
-            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock) => {
-                in_code_block = false;
-                2
+            Event::Start(Tag::Item) => {
+                let preceding = &markdown[..range.start];
+                let before_indent = preceding.trim_end_matches([' ', '\t']);
+                let line_ending = LINE_ENDINGS
+                    .into_iter()
+                    .find(|ending| before_indent.ends_with(ending));
+                if let Some(ending) = line_ending.filter(|_| !text.is_empty()) {
+                    if !text.ends_with(['\r', '\n']) {
+                        text.push_str(ending);
+                    }
+                    if ending.starts_with('\r') {
+                        let marker = source.split_ascii_whitespace().next().unwrap_or_default();
+                        if preceding.len() > before_indent.len() || marker == "*" {
+                            text.push(' ');
+                        }
+                        if marker != "*" && !marker.is_empty() {
+                            text.push_str(marker);
+                            text.push(' ');
+                        }
+                    }
+                }
+                0
             }
+            Event::Start(Tag::Heading { .. })
+                if markdown[..range.start].ends_with('\r')
+                    || markdown[..range.start].ends_with("\r\n") =>
+            {
+                let marker = source
+                    .trim_start_matches([' ', '\t'])
+                    .split([' ', '\t', '\r', '\n'])
+                    .next()
+                    .unwrap_or_default();
+                if !marker.is_empty() && marker.bytes().all(|byte| byte == b'#') {
+                    text.push_str(marker);
+                    text.push(' ');
+                }
+                0
+            }
+            Event::HardBreak => {
+                if source.starts_with('\\') {
+                    text.push('\\');
+                } else if source.contains('\r') {
+                    text.push(' ');
+                }
+                1
+            }
+            Event::SoftBreak | Event::End(TagEnd::Item) => 1,
+            Event::End(TagEnd::CodeBlock) => {
+                in_code_block = false;
+                if crlf_fence {
+                    3
+                } else {
+                    2
+                }
+            }
+            Event::End(TagEnd::Paragraph | TagEnd::Heading(_)) => 2,
             _ => 0,
         };
         if breaks != 0 && !text.is_empty() {
@@ -436,12 +496,34 @@ fn markdown_excerpt(markdown: &str) -> String {
                 .take(breaks)
                 .take_while(|grapheme| matches!(*grapheme, "\r\n" | "\r" | "\n"))
                 .count();
-            for ending in [first, second.unwrap_or(first)]
+            for ending in [first, second.unwrap_or(first), first]
                 .into_iter()
                 .take(breaks)
                 .skip(trailing)
             {
                 text.push_str(ending);
+            }
+            if matches!(event, Event::End(TagEnd::Paragraph)) && first.starts_with('\r') {
+                // The reference collapses LF paragraph gaps and retains extra CR gaps.
+                let mut remaining = after;
+                if trailing_ending.is_none() {
+                    remaining = remaining.strip_prefix(first).unwrap_or(remaining);
+                }
+                if let Some(ending) = second {
+                    remaining = remaining.strip_prefix(ending).unwrap_or(remaining);
+                }
+                loop {
+                    let line = remaining.trim_start_matches([' ', '\t']);
+                    let Some(ending) = LINE_ENDINGS.into_iter().find(|e| line.starts_with(e))
+                    else {
+                        break;
+                    };
+                    if line.len() != remaining.len() && ending.starts_with('\r') {
+                        text.push(' ');
+                    }
+                    text.push_str(ending);
+                    remaining = &line[ending.len()..];
+                }
             }
         }
     }

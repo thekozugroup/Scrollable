@@ -88,3 +88,16 @@ Schema 26 rebuilds the SQLite indexes for captures and saved reader text. Ordina
 Ten synthetic note bodies used LF, CRLF, bare CR, or mixed line endings. Explicit titles kept the test match in the body. The comparison checked the exact excerpt and `Content` field through CLI Find, CLI Search, and MCP Find. All three surfaces improved from one to six matching cases. The matching cases cover plain CRLF, mixed paragraph separators, inline emphasis and links, bare CR, an LF list followed by a paragraph, and an LF code fence.
 
 Build 144 kept CRLF list prefixes, extra blank lines, and the hard-break backslash in the remaining cases. A CRLF code fence also produced extra blank lines around the code in Build 144. Scrollable renders Markdown through the Rust parser and preserves the source endings in the rendered excerpt. The regression checks cover mixed endings inside a fence as well as the three public search routes. This change has no storage migration.
+
+## Extended line-ending replay in Preview 169
+
+The installed Build 144 helper searched disposable vaults containing synthetic notes with LF, CRLF, bare CR and mixed endings. The comparison checked the exact excerpt and the reported `Content` field. Each of CLI Find, CLI Search, and MCP Find produced the following results.
+
+| Fixture | Cases | Preview 168 | Preview 169 |
+| --- | ---: | ---: | ---: |
+| Eleven basic Markdown structures at three line endings | 33 | 11 | 28 |
+| Mixed endings, inline syntax, indentation and fenced code | 33 | 6 | 17 |
+| Whitespace-only lines, fences and quoted nested lists | 12 | 2 | 5 |
+| Total per surface | 78 | 19 | 50 |
+
+The shared Rust renderer retains CR list and heading markers, nested item breaks, escaped hard breaks, and extra CR paragraph gaps in the measured cases. Uniform CRLF fences without a language label retain the observed extra line breaks. The regression fixture verifies that the original saved Markdown survives byte for byte. Preview 169 preserved every match from Preview 168 in these fixtures. Mixed fences, quoted lists, indented blocks and some inline syntax still differ. Rust Anything 5.1.1 independently replayed the 33 basic CLI Find projections. Build 144 matched 33, Preview 168 matched 11, and Preview 169 matched 28.

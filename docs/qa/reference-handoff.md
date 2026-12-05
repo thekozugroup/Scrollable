@@ -59,3 +59,7 @@ The Build 144 File menu offered **Open Vault in Finder** and backup. Settings �
 ### Preview 99 connection follow-up
 
 The existing synthetic quote in Build 144 opened through **Capture actions**, **Send to agent**, then **More options…**. With Claude disconnected, **More ways to send** listed **Copy as Markdown** and **Export files…**. The public CLI exposes `mcp serve --vault` and `read LINK`, with no selection-link creation command in the inventory. The composer was closed without opening a client or exporting the quote. The publisher describes a connected client for full context and says the native vault location is fixed. A native successful selection link remains open. [CLI inventory](../reference-cli-inventory.md) · [Send guide](https://resurf.so/guides/send-to-agent) · [Vault guide](https://resurf.so/guides/vault)
+
+### Preview 169 same-Mac connection check
+
+The installed reference reported bundle build 144. Its Settings → MCP pane reported **Not set up** for Claude Desktop and Codex. Add and Organize were off, and Move to Trash was on. The test restored the Claude Desktop selection and closed Resurf. It made no changes to permissions or client configuration. The supported comparison requires a local client connected to the same native library. The successful helper handshake on a disposable vault verifies stdio transport for that vault. The app's native selection link remains unverified. [Connection guide](https://resurf.so/guides/connect-agents) · [Send guide](https://resurf.so/guides/send-to-agent)

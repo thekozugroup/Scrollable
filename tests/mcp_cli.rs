@@ -180,10 +180,37 @@ fn word_excerpts_preserve_source_line_endings() {
             "Onyx samples\n\n- First\n- Second\n\nLast",
             "Onyx samples\n\nFirst\nSecond\n\nLast",
         ),
+        (
+            "Alum",
+            "Alum samples\r\n\r\n- First\r\n  - Second\r\n\r\nLast",
+            "Alum samples\r\n\r\n- First\r\n - Second\r\n\r\nLast",
+        ),
+        (
+            "Jade",
+            "Jade samples\n\n- First\n  - Second\n\nLast",
+            "Jade samples\n\nFirst\nSecond\n\nLast",
+        ),
+        (
+            "Zircon",
+            "Zircon\\\r\n**Second**  \r\nThird\r\n\r\n\r\n\r\nLast",
+            "Zircon\\\r\nSecond \r\nThird\r\n\r\n\r\n\r\nLast",
+        ),
+        (
+            "Topaz",
+            "Topaz samples\r\n\r\n```\r\nFirst\r\nSecond\r\n```\r\n\r\nLast",
+            "Topaz samples\r\n\r\n\r\nFirst\r\nSecond\r\n\r\n\r\nLast",
+        ),
+        (
+            "Quartz",
+            "Quartz samples\r\n\r\n \t\r\n\r\nLast",
+            "Quartz samples\r\n\r\n \r\n\r\nLast",
+        ),
     ] {
-        store
+        let capture = store
             .call("save", &json!({"title":"Paint notes", "body":body}))
             .unwrap();
+        let stored = store.call("read", &json!({"id":capture["id"]})).unwrap();
+        assert_eq!(stored["body"], body);
         for (commands, collection) in [
             (["capture", "find"], "items"),
             (["capture", "search"], "results"),
