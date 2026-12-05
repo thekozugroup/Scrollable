@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 154 | Next verification |
+| Area | Preview 155 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1742,3 +1742,11 @@ The capture tutorial and screenshot-permission fixtures passed. The packaged age
 Commit `4f94520` restores a Build 144 Like This Smart Space and its original image anchor. A new native backup provided the actual saved rule. The downloaded app showed no results with the anchor in Trash, then recovered the named anchor and both images in the recorded Build 144 order after restoring all three fixtures. Back restored the prior anchor and results in separate Visual and Composition checks. The fixed one-Mac sample remains 39/48 (81%). [Import and native QA](docs/qa/smart-spaces.md#like-this-import-and-back-in-preview-154) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.154)
 
 Seventeen targeted Rust checks, strict Clippy, packaged agent and local replica checks passed. The downloaded 14,684,560-byte archive matched SHA-256 `46b37dc74eb930b9debbf0f04dcd2c86604a4df4c9e48b384d46e0335bc711ec`. Seven universal executables passed strict verification. The 49,972 KiB canonical app registered all three extensions. CleanOS verified removal of the task build, reference archive, copied vaults, scripts, archives and superseded app.
+
+## Preview 155 MCP title editing and versioned CLI updates
+
+Commit `17d79ce` trims renamed titles and lets MCP Update clear a title with empty or whitespace-only input. The result and MCP Get omit the cleared title. The note body remains readable. The Build 144 MCP helper returned `scope_denied` for those writes with Organize disabled. The paired CLI accepted the same initial revision twice in Build 144. Scrollable advanced the revision on the first edit and rejected the second with `conflict`, exit 5. Scrollable keeps that protection. [MCP inventory](docs/reference-mcp-inventory.md#resurf_update) · [CLI evidence](docs/qa/cli.md#versioned-capture-updates)
+
+On a synthetic note, Rust Anything 5.1.1 matched 4/4 expanded Find, List, and Get projections and 0/4 raw candidate envelopes. The reference matched 4/4 expanded projections and 1/4 raw envelopes on self-replay. The installed Craft Anything CLI and a fresh direct MCP handshake returned 0.6.1. The official legacy installer routes again returned HTTP 429. The fixed one-Mac sample remains 39/48 (81%). [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison) · [Migration evidence](docs/qa/tooling-and-migration.md)
+
+Forty targeted Rust tests and strict Clippy passed. The downloaded 14,691,619-byte archive matched SHA-256 `87f9badb2096f5b8cbbd974bc1d5578895349804d3ddc0995f5ddcd4aa6dc444`. All seven universal executables passed strict verification. The downloaded helper passed packaged agent and local replica checks. The 49,972 KiB canonical app registered all three extensions. CleanOS verified removal of the task's builds, scratch vaults, scripts, archive copies, replay tool, and superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.155)
