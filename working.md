@@ -6,11 +6,11 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 114 | Next verification |
+| Area | Preview 115 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Restore a usable isolated Build 144 GUI for Library, onboarding, and controlled microphone checks |
-| MCP | 4/4 · 100% | Compare Get's default text context and verify a successful Build 144 selection link |
+| MCP | 4/4 · 100% | Compare Get's remaining metadata and verify a successful Build 144 selection link |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -1430,3 +1430,13 @@ The independently downloaded helper matched Build 144's status, exact error fiel
 The 14,153,387-byte downloaded archive matched SHA-256 `b09021e34050d7faf493dabda2c4ba1d6c5b5a3b0e086d3bae223afa47074bf9`. All seven universal executables passed strict verification. The canonical app occupies 47,888 KiB and registered all three extensions. CleanOS verified removal of the disposable vaults, downloaded tooling, scripts, archives, caches, build tree and superseded app. Available space increased by 903,624 KiB across that cleanup.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new cases fall outside the fixed sample. An additional live reference probe established which original text files Get hydrates by default and how the reference reports truncated context. Default text context and full envelope differences remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 115 default managed text context in MCP Get
+
+[Download Preview 115](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.115). Commit `dad6f40` returns default text context for notes, supported original text files, OCR, extracted PDF text, reader Markdown and metadata, and video preview metadata. The managed file ID connects to the file inventory and a readable URI when eligible. The shared excerpt logic preserves Unicode grapheme boundaries. Invalid UTF-8, unavailable files and validation budgets are visible in the result. The native rankers and existing CLI response formats retain their behavior. [MCP Get comparison](docs/reference-mcp-inventory.md#default-text-context-in-preview-115)
+
+The downloaded helper matched 40 Build 144 context projections, including exact text and truncation, plus a batch containing the same Unicode capture 50 times. Rust Anything 5.1.1 matched four of four public CLI projections. Full wire output still differs. Seventy-nine targeted Rust tests, strict Clippy, and packaged MCP and one-Mac replica checks passed.
+
+The 14,161,152-byte independently downloaded archive matched SHA-256 `946f9ae23f706b5fdf65199978958fc2409c8fc7ce618e62d12173f47208972e`. All seven universal executables passed strict verification. The 47,904 KiB canonical app registered three extensions. CleanOS verified removal of the task's code build output, disposable vaults, logs, replay tools, archives and previous local app. Available space increased by 1,012,568 KiB during cleanup.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** This release adds evidence outside the fixed sample. Reference metadata, live selection handoff, remaining screen comparisons, and distribution and physical sync checks remain open. [Acceptance sample](docs/qa/acceptance.md)
