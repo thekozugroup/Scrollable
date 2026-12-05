@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 170 | Next verification |
+| Area | Preview 171 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1864,3 +1864,9 @@ The official legacy installer routes returned HTTP 429 for Apple silicon and Int
 ## Preview 170 visual style holdout
 
 Commit `133d6e3` records 18 unscored posters, two independent labels, and the top-five ranks from Preview 170. The packaged CLI and MCP agreed for all 36 full rankings and four explicit like/dislike cases. Both reviews favored Composition over Visual for cross-subject retrieval. With a stricter commissioning-group restriction, Composition beat the color-only baseline under one review and trailed it under the other. The shipped default stays in use. Actual publisher attribution and a paired Build 144 run remain open. The one-Mac acceptance sample stays at 39/48 (81%). CleanOS verified removal of the disposable gallery, vaults, cache, and scripts. [Style holdout](docs/qa/similar-inspector.md#cross-subject-poster-holdout-in-preview-170)
+
+## Preview 171 populated Masonry and Justified sizing
+
+Commit `c5e3f35` uses a 220-point size target in both wall modes at 100%. A regular Space let Build 144 display the same six synthetic images that went into the Scrollable fixture. Both measured reference widths passed the Swift geometry check. The downloaded candidate rendered the expected columns and rows at its own window width, and the fixture verifies the panorama row safeguard. Equal-size live imagery and broader media coverage remain open. The one-Mac acceptance sample stays at 39/48 (81%). [Wall QA](docs/qa/visual-comparison.md#populated-wall-geometry-in-preview-171)
+
+The independently downloaded 14,754,881-byte archive matched SHA-256 `1c6382ea2a2e18c4ed92adcc3d171ee5f907b0724cca11dee0785c83f90ac6b8`. All seven signatures and architectures, packaged MCP, and local replicas passed. The three extensions registered from the 50,256 KiB canonical app. CleanOS verified removal of the disposable vault, input images, compiler output, archives and superseded bundle. Build 144's six synthetic captures remain in recoverable Trash. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.171)
