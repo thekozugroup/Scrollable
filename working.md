@@ -1481,3 +1481,7 @@ The 14,151,266-byte download from source commit `d054dc9` matched SHA-256 `04ce4
 ## Preview 120 foreground onboarding keyboard navigation
 
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.120). A foreground test reproduced missing arrow-key navigation in Preview 119. The repaired native build moved keyboard focus and selection together between lesson buttons and stopped at both endpoints. The same session verified the previous build's Ollama connection sheet opens and cancels, and that skipping setup reaches the selected local library. The tests used disposable vaults and submitted no provider requests. The one-Mac sample remains 39/48 (81%) pending paired Build 144 interaction. [Tutorial and provider evidence](docs/qa/capture-tutorial.md#foreground-keyboard-and-provider-checks)
+
+The installed Resurf 2.16.0 (144) again showed its prior Trash state, then quit before Library navigation. This attempt made no changes to the reference vault. The retained screenshots still provide the reference for states already captured. [Visual comparison](docs/qa/visual-comparison.md#one-mac-review)
+
+The 14,153,321-byte download from source commit `16f7567` matched SHA-256 `c77dd21cbced18de8b98cacd9bcf4e5c767fa75538d6780665dad6c54967cc2e`. Seven universal executables verified, and the packaged agent and local replica smoke tests passed.
