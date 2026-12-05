@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 107 | Next verification |
+| Area | Preview 108 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
-| MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
+| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and native file-picker provenance |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and extend style judgments beyond posters |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1362,3 +1362,13 @@ The independently downloaded helper matched Build 144 across 19 projected cases 
 Sixty-three targeted Rust tests, strict Clippy, and packaged MCP and replica smoke checks passed. The public 14,079,894-byte archive matched the independently downloaded copy and SHA-256 `7ff566ebd07a1e5a93b7f794ec222f9234f9779e886a61879b6cbd61ca9ed060`. Seven universal executables passed strict signature verification. The local canonical app occupies 47,624 KiB and registered all three extensions. CleanOS verified removal of the task's temporary builds, vaults, caches, scripts, downloads, and superseded bundle.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The file inventory cases add evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 108 stable image search for agents
+
+[Download Preview 108](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.108). Commit `3e46890` gives CLI and MCP image ranking a single SQLite read of capture IDs and managed filenames. It closes the database statement before native image decoding. The integration test collected 67 liked candidates, then removed one from the active library using a separate connection. The retained list stayed intact and the next search excluded the removed candidate. Final result validation still excludes captures that become ineligible while ranking.
+
+Forty-five targeted Rust tests and strict Clippy passed. The downloaded CLI and MCP helper matched the Swift fixture's Library rankings in Visual and Composition modes and returned the same liked and disliked captures. On nine synthetic illustrations, Visual ranked the same style with a different subject first in five cases. That measurement covers the Scrollable fixture. Paired Build 144 visual ranking and independent cross-palette judgments remain open. [Visual retrieval QA](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
+
+The independent 14,087,284-byte release download matched SHA-256 `38337365e5ccb1f1bc4dc962530581fc13ca1aeed9832670de847957a493153d`. Seven universal executables passed strict signature verification. The downloaded app passed agent and local-replica smoke checks. The 47,640 KiB canonical app registered all three extensions. CleanOS verified removal of the owned builds, caches, fixtures, logs, duplicate archives, and superseded bundle. Private reference QA evidence remains local.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These tests add Scrollable-only evidence outside the fixed sample. The next agent comparison is source metadata from the native file picker. The next screen checks are the onboarding tutorial and finish flow. [Acceptance sample](docs/qa/acceptance.md) · [Native file-picker evidence](docs/qa/posts.md)
