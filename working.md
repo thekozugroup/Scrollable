@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 137 | Next verification |
+| Area | Preview 138 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1609,3 +1609,11 @@ MCP Get matched the Build 144 source ID and checksum for all seven imported orig
 Build 144 reopened to Trash. Selecting populated Library again caused a duplicate capture key fatal error. This leaves populated Library screen comparisons open on the current reference vault. The fixed one-Mac sample stays 39/48 (81%).
 
 The independently downloaded 14,472,756-byte archive matched SHA-256 `c356becd1a9319913e5e5f13ccbd3f04f65f28e60fc72002c47c89dc08c196c1`. All seven universal executables passed verification. The downloaded helper passed the paired MCP batch, packaged MCP and local replica checks. The 49,268 KiB canonical bundle registered all three extensions. CleanOS removed and verified the 1,152,600 KiB task scratch, including both archive copies, the old app, compiler outputs, Rust Anything and the disposable vaults. The active Babysitter run occupies 68 KiB. Notification Center continues to hold one resource in the previously recorded 8 KiB Chromium scratch tree.
+
+## Preview 138 Trash selection and restore
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.138). Commit `9deee98` puts Select All and Restore Selection on the Trash selection bar and Restore All in the Trash inspector. Build 144 selected all 105 discarded captures from the bar. The downloaded preview restored 65 synthetic captures through each restore path in independent vaults, including five beyond the first page. Both runs preserved an active control. Swift type-check, 27 Rust tests, strict Clippy, packaged MCP, and local replica checks passed. [Trash QA](docs/qa/library-organization.md#trash-selection-in-preview-138)
+
+Build 144 also exposes Empty Trash, a second-click confirmation for batch permanent deletion, and a 30-day retention period. Confirmation was observed without committing the deletion. Implementing that workflow requires durable deletion records across replicas, retryable cleanup of managed files, and rules for importing an ID that was previously deleted. The fixed one-Mac sample remains 39/48 (81%).
+
+The independently downloaded 14,492,323-byte archive matched SHA-256 `cf228b49795c0a255b3e588f757806d16439e0e8c6e40ed3a516c0c5ac4e7229`. Seven universal executables passed strict verification. The 49,344 KiB canonical app registered all three extensions. CleanOS verified removal of the 1,066,400 KiB task scratch, including the temporary app, build caches, scripts, archives, and test vaults.
