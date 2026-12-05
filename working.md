@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 161 | Next verification |
+| Area | Preview 162 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1798,3 +1798,11 @@ Commit `b757b44` aligns capped Search with Build 144. The default is 20 hits. Th
 The raw note result also confirmed that Build 144 exposes a product-specific HTTPS `openUrl` alongside its custom URI. Scrollable exposes its local URI and additional capture fields. Enabled reference meaning, full capture metadata, and the paired native onboarding and microphone checks remain open.
 
 Forty-seven targeted Rust tests and strict Clippy passed. The 14,722,302-byte public download matched SHA-256 `f2641e53833a6917a3bcbf171638f67802d129208a5eff34bc4cf9a26a96cb8f`. All seven executable signatures and architectures passed, as did Search replay, packaged MCP, and local replicas. The 50,060 KiB canonical app registered all three extensions. CleanOS verified removal of the fixture vaults, build outputs, archives, scripts, and superseded bundle. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.161)
+
+## Preview 162 untitled notes in Resurf imports
+
+Commit `ece9626` preserves an absent title when importing a note. A Build 144 backup supplied a trashed note and the public CLI supplied a second active one. Both matched title absence, state, and original Markdown bytes. Active Find and Search marked the note as Content. Scrollable's result excerpt normalizes CRLF to LF. MCP Get omitted both titles and MCP Find matched Content. Replay preserved a title already saved by Preview 161. [Import evidence](docs/resurf-vault-import.md#untitled-notes-in-preview-162)
+
+A foreground Scrollable fixture used the production Library view and the imported records. Its Library card and Inbox row exposed **Untitled**, and Inbox preview displayed the original body. The related Build 144 screen was outside this fixture. The fixed one-Mac sample remains 39/48 (81%).
+
+Forty-four targeted Rust tests and strict Clippy passed. The independently downloaded 14,717,352-byte archive matched SHA-256 `0712c92019aa1a6f9202b0f6083a249b13fd39de5a71bf9a43b5acc178b86b30`. All seven executable signatures and architectures passed, along with the import replay, MCP, and local replicas. The canonical app took 50,060 KiB and registered all three extensions. CleanOS verified removal of the vault copies, build outputs, archive, scripts, fixture, and superseded bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.162)
