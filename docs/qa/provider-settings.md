@@ -50,3 +50,21 @@ The Appearance pane uses selectable tiles for List density, link cover, link tit
 In both apps, Accessibility increased Card size from 100% to 116% and Spacing from 32 to 36 points. Decrement restored both initial settings. Scrollable verified selected states for both density, cover, video and opening choices, and for Always and Automatic link titles. The Build 144 Link previews card also offers Always show reader controls. That setting's behavior is still open. Scrollable retains its external cover image setting and disclosure.
 
 A follow-up created a link in a disposable Build 144 vault through its CLI. The public Open command acknowledged its URI and activated Resurf, but the Accessibility tree in the running app did not expose the synthetic link title. This did not establish reader control behavior. The disposable vault, local fixture server, and helper scripts were removed.
+
+## Build 144 and Preview 212 Settings pane sweep
+
+The foreground comparison opened and confirmed the selected sidebar entry in all twelve included panes. Each window measured 660 × 660 points. The sweep records the initial light appearance of General, Appearance, Capture, Shortcuts, Voice, AI, Providers, MCP, Experiments, Sync, Backup, and Data. It excludes the Account pane. The retained crops compare the pane content, and private fixture paths and settings values may differ.
+
+| Pane | Visible differences to resolve |
+| --- | --- |
+| General | App visibility modes, menu bar Inbox count, link destination tiles and separate social capture section |
+| Appearance | Card surfaces, section spacing, icons and reader control behavior |
+| Capture | Copy Hint row geometry and browser extension controls |
+| Shortcuts | Grouped Navigation, Toolbar and global shortcut cards, plus shortcut editing |
+| Voice | Transcription mode tiles, language selection, and model management |
+| AI | Main feature switch, selected model, and reprocessing controls |
+| Providers and MCP | Provider artwork, connection states and the native handoff path |
+| Experiments | Controls and status for the local model |
+| Sync | This Mac and iCloud mode tiles and status row |
+| Backup | Manual action, last backup and automatic switch in one grouped card |
+| Data | Transfer action rows and reset actions |
