@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 106 | Next verification |
+| Area | Preview 107 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1352,3 +1352,13 @@ The meaning probe reproduced the tied Apple word similarity of 0.343 for `bike` 
 The 14,080,269-byte public archive matched the independent download and SHA-256 `e8b1a16f63b0dec9018cf27d107235a964f3fe298745a302ca0b29f16297789b`. Seven universal executables passed strict signature verification. Packaged MCP and local replica checks passed. The canonical app occupies 47,624 KiB and registered all three extensions. CleanOS verified removal of the owned builds, caches, scripts, logs, test vaults, archives, and superseded app.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The backdrop comparison adds first-run evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 107 CLI file inventory and requested content
+
+[Download Preview 107](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.107). Commit `f8f76c0` counts original notes and saved sidecars in CLI List and Get summaries. Get exposes all registered file roles and adds metadata from the shared vault file reader. `--include content` returns note text. Extracted media text remains available with `--include context`. The existing Scrollable capture and attachment URIs still resolve.
+
+The independently downloaded helper matched Build 144 across 19 projected cases for the same note, PDF and image. The comparison checked ordered IDs, file counts and roles, MIME types, requested content, and context text across default, compact and explicit modes. The PDF original hash and page 71 extraction matched. The thumbnail bytes matched, and their PNG header measures 927 × 1199 while the reference metadata reports height 1200. Scrollable reports the measured dimensions. A two-file probe confirmed the shared checksum budget. [CLI behavior](docs/qa/cli.md)
+
+Sixty-three targeted Rust tests, strict Clippy, and packaged MCP and replica smoke checks passed. The public 14,079,894-byte archive matched the independently downloaded copy and SHA-256 `7ff566ebd07a1e5a93b7f794ec222f9234f9779e886a61879b6cbd61ca9ed060`. Seven universal executables passed strict signature verification. The local canonical app occupies 47,624 KiB and registered all three extensions. CleanOS verified removal of the task's temporary builds, vaults, caches, scripts, downloads, and superseded bundle.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The file inventory cases add evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
