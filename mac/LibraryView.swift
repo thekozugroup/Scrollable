@@ -2118,6 +2118,14 @@ struct LibraryView: View {
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard handlesLibraryKeys else { return .ignored }
+            if (press.key == .return && press.modifiers == .command)
+                || (press.key == "o" && press.modifiers.isEmpty) {
+                guard let selected,
+                      let url = LibraryLinkOpening.browser.browserURL(kind: selected.kind, source: selected.url)
+                else { return .ignored }
+                if press.phase == .down { openLinkInBrowser(url, captureID: selected.id) }
+                return .handled
+            }
             if press.modifiers == .option, press.key == .return, selectedIDs.count == 1, let selected {
                 if press.phase != .repeat { openBeside(selected) }
                 return .handled
@@ -2610,13 +2618,17 @@ struct LibraryView: View {
         if stackCount > 1 {
             showStack(item)
         } else if let url = linkOpening.browserURL(kind: item.kind, source: item.url) {
-            let vault = model.vault
-            openURL(url) { opened in
-                guard opened, model.vault == vault else { return }
-                Task { await model.recordOpen(item.id) }
-            }
+            openLinkInBrowser(url, captureID: item.id)
         } else {
             reader = item
+        }
+    }
+
+    private func openLinkInBrowser(_ url: URL, captureID: Capture.ID) {
+        let vault = model.vault
+        openURL(url) { opened in
+            guard opened, model.vault == vault else { return }
+            Task { await model.recordOpen(captureID) }
         }
     }
 

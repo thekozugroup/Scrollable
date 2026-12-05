@@ -34,6 +34,12 @@ The foreground fixture opened a loopback link in the default Reader, selected Br
 
 Build 144 showed Resurf and Browser under General → Links, with Resurf selected. Its settings also described Command–Return and O as explicit browser shortcuts. The reference settings were left as found. A paired link activation and the explicit browser shortcuts remain open.
 
+### Explicit browser shortcuts in Preview 130
+
+With Reader configured as the default, Command–Return and O each opened the selected link in the Mac's default browser. Two separate saved links reached their exact loopback URLs in Chrome. The vault recorded an open for each. With two selected captures or with a note selected, neither key triggered another request or changed the open timestamps. With Library search focused, O entered text. General → Links now lists both keys.
+
+The comparison uses the shortcut labels observed in Build 144 Settings. Live dispatch through a populated Build 144 Library remains open.
+
 Only the named QA link was returned to recoverable Trash. Inbox returned to zero. The owned server stopped and its port had no listener at verification. No permission settings or unrelated captures were changed.
 
 ## Link cover workflow

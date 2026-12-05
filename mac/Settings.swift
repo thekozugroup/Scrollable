@@ -196,7 +196,7 @@ struct ScrollableSettings: View {
                     Form {
                         LaunchAtLoginControl()
                         LaterNotificationSettings()
-                        Section("Links") {
+                        Section {
                             Picker("Open links in", selection: $linkOpening) {
                                 Text("Reader").tag(LibraryLinkOpening.reader)
                                 Text("Browser").tag(LibraryLinkOpening.browser)
@@ -206,6 +206,10 @@ struct ScrollableSettings: View {
                                 Text("Save photos").tag(SocialLinkPreference.photos)
                                 Text("Save link").tag(SocialLinkPreference.link)
                             }
+                        } header: {
+                            Text("Links")
+                        } footer: {
+                            Text("In the Library, select one link and press ⌘Return or O to open it in your default browser.")
                         }
                         Toggle("Share captures with Resurface widget", isOn: Binding(
                             get: { widgetEnabled },
