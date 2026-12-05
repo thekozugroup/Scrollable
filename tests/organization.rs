@@ -77,6 +77,72 @@ fn restore_all_trash_preserves_active_captures_and_organization() -> Result<()> 
 }
 
 #[test]
+fn permanent_deletion_is_atomic_retryable_and_removes_attachment() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let backup = root.path().join("backup");
+    let source = root.path().join("original.txt");
+    std::fs::write(&source, b"synthetic attachment")?;
+    let store = Store::open(&vault)?;
+    let discarded = store.call(
+        "save",
+        &json!({"title":"Retired original","file":source,"body":"unique deleted material","trashed":true}),
+    )?;
+    let id = discarded["id"].as_str().unwrap();
+    let file = std::path::Path::new(discarded["file"].as_str().unwrap());
+    let active = store.call("save", &json!({"title":"Active"}))?;
+    assert!(store
+        .call("delete_trashed", &json!({"ids":[id,active["id"]]}))
+        .is_err());
+    assert!(!store.call("read", &json!({"id":id}))?.is_null() && file.is_file());
+    assert_eq!(
+        store.call("delete_trashed", &json!({"ids":[id]}))?,
+        json!({"deleted":1,"cleanup_pending":false})
+    );
+    assert_eq!(
+        store.call("delete_trashed", &json!({"ids":[id]}))?,
+        json!({"deleted":0,"cleanup_pending":false})
+    );
+    assert!(store.call("read", &json!({"id":id})).is_err() && !file.exists());
+    assert_eq!(store.call("read", &json!({"id":active["id"]}))?, active);
+    store.call("backup", &json!({"path":backup}))?;
+    let backup = Store::open(&backup)?;
+    assert!(backup.call("read", &json!({"id":id})).is_err());
+    assert_eq!(
+        backup.call("delete_trashed", &json!({"ids":[id]}))?["deleted"],
+        0
+    );
+    Ok(())
+}
+
+#[test]
+fn permanent_deletion_retries_managed_cleanup_on_reopen() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let source = root.path().join("original.txt");
+    std::fs::write(&source, b"synthetic attachment")?;
+    let store = Store::open(&vault)?;
+    let capture = store.call(
+        "save",
+        &json!({"title":"Discard","file":source,"trashed":true}),
+    )?;
+    let file = std::path::Path::new(capture["file"].as_str().unwrap());
+    std::fs::remove_file(file)?;
+    std::fs::create_dir(file)?;
+    assert_eq!(
+        store.call("delete_trashed", &json!({"ids":[capture["id"]]}))?,
+        json!({"deleted":1,"cleanup_pending":true})
+    );
+    assert!(store.call("read", &json!({"id":capture["id"]})).is_err());
+    drop(store);
+    std::fs::remove_dir(file)?;
+    std::fs::copy(source, file)?;
+    let _store = Store::open(&vault)?;
+    assert!(!file.exists());
+    Ok(())
+}
+
+#[test]
 fn bulk_add_spaces_binds_existing_selectors_and_preserves_memberships() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

@@ -101,7 +101,10 @@ impl Store {
                 let id = csv_cell(&record, &columns, "capture_id").trim();
                 let check_duplicate =
                     options.preserve_ids && options.duplicates == DuplicateAction::Skip;
-                let exists = check_duplicate && !id.is_empty() && has_capture(&self.db, id)?;
+                let exists = options.preserve_ids
+                    && !id.is_empty()
+                    && (super::capture_deletion::retired(&self.db, id)?
+                        || (check_duplicate && has_capture(&self.db, id)?));
                 let files = (!preview && !exists).then_some(&options.hosted_files);
                 let Some(row) = parse_row(&record, &columns, root, options.download_hosted, files)?
                 else {
@@ -185,6 +188,11 @@ impl Store {
             .map(|path| self.copy_attachment(path))
             .transpose()?;
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        if let Some(id) = &row.id {
+            if super::capture_deletion::retired(&tx, id)? {
+                return Ok(false);
+            }
+        }
         let exists = row
             .id
             .as_ref()

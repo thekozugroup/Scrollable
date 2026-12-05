@@ -1,4 +1,5 @@
 mod areas;
+mod deletions;
 mod remote_dir;
 mod spaces;
 use super::{
@@ -116,6 +117,10 @@ struct Counts {
     areas_published: usize,
     #[serde(skip_serializing_if = "is_zero")]
     areas_applied: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    deletions_published: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    deletions_applied: usize,
     applied: usize,
     conflicts: usize,
     invalid: usize,
@@ -531,6 +536,7 @@ impl Store {
     }
     fn sync_resolved(&self, folder: PathBuf) -> Result<Value> {
         check_guard()?;
+        let _lock = self.capture_file_lock(true)?;
         let vault = self.files.parent().context("vault has no parent")?;
         ensure!(
             folder.is_dir() && !folder.starts_with(vault) && !vault.starts_with(&folder),
@@ -543,7 +549,8 @@ impl Store {
         spaces::sync(&self.db, &root, channel, &mut counts)?;
         let records = directory(&root, "records")?;
         let blobs = directory(&root, "blobs")?;
-        let initial_inventory = inventory(&[&records, &blobs])?;
+        let deletions = directory(&root, "capture-deletions-v1")?;
+        let initial_inventory = inventory(&[&records, &blobs, &deletions])?;
         let cached: Option<String> = self
             .db
             .query_row(
@@ -557,9 +564,16 @@ impl Store {
             check_guard()?;
             return Ok(serde_json::to_value(counts)?);
         }
+        deletions::sync(self, &deletions, &mut counts)?;
+        if counts.deletions_applied > 0 && self.clean_deleted_files().is_err() {
+            counts.deferred += 1;
+        }
         let mut replica = Replica::open(records, blobs, &mut counts)?;
 
         for id in ids {
+            if crate::capture_deletion::retired(&self.db, &id)? {
+                continue;
+            }
             let (capture, mut payload, baseline, revision) = {
                 let read = Transaction::new_unchecked(&self.db, TransactionBehavior::Deferred)?;
                 let capture = self.read(&read, &id)?;
@@ -643,6 +657,9 @@ impl Store {
         }
 
         for (id, heads) in replica.heads(&mut counts) {
+            if crate::capture_deletion::retired(&self.db, id)? {
+                continue;
+            }
             let current = state(&self.db, channel, id)?;
             let revision = change(&self.db, id)?;
             if revision.is_some() && !is_current(&self.db, channel, id)? {
@@ -671,7 +688,9 @@ impl Store {
             let mut pending = Vec::new();
             for (hash, revision) in branches {
                 let copy_id = format!("conflict-{}", digest(hash.as_bytes()));
-                if !capture_exists(&self.db, &copy_id)? {
+                if !capture_exists(&self.db, &copy_id)?
+                    && !crate::capture_deletion::retired(&self.db, &copy_id)?
+                {
                     let mut copy = revision.payload.clone();
                     copy.title
                         .push_str(&format!(" (Sync conflict {})", &hash[..12]));
@@ -804,7 +823,7 @@ impl Store {
             }
         }
         if counts.deferred == 0 && counts.invalid == 0 && counts.published == 0 {
-            let final_inventory = inventory(&[&replica.records, &replica.blobs])?;
+            let final_inventory = inventory(&[&replica.records, &replica.blobs, &deletions])?;
             check_guard()?;
             if final_inventory == initial_inventory {
                 self.db.execute(
@@ -1287,7 +1306,7 @@ fn capture_exists(tx: &rusqlite::Connection, id: &str) -> Result<bool> {
 }
 
 fn safe_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+    crate::capture_deletion::valid_id(id)
 }
 
 fn safe_extension(extension: &str) -> bool {

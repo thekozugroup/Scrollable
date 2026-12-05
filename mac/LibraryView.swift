@@ -105,6 +105,8 @@ struct LibraryView: View {
     @State private var agentSelection: AgentSelection?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
+    @State private var trashDeletion: TrashDeletion?
+    @State private var loadingTrashDeletion = false
     @State private var anchor: String?
     @State private var selectAllTask: Task<Void, Never>?
     @State private var stacks: [String: String] = [:]
@@ -170,6 +172,13 @@ struct LibraryView: View {
     }
 
     private var selectingTrash: Bool { selectingCaptures && model.scope == "trash" }
+
+    private struct TrashDeletion: Equatable {
+        let all: Bool
+        let library: UUID
+        let generation: Int
+        let ids: Set<String>
+    }
 
     private var showStacks: Bool {
         model.scope == "all" && model.tag == nil && model.query.isEmpty
@@ -2214,6 +2223,7 @@ struct LibraryView: View {
     }
 
     private func toggleCaptureSelection() {
+        trashDeletion = nil
         selectingCaptures.toggle()
         if model.scope == "trash" || !selectingCaptures { selectOnly(nil) }
         resultsFocused = true
@@ -2221,6 +2231,7 @@ struct LibraryView: View {
 
     private func selectAllVisible() {
         guard !model.loading, !bulkBusy else { return }
+        trashDeletion = nil
         selectAllTask?.cancel()
         let vault = model.vault
         let generation = model.generation
@@ -2242,6 +2253,7 @@ struct LibraryView: View {
     }
 
     private func selectOnly(_ id: String?) {
+        trashDeletion = nil
         selectAllTask?.cancel()
         selection = id
         anchor = id
@@ -2251,6 +2263,7 @@ struct LibraryView: View {
     }
 
     private func pick(_ id: String, extending: Bool, toggling: Bool = false) {
+        trashDeletion = nil
         selectAllTask?.cancel()
         peekID = nil
         if extending, let anchor {
@@ -2320,6 +2333,17 @@ struct LibraryView: View {
                 organize("restore", ids: selectedIDs.sorted())
             }
             .disabled(selectedIDs.isEmpty)
+            let pending = armedTrashDeletion(all: false)
+            Button(pending.map { "Delete \($0.ids.count) Forever" } ?? "Delete Selection Forever",
+                   systemImage: "trash", role: .destructive) {
+                if let pending {
+                    permanentlyDelete(pending.ids)
+                } else {
+                    trashDeletion = TrashDeletion(all: false, library: model.spaceDragLibrary,
+                                                  generation: model.generation, ids: selectedIDs)
+                }
+            }
+            .disabled(selectedIDs.isEmpty || model.loading || loadingTrashDeletion)
         }
         .disabled(bulkBusy)
         .padding(.horizontal, 12)
@@ -2548,14 +2572,62 @@ struct LibraryView: View {
     }
 
     private var libraryOverview: some View {
-        let restoreAll: (() -> Void)? = model.scope == "trash"
-            ? { mutate("bulk_organize", ["action": "restore_all_trash"]) } : nil
-        return LibraryOverview(model: model, title: title, close: { inspectorVisible = false },
-                               restoreAll: restoreAll)
+        LibraryOverview(model: model, title: title, close: {
+            trashDeletion = nil
+            inspectorVisible = false
+        }, trashActions: model.scope == "trash" ? trashOverviewActions : nil)
+    }
+
+    private var trashOverviewActions: LibraryOverview.TrashActions {
+        let pending = armedTrashDeletion(all: true)
+        return .init(
+            restore: { mutate("bulk_organize", ["action": "restore_all_trash"]) },
+            deleteLabel: pending.map { "Delete All \($0.ids.count) Forever?" } ?? "Empty Trash",
+            delete: {
+                if let pending { permanentlyDelete(pending.ids) }
+                else { prepareEmptyTrash() }
+            },
+            busy: bulkBusy || loadingTrashDeletion
+        )
+    }
+
+    private func armedTrashDeletion(all: Bool) -> TrashDeletion? {
+        guard let pending = trashDeletion, pending.all == all,
+              pending.library == model.spaceDragLibrary, pending.generation == model.generation,
+              all || pending.ids == selectedIDs else { return nil }
+        return pending
+    }
+
+    private func prepareEmptyTrash() {
+        guard !loadingTrashDeletion, !bulkBusy, !model.loading else { return }
+        trashDeletion = nil
+        let vault = model.vault
+        let library = model.spaceDragLibrary
+        let generation = model.generation
+        loadingTrashDeletion = true
+        Task {
+            defer { loadingTrashDeletion = false }
+            do {
+                let data = try await VaultRPC.call("list_ids", ["scope": "trash"], vault: vault)
+                guard model.spaceDragLibrary == library, model.generation == generation,
+                      model.scope == "trash", inspectorVisible, selectedIDs.isEmpty, !bulkBusy else { return }
+                let ids = try JSONDecoder().decode([String].self, from: data)
+                guard !ids.isEmpty else { return }
+                trashDeletion = TrashDeletion(all: true, library: library, generation: generation, ids: Set(ids))
+            } catch {
+                if model.spaceDragLibrary == library { model.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func permanentlyDelete(_ ids: Set<String>) {
+        guard !ids.isEmpty, !bulkBusy, model.scope == "trash" else { return }
+        mutate("delete_trashed", ["ids": ids.sorted()])
     }
 
     private func mutate(_ operation: String, _ fields: [String: Any]) {
         guard !bulkBusy else { return }
+        trashDeletion = nil
         let vault = model.vault
         let library = model.spaceDragLibrary
         let trashedStackMembers: Set<String>
@@ -2577,6 +2649,14 @@ struct LibraryView: View {
                     navigate("all", space: space.id)
                     model.refresh()
                     await loadStacks()
+                } else if operation == "delete_trashed" {
+                    struct Deletion: Decodable { let cleanup_pending: Bool }
+                    selectOnly(nil)
+                    model.refresh()
+                    await loadStacks()
+                    if try JSONDecoder().decode(Deletion.self, from: data).cleanup_pending {
+                        model.error = "The captures were deleted. Scrollable will retry removing their files."
+                    }
                 } else if operation == "bulk_organize" {
                     if let action = fields["action"] as? String, ["trash", "restore", "restore_all_trash", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {
                         selectOnly(nil)
@@ -2799,6 +2879,10 @@ struct LibraryView: View {
         }
         if key == .escape, opensBesideLibrary {
             closeBeside()
+            return .handled
+        }
+        if key == .escape, trashDeletion != nil {
+            trashDeletion = nil
             return .handled
         }
         if key == .escape, selectingTrash { return .handled }
@@ -3332,6 +3416,8 @@ struct LibraryView: View {
         Divider()
         if item.trashed {
             Button("Restore from Trash") { model.update(item.id, ["trashed": false]) }
+            Button("Delete Forever", role: .destructive) { permanentlyDelete([item.id]) }
+                .disabled(bulkBusy)
         } else {
             Button(item.favorite ? "Remove Favorite" : "Add Favorite") {
                 model.update(item.id, ["favorite": !item.favorite])

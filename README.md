@@ -25,6 +25,8 @@ Preview 48 upgrades Scrollable vaults to schema 21 for automatic AI suggestions.
 
 Preview 109 upgrades vaults to schema 28 and records the original basename for new individual file-picker captures. Update all replica peers before sharing these captures with them.
 
+Preview 139 upgrades vaults to schema 29 for permanent Trash deletion. Back up before upgrading. Update every replica peer before using permanent deletion so each peer can process deletion records. Existing backups and shared replica history may retain earlier copies.
+
 To sync between Macs with iCloud Drive, keep a separate local Scrollable vault on each Mac. In **Settings → Sync**, turn on **Sync using a shared folder** and select the same dedicated iCloud Drive folder on each Mac. Your local vault stays available when the shared folder is offline. **Local exchange completed** means Scrollable finished exchanging changes with the selected folder on this Mac. iCloud Drive handles uploads and downloads separately.
 
 In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Review the result in the capture inspector or open **AI Actions** to apply several suggestions together.

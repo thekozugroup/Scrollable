@@ -354,6 +354,9 @@ impl Store {
 
 // A matching receipt reports whether it can be filled in from this source record.
 fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Option<bool>> {
+    if super::capture_deletion::retired(db, &record.id)? {
+        return Ok(Some(false));
+    }
     let previous: Option<(String, bool)> = db
         .query_row(
             "SELECT fingerprint, json_type(source_dates, '$.sourceSnapshot') IS NULL

@@ -174,6 +174,12 @@ impl Store {
             }
             _ => bail!("unknown stack operation"),
         }
+        Self::prune_empty_stacks(&tx)?;
+        tx.commit()?;
+        Ok(Value::Null)
+    }
+
+    pub(super) fn prune_empty_stacks(tx: &Transaction<'_>) -> Result<()> {
         tx.execute(
             "DELETE FROM library_stack_members WHERE stack IN
              (SELECT stack FROM library_stack_members GROUP BY stack HAVING count(*) < 2)",
@@ -184,8 +190,7 @@ impl Store {
              (SELECT 1 FROM library_stack_members WHERE stack = library_stacks.id)",
             [],
         )?;
-        tx.commit()?;
-        Ok(Value::Null)
+        Ok(())
     }
 }
 

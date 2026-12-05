@@ -66,6 +66,14 @@ Scrollable opened the bar empty, enabled **Restore Selection** after one check a
 
 Build 144's **Delete selection forever** armed a second click and displayed **Delete 105 forever**. The reference test stopped at the first click and left all 105 captures in Trash. Scrollable's permanent deletion, file cleanup, replica replay and 30-day retention are open. Permanent deletion needs a durable deletion record that old replica revisions cannot resurrect, plus retryable managed-file cleanup that coordinates with snapshots and older peers. [Resurf Trash guide](https://resurf.so/guides/trash)
 
+### Permanent Trash deletion in Preview 139
+
+Build 144's **Empty trash** changed to **Delete all forever?** after one click. The test closed the app with the confirmation armed and all 105 captures still in Trash.
+
+Scrollable snapshots the IDs on the first click. Changing selection cleared the count-specific confirmation and preserved all three synthetic captures. Confirming the next single selection deleted just that capture. **Empty Trash** then deleted the two confirmed remaining captures and preserved the active control. The vault rejects a batch containing an active capture, removes managed files after committing and retries an interrupted cleanup on reopen. CSV import with preserved IDs cannot revive a retired capture.
+
+In local replica tests, both the existing peer with an offline restore and a newly added peer applied the deletion despite older published revisions. Upgrade all peers before enabling this workflow on a shared vault. Earlier exports, backups and published history can retain older copies. Automatic expiry after 30 days and reclamation of shared history remain open. [Resurf Trash guide](https://resurf.so/guides/trash)
+
 ## Library Peek in Preview 123
 
 Select one capture and press Space, or choose Peek from its actions. The preview follows the order of loaded cards in the current Library view. Use Left and Right or click the filmstrip to change captures. Space and Escape close the preview. Return or Open Capture opens the selected item in the full reader. [Resurf Open and peek guide](https://resurf.so/guides/peek)

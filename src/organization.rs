@@ -192,7 +192,7 @@ impl Store {
     }
 }
 
-fn capture_selection(args: &Map<String, Value>) -> Result<BTreeSet<String>> {
+pub(super) fn capture_selection(args: &Map<String, Value>) -> Result<BTreeSet<String>> {
     let ids: BTreeSet<String> =
         serde_json::from_value(args.get("ids").cloned().context("ids are required")?)?;
     ensure!(!ids.is_empty(), "select at least one capture");

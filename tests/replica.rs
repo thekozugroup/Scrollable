@@ -124,6 +124,38 @@ fn exchanges_offline_edits_attachments_annotations_and_trash() -> Result<()> {
 }
 
 #[test]
+fn permanent_deletion_wins_over_offline_restore_and_old_revisions() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let shared = root.path().join("shared");
+    fs::create_dir(&shared)?;
+    let a = Store::open(&root.path().join("a"))?;
+    let b = Store::open(&root.path().join("b"))?;
+    let discarded = a.call(
+        "save",
+        &json!({"title":"Purge","trashed":true,"body":"old"}),
+    )?;
+    let id = &discarded["id"];
+    sync(&a, &shared)?;
+    sync(&b, &shared)?;
+    b.call(
+        "update",
+        &json!({"id":id,"title":"Offline restore","trashed":false}),
+    )?;
+    a.call("delete_trashed", &json!({"ids":[id]}))?;
+    assert_eq!(sync(&a, &shared)?["deletions_published"], 1);
+    assert_eq!(sync(&b, &shared)?["deletions_applied"], 1);
+    let c = Store::open(&root.path().join("c"))?;
+    assert_eq!(sync(&c, &shared)?["deletions_applied"], 1);
+    for vault in [&a, &b, &c] {
+        assert!(vault.call("read", &json!({"id":id})).is_err());
+        assert_eq!(vault.call("count", &json!({"scope":"all"}))?, 0);
+        assert_eq!(vault.call("count", &json!({"scope":"trash"}))?, 0);
+        assert_eq!(sync(vault, &shared)?["conflicts"], 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn concurrent_publication_keeps_both_conflicting_heads() -> Result<()> {
     let root = tempfile::tempdir()?;
     let shared = root.path().join("shared");

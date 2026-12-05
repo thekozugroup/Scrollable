@@ -6,16 +6,22 @@ struct LibraryOverview: View {
     @ObservedObject var model: LibraryModel
     let title: String
     let close: () -> Void
-    let restoreAll: (() -> Void)?
+    struct TrashActions {
+        let restore: () -> Void
+        let deleteLabel: String
+        let delete: () -> Void
+        let busy: Bool
+    }
+    let trashActions: TrashActions?
     @ObservedObject private var backups: BackupCoordinator
     @State private var bytes: Int64?
     @State private var backupError: String?
 
-    init(model: LibraryModel, title: String, close: @escaping () -> Void, restoreAll: (() -> Void)? = nil) {
+    init(model: LibraryModel, title: String, close: @escaping () -> Void, trashActions: TrashActions? = nil) {
         self.model = model
         self.title = title
         self.close = close
-        self.restoreAll = restoreAll
+        self.trashActions = trashActions
         backups = BackupCoordinator.shared(for: model)
     }
 
@@ -38,9 +44,12 @@ struct LibraryOverview: View {
                     if model.totalCount == 0 && !model.loading {
                         Text("This view has no captures.").foregroundStyle(.secondary)
                     }
-                    if let restoreAll {
-                        Button("Restore All", systemImage: "arrow.uturn.backward", action: restoreAll)
-                            .disabled(model.loading || model.scopeCounts["trash", default: 0] == 0)
+                    if let trashActions {
+                        Group {
+                            Button("Restore All", systemImage: "arrow.uturn.backward", action: trashActions.restore)
+                            Button(trashActions.deleteLabel, systemImage: "trash", role: .destructive, action: trashActions.delete)
+                        }
+                        .disabled(trashActions.busy || model.loading || model.scopeCounts["trash", default: 0] == 0)
                     }
                     Divider()
                     Text("Vault").font(.headline)

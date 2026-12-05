@@ -4,6 +4,31 @@ use serde_json::json;
 use std::fs;
 
 #[test]
+fn csv_preserving_ids_cannot_restore_permanently_deleted_captures() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(&root.path().join("vault"))?;
+    let capture = store.call(
+        "save",
+        &json!({"title":"Original","body":"Saved reference"}),
+    )?;
+    let id = &capture["id"];
+    let path = root.path().join("export");
+    store.call("csv_export", &json!({"path":path}))?;
+    store.call("update", &json!({"id":id,"trashed":true}))?;
+    store.call("delete_trashed", &json!({"ids":[id]}))?;
+    for mode in ["skip", "update", "copy"] {
+        let args = json!({"path":path,"duplicates":mode,"preserve_ids":true});
+        assert_eq!(store.call("csv_preview", &args)?["skipped"], 1);
+        assert_eq!(store.call("csv_import", &args)?["skipped"], 1);
+    }
+    let args = json!({"path":path,"preserve_ids":false});
+    assert_eq!(store.call("csv_import", &args)?["imported"], 1);
+    assert!(store.call("read", &json!({"id":id})).is_err());
+    assert_eq!(store.call("count", &json!({}))?, 1);
+    Ok(())
+}
+
+#[test]
 fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
     let root = tempfile::tempdir()?;
     let source = Store::open(&root.path().join("source"))?;

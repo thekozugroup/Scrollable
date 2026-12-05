@@ -78,6 +78,7 @@ mod attachment_text;
 mod authors;
 pub use attachment_text::bundled_preview_helper;
 mod backup;
+mod capture_deletion;
 mod color_search;
 pub use color_search::apply_query_colors;
 mod literal_search;
@@ -283,7 +284,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 28 {
+        if version(&db)? < 29 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -375,12 +376,17 @@ impl Store {
             if version(&tx)? == 27 {
                 tx.execute_batch(include_str!("store_v28.sql"))?;
             }
+            if version(&tx)? == 28 {
+                tx.execute_batch(include_str!("store_v29.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 28, "unsupported vault schema version {version}");
+        ensure!(version == 29, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
-        Ok(Self { db, files })
+        let store = Self { db, files };
+        let _ = store.retry_deleted_files();
+        Ok(store)
     }
 
     /// Calls one operation with a JSON object and returns its raw JSON result.
@@ -519,6 +525,7 @@ impl Store {
                 serde_json::to_value(self.write(op, args, false)?).map_err(Into::into)
             }
             "bulk_organize" => self.organize(args),
+            "delete_trashed" => self.delete_trashed(args),
             "list_stacks"
             | "list_stack_details"
             | "stack_selection"

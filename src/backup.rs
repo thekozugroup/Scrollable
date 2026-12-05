@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 impl Store {
     /// Creates a restorable vault in a new directory within an existing parent.
     pub(super) fn backup(&self, path: &str) -> Result<Value> {
+        let _lock = self.capture_file_lock(false)?;
         let path = Path::new(path);
         let name = path
             .file_name()
