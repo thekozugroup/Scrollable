@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 159 | Next verification |
+| Area | Preview 160 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1782,3 +1782,11 @@ Commit `14ef747` gives new editor notes, CLI `note` and `capture create`, and MC
 A separate batch submission probe confirmed its different semantics. Build 144 treats an explicitly blank metadata title as a request to derive one. Preview 159's batch path also falls back but retains Markdown markers in the tested heading and fence. Batch title parity remains open.
 
 Forty-five targeted Rust tests, strict Clippy, and the native draft fixture passed. The 14,736,000-byte public download matched SHA-256 `a7b2f76cc12f42d7970467a1ee929207d98ff05e8e23196d89df59a21e6ef4f4`. The archive passed signature and architecture checks for seven executables, the 25-case replay, MCP, and local replica checks. The canonical app took 50,076 KiB and registered all three extensions. CleanOS verified removal of the task's scripts, archive copies, vaults, compiler output, fixtures, and superseded bundle. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.159)
+
+## Preview 160 Markdown titles in versioned batches
+
+Commit `5c28a82` uses shared title derivation for versioned CLI and MCP text batches. A blank metadata title requests derivation. The downloaded helper matched Build 144 on nine ordered outcomes, with eight exact saved note bodies and stable IDs on retry. A Preview 159 receipt also replayed in Preview 160 without retitling its capture. Reusing that request ID with changed content returned `idempotency_conflict`. [Batch evidence](docs/qa/reference-submit.md#markdown-note-titles-in-preview-160)
+
+In a separate two-result probe, Build 144 Search at limit one returned a total of one with no cursor. Build 144 Find and both Scrollable commands returned the full total of two with continuation. This confirms the existing CLI Search paging difference. Live Build 144 onboarding and microphone checks remain open. [Search comparison](docs/qa/cli.md#ranked-search-in-preview-100) · [Acceptance ledger](docs/qa/acceptance.md)
+
+Thirty-five targeted Rust tests and strict Clippy passed. The independently downloaded 14,722,272-byte archive matched SHA-256 `cc5b095b26f26c9c35c120325017433278dcd01595ae08ab56ae1ae1c29656ce`. Seven executable signatures and architectures passed, along with the batch replay, upgrade receipt check, MCP, and local replicas. The 50,060 KiB canonical app registered all three extensions. CleanOS verified removal of scratch vaults, scripts, compiler output, archives, and the superseded app. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.160)
