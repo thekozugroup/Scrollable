@@ -171,4 +171,8 @@ Scrollable exposes those entry points in the same order. In a synthetic vault, C
 
 From Starred with Info visible, opening Assistant replaced the 250-point Info pane with a 420-point Assistant pane in the same window. The header exposed New chat, History and Close assistant. With no provider configured, the pane showed **Finish Assistant setup** and **Open AI settings**. Closing Assistant restored the 250-point Info pane. The check used the installed app and sent no request.
 
-Preview 177 still declares Assistant as a separate SwiftUI window. Inline presentation, restoration of the previous inspector, and the configured Assistant state remain open. Preserve Scrollable's request review and provider controls when moving them into the Library.
+## Inline Assistant in Preview 178
+
+The packaged candidate opened Assistant in the Library at 420 points using Command–J. Closing the pane restored the 250-point Info inspector. Opening with Assistant off showed the setup prompt and settings action. Empty History showed **No conversations yet.**
+
+With a task-local Ollama fixture, Review Request showed the synthetic question, zero capture excerpts, and the loopback destination. The first fixture lacked the local-model lookup endpoint and returned HTTP 501. After adding the endpoint, the candidate received and showed the answer. New chat cleared the composer. History restored the answer after the pane was closed and reopened. The current history keeps successful exchanges for the current Library session and clears when the vault changes. Persistent and multi-turn history, a configured Build 144 comparison, and paired dark appearance remain open.

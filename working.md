@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 177 | Next verification |
+| Area | Preview 178 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1911,3 +1911,7 @@ Matched the primary Filter bar order observed in Build 144. The packaged app pas
 The independently downloaded 15,151,381-byte archive matched SHA-256 `e67a27e4e283038e96274c802c2be657f2d3d2163b87f41091cf558d5858c92d`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 52,520 KiB. CleanOS verified removal of the disposable vault, builds, caches and archive copies. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.177)
 
 A live Build 144 follow-up established that the Assistant replaces Info with a 420-point pane and restores the preceding 250-point Info pane on close. Scrollable's separate window is the next presentation gap. [Assistant comparison](docs/qa/visual-comparison.md#assistant-presentation-in-build-144)
+
+## Preview 178 inline Library Assistant
+
+Assistant now opens inside the Library, defaults to 420 points, and restores the previous Info state when closed. The packaged app passed Command–J, setup and empty History, local request review, New chat, and restoring an answer from History after reopening the pane. History is scoped to the current Library session. Persistent and multi-turn history and a paired configured reference run remain open. The scoped acceptance sample stays at 39/47 (83%). [Assistant comparison](docs/qa/visual-comparison.md#inline-assistant-in-preview-178)

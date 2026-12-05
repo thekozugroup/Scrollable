@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 struct AssistantView: View {
     @ObservedObject var model: LibraryModel
+    @Binding var history: [Exchange]
+    let close: () -> Void
     @AppStorage("assistant.enabled") private var enabled = false
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
     @AppStorage("assistant.model") private var modelID = ""
@@ -12,7 +14,8 @@ struct AssistantView: View {
     @State private var scope = Scope.questionOnly
     @State private var search = ""
     @State private var pending: Review?
-    @State private var result: ResultText?
+    @State private var result: Exchange?
+    @State private var showingHistory = false
     @State private var work: Task<Void, Never>?
     @State private var operation: UUID?
     @State private var error: String?
@@ -23,7 +26,7 @@ struct AssistantView: View {
         case recent = "Recent captures"
     }
 
-    private struct Review: Identifiable {
+    struct Review: Identifiable {
         let id = UUID()
         let vault: URL
         let provider: AIProvider
@@ -32,32 +35,44 @@ struct AssistantView: View {
         let sources: [AISource]
     }
 
-    private struct ResultText {
+    struct Exchange: Identifiable {
         let text: String
         let review: Review
+        var id: UUID { review.id }
     }
 
     private var configuredModel: String { modelID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Library Assistant").font(.title2.bold())
-                Spacer()
-                Button("Assistant Settings…") {
-                    UserDefaults.standard.set("assistant", forKey: "settingsPane")
-                    openSettings()
-                }
-            }
-            if enabled {
-                composer
+        VStack(spacing: 0) {
+            header
+            if enabled && !configuredModel.isEmpty {
+                VStack(alignment: .leading, spacing: 12) { composer }
+                    .padding(14)
             } else {
-                Text("Enable the assistant and choose a provider in Settings.")
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 28))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 5)
+                        .accessibilityHidden(true)
+                    Text("Finish Assistant setup").font(.headline)
+                    Text("Connect a provider to use the Assistant.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Open AI settings") {
+                        UserDefaults.standard.set(enabled ? "providers" : "ai", forKey: "settingsPane")
+                        openSettings()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .padding(.top, 4)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(20)
-        .frame(minWidth: 500, minHeight: 380)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(item: $pending) { review in
             reviewSheet(review)
         }
@@ -66,6 +81,47 @@ struct AssistantView: View {
         .onChange(of: provider) { _, _ in reset() }
         .onChange(of: modelID) { _, _ in reset() }
         .onDisappear { reset() }
+    }
+
+    private var header: some View {
+        ZStack {
+            Text("Assistant").font(.headline).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button("New chat", systemImage: "plus", action: reset)
+                    .modifier(AssistantHeaderButton())
+                Spacer()
+                Button("History", systemImage: "clock") { showingHistory.toggle() }
+                    .modifier(AssistantHeaderButton())
+                    .popover(isPresented: $showingHistory) {
+                        if history.isEmpty {
+                            Text("No conversations yet.").foregroundStyle(.secondary).padding(14)
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(history) { exchange in
+                                        Button(exchange.review.question) {
+                                            reset()
+                                            question = exchange.review.question
+                                            result = exchange
+                                            showingHistory = false
+                                        }
+                                        .buttonStyle(.plain)
+                                        .lineLimit(2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                            }
+                            .frame(width: 240, height: min(240, CGFloat(history.count * 40 + 24)))
+                        }
+                    }
+                Button("Close assistant", systemImage: "xmark", action: close)
+                    .modifier(AssistantHeaderButton())
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 52)
     }
 
     private var composer: some View {
@@ -207,7 +263,11 @@ struct AssistantView: View {
             do {
                 try Task.checkCancellation()
                 let text = try await review.provider.send(model: review.modelID, question: review.question, sources: review.sources)
-                if operation == id, review.vault == model.vault { result = ResultText(text: text, review: review) }
+                if operation == id, review.vault == model.vault {
+                    let exchange = Exchange(text: text, review: review)
+                    result = exchange
+                    history.insert(exchange, at: 0)
+                }
             } catch {
                 if operation == id {
                     self.error = (error as? AIError)?.localizedDescription ?? "Couldn’t get an answer from \(review.provider.rawValue)."
@@ -237,5 +297,16 @@ struct AssistantView: View {
         search = ""
         scope = .questionOnly
         error = nil
+    }
+}
+
+private struct AssistantHeaderButton: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .frame(width: 34, height: 34)
+            .overlay { Circle().strokeBorder(.quaternary).allowsHitTesting(false) }
     }
 }

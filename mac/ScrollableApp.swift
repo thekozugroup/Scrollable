@@ -181,7 +181,8 @@ struct ScrollableApp: App {
                 Button("Search Library") { showLibrary("ScrollableSearch") }
                     .keyboardShortcut("f")
                 Button("Search by Meaning…") { openWindow(id: "semantic-search") }
-                Button("Show Assistant") { openWindow(id: "assistant") }.keyboardShortcut("j")
+                Button("Toggle Assistant") { showLibrary("ScrollableToggleAssistant") }
+                    .keyboardShortcut("j").disabled(!finishedWelcome)
                 Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
             }
             CommandGroup(after: .appInfo) {
@@ -213,11 +214,6 @@ struct ScrollableApp: App {
             SemanticSearchView(model: model).environmentObject(model)
         }
         .defaultSize(width: 620, height: 500)
-
-        Window("Assistant", id: "assistant") {
-            AssistantView(model: model)
-        }
-        .defaultSize(width: 760, height: 560)
 
         Settings {
             ScrollableSettings(model: model)
