@@ -91,6 +91,96 @@ fn image_candidates_keep_one_view_across_writes() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn similarity_drops_a_candidate_replaced_after_scoring() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let source = root.path().join("image.png");
+    let replacement = root.path().join("replacement.png");
+    fs::write(&source, b"original image").unwrap();
+    fs::write(&replacement, b"replacement image").unwrap();
+    let save = |title: &str| {
+        store
+            .call("save", &json!({"title":title,"kind":"image","file":source}))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let anchor = save("Anchor");
+    let replaced = save("Replaced");
+    let kept = save("Kept");
+    let candidates = store.image_candidates(&anchor, None).unwrap();
+    let ranks: Vec<_> = candidates
+        .iter()
+        .map(|item| json!({"id":item.id,"name":item.name,"distance":0.5}))
+        .collect();
+
+    let helpers = root.path().join("Scrollable.app/Contents/Helpers");
+    fs::create_dir_all(&helpers).unwrap();
+    let binary = helpers.join("scrollable");
+    fs::copy(env!("CARGO_BIN_EXE_scrollable"), &binary).unwrap();
+    fs::write(helpers.join("vault-path"), vault.to_str().unwrap()).unwrap();
+    fs::write(helpers.join("ranks.json"), json!(ranks).to_string()).unwrap();
+    fs::write(
+        helpers.join("replace.json"),
+        json!({"op":"update","args":{"id":replaced,"file":replacement}}).to_string() + "\n",
+    )
+    .unwrap();
+    let ranker = helpers.join("scrollable-meaning");
+    fs::write(
+        &ranker,
+        r#"#!/bin/sh
+set -eu
+dir=$(dirname "$0")
+cat >/dev/null
+"$dir/scrollable" rpc --vault "$(cat "$dir/vault-path")" < "$dir/replace.json" >/dev/null
+cat "$dir/ranks.json"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&ranker, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let output = run(
+        &binary,
+        &[
+            "capture",
+            "similar",
+            &anchor,
+            "--vault",
+            vault.to_str().unwrap(),
+            "--json",
+        ],
+        None,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let items = response["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{response}");
+    assert_eq!(items[0]["id"], kept);
+    let current = store.image_candidates(&anchor, None).unwrap();
+    assert_ne!(
+        current
+            .iter()
+            .find(|item| item.id == replaced)
+            .unwrap()
+            .name,
+        candidates
+            .iter()
+            .find(|item| item.id == replaced)
+            .unwrap()
+            .name
+    );
+}
+
 #[test]
 fn similar_images_discovery_and_failure_paths() {
     let root = tempfile::tempdir().unwrap();

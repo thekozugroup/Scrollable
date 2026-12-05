@@ -16,6 +16,7 @@ enum ImageRank {
 
     private struct Match: Encodable {
         let id: String
+        let name: String
         let distance: Double
     }
 
@@ -53,7 +54,8 @@ enum ImageRank {
             autoreleasepool {
                 guard let candidate = try? feature(image),
                       let distance = try? source.distance(to: candidate) else { return }
-                ranked.insert(Match(id: image.id, distance: distance), id: image.id, distance: distance)
+                ranked.insert(Match(id: image.id, name: image.name, distance: distance),
+                              id: image.id, distance: distance)
             }
         }
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(ranked.values))

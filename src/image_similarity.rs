@@ -125,6 +125,7 @@ struct Request {
 #[derive(Deserialize)]
 struct Match {
     id: String,
+    name: String,
     distance: f64,
 }
 
@@ -243,7 +244,7 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
             Err(error) => return Err(error),
         };
         if row["trashed"] == false
-            && image_name(&row, &files).is_some()
+            && image_name(&row, &files) == Some(result.name.as_str())
             && request
                 .preference
                 .as_ref()
