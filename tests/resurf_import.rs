@@ -10,6 +10,49 @@ fn write_json(path: &Path, json: &Value) -> Result<()> {
 }
 
 #[test]
+fn imports_not_enriched_rule_and_replays_prior_capture_metadata() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("reference");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    write_json(&shared.join("vault.json"), &json!({"schemaVersion":1,"vaultId":"vault_Status",
+        "app":{"minimumSupportedVersion":"2.0.0"}}))?;
+    let saved = json!({"status":["unenriched"],"isPinned":true,"sort":"created","randomSeed":0});
+    write_json(&shared.join("spaces.json"), &json!([
+        {"id":"space_Review","name":"Review","smartQuery":saved.to_string()}
+    ]))?;
+    for (id, ai) in [
+        ("cap_Plain", json!({"suggestedTags":[]})),
+        ("cap_Enriched", json!({"generatedAt":"2026-12-04T13:00:00Z","suggestedTitle":"Title"})),
+    ] {
+        let folder = source.join("Library/2026/12").join(id);
+        fs::create_dir_all(&folder)?;
+        write_json(&folder.join("capture.json"), &json!({"schemaVersion":1,"id":id,"type":"link",
+            "title":"Fixture","createdAt":"2026-12-04T12:00:00Z","source":{"url":"https://example.com/"},
+            "state":{"pinnedAt":"2026-12-04T12:00:00Z"},"organization":{},"content":{"ai":ai},"files":[]}))?;
+    }
+    let destination = root.path().join("destination");
+    let store = Store::open(&destination)?;
+    let args = json!({"path":source});
+    let imported = store.call("resurf_import", &args)?;
+    assert_eq!(imported["imported"], 2, "{imported}");
+    assert_eq!(imported["spaces"]["imported"], 1, "{imported}");
+    let rules = store.call("smart_views", &json!({}))?;
+    assert_eq!(rules[0]["filters"], json!({"unenriched":true,"pinned":true}));
+    let filters = json!({"unenriched":true});
+    assert_eq!(store.call("list_ids", &filters)?, json!(["cap_Plain"]));
+    assert_eq!(store.call("list_ids", &rules[0]["filters"])?, json!(["cap_Plain"]));
+    let db = rusqlite::Connection::open(destination.join("scrollable.sqlite3"))?;
+    db.execute("UPDATE resurf_imports SET source_dates=json_remove(source_dates, '$.enriched')", [])?;
+    assert_eq!(store.call("count", &filters)?, 2);
+    assert_eq!(store.call("resurf_preview", &args)?["skipped"], 2);
+    assert_eq!(store.call("count", &filters)?, 2);
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 2);
+    assert_eq!(store.call("list_ids", &filters)?, json!(["cap_Plain"]));
+    Ok(())
+}
+
+#[test]
 fn imports_a_source_rule_with_the_required_space_identity() -> Result<()> {
     let root = tempfile::tempdir()?;
     let source = root.path().join("reference");

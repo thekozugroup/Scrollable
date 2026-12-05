@@ -497,12 +497,14 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
                 OR json_type(source_dates, '$.fileAliases') IS NULL
                 OR (?3 AND json_type(source_dates, '$.browseOrder') IS NULL)
                 OR (?4 AND json_extract(source_dates, '$.sourceNotePath') IS NOT 'note.md')
+                OR (?5 AND json_type(source_dates, '$.enriched') IS NULL)
              FROM resurf_imports WHERE vault_id = ?1 AND source_id = ?2",
             params![
                 vault,
                 record.id,
                 record.source_receipt.get("browseOrder").is_some(),
-                record.source_receipt["sourceNotePath"] == "note.md"
+                record.source_receipt["sourceNotePath"] == "note.md",
+                record.source_receipt["enriched"] == true
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -546,7 +548,7 @@ fn check_author_collisions(db: &Connection, authors: &[(String, String)]) -> Res
 fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Result<()> {
     db.execute(
         "UPDATE resurf_imports
-         SET source_dates = json_patch(
+         SET source_dates = json_patch(json_patch(
              json_set(source_dates,
                  '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
                  '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases')),
@@ -554,6 +556,10 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
              CASE WHEN json_type(source_dates, '$.browseOrder') IS NULL
                        AND json_type(?1, '$.browseOrder') = 'object'
                   THEN json_object('browseOrder', json_extract(?1, '$.browseOrder'))
+                  ELSE '{}' END),
+             CASE WHEN json_type(source_dates, '$.enriched') IS NULL
+                       AND json_extract(?1, '$.enriched') = 1
+                  THEN json_object('enriched', json('true'))
                   ELSE '{}' END)
          WHERE vault_id = ?2 AND source_id = ?3
            AND (json_type(source_dates, '$.sourceSnapshot') IS NULL
@@ -561,7 +567,9 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
                 OR (json_extract(?1, '$.sourceNotePath') = 'note.md'
                     AND json_extract(source_dates, '$.sourceNotePath') IS NOT 'note.md')
                 OR (json_type(?1, '$.browseOrder') IS NOT NULL
-                    AND json_type(source_dates, '$.browseOrder') IS NULL))
+                    AND json_type(source_dates, '$.browseOrder') IS NULL)
+                OR (json_extract(?1, '$.enriched') = 1
+                    AND json_type(source_dates, '$.enriched') IS NULL))
            AND fingerprint IN (?4, ?5, ?6, ?7)",
         params![
             record.source_receipt.to_string(),
@@ -1260,6 +1268,11 @@ fn parse_record(
     }
     let mut source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"],"sourceSnapshot":source_snapshot(&data),"fileAliases":file_aliases});
+    let ai = &data["content"]["ai"];
+    if ai["clearedAt"].is_null() && ai["generatedAt"].as_str()
+        .is_some_and(|value| DateTime::parse_from_rfc3339(value).is_ok()) {
+        source_receipt["enriched"] = json!(true);
+    }
     if note_path == Some("note.md") {
         source_receipt["sourceNotePath"] = json!("note.md");
     }
@@ -1363,8 +1376,8 @@ fn resurf_smart_filters(
     for (key, value) in rule {
         match key.as_str() {
             "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags"
-            | "authorIDs" | "sources" | "spaceIDs" => {}
-            "contentTypes" | "facets" | "has" | "status" => {
+            | "authorIDs" | "sources" | "spaceIDs" | "status" | "isPinned" => {}
+            "contentTypes" | "facets" | "has" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
             _ => bail!("unsupported Smart Space field {key}"),
@@ -1377,6 +1390,17 @@ fn resurf_smart_filters(
         terms.push(text.to_owned());
     }
     let mut filters = json!({});
+    if let Some(pinned) = query.get("isPinned").filter(|value| !value.is_null()) {
+        if pinned.as_bool().context("Smart Space isPinned must be a boolean")? {
+            filters["pinned"] = json!(true);
+        } else {
+            bail!("Smart Space unpinned filter is unsupported");
+        }
+    }
+    for status in strings(&query["status"], "Smart Space status")? {
+        ensure!(status == "unenriched", "unsupported Smart Space status {status}");
+        filters["unenriched"] = json!(true);
+    }
     let sources = strings(&query["sources"], "Smart Space sources")?;
     ensure!(sources.len() <= 1, "multiple Smart Space sources are unsupported");
     if let Some(source) = sources.first() {

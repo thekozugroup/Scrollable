@@ -47,7 +47,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
-        33
+        34
     );
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]}))?["title"],

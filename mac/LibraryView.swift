@@ -1197,7 +1197,7 @@ struct LibraryView: View {
                            author: model.author, area: model.area,
                            preference: model.preference, source: model.source,
                            pinned: model.pinnedOnly ? true : nil,
-                           untagged: savedFlag(.untagged), unopened: savedFlag(.unopened),
+                           untagged: savedFlag(.untagged), unenriched: savedFlag(.unenriched), unopened: savedFlag(.unopened),
                            has_note: savedFlag(.note), has_comments: savedFlag(.comments), has_reminder: savedFlag(.reminder),
                            created_days: model.createdDays, created_today: model.createdToday ? true : nil,
                            created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end,
@@ -1226,7 +1226,8 @@ struct LibraryView: View {
         model.preference = filters.preference
         model.source = filters.source
         model.statusFilters = Set([
-            (.pinned, filters.pinned), (.untagged, filters.untagged), (.unopened, filters.unopened),
+            (.pinned, filters.pinned), (.untagged, filters.untagged),
+            (.unenriched, filters.unenriched), (.unopened, filters.unopened),
             (.note, filters.has_note), (.comments, filters.has_comments), (.reminder, filters.has_reminder)
         ].compactMap { flag, value in value == true ? flag : nil })
         model.createdDays = filters.created_days

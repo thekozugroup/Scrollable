@@ -3,6 +3,32 @@ use scrollable::Store;
 use serde_json::json;
 
 #[test]
+fn not_enriched_tracks_pending_discarded_and_applied_reviews() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let capture = store.call("save", &json!({"title":"Original","body":"Synthetic note"}))?;
+    let id = &capture["id"];
+    let filters = json!({"unenriched":true});
+    let current = || store.call("ai_review", &json!({"id":id}));
+    let submit = || {
+        store.call("save_ai_review", &json!({"id":id,"if_version":current()?["version"],
+            "suggestions":{"title":"Suggested"}}))
+    };
+    assert_eq!(store.call("list_ids", &filters)?, json!([id]));
+    let draft = submit()?;
+    assert_eq!(store.call("count", &filters)?, 0);
+    store.call("discard_ai_review", &json!({"id":id,"review_id":draft["id"]}))?;
+    assert_eq!(store.call("count", &filters)?, 1);
+    let draft = submit()?;
+    store.call("apply_ai_review", &json!({"id":id,"review_id":draft["id"],"fields":["title"]}))?;
+    assert!(current()?["review"].is_null());
+    let reopened = Store::open(root.path())?;
+    assert_eq!(reopened.call("count", &filters)?, 0);
+    assert_eq!(reopened.call("read", &json!({"id":id}))?["title"], "Suggested");
+    Ok(())
+}
+
+#[test]
 fn automatic_claim_requires_current_capture_and_survives_restart() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path())?;

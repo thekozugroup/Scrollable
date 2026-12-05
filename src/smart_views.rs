@@ -23,6 +23,7 @@ const FILTERS: &[&str] = &[
     "source",
     "pinned",
     "untagged",
+    "unenriched",
     "unopened",
     "has_note",
     "has_comments",
@@ -107,7 +108,7 @@ impl Store {
                 "unknown saved filter {key}"
             );
             match key.as_str() {
-                "pinned" | "untagged" | "unopened" | "has_note" | "has_comments"
+                "pinned" | "untagged" | "unenriched" | "unopened" | "has_note" | "has_comments"
                 | "has_reminder" => {
                     // Validated by capture_filter.
                 }

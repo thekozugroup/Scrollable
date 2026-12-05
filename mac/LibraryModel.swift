@@ -858,8 +858,9 @@ final class LibraryModel: ObservableObject {
                             guard isCurrent() else { break }
                             let claim = try await VaultRPC.call("claim_automatic_ai", ["id": id, "if_version": state.version], vault: target)
                             if try JSONDecoder().decode(Bool.self, from: claim) {
-                                _ = try await CaptureAIReviewState.generate(request, provider: approval.provider,
+                                let review = try await CaptureAIReviewState.generate(request, provider: approval.provider,
                                     model: approval.model, captureID: id, version: state.version, vault: target, isCurrent: isCurrent)
+                                if review != nil && isCurrent() && statusFilters.contains(.unenriched) { refresh() }
                             }
                         }
                     }

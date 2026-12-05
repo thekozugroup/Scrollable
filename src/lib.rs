@@ -300,7 +300,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 33 {
+        if version(&db)? < 34 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -407,10 +407,13 @@ impl Store {
             if version(&tx)? == 32 {
                 tx.execute_batch(include_str!("store_v33.sql"))?;
             }
+            if version(&tx)? == 33 {
+                tx.execute_batch(include_str!("store_v34.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 33, "unsupported vault schema version {version}");
+        ensure!(version == 34, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         let store = Self { db, files };
         let _ = store.retry_deleted_files();
@@ -858,6 +861,10 @@ impl Store {
         for (key, clause) in [
             ("pinned", " AND c.favorite = 1"),
             ("untagged", " AND NOT EXISTS (SELECT 1 FROM capture_tags WHERE capture = c.seq)"),
+            ("unenriched", " AND NOT EXISTS (SELECT 1 FROM capture_ai_reviews WHERE capture_id = c.id)
+                             AND NOT EXISTS (SELECT 1 FROM capture_ai_applied WHERE capture_id = c.id)
+                             AND NOT EXISTS (SELECT 1 FROM resurf_imports WHERE capture_id = c.id
+                                             AND json_extract(source_dates, '$.enriched') = 1)"),
             ("unopened", " AND NOT EXISTS (SELECT 1 FROM capture_history WHERE capture_id = c.id AND opened_at IS NOT NULL)"),
             ("has_note", " AND c.user_note IS NOT NULL"),
             ("has_comments", " AND EXISTS (SELECT 1 FROM annotations WHERE capture_id = c.id AND kind = 'comment')"),

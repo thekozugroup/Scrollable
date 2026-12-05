@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 190 | Next verification |
+| Area | Preview 191 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2003,3 +2003,8 @@ Source commit `23f9e3d` is the release tag target. The independently downloaded 
 A native Build 144 backup showed a hostname paired with one regular Space ID. Scrollable imports the verified rule using the stable destination Space ID. The candidate reopened the imported view and returned the two expected captures after restoring the disposable test links. The read-only preview and repeat import passed, as did 39 focused Rust tests. The one-Mac acceptance sample remains 39/47 (83%). A separate Build 144 check excluded a note with saved AI suggestions and recorded the serialized Not enriched rule. [Import and enrichment evidence](docs/qa/visual-comparison.md#source-smart-space-import-in-preview-190)
 
 Source commit `019029c` is the release tag target. The independently downloaded 15,940,539-byte archive matched SHA-256 `96c250a18e4951b09acefde30052ec35dfb1ff15e6ff9ac4723b7329eecfecc2` and passed strict signatures, seven universal executables, packaged MCP, local replicas and direct import of the selected native records. The canonical app occupies 56,480 KiB and registers three extensions. CleanOS verified removal of the local reference exports, disposable vaults, compiler data, downloads and superseded app. Available disk space increased by 1,343,948 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.190)
+
+
+## Preview 191 Not enriched filter
+
+Library and Smart Spaces can filter for captures without enrichment. The signed candidate returned the fresh note and excluded pending and accepted review fixtures. The same result and removable Status chip returned after relaunch and reopening the saved Smart Space. Schema 34 keeps accepted-review state in the local vault, and import reads known enrichment metadata and the saved status rule from Build 144 backups. All 79 focused Rust tests and strict Clippy passed. The fixed sample remains 39/47 (83%). Build 144's accepted and cleared states still need a paired check. [Native and import QA](docs/qa/visual-comparison.md#not-enriched-filter-in-preview-191)

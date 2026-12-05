@@ -259,6 +259,7 @@ impl Store {
                         }
                     }
                     let capture = self.write_capture(&tx, "update", &patch, None, None)?;
+                    tx.execute("INSERT OR IGNORE INTO capture_ai_applied VALUES(?)", [id])?;
                     if suggestions.empty() {
                         tx.execute("DELETE FROM capture_ai_reviews WHERE capture_id=?", [id])?;
                         None

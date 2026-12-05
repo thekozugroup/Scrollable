@@ -2,16 +2,17 @@ import Foundation
 import SwiftUI
 
 enum CaptureStatusFilter: String {
-    case pinned, untagged, unopened
+    case pinned, untagged, unenriched, unopened
     case note = "has_note", comments = "has_comments", reminder = "has_reminder"
 
-    static let statusChoices: [Self] = [.pinned, .untagged, .unopened]
+    static let statusChoices: [Self] = [.pinned, .untagged, .unenriched, .unopened]
     static let hasChoices: [Self] = [.note, .comments, .reminder]
 
     var icon: String {
         switch self {
         case .pinned: "pin"
         case .untagged: "number"
+        case .unenriched: "sparkles"
         case .unopened: "eye.slash"
         case .note: "note.text"
         case .comments: "bubble.left"
@@ -32,6 +33,7 @@ enum CaptureStatusFilter: String {
         switch self {
         case .pinned: "Pinned"
         case .untagged: "Untagged"
+        case .unenriched: "Not enriched"
         case .unopened: "Unopened"
         case .note: "Has a note"
         case .comments: "Has comments"
@@ -90,6 +92,7 @@ struct SmartSpace: Decodable, Identifiable {
         var source: String?
         var pinned: Bool?
         var untagged: Bool?
+        var unenriched: Bool?
         var unopened: Bool?
         var has_note: Bool?
         var has_comments: Bool?
@@ -134,6 +137,7 @@ struct SmartSpace: Decodable, Identifiable {
             if let query = result.query, result.text_criteria == [query] { result.text_criteria = nil }
             if result.pinned == false { result.pinned = nil }
             if result.untagged == false { result.untagged = nil }
+            if result.unenriched == false { result.unenriched = nil }
             if result.unopened == false { result.unopened = nil }
             if result.has_note == false { result.has_note = nil }
             if result.has_comments == false { result.has_comments = nil }
@@ -318,6 +322,7 @@ struct SmartSpaceEditor: View {
             }
             Toggle("Pinned Only", isOn: Binding(get: { draft.filters.pinned == true }, set: { draft.filters.pinned = $0 ? true : nil }))
             Toggle("Untagged", isOn: flag(\.untagged))
+            Toggle("Not enriched", isOn: flag(\.unenriched))
             Toggle("Unopened", isOn: flag(\.unopened))
             Toggle("Has Note", isOn: flag(\.has_note))
             Toggle("Has Comments", isOn: flag(\.has_comments))
