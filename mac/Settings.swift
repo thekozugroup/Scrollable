@@ -28,6 +28,7 @@ struct ScrollableSettings: View {
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
 
 
@@ -35,28 +36,49 @@ struct ScrollableSettings: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                TextField("Search", text: $query)
-                    .textFieldStyle(.roundedBorder).accessibilityLabel("Search settings")
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    TextField("Search", text: $query)
+                        .textFieldStyle(.plain).accessibilityLabel("Search settings")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Color.primary.opacity(0.10), in: Capsule())
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 20) {
                         ForEach(LibraryCommand.settingsSections, id: \.0) { section in
                             let rows = section.1.filter { query.isEmpty || $0.1.localizedCaseInsensitiveContains(query) }
                             if !rows.isEmpty {
                                 if !section.0.isEmpty {
-                                    Text(section.0).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                    Text(section.0)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.leading, 11)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
                                 VStack(spacing: 2) {
                                     ForEach(rows, id: \.0) { row in
                                         Button {
                                             pane = row.0
                                         } label: {
-                                            Label(row.1, systemImage: row.2)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                .padding(.horizontal, 8).padding(.vertical, 5)
-                                                .background(pane == row.0 ? Color.primary.opacity(0.09) : .clear,
-                                                            in: RoundedRectangle(cornerRadius: 6))
+                                            HStack(spacing: 10) {
+                                                Image(systemName: row.2)
+                                                    .foregroundStyle(pane == row.0 ? Color.primary : Color.secondary)
+                                                    .frame(width: 17)
+                                                    .accessibilityHidden(true)
+                                                Text(row.1)
+                                                    .fontWeight(pane == row.0 ? .semibold : .regular)
+                                                Spacer(minLength: 0)
+                                            }
+                                            .padding(.horizontal, 11)
+                                            .frame(height: 34)
+                                            .background(pane == row.0 ? Color.primary.opacity(0.10) : .clear,
+                                                        in: RoundedRectangle(cornerRadius: 8))
+                                            .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityAddTraits(pane == row.0 ? .isSelected : [])
                                     }
                                 }
                             }
@@ -65,12 +87,18 @@ struct ScrollableSettings: View {
                 }
                 Spacer()
             }
-            .padding(12).frame(width: 182)
-            .background(.bar)
+            .font(.system(size: 13))
+            .padding(12)
+            .padding(.top, 36)
+            .frame(width: 200)
+            .background(Color(white: colorScheme == .dark ? 0.15 : 0.89))
             Divider()
             VStack(alignment: .leading, spacing: 0) {
                 Text(LibraryCommand.settingsSections.flatMap(\.1).first(where: { $0.0 == pane })?.1 ?? "General")
-                    .font(.title2.bold()).padding(18)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 32)
+                    .frame(height: 48)
+                    .accessibilityAddTraits(.isHeader)
                 Divider()
                 switch pane {
                 case "agents": AgentSettings(model: model).formStyle(.grouped)
@@ -244,8 +272,10 @@ struct ScrollableSettings: View {
                     }.formStyle(.grouped)
                 }
                 Spacer(minLength: 0)
-            }.frame(maxWidth: .infinity, alignment: .topLeading)
-        }.frame(minWidth: 730, idealWidth: 780, minHeight: 500, idealHeight: 580)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Color(white: colorScheme == .dark ? 0.12 : 0.94))
+        }.frame(width: 660, height: 660)
     }
 }
 
@@ -294,40 +324,61 @@ struct ProviderSettings: View {
     @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
     @AppStorage("assistant.providerModels") private var modelData = Data()
     @State private var selected: AIProvider?
+    @State private var showActiveSettings = false
 
     private var configurations: [String: String] {
         (try? JSONDecoder().decode([String: String].self, from: configurationData)) ?? [:]
     }
 
     var body: some View {
-        Form {
-            Picker("Active provider", selection: Binding(get: { active }, set: { provider in
-                guard provider != active else { return }
-                var models = AIProviderModels(data: modelData)
-                let nextModel = models.switchModel(from: active, current: activeModel, to: provider, verified: configurations)
-                modelData = models.data
-                active = provider
-                activeModel = nextModel
-            })) {
-                ForEach(AIProvider.allCases) { Text($0.displayName).tag($0) }
-            }
-            TextField("Active model ID", text: $activeModel)
-            ForEach(AIProvider.allCases) { provider in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(provider.displayName)
-                        Text(provider.requiresKey ? "Uses an API key" : "Runs models on this Mac")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if configurations[provider.rawValue] != nil { Text("Previously connected").font(.caption).foregroundStyle(.secondary) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 0) {
+                    ForEach(AIProvider.allCases) { provider in
+                        if provider != AIProvider.allCases.first { Divider() }
+                        HStack(spacing: 10) {
+                            Image(systemName: provider.requiresKey ? "sparkles" : "desktopcomputer")
+                                .frame(width: 18)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(provider.displayName)
+                                Text(provider.connectionDescription)
+                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                                if configurations[provider.rawValue] != nil {
+                                    Text("Previously connected").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            Button("Connect") { selected = provider }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .accessibilityLabel("Connect \(provider.displayName)")
+                        }
+                        .padding(.horizontal, 15)
+                        .frame(minHeight: 57)
                     }
-                    Spacer()
-                    Button("Connect…") { selected = provider }
                 }
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary) }
+                Text("Sent content goes to the provider. Keys stay in your Keychain.")
+                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 15)
+                DisclosureGroup("Active provider and model", isExpanded: $showActiveSettings) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        activeProviderPicker
+                        TextField("Active model ID", text: $activeModel)
+                    }
+                    .padding(.top, 8)
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 15)
             }
-            Text("Sent content goes to the provider. Keys stay in your Keychain.")
-                .foregroundStyle(.secondary)
+            .font(.system(size: 13))
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .formStyle(.grouped)
         .sheet(item: $selected) { provider in
             ProviderConnectionSheet(provider: provider,
                 initialModel: AIProviderModels(data: modelData).model(for: provider, active: active,
@@ -345,6 +396,31 @@ struct ProviderSettings: View {
                     updated.removeValue(forKey: provider.rawValue)
                     configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData
                 })
+        }
+    }
+
+    private var activeProviderPicker: some View {
+        Picker("Active provider", selection: Binding(get: { active }, set: { provider in
+            guard provider != active else { return }
+            var models = AIProviderModels(data: modelData)
+            let nextModel = models.switchModel(from: active, current: activeModel, to: provider, verified: configurations)
+            modelData = models.data
+            active = provider
+            activeModel = nextModel
+        })) {
+            ForEach(AIProvider.allCases) { Text($0.displayName).tag($0) }
+        }
+    }
+}
+
+private extension AIProvider {
+    var connectionDescription: String {
+        switch self {
+        case .openAI: "Uses an OpenAI API key"
+        case .anthropic: "Uses an Anthropic API key"
+        case .gemini: "Uses a Google AI API key"
+        case .openRouter: "Uses an OpenRouter API key"
+        case .ollama: "Runs models on this Mac"
         }
     }
 }

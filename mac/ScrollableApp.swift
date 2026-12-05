@@ -218,6 +218,7 @@ struct ScrollableApp: App {
         Settings {
             ScrollableSettings(model: model)
         }
+        .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra("Scrollable", systemImage: "square.stack.3d.up") {
             QuickCaptureMenu(model: model)
