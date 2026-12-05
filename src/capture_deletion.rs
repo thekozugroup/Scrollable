@@ -30,6 +30,43 @@ pub(super) fn retire(tx: &Transaction<'_>, id: &str) -> Result<bool> {
 }
 
 impl Store {
+    pub(super) fn agent_trash(&self, args: &Map<String, Value>) -> Result<Value> {
+        let id = required(args, "id")?;
+        let trashed = args["trashed"].as_bool().context("trashed is required")?;
+        let version = args
+            .get("if_version")
+            .map(|value| value.as_i64().context("if_version must be an integer"))
+            .transpose()?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let mut capture = self.read(&tx, id)?;
+        if let Some(expected) = version.filter(|expected| *expected != capture.version) {
+            return Ok(
+                json!({"conflict":{"id":id,"expectedVersion":expected,"currentVersion":capture.version}}),
+            );
+        }
+        let outcome = if capture.trashed == trashed {
+            "unchanged"
+        } else {
+            tx.execute(
+                "UPDATE captures SET trashed = ? WHERE id = ?",
+                params![trashed, id],
+            )?;
+            capture = self.read(&tx, id)?;
+            if trashed {
+                "trashed"
+            } else {
+                "restored"
+            }
+        };
+        let deleted_at = capture
+            .trash_expires_at
+            .map(|time| time - RETENTION_SECONDS);
+        let result = json!({"capture":capture,"outcome":outcome,"version":capture.version,
+            "deleted_at":deleted_at});
+        tx.commit()?;
+        Ok(result)
+    }
+
     // Backups and sync take this lock before reading a database and its immutable files.
     pub(super) fn capture_file_lock(&self, exclusive: bool) -> Result<File> {
         let lock = fs::OpenOptions::new()

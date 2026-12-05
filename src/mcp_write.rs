@@ -3,9 +3,9 @@ use serde_json::{json, Map, Value};
 
 pub(super) fn properties(name: &str) -> Value {
     if name == "scrollable_trash" {
-        return json!({"id":{"type":"string","minLength":1},
+        return json!({"id":{"type":"string"},
             "action":{"type":"string","enum":["trash","restore"],"default":"trash"},
-            "if_version":{"type":"integer","minimum":0}});
+            "if_version":{"type":"integer"}});
     }
     let text = json!({"type":"string"});
     let names =
@@ -62,20 +62,66 @@ fn valid_url(url: &str) -> bool {
         })
 }
 
-pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
-    if name == "scrollable_trash" {
-        let id = fields["id"].as_str().context("id must be text")?;
-        ensure!(
-            !id.trim().is_empty() && !id.chars().any(char::is_control),
-            "invalid capture ID"
-        );
-        let trash = fields
-            .remove("action")
-            .as_ref()
-            .is_none_or(|action| action == "trash");
-        fields.insert("trashed".into(), json!(trash));
-        return Ok(Value::Object(fields));
+pub(super) fn trash_args(fields: &Map<String, Value>) -> std::result::Result<Value, Value> {
+    let invalid = |message: String, details: Value| json!({"code":"invalid_input","message":message,"details":details,"retryable":false});
+    let allowed = ["action", "id", "if_version"];
+    let unknown: Vec<&str> = fields
+        .keys()
+        .map(String::as_str)
+        .filter(|name| !allowed.contains(name))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid(
+            format!("Unknown tool argument: {}.", unknown.join(", ")),
+            json!({"allowed":allowed,"received":unknown}),
+        ));
     }
+    if fields.get("id").is_some_and(|value| !value.is_string()) {
+        return Err(invalid(
+            "id must be a string.".into(),
+            json!({"field":"id","expected":"string"}),
+        ));
+    }
+    let Some(id) = fields
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.trim().is_empty())
+    else {
+        return Err(invalid(
+            "Missing required tool argument: id.".into(),
+            json!({"field":"id"}),
+        ));
+    };
+    if fields.get("action").is_some_and(|value| !value.is_string()) {
+        return Err(invalid(
+            "action must be a string.".into(),
+            json!({"field":"action","expected":"string"}),
+        ));
+    }
+    let action = fields
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("trash");
+    if !matches!(action, "restore" | "trash") {
+        return Err(invalid(
+            "action must be one of: restore, trash.".into(),
+            json!({"field":"action","allowed":["restore","trash"],"received":action}),
+        ));
+    }
+    let mut args = json!({"id":id,"trashed":action == "trash"});
+    if let Some(version) = fields.get("if_version") {
+        if version.as_i64().is_none() {
+            return Err(invalid(
+                "if_version must be a integer.".into(),
+                json!({"field":"if_version","expected":"integer"}),
+            ));
+        }
+        args["if_version"] = version.clone();
+    }
+    Ok(args)
+}
+
+pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
     for (key, max) in [
         ("spaces", 50),
         ("add_spaces", 50),

@@ -105,14 +105,6 @@ fn tools(p: Permissions) -> Vec<Value> {
     );
     read["annotations"] = read_annotations;
     list.push(read);
-    for definition in &mut list {
-        if matches!(
-            definition["name"].as_str(),
-            Some("scrollable_find" | "scrollable_get")
-        ) {
-            definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"},"requestId":{"type":"string"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
-        }
-    }
     if p.add {
         list.push(tool("scrollable_submit", "Submit up to 100 text or link items. Supply requestID for an atomic CaptureRequest v1 receipt and safe batch replay. Without requestID, optional item retry_key prevents duplicate captures. Files and remote assets are unsupported.", json!({"request":{"type":"object"}}), &["request"]));
         list.push(tool(
@@ -145,12 +137,15 @@ fn tools(p: Permissions) -> Vec<Value> {
         ));
     }
     if p.trash {
-        list.push(tool(
+        let mut trash = tool(
             "scrollable_trash",
             "Move a capture to Trash or restore it.",
             write_contract::properties("scrollable_trash"),
             &["id"],
-        ));
+        );
+        trash["annotations"] = json!({"readOnlyHint":false,"destructiveHint":true,
+            "idempotentHint":true,"openWorldHint":false});
+        list.push(trash);
     }
     if p.add {
         list.push(tool("save", "Create a capture.", json!({"title":{"type":"string"},"body":{"type":"string"},"url":{"type":"string"},"kind":{"type":"string"},"space":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"preference":{"type":"string","enum":["neutral","like","dislike"]}}), &["title"]));
@@ -174,6 +169,14 @@ fn tools(p: Permissions) -> Vec<Value> {
             props["trashed"] = json!({"type":"boolean"});
         }
         list.push(tool("update", "Organize a capture or change its Trash state within the enabled permissions. Note text cannot be edited.", props, &["id"]));
+    }
+    for definition in &mut list {
+        if matches!(
+            definition["name"].as_str(),
+            Some("scrollable_find" | "scrollable_get" | "scrollable_trash")
+        ) {
+            definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"},"requestId":{"type":"string"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
+        }
     }
     list
 }
@@ -727,6 +730,75 @@ fn scope_denied(id: Value, command: &str, permission: &str) -> Value {
 fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Value {
     let value = json!({"schemaVersion":"scrollable.cli/v1","command":command,"ok":false,"error":{"code":code,"message":message,"retryable":false},"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION")}});
     structured(id, value)
+}
+
+fn trash_result(
+    id: Value,
+    store: &Store,
+    vault: &Path,
+    object: &serde_json::Map<String, Value>,
+) -> Value {
+    let command = "capture.trash";
+    let failure = |error: Value| {
+        structured(
+            id.clone(),
+            json!({"schemaVersion":"scrollable.cli/v1","command":command,
+            "ok":false,"error":error,"warnings":[],"meta":{"cliVersion":env!("CARGO_PKG_VERSION")}}),
+        )
+    };
+    let args = match write_contract::trash_args(object) {
+        Ok(args) => args,
+        Err(error) => return failure(error),
+    };
+    let capture_id = args["id"].as_str().unwrap();
+    let mut result = match store.call("agent_trash", &args) {
+        Ok(result) => result,
+        Err(error)
+            if matches!(
+                error.downcast_ref::<rusqlite::Error>(),
+                Some(rusqlite::Error::QueryReturnedNoRows)
+            ) =>
+        {
+            return failure(super::capture_get_missing(capture_id));
+        }
+        Err(error) => return structured_error(id, command, "internal_error", &error.to_string()),
+    };
+    if let Some(conflict) = result.get("conflict") {
+        let current = &conflict["currentVersion"];
+        return failure(
+            json!({"code":"conflict","message":"The capture changed after it was read.",
+            "details":conflict,"retryable":false,
+            "suggestions":[format!("Read the capture again and retry with if_version {current}.")]}),
+        );
+    }
+    let mut legacy = result["capture"].take();
+    super::public_triage(legacy.as_object_mut().unwrap());
+    let mut snapshot = legacy.clone();
+    snapshot["version"] = result["version"].take();
+    let mut capture = match SourceDates::open(vault).and_then(|dates| {
+        super::cli_find::detail(
+            store,
+            &dates,
+            vault,
+            snapshot.clone(),
+            None,
+            false,
+            &mut (8 * 1024 * 1024, 4 * 1024 * 1024),
+        )
+    }) {
+        Ok(capture) => capture,
+        Err(_) => super::capture_output(snapshot, false),
+    };
+    if let Some(deleted_at) = super::capture_created_date(&result["deleted_at"]) {
+        capture["deletedAt"] = deleted_at;
+    }
+    let value = envelope(
+        command,
+        json!({"capture":capture,"outcome":result["outcome"]}),
+        Value::Null,
+    );
+    json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":legacy.to_string()}],
+        "isError":false,"structuredContent":value}})
 }
 
 fn get_input_error(id: Value, message: &str, details: Option<Value>) -> Value {
@@ -1691,6 +1763,9 @@ fn handle(
                 }
                 return Some(error(id, -32602, "Arguments must be an object"));
             };
+            if name == "scrollable_trash" {
+                return Some(trash_result(id, store, vault, object));
+            }
             let invalid_argument = |message| {
                 if name == "scrollable_find" {
                     structured_error(id.clone(), "capture.find", "invalid_input", message)
@@ -2324,8 +2399,7 @@ fn handle(
                 }
                 "scrollable_create"
                 | "scrollable_organize"
-                | "scrollable_update"
-                | "scrollable_trash" => {
+                | "scrollable_update" => {
                     let command = write_contract::command(name).unwrap();
                     if name == "scrollable_update" {
                         for (permission, enabled) in [("add", p.add), ("organize", p.organize)] {

@@ -385,10 +385,41 @@ fn add_only_edits_and_deletes_annotation_and_trash_is_reversible() -> Result<()>
 
     permissions(path, 4)?;
     let version = store.call("capture_version", &json!({"id":id}))?;
-    assert_scope(
-        &session.tool("scrollable_trash", json!({"id":id,"if_version":version}))?,
-        true,
-        "default trash",
+    let listing = session.request("tools/list", json!({}))?;
+    let trash = listing["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "scrollable_trash")
+        .unwrap();
+    assert_eq!(
+        trash["annotations"],
+        json!({"readOnlyHint":false,"destructiveHint":true,
+        "idempotentHint":true,"openWorldHint":false})
+    );
+    assert_eq!(
+        trash["outputSchema"]["properties"]["data"]["type"],
+        "object"
+    );
+    let changed = session.tool("scrollable_trash", json!({"id":id,"if_version":version}))?;
+    assert_scope(&changed, true, "default trash");
+    assert_eq!(result(changed.clone())["trashed"], true);
+    let receipt = &changed["result"]["structuredContent"]["data"];
+    assert_eq!(receipt["outcome"], "trashed");
+    assert_eq!(&receipt["capture"]["id"], id);
+    assert_eq!(receipt["capture"]["deleted"], true);
+    assert!(receipt["capture"]["deletedAt"].is_string());
+    let trashed_version = receipt["capture"]["version"].clone();
+    let retried = session.tool(
+        "scrollable_trash",
+        json!({"id":id,"if_version":trashed_version}),
+    )?;
+    let retry_receipt = &retried["result"]["structuredContent"]["data"];
+    assert_eq!(retry_receipt["outcome"], "unchanged");
+    assert_eq!(retry_receipt["capture"], receipt["capture"]);
+    assert_eq!(
+        store.call("capture_version", &json!({"id":id}))?,
+        trashed_version
     );
     assert_eq!(store.call("read", &json!({"id":id}))?["trashed"], true);
     let stale = session.tool(
@@ -399,16 +430,22 @@ fn add_only_edits_and_deletes_annotation_and_trash_is_reversible() -> Result<()>
         stale["result"]["structuredContent"]["error"]["code"],
         "conflict"
     );
+    assert_eq!(
+        stale["result"]["structuredContent"]["error"]["details"],
+        json!({"id":id,"expectedVersion":version,"currentVersion":trashed_version})
+    );
     let permanent = session.tool("scrollable_trash", json!({"id":id,"action":"delete"}))?;
     assert_eq!(
         permanent["result"]["structuredContent"]["error"]["code"],
         "invalid_input"
     );
-    assert_scope(
-        &session.tool("scrollable_trash", json!({"id":id,"action":"restore"}))?,
-        true,
-        "restore",
-    );
+    let changed = session.tool("scrollable_trash", json!({"id":id,"action":"restore"}))?;
+    assert_scope(&changed, true, "restore");
+    assert_eq!(result(changed.clone())["trashed"], false);
+    let receipt = &changed["result"]["structuredContent"]["data"];
+    assert_eq!(receipt["outcome"], "restored");
+    assert_eq!(receipt["capture"]["deleted"], false);
+    assert!(receipt["capture"].get("deletedAt").is_none());
     let restored = store.call("read", &json!({"id":id}))?;
     assert!(restored["updated_at"].as_i64() > seed["updated_at"].as_i64());
     let mut expected = seed;

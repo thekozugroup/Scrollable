@@ -495,6 +495,7 @@ impl Store {
                 self.author_operation(op, args)
             }
             "agent_create" | "agent_update" | "receipt_update" => self.agent_write(op, args),
+            "agent_trash" => self.agent_trash(args),
             "ai_review" | "save_ai_review" | "apply_ai_review" | "discard_ai_review"
             | "claim_automatic_ai" => self.ai_review(op, args),
             "receipt_update_batch" => self.receipt_update_batch(args),
