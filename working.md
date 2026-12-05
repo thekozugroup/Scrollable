@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 110 | Next verification |
+| Area | Preview 111 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Isolated Build 144 Library and onboarding, microphone approval and denial |
@@ -1392,3 +1392,13 @@ The installed Build 144 Trash screen showed a dedicated batch selection and Rest
 Fifty-three targeted Rust tests, strict Clippy, and native Swift type-checking passed. The independently downloaded 14,126,138-byte ZIP matched SHA-256 `7796297c869d5295fc5596ba885e26fc690d69f0b4984c562feae812a7a20fa6`. Seven universal executables passed strict signature verification. Packaged agent and local replica smoke checks passed. The canonical app occupies 47,840 KiB and registered all three extensions. The task app exited, and CleanOS removed its build, preferences, test vault, caches, archive copies, and the superseded bundle.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The published shortcut check adds evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 111 meaning search across long saved articles
+
+[Download Preview 111](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.111). Commit `363de83` samples up to 24 bounded passages across saved reader text that exceeds the 3,840-character opening. The shared ranker considers individual article passages when shortlisting and scoring. A changed source URL excludes stale reader text. Very long saved articles can have gaps between sampled windows. [Meaning search QA](docs/qa/semantic-native.md)
+
+The native actor and downloaded helper found a synthetic article for `bike` using a late passage about a bicycle. Library, CLI Find and Search, MCP Find, and MCP Find Meaning agreed. Preview 110 and Words Only returned no such match. An opening-only control stayed absent. In a 517-capture fixture, `bike chain maintenance` recovered the article through the sentence shortlist. One longer paraphrase still missed it. A disposable Build 144 helper reported `not_ready` for meaning search. The native Swift fixture matched 11/11 recorded complete-note counts and 5/6 truncated-note counts. A fresh score probe reproduced the tied 0.343158 word similarity for `bike` and `bicycle`. The evidence did not support changing the cutoff, and the truncated-note discrepancy stays open. [Reference corpora](docs/qa/semantic-corpus.md)
+
+Forty-five targeted Rust tests, strict Clippy, the native semantic fixture, and packaged MCP and local replica smoke checks passed. The independently downloaded 14,128,050-byte archive matched SHA-256 `d5aac9524b29e90ca62ec7962b8ce5e305bb249526f5ee40bb5a6d407852102e`. All seven universal executables passed strict signature verification. The 47,856 KiB canonical app registered all three extensions. CleanOS verified removal of the owned builds, caches, synthetic vaults, probes, archive copies, and superseded app.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The article checks add Scrollable-only evidence outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
