@@ -268,6 +268,8 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
     };
     let hero = png(&capture.join("files/page-snapshot-123.png"), 45)?;
     let favicon = png(&capture.join("files/favicon.png"), 90)?;
+    let leftover = capture.join("files/custom-cover.png");
+    let leftover_bytes = png(&leftover, 140)?;
     let row = json!({"schemaVersion":1,"id":"cap_Link","type":"link","title":"Link","createdAt":"2026-12-03T20:50:37.585Z","source":{"url":"https://example.invalid/"},"state":{"deletedAt":"2026-12-03T20:50:37.585Z"},"organization":{},"content":{"coverSource":"screenshot","notePath":"note.md"},"files":[
         {"id":"file_favicon","kind":"favicon","mimeType":"image/png","path":"files/favicon.png","sizeBytes":favicon.len()},
         {"id":"file_page_snapshot","kind":"heroImage","mimeType":"image/png","path":"files/page-snapshot-123.png","originalFilename":"page-snapshot.png","width":1,"height":1,"sizeBytes":hero.len()}
@@ -280,6 +282,7 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
     let item = store.call("read", &json!({"id":"cap_Link"}))?;
     assert!(item["file"].is_null());
     assert_eq!(item["link_cover"], "screenshot");
+    assert_eq!(item["attachments"].as_array().unwrap().len(), 2);
     let content = || -> Result<Value> {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
             .args(["capture", "get", "cap_Link", "--include", "context", "--json", "--vault"])
@@ -350,6 +353,21 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
         }
     }
     assert_eq!(fs::read(capture.join("files/favicon.png"))?, favicon);
+    assert_eq!(fs::read(&leftover)?, leftover_bytes);
+    let unknown = capture.join("files/unregistered.png");
+    fs::write(&unknown, &leftover_bytes)?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    fs::remove_file(unknown)?;
+    fs::remove_file(&leftover)?;
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("favicon.png", &leftover)?;
+        assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+        fs::remove_file(&leftover)?;
+    }
+    fs::create_dir(&leftover)?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    fs::remove_dir(&leftover)?;
     let mut malformed = row.clone();
     malformed["files"][1]["width"] = json!(2);
     write_json(&capture.join("capture.json"), &malformed)?;

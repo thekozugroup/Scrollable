@@ -24,6 +24,12 @@ A Build 144 backup exported from the synthetic reference library contained two i
 
 Preview 156 recovers the newer copy when both records match the observed image pattern. The older copy must hold no assets. The shared original declaration must agree, and normal import must verify the newer payload. Both recovered images kept their original IDs, bytes, and newer dates. Compared with Preview 155, the same backup improved from 107 to 109 valid captures. One unrelated capture still has an unsupported file. Reimport skipped all 109 imported captures, and the source hashes stayed unchanged.
 
+### Leftover link cover in Preview 158
+
+The same Build 144 library exported a trashed link with `files/custom-cover.png` still present on disk. Its manifest omitted that file and the public helper returned only the registered Open Graph image and page screenshot. Scrollable now imports those registered files and leaves the unregistered cover in the source folder. The exception applies only to a regular file at that exact path on a link. Registered covers still undergo the existing validation.
+
+The new replay imported all 110 unique captures with zero invalid records, then skipped all 110 on retry. The link kept its Trash state and both registered images matched the reference bytes. All source hashes stayed unchanged. The regression also checks rejection of another unregistered file, a symlink at the leftover path, and a directory at that path.
+
 New imports preserve a registered PDF thumbnail alongside the original. Agent previews use its exact bytes at size zero. Backup and replica sync retain both. Native readers, original-file export, and CSV treat the PDF as one user attachment. New imports also keep the original image palette JSON, image OCR and extracted PDF text for MCP reads. For captures with no separate note, Scrollable indexes the opening OCR or PDF text. Existing imported records stay unchanged on retry. [Thumbnail QA](qa/image-context.md) · [Palette QA](qa/mcp-attachment-metadata.md#imported-image-palettes)
 
 Video imports preserve the original and any registered PNG thumbnail, JPEG preview strip, and JSON preview metadata in the supported build 144 layout. The Library and WidgetKit snapshot can use the thumbnail. Library hover scrubbing uses the preview strip when its dimensions match the metadata. MCP can read the three preview files at their managed URIs. Backup and local replicas retain all four files. [Library video QA](qa/movie-resume.md#library-video-previews)

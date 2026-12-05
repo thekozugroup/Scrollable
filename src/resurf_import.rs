@@ -1001,12 +1001,16 @@ fn parse_record(
             if entry.file_name() == ".DS_Store" {
                 continue;
             }
-            let kind = entry.file_type()?;
-            if kind.is_dir() {
-                pending.push(entry.path());
+            let file_type = entry.file_type()?;
+            let path = entry.path();
+            // Build 144 can leave this file behind after clearing the custom cover.
+            let leftover_cover = kind == "link"
+                && path.strip_prefix(directory)? == Path::new("files/custom-cover.png");
+            if file_type.is_dir() && !leftover_cover {
+                pending.push(path);
             } else {
                 ensure!(
-                    kind.is_file() && listed.contains(&entry.path()),
+                    file_type.is_file() && (listed.contains(&path) || leftover_cover),
                     "unlisted or unsupported capture file"
                 );
             }
