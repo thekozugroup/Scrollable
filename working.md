@@ -1907,3 +1907,5 @@ The independently downloaded 15,060,544-byte release matched SHA-256 `6a5249f710
 ## Preview 177 inline Library Filter bar
 
 Matched the primary Filter bar order observed in Build 144. The packaged app passed live keyboard expansion, Type selection and removal, a filtered empty state, tag selection, and selecting and clearing an empty Space. Type category mapping, submenu presentation and inline Meaning remain open. The fixed one-Mac sample stays at 39/47 (83%). [Paired Filter QA](docs/qa/visual-comparison.md#inline-filter-bar-in-preview-177)
+
+The independently downloaded 15,151,381-byte archive matched SHA-256 `e67a27e4e283038e96274c802c2be657f2d3d2163b87f41091cf558d5858c92d`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 52,520 KiB. CleanOS verified removal of the disposable vault, builds, caches and archive copies. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.177)
