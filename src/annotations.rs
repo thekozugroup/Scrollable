@@ -1,6 +1,6 @@
 use super::{optional, optional_integer, required, string, Store};
 use anyhow::{ensure, Result};
-use rusqlite::{params, Row};
+use rusqlite::{params, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -79,7 +79,36 @@ impl Store {
                 ensure!(count == 1, "annotation not found");
                 Ok(Value::Null)
             }
-            _ => Self::capture_annotations(&self.db, id),
+            _ => {
+                let mut annotations = Self::capture_annotations(&self.db, id)?;
+                if args.get("include_anchor_hints") == Some(&Value::Bool(true)) {
+                    let hints: Option<String> = self
+                        .db
+                        .query_row(
+                            "SELECT json_extract(source_dates, '$.annotationProvenance')
+                         FROM resurf_imports WHERE capture_id = ?",
+                            [id],
+                            |row| row.get(0),
+                        )
+                        .optional()?
+                        .flatten();
+                    if let Some(hints) = hints {
+                        let by_key: Value = serde_json::from_str(&hints)?;
+                        for annotation in annotations.as_array_mut().into_iter().flatten() {
+                            if let Some(source) =
+                                annotation["key"].as_str().and_then(|key| by_key.get(key))
+                            {
+                                for field in ["sourceId", "textPrefix", "textSuffix"] {
+                                    if let Some(value) = source.get(field) {
+                                        annotation[field] = value.clone();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(annotations)
+            }
         }
     }
     pub(super) fn capture_annotations(db: &rusqlite::Connection, id: &str) -> Result<Value> {

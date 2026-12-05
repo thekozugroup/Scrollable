@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
 @main
@@ -64,6 +65,10 @@ struct TextHighlightFixture {
                                          start: nil, length: nil, quote: passage).anchor!
         precondition(quoteOnly.resolved(in: "Before \(passage)") == NSRange(location: 7, length: passage.utf16.count))
         precondition(quoteOnly.resolved(in: "\(passage) and \(passage)") == nil)
+        let contextual = ReaderAnchor(page: nil, range: nil, quote: passage, prefix: "Choose ", suffix: " here")
+        let repeated = "Skip \(passage). Choose \(passage) here."
+        precondition(contextual.resolved(in: repeated) == (repeated as NSString).range(of: passage, options: .backwards))
+        precondition(contextual.resolved(in: repeated + repeated) == nil)
         let original = "# Synthetic note\n\n\(InlineNoteImage.Width.medium.marker)\n\nBefore **\(passage)** and [a link](https://example.invalid)."
         let edited = "Inserted paragraph 🧪\n\n" + original
         try await model.persistDraft(["title": "Text highlight fixture", "kind": "note", "body": original,
@@ -163,8 +168,61 @@ struct TextHighlightFixture {
         assertPainted(updatedView, range: relocated)
         let after = try await annotations(id: capture.id, vault: vault)
         precondition(after == anchors)
+        try await checkImportedHighlight(vault: vault, mount: mount)
         precondition(!window.isVisible && !window.isKeyWindow)
         print("Native menu highlight persisted rendered UTF-16 range \(selection), repainted at \(relocated) after editing and reopening.")
+    }
+
+    @MainActor private static func checkImportedHighlight<Host: NSView>(
+        vault: URL, mount: (Capture) async throws -> (Host, NSTextView)
+    ) async throws {
+        let source = vault.deletingLastPathComponent().appendingPathComponent("reference-note", isDirectory: true)
+        let shared = source.appendingPathComponent("System/shared", isDirectory: true)
+        let id = "cap_NoteHighlight"
+        let folder = source.appendingPathComponent("Library/2026/12/\(id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let key = "12345678-0123-4567-89AB-ABCDEF123456"
+        let quote = "café é and 🐈"
+        let body = "First \(quote). Second ==\(quote)=={#\(key)} here."
+        let bodyBytes = Data(body.utf8)
+        try bodyBytes.write(to: folder.appendingPathComponent("note.md"))
+        let checksum = SHA256.hash(data: bodyBytes).map { String(format: "%02x", $0) }.joined()
+        let time = "2026-12-03T20:50:37.585Z"
+        let manifest: [String: Any] = ["schemaVersion": 1, "vaultId": "vault_AnchorFixture",
+                                     "app": ["minimumSupportedVersion": "2.0.0"]]
+        let record: [String: Any] = [
+            "schemaVersion": 1, "id": id, "type": "note", "title": "Imported highlight", "createdAt": time,
+            "organization": [:], "state": [:], "content": ["notePath": "note.md"],
+            "files": [["id": "file_note", "kind": "note", "path": "note.md",
+                       "sizeBytes": bodyBytes.count, "checksum": "sha256:\(checksum)"]],
+            "comments": [["id": key, "text": "", "quote": quote, "createdAt": time,
+                          "textPrefix": "Stale prefix ", "textSuffix": " stale suffix"]]
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: shared.appendingPathComponent("vault.json"))
+        try JSONSerialization.data(withJSONObject: record).write(to: folder.appendingPathComponent("capture.json"))
+        let response = try await VaultRPC.call("resurf_import", ["path": source.path], vault: vault)
+        let imported = try JSONSerialization.jsonObject(with: response) as? [String: Any]
+        precondition(imported?["imported"] as? Int == 1, String(decoding: response, as: UTF8.self))
+        let data = try await VaultRPC.call("read", ["id": id], vault: vault)
+        let capture = try JSONDecoder().decode(Capture.self, from: data)
+        precondition(capture.body == body)
+        let (host, view) = try await mount(capture)
+        let visible = "First \(quote). Second \(quote) here."
+        let first = (visible as NSString).range(of: quote)
+        let second = (visible as NSString).range(of: quote, options: .backwards)
+        for _ in 0..<100 {
+            if view.string == visible, view.layoutManager?.temporaryAttribute(
+                .backgroundColor, atCharacterIndex: second.location, effectiveRange: nil
+            ) != nil { break }
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        precondition(view.string == visible)
+        precondition(view.layoutManager?.temporaryAttribute(
+            .backgroundColor, atCharacterIndex: first.location, effectiveRange: nil
+        ) == nil)
+        assertPainted(view, range: second)
     }
 
     private static func annotations(id: String, vault: URL) async throws -> [ReaderAnnotation] {

@@ -10,6 +10,7 @@ struct ReaderNoteSurface: NSViewRepresentable {
     var inlineImage: Data?
     var managedImage: URL?
     var imageVault: URL?
+    var importedFromResurf = false
     @Environment(\.readerHighlightAction) private var highlightAction
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -42,9 +43,10 @@ struct ReaderNoteSurface: NSViewRepresentable {
 
         let width = max(1, floor(scroll.contentSize.width - view.textContainerInset.width * 2 - (view.textContainer?.lineFragmentPadding ?? 0) * 2))
         let hasInline = InlineNoteImage.hasMarker(text)
+        let importedHighlights = annotations.filter { $0.sourceId != nil }
         let updatedSource = coordinator.imageSource != inlineImage || coordinator.imageURL != managedImage
             || coordinator.imageVault != imageVault || (hasInline && coordinator.source != text && coordinator.image == nil)
-        let changed = coordinator.source != text || updatedSource
+        let changed = coordinator.source != text || coordinator.importedHighlights != importedHighlights || updatedSource
             || hasInline && coordinator.imageWidth != width
         if changed {
             if updatedSource {
@@ -54,11 +56,16 @@ struct ReaderNoteSurface: NSViewRepresentable {
                 let data = inlineImage ?? managedImage.flatMap { url in imageVault.flatMap { InlineNoteImage.managedData(url, vault: $0) } }
                 coordinator.image = data.flatMap(InlineNoteImage.raster)
             }
-            let rendered = Self.render(text, image: coordinator.image, availableWidth: width)
+            let (rendered, importedRanges) = Self.renderImportedHighlights(
+                text, annotations: importedHighlights, image: coordinator.image, availableWidth: width,
+                imported: importedFromResurf
+            )
             let selection = view.string == rendered.string ? view.selectedRanges : []
             view.textStorage?.setAttributedString(rendered)
             if !selection.isEmpty { view.selectedRanges = selection }
             coordinator.source = text
+            coordinator.importedHighlights = importedHighlights
+            coordinator.importedRanges = importedRanges
             coordinator.imageWidth = width
         }
         if changed || coordinator.annotations != annotations {
@@ -67,19 +74,74 @@ struct ReaderNoteSurface: NSViewRepresentable {
             if full.length > 0 { layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full) }
             for annotation in annotations {
                 guard let anchor = annotation.anchor, anchor.page == nil,
-                      let range = anchor.resolved(in: view.string) else { continue }
+                      let range = coordinator.importedRanges[annotation.id] ?? anchor.resolved(in: view.string) else { continue }
                 layout.addTemporaryAttribute(.backgroundColor, value: annotation.color, forCharacterRange: range)
             }
             coordinator.annotations = annotations
         }
         if let jump, jump.token != coordinator.lastJump {
             coordinator.lastJump = jump.token
-            if let anchor = jump.annotation.anchor, anchor.page == nil, let range = anchor.resolved(in: view.string) {
+            if let anchor = jump.annotation.anchor, anchor.page == nil,
+               let range = coordinator.importedRanges[jump.annotation.id] ?? anchor.resolved(in: view.string) {
                 view.setSelectedRange(range)
                 view.scrollRangeToVisible(range)
             }
         }
     }
+
+    private static func renderImportedHighlights(
+        _ text: String, annotations: [ReaderAnnotation], image: CGImage?, availableWidth: CGFloat, imported: Bool
+    ) -> (NSAttributedString, [String: NSRange]) {
+        guard imported, text.contains("=={#") else {
+            return (render(text, image: image, availableWidth: availableWidth), [:])
+        }
+        let original = text as NSString
+        let matches = importedHighlightPattern.matches(in: text, range: NSRange(location: 0, length: original.length))
+        let counts = Dictionary(grouping: matches, by: { original.substring(with: $0.range(at: 2)).lowercased() })
+        let source = NSMutableString(string: text)
+        var markers: [(String, ReaderAnnotation)] = []
+        for match in matches.reversed() {
+            let id = original.substring(with: match.range(at: 2)).lowercased()
+            let quote = original.substring(with: match.range(at: 1))
+            if counts[id]?.count == 1,
+               let annotation = annotations.first(where: { $0.sourceId?.lowercased() == id && $0.quote == quote }) {
+                let marker = "SCROLLABLE\(UUID().uuidString)ANCHOR"
+                source.replaceCharacters(in: match.range, with: quote + marker)
+                markers.append((marker, annotation))
+            } else {
+                source.replaceCharacters(in: match.range, with: quote)
+            }
+        }
+        let rendered = render(source as String, image: image, availableWidth: availableWidth)
+        guard !markers.isEmpty else { return (rendered, [:]) }
+        let cleaned = NSMutableAttributedString(attributedString: rendered)
+        let visible = rendered.string as NSString
+        let found = markers.compactMap { marker, annotation -> (NSRange, ReaderAnnotation)? in
+            let range = visible.range(of: marker, options: .literal)
+            return range.location == NSNotFound ? nil : (range, annotation)
+        }.sorted { $0.0.location < $1.0.location }
+        var removed = 0
+        var ranges: [String: NSRange] = [:]
+        for (range, annotation) in found {
+            let marker = NSRange(location: range.location - removed, length: range.length)
+            let quote = annotation.quote ?? ""
+            let length = quote.utf16.count
+            if marker.location >= length {
+                let preceding = NSRange(location: marker.location - length, length: length)
+                if (cleaned.string as NSString).substring(with: preceding) == quote {
+                    ranges[annotation.id] = preceding
+                }
+            }
+            cleaned.deleteCharacters(in: marker)
+            removed += range.length
+        }
+        return (cleaned, ranges)
+    }
+
+    // Build 144 saves inline quotes with their source UUID.
+    private static let importedHighlightPattern = try! NSRegularExpression(
+        pattern: #"==((?:(?!==)[^\r\n])+)==\{#([a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})\}"#
+    )
 
     static func render(_ source: String, image: CGImage? = nil, availableWidth: CGFloat = 500) -> NSAttributedString {
         let result = NSMutableAttributedString()
@@ -146,6 +208,8 @@ struct ReaderNoteSurface: NSViewRepresentable {
         var image: CGImage?
         var imageWidth: CGFloat?
         var annotations: [ReaderAnnotation] = []
+        var importedHighlights: [ReaderAnnotation] = []
+        var importedRanges: [String: NSRange] = [:]
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?
 

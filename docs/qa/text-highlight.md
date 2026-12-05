@@ -6,6 +6,12 @@ After saving and opening the note, selecting `café é and 🐈` exposed a forma
 
 The task-created note was moved to recoverable Trash. Inbox returned to 0; Trash increased from 13 to 14. Existing Trash contents were not changed. Candidate production-reader fixture coverage is reported separately by the parent.
 
+## Imported highlights in Preview 133
+
+The retained synthetic Build 144 backup contains an inline Markdown marker with the same UUID as the highlight returned by the public Get command. Its stored prefix and suffix span paragraph boundaries. Scrollable's native reader hides the marker and uses its UUID to match the saved annotation. Without a usable marker, a repeated quote can be selected by one exact prefix and suffix match. An unresolved duplicate stays visible in the annotation list.
+
+The native fixture imports a note containing two identical Unicode quotes, with a marker only on the second. It verifies that only the second quote is painted, the marker is hidden, and the saved Markdown is unchanged. It also exercises ambiguous context and the existing local highlight flow after a note edit. Build 144's own live duplicate-quote behavior remains unverified.
+
 ## Note slash commands
 
 In Build 144, typing a slash at the start of an empty note opened Text, three headings, bullet, numbered and task lists, Quote, Code block and Divider. Choosing Heading 3 replaced the slash and typing the synthetic sentence created a level-three heading in the editor. The draft was discarded.

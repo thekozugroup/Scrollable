@@ -8,12 +8,15 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
     let start: Int?
     let length: Int?
     let quote: String?
+    var sourceId: String?
+    var textPrefix: String?
+    var textSuffix: String?
 
     var id: String { key }
     var anchor: ReaderAnchor? {
         guard let quote, !quote.isEmpty else { return nil }
         let range = start.flatMap { start in length.map { NSRange(location: start, length: $0) } }
-        return ReaderAnchor(page: page, range: range, quote: quote)
+        return ReaderAnchor(page: page, range: range, quote: quote, prefix: textPrefix, suffix: textSuffix)
     }
 
     var color: NSColor {
@@ -26,11 +29,15 @@ struct ReaderAnchor: Equatable {
     let page: Int?
     let range: NSRange?
     let quote: String
+    let prefix: String?
+    let suffix: String?
 
-    init(page: Int?, range: NSRange?, quote: String) {
+    init(page: Int?, range: NSRange?, quote: String, prefix: String? = nil, suffix: String? = nil) {
         self.page = page
         self.range = range
         self.quote = quote
+        self.prefix = prefix
+        self.suffix = suffix
     }
 
     init?(page: Int?, range: NSRange, source: String) {
@@ -45,12 +52,23 @@ struct ReaderAnchor: Equatable {
         guard !quote.isEmpty else { return nil }
         let text = source as NSString
         if let range, Self.isValid(range, in: text), text.substring(with: range) == quote { return range }
-        // Reattach shifted text only when the quote uniquely identifies the passage.
         let first = text.range(of: quote, options: .literal)
         guard Self.isValid(first, in: text) else { return nil }
         let end = first.location + 1
         let remainder = NSRange(location: end, length: text.length - end)
-        return text.range(of: quote, options: .literal, range: remainder).location == NSNotFound ? first : nil
+        if text.range(of: quote, options: .literal, range: remainder).location == NSNotFound { return first }
+        // Imported context can distinguish repeated quotes when exactly one full anchor matches.
+        let before = prefix ?? ""
+        let after = suffix ?? ""
+        guard !before.isEmpty || !after.isEmpty else { return nil }
+        let context = before + quote + after
+        let match = text.range(of: context, options: .literal)
+        guard match.location != NSNotFound else { return nil }
+        let next = match.location + 1
+        let remaining = NSRange(location: next, length: text.length - next)
+        guard text.range(of: context, options: .literal, range: remaining).location == NSNotFound else { return nil }
+        let resolved = NSRange(location: match.location + before.utf16.count, length: first.length)
+        return Self.isValid(resolved, in: text) ? resolved : nil
     }
 
     private static func isValid(_ range: NSRange, in text: NSString) -> Bool {
@@ -206,7 +224,7 @@ struct AnnotatedReader<Surface: View>: View {
         busy = true
         defer { busy = false }
         do {
-            let data = try await VaultRPC.call("annotations", ["id": itemID], vault: vault)
+            let data = try await VaultRPC.call("annotations", ["id": itemID, "include_anchor_hints": true], vault: vault)
             try Task.checkCancellation()
             annotations = try JSONDecoder().decode([ReaderAnnotation].self, from: data)
             ready = true

@@ -223,7 +223,8 @@ private struct CaptureReaderContent: View {
             AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
                 ReaderNoteSurface(text: text, label: kind == "note" ? "Saved note" : "Saved Markdown",
                                   annotations: annotations, jump: jump, selectionChanged: selectionChanged,
-                                  managedImage: InlineNoteImage.path(in: item), imageVault: model.vault)
+                                  managedImage: InlineNoteImage.path(in: item), imageVault: model.vault,
+                                  importedFromResurf: kind == "note" && item.id.hasPrefix("cap_"))
                     .overlay(alignment: .topLeading) {
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text("No text was saved.").foregroundStyle(.secondary)
