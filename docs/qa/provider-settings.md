@@ -76,3 +76,9 @@ The Shortcuts follow-up opened the editor from Library's Command–1 control. Bu
 Settings → Appearance → Link previews includes **Always show reader controls**. With it off, Scrollable hides its typography and original-page actions during downward scrolling. It reveals them on upward scrolling, at the article's beginning or end, or when the pointer approaches an edge of the article viewport. With the toggle on, both actions stay visible.
 
 The universal build's native check exercised the same long synthetic article with the toggle off and on. It verified hiding on downward scroll, reveal on upward scroll and at the end, and persistent visibility after toggling on in Settings. A development build exposed the controls when the pointer approached the edge, but the packaged synthetic pointer event did not consistently reproduce it. The reference Appearance pane exposes the same setting. The pointer check, exact reference action set, and paired live article interaction remain open.
+
+## Backup Settings in Preview 214
+
+The Backup pane now presents the manual backup action, last backup time, and Automatic backups switch together. Its schedule controls appear when automatic backups are on. Opening an existing backup remains a separate action. Manual backups reuse the established vault backup operation and check that the library still matches after the save panel closes.
+
+The native check canceled the first save panel and verified that it wrote no file. It accepted the second save into a disposable folder, verified the new SQLite database with `PRAGMA quick_check`, and saw the last backup label update. Automatic scheduling and the reference's backup format are covered separately. The full enabled-state screen comparison remains open.

@@ -152,7 +152,7 @@ struct ScrollableSettings: View {
                         }
                     }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model).formStyle(.grouped)
-                case "backup": BackupSettings(model: model).formStyle(.grouped)
+                case "backup": BackupSettings(model: model)
                 case "data": DataSettings(model: model).formStyle(.grouped)
                 case "appearance":
                     Form {

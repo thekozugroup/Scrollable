@@ -81,6 +81,7 @@ final class BackupCoordinator: ObservableObject {
     func manualBackup() async throws -> URL? {
         guard !working else { return nil }
         let target = model.vault
+        let library = model.spaceDragLibrary
         working = true
         defer { working = false }
         let panel = NSSavePanel()
@@ -89,6 +90,9 @@ final class BackupCoordinator: ObservableObject {
         panel.nameFieldStringValue = "Scrollable Backup"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return nil }
+        guard model.vault == target, model.spaceDragLibrary == library else {
+            throw LibraryFailure("The active library changed. Open the backup panel again.")
+        }
         _ = try await VaultRPC.call("backup", ["path": destination.path], vault: target)
         let completed = Date()
         var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Any]] ?? [:]
@@ -96,6 +100,20 @@ final class BackupCoordinator: ObservableObject {
         UserDefaults.standard.set(all, forKey: key)
         if vault == target { lastManualBackup = completed }
         return destination
+    }
+
+    func backUpNow() async {
+        let target = model.vault
+        let library = model.spaceDragLibrary
+        do {
+            if let destination = try await manualBackup(), model.vault == target, model.spaceDragLibrary == library {
+                status = "Backup created at \(destination.path)."
+            }
+        } catch {
+            if model.vault == target, model.spaceDragLibrary == library {
+                status = "Backup failed: \(error.localizedDescription)"
+            }
+        }
     }
 
     func chooseDestination() {
@@ -201,23 +219,55 @@ struct BackupSettings: View {
     }
 
     var body: some View {
-        Section("Automatic backups") {
-            Toggle("Back up while Scrollable is open", isOn: Binding(get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }))
-            HStack {
-                Text(coordinator.destination?.path ?? "No backup folder selected").textSelection(.enabled)
-                Button("Choose Folder…") { coordinator.chooseDestination() }.disabled(coordinator.working)
+        Form {
+            Section("Backups") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Back up now…")
+                        if let last = coordinator.lastBackup {
+                            Text("Last backup \(last.formatted(.relative(presentation: .named)))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("No backups yet").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button("Back up…") { Task { await coordinator.backUpNow() } }
+                        .disabled(coordinator.working)
+                }
+                Toggle("Automatic backups", isOn: Binding(get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }))
+                    .toggleStyle(.switch)
+                    .disabled(coordinator.working)
             }
-            Picker("Interval", selection: Binding(get: { coordinator.interval }, set: { coordinator.setInterval($0) })) {
-                Text("Every hour").tag(TimeInterval(3600))
-                Text("Every day").tag(TimeInterval(86400))
-                Text("Every week").tag(TimeInterval(604800))
+            if coordinator.enabled {
+                Section("Schedule") {
+                    HStack {
+                        Text(coordinator.destination?.path ?? "No backup folder selected")
+                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Spacer()
+                        Button("Choose Folder…") { coordinator.chooseDestination() }
+                    }
+                    Picker("Interval", selection: Binding(get: { coordinator.interval }, set: { coordinator.setInterval($0) })) {
+                        Text("Every hour").tag(TimeInterval(3600))
+                        Text("Every day").tag(TimeInterval(86400))
+                        Text("Every week").tag(TimeInterval(604800))
+                    }
+                }
+                .disabled(coordinator.working)
             }
-            if let date = coordinator.lastSuccess { Text("Last automatic backup: \(date.formatted())") }
-            if coordinator.working { ProgressView().controlSize(.small) }
-            Text(coordinator.status).textSelection(.enabled)
-            Button("Open Existing Backup…") { coordinator.openBackup() }.disabled(coordinator.working)
-            Text("Opening a backup switches libraries; it does not overwrite the current library.").foregroundStyle(.secondary)
+            if coordinator.working || coordinator.status != "Automatic backups are off." {
+                Section {
+                    if coordinator.working { ProgressView().controlSize(.small) }
+                    Text(coordinator.status).textSelection(.enabled)
+                }
+            }
+            Section {
+                Button("Open Existing Backup…") { coordinator.openBackup() }.disabled(coordinator.working)
+            } footer: {
+                Text("Opening a backup switches to a separate library.")
+            }
         }
+        .formStyle(.grouped)
         .onChange(of: model.vault) { _, _ in coordinator.load() }
     }
 }
