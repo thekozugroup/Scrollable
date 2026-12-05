@@ -22,3 +22,9 @@ The same-session scope matrix covers all eight vault configurations under each o
 Create, Submit, Comment, Organize and Update advertise action hints when the client's launch ceiling and the current vault permission allow discovery. The eight-by-eight permission matrix verifies these hints for all six writes, including Trash, alongside execution and read access.
 
 Create and Submit report `openWorldHint: false` because these Scrollable MCP paths store links locally. Build 144 advertises external effects for those tools. Scrollable Organize reports `idempotentHint: false` because repeated Later calls can recalculate a deadline in the absence of `due_at`. Build 144 advertises Organize as idempotent. Successful write response envelopes still require comparison before expanding output schemas. [Build 144 discovery](../reference-mcp-inventory.md#resurf_create)
+
+## Capture write receipts in Preview 198
+
+Create, Organize, and Update advertise structured output and return the capture with its current version in `data.capture`. The version is recorded in the same write transaction as the mutation. Create reports `outcome: created`. The other two report `outcome: updated`. The original text block and absent success error flag remain compatible with existing clients.
+
+The Build 144 replay used a copied synthetic vault. Trash returned the same envelope in the text and structured channels for trash, repeated trash, restore, and repeated restore. Create, Organize, Update, Comment, and Submit were unavailable at that live MCP access setting. Independent Build 144 CLI probes verified Create and Update receipts with `data.capture` and `data.outcome`. The CLI Comment receipt included both a capture and a comment. A direct success-envelope comparison for the remaining MCP writes is still open. [Build 144 protocol inventory](../reference-mcp-inventory.md#outputs-and-resources)

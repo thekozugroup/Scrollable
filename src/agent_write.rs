@@ -70,7 +70,7 @@ impl Store {
                 );
             }
         }
-        let create = op == "agent_create";
+        let create = matches!(op, "agent_create" | "agent_create_receipt");
         if !create {
             let id = required(args, "id")?;
             let version: i64 = tx.query_row(
@@ -163,7 +163,7 @@ impl Store {
         let saved = self.read(tx, id)?;
         let version = saved.version;
         let mut result = serde_json::to_value(saved)?;
-        if op == "receipt_update" {
+        if matches!(op, "receipt_update" | "agent_create_receipt" | "agent_update_receipt") {
             result["version"] = version.into();
         }
         Ok(result)

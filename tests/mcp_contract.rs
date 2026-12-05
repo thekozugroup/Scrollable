@@ -33,6 +33,41 @@ fn result(response: Value) -> Value {
 }
 
 #[test]
+fn capture_write_receipts_include_current_revision_and_preserve_text() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let path = vault.path();
+    fs::write(path.join("agent-permissions.json"), br#"{"add":true,"organize":true}"#)?;
+    let create = call(path, "scrollable_create", json!({"markdown":"Synthetic receipt."}))?;
+    let receipt = &create["result"]["structuredContent"];
+    let id = &receipt["data"]["capture"]["id"];
+    assert_eq!(receipt["command"], "capture.create");
+    assert_eq!(receipt["data"]["outcome"], "created");
+    assert_eq!(result(create.clone())["id"], *id);
+    assert!(result(create.clone()).get("version").is_none());
+    let mut version = receipt["data"]["capture"]["version"].as_i64().unwrap();
+    for (tool, command, fields) in [
+        ("scrollable_organize", "capture.organize", json!({"pin":true})),
+        ("scrollable_update", "capture.update", json!({"title":"Revised"})),
+    ] {
+        let mut args = fields;
+        args["id"] = id.clone();
+        args["if_version"] = version.into();
+        let response = call(path, tool, args)?;
+        assert!(response["result"]["isError"].is_null());
+        let receipt = &response["result"]["structuredContent"];
+        assert_eq!(receipt["command"], command);
+        assert_eq!(receipt["data"]["outcome"], "updated");
+        assert_eq!(receipt["data"]["capture"]["id"], *id);
+        assert_eq!(receipt["data"]["capture"]["pinned"], true);
+        let next = receipt["data"]["capture"]["version"].as_i64().unwrap();
+        assert!(next > version);
+        version = next;
+        assert_eq!(result(response)["favorite"], true);
+    }
+    Ok(())
+}
+
+#[test]
 fn comment_on_missing_capture_returns_a_structured_error() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let path = vault.path();

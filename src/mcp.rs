@@ -182,7 +182,8 @@ fn tools(p: Permissions) -> Vec<Value> {
         }
         if matches!(
             definition["name"].as_str(),
-            Some("scrollable_find" | "scrollable_get" | "scrollable_trash")
+            Some("scrollable_find" | "scrollable_get" | "scrollable_trash" | "scrollable_create"
+                | "scrollable_organize" | "scrollable_update")
         ) {
             definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"},"requestId":{"type":"string"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
         }
@@ -784,7 +785,20 @@ fn trash_result(
     super::public_triage(legacy.as_object_mut().unwrap());
     let mut snapshot = legacy.clone();
     snapshot["version"] = result["version"].take();
-    let mut capture = match SourceDates::open(vault).and_then(|dates| {
+    let mut capture = write_capture_detail(store, vault, snapshot);
+    if let Some(deleted_at) = super::capture_created_date(&result["deleted_at"]) {
+        capture["deletedAt"] = deleted_at;
+    }
+    let value = envelope(
+        command,
+        json!({"capture":capture,"outcome":result["outcome"]}),
+        Value::Null,
+    );
+    write_receipt(id, legacy, value)
+}
+
+fn write_capture_detail(store: &Store, vault: &Path, snapshot: Value) -> Value {
+    match SourceDates::open(vault).and_then(|dates| {
         super::cli_find::detail(
             store,
             &dates,
@@ -797,15 +811,10 @@ fn trash_result(
     }) {
         Ok(capture) => capture,
         Err(_) => super::capture_output(snapshot, false),
-    };
-    if let Some(deleted_at) = super::capture_created_date(&result["deleted_at"]) {
-        capture["deletedAt"] = deleted_at;
     }
-    let value = envelope(
-        command,
-        json!({"capture":capture,"outcome":result["outcome"]}),
-        Value::Null,
-    );
+}
+
+fn write_receipt(id: Value, legacy: Value, value: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":legacy.to_string()}],
         "isError":false,"structuredContent":value}})
 }
@@ -2432,25 +2441,24 @@ fn handle(
                             ))
                         }
                     };
-                    let op = if name == "scrollable_create" {
-                        "agent_create"
+                    let (op, outcome) = if name == "scrollable_create" {
+                        ("agent_create_receipt", "created")
                     } else {
-                        "agent_update"
+                        ("agent_update_receipt", "updated")
                     };
                     return Some(match store.call(op, &fields) {
                         Ok(mut value) => {
-                            if let Some(capture) =
-                                value.get_mut("capture").and_then(Value::as_object_mut)
-                            {
-                                super::public_triage(capture);
+                            let capture = write_capture_detail(store, vault, value.clone());
+                            let legacy = value.as_object_mut().expect("store capture object");
+                            legacy.remove("version");
+                            super::public_triage(legacy);
+                            if matches!(name, "scrollable_create" | "scrollable_update") {
+                                super::omit_blank_title(legacy);
                             }
-                            if let Some(capture) = value.as_object_mut() {
-                                super::public_triage(capture);
-                                if matches!(name, "scrollable_create" | "scrollable_update") {
-                                    super::omit_blank_title(capture);
-                                }
-                            }
-                            json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":value.to_string()}]}})
+                            let receipt = envelope(command, json!({"capture":capture,"outcome":outcome}), Value::Null);
+                            json!({"jsonrpc":"2.0","id":id,"result":{
+                                "content":[{"type":"text","text":value.to_string()}],
+                                "structuredContent":receipt}})
                         }
                         Err(err) => {
                             let message = format!("{err:#}");
