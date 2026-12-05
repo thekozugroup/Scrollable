@@ -332,6 +332,47 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
     assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
 
+    let cli = |args: &[&str]| -> Result<Value> {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(args)
+            .args(["--format", "json", "--vault"])
+            .arg(&vault)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let listed = cli(&["capture", "list"])?;
+    assert_eq!(listed["data"]["captures"][0]["fileCount"], 3);
+    let get = cli(&["capture", "get", "cap_Colors", "--include", "content"])?;
+    let capture = &get["data"]["items"][0]["capture"];
+    assert_eq!(capture["fileCount"], 3);
+    assert_eq!(capture["content"], json!({}));
+    let files = capture["files"].as_array().unwrap();
+    assert_eq!(files.len(), 3);
+    for (file, role, mime) in [
+        (&files[0], "original", "image/png"),
+        (&files[1], "colors", "application/json"),
+        (&files[2], "ocr", "text/plain"),
+    ] {
+        assert_eq!(file["kind"], role);
+        assert_eq!(file["mimeType"], mime);
+    }
+    let get = cli(&[
+        "capture",
+        "get",
+        "cap_Colors",
+        "--include",
+        "context",
+        "--compact",
+    ])?;
+    let capture = &get["data"]["items"][0]["capture"];
+    assert_eq!(capture["files"], json!(files));
+    assert_eq!(capture["context"]["sections"][0]["text"], ocr);
+
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     let exchange = root.path().join("exchange");

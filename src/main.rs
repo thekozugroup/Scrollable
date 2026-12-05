@@ -1069,7 +1069,15 @@ fn execute_compat(
                 Err(error) => return Err(error),
             };
             let dates = cli_find::SourceDates::open(&vault)?;
-            let capture = cli_find::detail(&store, &dates, &vault, capture, None, compact)?;
+            let capture = cli_find::detail(
+                &store,
+                &dates,
+                &vault,
+                capture,
+                None,
+                compact,
+                &mut (8 * 1024 * 1024, 4 * 1024 * 1024),
+            )?;
             json!({"capture":capture,"outcome":"created"})
         }
         "capture.create" => {
@@ -1173,15 +1181,16 @@ fn execute_compat(
                 return Ok((json!(lines), Value::Null, None));
             }
             page = pagination;
-            let captures = captures
-                .into_iter()
-                .map(|capture| capture_output(capture, false));
             let captures = if explicit_json {
                 captures
+                    .into_iter()
                     .map(|capture| cli_find::summary(&store, dates.as_ref().unwrap(), capture))
                     .collect::<Result<Vec<_>>>()?
             } else {
-                captures.collect()
+                captures
+                    .into_iter()
+                    .map(|capture| capture_output(capture, false))
+                    .collect()
             };
             json!({"captures":captures})
         }
@@ -1193,6 +1202,7 @@ fn execute_compat(
             );
             let mut items = Vec::new();
             let mut failed = 0;
+            let mut budgets = (8 * 1024 * 1024, 4 * 1024 * 1024);
             for id in positional {
                 let op = if explicit_json { "agent_read" } else { "read" };
                 match store.call(op, &json!({"id": id})) {
@@ -1208,6 +1218,7 @@ fn execute_compat(
                                 capture,
                                 include,
                                 compact,
+                                &mut budgets,
                             )?
                         } else {
                             capture_output(capture, include.is_some() && !compact)

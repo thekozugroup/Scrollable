@@ -1110,6 +1110,7 @@ fn explicit_json_read_commands_match_reference_envelope_shapes() {
     let list = success(&vault, &["capture", "list", "--limit", "1", "--json"]);
     assert_eq!(list["data"]["captures"][0]["id"], id);
     assert_eq!(list["data"]["captures"][0]["commentCount"], 0);
+    assert_eq!(list["data"]["captures"][0]["fileCount"], 1);
     let get = success(
         &vault,
         &[
@@ -1124,6 +1125,11 @@ fn explicit_json_read_commands_match_reference_envelope_shapes() {
     assert_eq!(
         get["data"]["items"][0]["capture"]["content"]["note"],
         "Synthetic apple note"
+    );
+    assert_eq!(get["data"]["items"][0]["capture"]["fileCount"], 1);
+    assert_eq!(
+        get["data"]["items"][0]["capture"]["files"][0]["kind"],
+        "note"
     );
     assert!(get["data"]["items"][0]["capture"].get("comments").is_none());
     assert!(success(&vault, &["find", "Synthetic"]).is_array());

@@ -475,12 +475,7 @@ fn string_array<'a>(capture: &'a Value, key: &str) -> impl Iterator<Item = &'a s
 }
 
 pub(super) fn find_summary(store: &Store, dates: &SourceDates, capture: &Value) -> Result<Value> {
-    let mut result =
-        summary_with_annotations(store, dates, capture_output(capture.clone(), false), true)?;
-    result["fileCount"] = json!(
-        capture["attachments"].as_array().map_or(0, Vec::len)
-            + usize::from(super::mcp::note_body(capture).is_some())
-    );
+    let mut result = summary_with_annotations(store, dates, capture.clone(), true)?;
     if let Some(note) = capture["user_note"]
         .as_str()
         .filter(|note| !note.is_empty())
@@ -497,7 +492,7 @@ pub(super) fn summary(store: &Store, dates: &SourceDates, capture: Value) -> Res
 fn summary_with_annotations(
     store: &Store,
     dates: &SourceDates,
-    mut capture: Value,
+    capture: Value,
     include_highlights: bool,
 ) -> Result<Value> {
     let id = capture["id"].as_str().context("capture id")?;
@@ -510,19 +505,11 @@ fn summary_with_annotations(
         .iter()
         .filter(|item| include_highlights || item["kind"] == "comment")
         .count();
-    let file_count = capture["attachments"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|item| {
-            !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
-        })
-        .count();
+    let file_count = capture["attachments"].as_array().map_or(0, Vec::len)
+        + usize::from(super::mcp::note_body(&capture).is_some());
     let author_ids = dates.author_ids(id)?;
-    let created = capture["createdAt"]
-        .as_str()
-        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-        .map(|date| date.timestamp());
+    let created = capture["created_at"].as_i64();
+    let mut capture = capture_output(capture, false);
     let fields = capture.as_object_mut().context("capture object")?;
     fields.insert("uri".into(), json!(uri));
     add_source_fields(fields, original.as_ref());
@@ -648,17 +635,13 @@ pub(super) fn add_space_ids(fields: &mut Map<String, Value>) -> Result<()> {
     Ok(())
 }
 
-fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
+fn files(vault: &Path, capture: &Value, mut budgets: Option<&mut (u64, u64)>) -> Vec<Value> {
     let id = &capture["id"];
     let mut files: Vec<_> = capture["attachments"]
         .as_array()
         .into_iter()
         .flatten()
         .enumerate()
-        .filter(|(_, item)| {
-            include_derived
-                || !scrollable::is_derived_attachment(item["kind"].as_str().unwrap_or_default())
-        })
         .map(|(index, item)| {
             let mut file = item.clone();
             file["id"] = json!(index.to_string());
@@ -680,7 +663,18 @@ fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
                 }
             }
             if let Some(path) = item["path"].as_str() {
-                if let Ok(size) = super::mcp::open_attachment(vault, Path::new(path))
+                let path = Path::new(path);
+                if let Some((hash, dimensions)) = budgets.as_deref_mut() {
+                    file["kind"] = json!(super::mcp::attachment_role(kind));
+                    if let Some(name) = item["original_filename"].as_str() {
+                        file["originalFilename"] = json!(name);
+                    }
+                    if let Ok(Value::Object(metadata)) =
+                        super::mcp::attachment_metadata(vault, path, hash, dimensions, kind)
+                    {
+                        file.as_object_mut().unwrap().extend(metadata);
+                    }
+                } else if let Ok(size) = super::mcp::open_attachment(vault, path)
                     .and_then(|file| Ok(file.metadata()?.len()))
                 {
                     file["sizeBytes"] = json!(size);
@@ -698,7 +692,18 @@ fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
             "id":"note","kind":"note","uri":format!("scrollable://file/{id}/note"),
             "originalFilename":"note.md","mimeType":"text/markdown","sizeBytes":body.len()
         });
-        if body.len() <= super::mcp::NOTE_LIMIT {
+        let size = body.len() as u64;
+        let can_hash = if let Some((hash, _)) = budgets {
+            if size <= *hash {
+                *hash -= size;
+                true
+            } else {
+                false
+            }
+        } else {
+            true
+        };
+        if can_hash && body.len() <= super::mcp::NOTE_LIMIT {
             note["checksum"] = json!(format!("sha256:{:x}", Sha256::digest(body.as_bytes())));
         }
         files.push(note);
@@ -707,6 +712,15 @@ fn files(vault: &Path, capture: &Value, include_derived: bool) -> Vec<Value> {
 }
 
 pub(super) fn context_detail(store: &Store, vault: &Path, capture: &Value) -> Result<Value> {
+    context_detail_with_files(store, vault, capture, files(vault, capture, None))
+}
+
+fn context_detail_with_files(
+    store: &Store,
+    vault: &Path,
+    capture: &Value,
+    files: Vec<Value>,
+) -> Result<Value> {
     let body = capture["body"].as_str().unwrap_or_default();
     let (derived, body_is_indexed_text) = derived_text_sections(vault, capture, body, false);
     let mut sections = Vec::new();
@@ -753,7 +767,7 @@ pub(super) fn context_detail(store: &Store, vault: &Path, capture: &Value) -> Re
         })
         .collect();
     Ok(
-        json!({"comments":comments,"annotations":annotations,"files":files(vault, capture, true),
+        json!({"comments":comments,"annotations":annotations,"files":files,
         "context":{"complete":complete,"sections":sections},
         "metadata":{"state":{"triage":if capture["triage"] == "archive" {json!("archived")} else {capture["triage"].clone()},"pinned":capture["favorite"],"deleted":capture["trashed"]}}}),
     )
@@ -848,37 +862,35 @@ pub(super) fn detail(
     capture: Value,
     include: Option<&str>,
     compact: bool,
+    budgets: &mut (u64, u64),
 ) -> Result<Value> {
-    let mut output = summary(store, dates, capture_output(capture.clone(), false))?;
-    if include != Some("context") {
-        output["files"] = json!(files(vault, &capture, false));
+    let mut output = summary(store, dates, capture.clone())?;
+    let inventory = files(vault, &capture, Some(budgets));
+    if include == Some("context") {
+        let mut detail = context_detail_with_files(store, vault, &capture, inventory)?;
+        for key in ["context", "metadata", "files", "annotations"] {
+            output[key] = detail[key].take();
+        }
+        if !compact {
+            output["comments"] = detail["comments"].take();
+        }
+    } else {
+        output["files"] = json!(inventory);
+        if !compact {
+            output["comments"] = json!(capture_comments(store, &json!({"id":capture["id"]}))?);
+        }
     }
     if let Some(note) = capture["user_note"].as_str() {
         output["userNote"] = json!(note);
     }
     if include == Some("content") {
         let mut content = json!({});
-        if let Some(body) = capture["body"].as_str().filter(|body| !body.is_empty()) {
-            let field = if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
-                "note"
-            } else {
-                "body"
-            };
-            content[field] = json!(body);
+        if matches!(capture["kind"].as_str(), Some("note" | "quote")) {
+            if let Some(body) = capture["body"].as_str().filter(|body| !body.is_empty()) {
+                content["note"] = json!(body);
+            }
         }
         output["content"] = content;
-    } else if include == Some("context") {
-        let mut detail = context_detail(store, vault, &capture)?;
-        for key in ["context", "metadata", "files", "annotations"] {
-            output[key] = detail[key].take();
-        }
-        output["fileCount"] = json!(output["files"].as_array().context("context files")?.len());
-        if !compact {
-            output["comments"] = detail["comments"].take();
-        }
-    }
-    if !compact && include != Some("context") {
-        output["comments"] = json!(capture_comments(store, &json!({"id":capture["id"]}))?);
     }
     Ok(output)
 }

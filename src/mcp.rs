@@ -303,7 +303,7 @@ pub(super) fn attachment_role(kind: &str) -> &str {
 }
 
 // Hash at most 8 MiB across a Get; omit checksums when the budget is exhausted.
-fn attachment_metadata(
+pub(super) fn attachment_metadata(
     vault: &Path,
     path: &Path,
     budget: &mut u64,
