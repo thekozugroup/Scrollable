@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct ScrollableApp: App {
     @StateObject private var model = LibraryModel()
+    @ObservedObject private var shortcutBindings = ShortcutBindings.shared
     @AppStorage("finishedWelcome") private var finishedWelcome = false
     @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
@@ -68,13 +69,16 @@ struct ScrollableApp: App {
                 recoverSharedPDFs()
                 NSApp.setActivationPolicy(.regular)
                 dockIcon.apply()
-                CopyHintController.shared.attach(model: model)
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil {
                     let capture = GlobalCaptureController(model: model, openLibrary: showLibrary)
                     globalCapture = capture
-                    shortcuts = CaptureShortcuts(model: model, openCapture: capture.show, activate: showLibrary)
+                    let controller = CaptureShortcuts(model: model, openCapture: capture.show,
+                                                      activate: showLibrary, choose: capture.choose)
+                    shortcuts = controller
+                    shortcutBindings.attach(controller)
                 }
+                CopyHintController.shared.attach(model: model)
                 if captureService == nil {
                     captureService = CaptureService(model: model) {
                         openWindow(id: "library")
@@ -176,7 +180,7 @@ struct ScrollableApp: App {
             LibraryNavigation()
             CommandGroup(replacing: .newItem) {
                 Button("New Capture…") { showLibrary("ScrollableNewCapture") }
-                    .keyboardShortcut("n")
+                    .keyboardShortcut(shortcutBindings.keyboardShortcut(for: .createCapture))
                     .disabled(!finishedWelcome)
                 Button("Import Files…", action: model.importFiles)
                     .keyboardShortcut("i", modifiers: [.command, .shift])
@@ -186,10 +190,10 @@ struct ScrollableApp: App {
             }
             CommandGroup(after: .toolbar) {
                 Button("Search Library") { showLibrary("ScrollableSearch") }
-                    .keyboardShortcut("f")
+                    .keyboardShortcut(shortcutBindings.keyboardShortcut(for: .search))
                 Button("Search by Meaning…") { openWindow(id: "semantic-search") }
                 Button("Toggle Assistant") { showLibrary("ScrollableToggleAssistant") }
-                    .keyboardShortcut("j").disabled(!finishedWelcome)
+                    .keyboardShortcut(shortcutBindings.keyboardShortcut(for: .toggleAssistant)).disabled(!finishedWelcome)
                 Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
             }
             CommandGroup(after: .appInfo) {

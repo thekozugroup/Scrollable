@@ -146,7 +146,7 @@ final class GlobalCaptureController {
         GlobalCapturePicker(choose: choose)
     }
 
-    private func choose(_ action: GlobalCaptureAction) {
+    func choose(_ action: GlobalCaptureAction) {
         panel?.orderOut(nil)
         switch action.destination {
         case let .draft(kind):

@@ -1,13 +1,37 @@
 import AppKit
+import Carbon
 
 @main
 enum GlobalCaptureFixture {
     @MainActor static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        precondition(CaptureShortcuts.action(for: 1) == "ScrollableGlobalCapture")
-        precondition(CaptureShortcuts.action(for: 2) == "ScrollableSearch")
-        precondition(CaptureShortcuts.action(for: 3) == "ScrollableScreenshot")
-        precondition(CaptureShortcuts.action(for: 0) == nil)
+        let suite = "org.thekozugroup.Scrollable.QA.Shortcuts.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shortcuts = ShortcutBindings(defaults: defaults)
+        precondition(shortcuts.binding(for: .library)?.label == "⌘1")
+        precondition(shortcuts.binding(for: .quickCapture)?.label == "⇧⌘C")
+        precondition(shortcuts.binding(for: .quickNote) == nil)
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .option, .command],
+                                     timestamp: 0, windowNumber: 0, context: nil, characters: "9",
+                                     charactersIgnoringModifiers: "9", isARepeat: false, keyCode: UInt16(kVK_ANSI_9))!
+        let custom = ShortcutBinding(event: event)
+        precondition(custom?.label == "⌃⌥⌘9")
+        precondition(shortcuts.set(custom, for: .library) == nil)
+        precondition(shortcuts.set(custom, for: .inbox) != nil)
+        precondition(shortcuts.set(ShortcutBinding(kVK_ANSI_Q, "q"), for: .library) != nil)
+        precondition(ShortcutBindings(defaults: defaults).binding(for: .library) == custom)
+        precondition(shortcuts.set(nil, for: .library) == nil)
+        precondition(ShortcutBindings(defaults: defaults).keyboardShortcut(for: .library) == nil)
+        precondition(shortcuts.set(custom, for: .quickNote) == nil)
+        precondition(shortcuts.resetApp() == nil)
+        let restored = ShortcutBindings(defaults: defaults)
+        precondition(restored.binding(for: .library)?.label == "⌘1")
+        precondition(restored.binding(for: .quickNote) == custom)
+        precondition(shortcuts.set(nil, for: .inbox) == nil)
+        precondition(shortcuts.set(ShortcutAction.inbox.defaultBinding, for: .quickLink) == nil)
+        precondition(shortcuts.resetApp() != nil)
+        precondition(shortcuts.binding(for: .inbox) == nil)
 
         let actions = GlobalCaptureAction.allCases
         precondition(actions.map(\.title) == ["Note", "Quote", "Link", "Media", "Voice", "Screenshot", "Search", "Open App"])

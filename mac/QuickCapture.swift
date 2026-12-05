@@ -100,59 +100,124 @@ struct QuickCaptureMenu: View {
 
 @MainActor
 final class CaptureShortcuts {
-    private var handler: EventHandlerRef?
-    private var capture: EventHotKeyRef?
-    private var search: EventHotKeyRef?
-    private var screenshot: EventHotKeyRef?
-
-    private let activate: (String) -> Void
-    private let openCapture: () -> Void
-    private let model: LibraryModel
-
-    static func action(for id: UInt32) -> String? {
-        switch id {
-        case 1: return "ScrollableGlobalCapture"
-        case 2: return "ScrollableSearch"
-        case 3: return "ScrollableScreenshot"
-        default: return nil
-        }
+    private struct Registration {
+        let reference: EventHotKeyRef
+        let id: UInt32
+        let binding: ShortcutBinding
     }
 
-    init(model: LibraryModel, openCapture: @escaping () -> Void, activate: @escaping (String) -> Void) {
+    static let recorded = Notification.Name("ScrollableRecordedGlobalShortcut")
+    private var handler: EventHandlerRef?
+    private var handlerStatus: OSStatus = noErr
+    private var registrations: [ShortcutAction: Registration] = [:]
+    private var nextID: UInt32 = 0
+    private var isRecording = false
+    private var eventGeneration: UInt64 = 0
+    private let activate: (String) -> Void
+    private let openCapture: () -> Void
+    private let choose: (GlobalCaptureAction) -> Void
+    private let model: LibraryModel
+
+    init(model: LibraryModel, openCapture: @escaping () -> Void, activate: @escaping (String) -> Void,
+         choose: @escaping (GlobalCaptureAction) -> Void) {
         self.openCapture = openCapture
         self.activate = activate
+        self.choose = choose
         self.model = model
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let callback: EventHandlerUPP = { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
             var id = EventHotKeyID()
-            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-            guard status == noErr, id.signature == OSType(0x5343524C) else { return OSStatus(eventNotHandledErr) }
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                           nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+            guard status == noErr, id.signature == 0x5343524C else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<CaptureShortcuts>.fromOpaque(context).takeUnretainedValue()
-            guard let notification = CaptureShortcuts.action(for: id.id) else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async {
-                if notification == "ScrollableScreenshot" { QuickCaptureMenu.screenshot(model: owner.model) }
-                else if notification == "ScrollableGlobalCapture" {
-                    NotificationCenter.default.post(name: .init(notification), object: nil)
-                    owner.openCapture()
-                }
-                else { owner.activate(notification) }
-            }
+            let pressed = id.id
+            MainActor.assumeIsolated { owner.enqueue(pressed) }
             return noErr
         }
-        let status = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        guard status == noErr else { model.error = "Could not install global shortcuts (\(status))."; return }
-        let modifiers = UInt32(cmdKey | shiftKey)
-        let first = RegisterEventHotKey(UInt32(kVK_ANSI_C), modifiers, EventHotKeyID(signature: 0x5343524C, id: 1), GetApplicationEventTarget(), 0, &capture)
-        let second = RegisterEventHotKey(UInt32(kVK_ANSI_F), modifiers, EventHotKeyID(signature: 0x5343524C, id: 2), GetApplicationEventTarget(), 0, &search)
-        let third = RegisterEventHotKey(UInt32(kVK_ANSI_2), modifiers, EventHotKeyID(signature: 0x5343524C, id: 3), GetApplicationEventTarget(), 0, &screenshot)
-        if first != noErr || second != noErr || third != noErr { model.error = "A global shortcut could not be registered; it may already be in use." }
+        handlerStatus = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type,
+                                            Unmanaged.passUnretained(self).toOpaque(), &handler)
+    }
+
+    func load(_ bindings: [ShortcutAction: ShortcutBinding]) -> [ShortcutAction: String] {
+        var failures: [ShortcutAction: String] = [:]
+        for action in ShortcutAction.globals {
+            if let error = apply(bindings[action], for: action) { failures[action] = error }
+        }
+        return failures
+    }
+
+    func apply(_ binding: ShortcutBinding?, for action: ShortcutAction) -> String? {
+        let previous = registrations[action]
+        if let binding, let previous,
+           (previous.binding.keyCode, previous.binding.modifiers) == (binding.keyCode, binding.modifiers) {
+            registrations[action] = Registration(reference: previous.reference, id: previous.id, binding: binding)
+            return nil
+        }
+        var next: Registration?
+        if let binding {
+            guard handlerStatus == noErr else { return "Could not install global shortcuts (\(handlerStatus))." }
+            nextID &+= 1
+            var reference: EventHotKeyRef?
+            let status = RegisterEventHotKey(binding.keyCode, binding.modifiers, EventHotKeyID(signature: 0x5343524C, id: nextID),
+                                             GetApplicationEventTarget(), 0, &reference)
+            guard status == noErr, let reference else {
+                return "Shortcut unavailable (\(status)). Choose another."
+            }
+            next = Registration(reference: reference, id: nextID, binding: binding)
+        }
+        if let previous {
+            let status = UnregisterEventHotKey(previous.reference)
+            guard status == noErr else {
+                if let next { UnregisterEventHotKey(next.reference) }
+                return "Could not replace the shortcut (\(status))."
+            }
+        }
+        registrations[action] = next
+        return nil
+    }
+
+    func beginRecording() {
+        eventGeneration &+= 1
+        isRecording = true
+    }
+
+    func endRecording() {
+        eventGeneration &+= 1
+        isRecording = false
+    }
+
+    private func enqueue(_ id: UInt32) {
+        guard let (action, registration) = registrations.first(where: { $0.value.id == id }) else { return }
+        let generation = eventGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.eventGeneration == generation, self.registrations[action]?.id == id else { return }
+            if self.isRecording, NSApp.isActive, NSApp.keyWindow != nil {
+                NotificationCenter.default.post(name: Self.recorded, object: registration.binding)
+            } else {
+                self.perform(action)
+            }
+        }
+    }
+
+    private func perform(_ action: ShortcutAction) {
+        switch action {
+        case .quickCapture:
+            NotificationCenter.default.post(name: .init("ScrollableGlobalCapture"), object: nil)
+            openCapture()
+        case .spotlightSearch: activate("ScrollableSearch")
+        case .quickScreenshot: QuickCaptureMenu.screenshot(model: model)
+        case .quickNote: choose(.note)
+        case .quickLink: choose(.link)
+        case .quickMedia: choose(.media)
+        case .quickVoice: choose(.voice)
+        default: break
+        }
     }
 
     deinit {
-        if let capture { UnregisterEventHotKey(capture) }
-        if let search { UnregisterEventHotKey(search) }
-        if let screenshot { UnregisterEventHotKey(screenshot) }
+        for registration in registrations.values { UnregisterEventHotKey(registration.reference) }
         if let handler { RemoveEventHandler(handler) }
     }
 }

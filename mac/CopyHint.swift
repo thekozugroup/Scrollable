@@ -88,7 +88,8 @@ final class CopyHintController: NSObject, ObservableObject {
     static let shortcutCodeKey = "copyHintShortcutCode"
     static let shortcutModifiersKey = "copyHintShortcutModifiers"
     @Published var shortcutStatus = ""
-    private var shortcut: EventHotKeyRef?
+    private var shortcut: (ref: EventHotKeyRef, id: UInt32, code: UInt32, modifiers: UInt32)?
+    private var nextShortcutID: UInt32 = 0
     private var shortcutHandler: EventHandlerRef?
     private weak var model: LibraryModel?
     private var timer: Timer?
@@ -125,7 +126,13 @@ final class CopyHintController: NSObject, ObservableObject {
             Task { @MainActor in self?.focusChanged() }
         }
         if preferences.string(forKey: Self.triggerKey) == "shortcut" {
-            registerShortcut()
+            if preferences.object(forKey: Self.shortcutCodeKey) != nil,
+               let code = UInt32(exactly: preferences.integer(forKey: Self.shortcutCodeKey)),
+               let modifiers = UInt32(exactly: preferences.integer(forKey: Self.shortcutModifiersKey)) {
+                replaceShortcut(code: code, modifiers: modifiers)
+            } else {
+                shortcutStatus = "Record a shortcut to use this trigger."
+            }
         }
         if CGPreflightListenEventAccess() {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
@@ -135,33 +142,69 @@ final class CopyHintController: NSObject, ObservableObject {
     }
     func stop() {
         timer?.invalidate(); timer = nil
-        if let shortcut { UnregisterEventHotKey(shortcut); self.shortcut = nil }
+        if let shortcut { UnregisterEventHotKey(shortcut.ref); self.shortcut = nil }
         if let shortcutHandler { RemoveEventHandler(shortcutHandler); self.shortcutHandler = nil }
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         dismiss()
         if let workspaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver); self.workspaceObserver = nil }
         gesture = CopyHintGesture()
     }
-    private func registerShortcut() {
-        let defaults = preferences
-        guard defaults.object(forKey: Self.shortcutCodeKey) != nil else {
-            shortcutStatus = "Record a shortcut to use this trigger."
-            return
+    func recordShortcut(code: UInt32, modifiers: UInt32) {
+        guard preferences.bool(forKey: Self.enabledKey),
+              preferences.string(forKey: Self.triggerKey) == "shortcut",
+              replaceShortcut(code: code, modifiers: modifiers) else { return }
+        preferences.set(Int(code), forKey: Self.shortcutCodeKey)
+        preferences.set(Int(modifiers), forKey: Self.shortcutModifiersKey)
+    }
+    @discardableResult
+    private func replaceShortcut(code: UInt32, modifiers: UInt32) -> Bool {
+        if let shortcut, shortcut.code == code, shortcut.modifiers == modifiers {
+            shortcutStatus = "Shortcut ready."
+            return true
         }
+        guard installShortcutHandler() else { return false }
+        nextShortcutID &+= 1
+        let id = nextShortcutID
+        var replacement: EventHotKeyRef?
+        let status = RegisterEventHotKey(code, modifiers, EventHotKeyID(signature: 0x43484E54, id: id), GetApplicationEventTarget(), 0, &replacement)
+        guard status == noErr, let replacement else {
+            shortcutStatus = "Shortcut unavailable (\(status)); choose another."
+            return false
+        }
+        if let shortcut {
+            let removed = UnregisterEventHotKey(shortcut.ref)
+            guard removed == noErr else {
+                UnregisterEventHotKey(replacement)
+                shortcutStatus = "Could not replace shortcut (\(removed))."
+                return false
+            }
+        }
+        self.shortcut = (replacement, id, code, modifiers)
+        shortcutStatus = "Shortcut ready."
+        return true
+    }
+    private func installShortcutHandler() -> Bool {
+        if shortcutHandler != nil { return true }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let callback: EventHandlerUPP = { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
             var id = EventHotKeyID()
             guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
-                  id.signature == 0x43484E54, id.id == 1 else { return OSStatus(eventNotHandledErr) }
+                  id.signature == 0x43484E54 else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<CopyHintController>.fromOpaque(context).takeUnretainedValue()
-            DispatchQueue.main.async { owner.accept() }
+            let pressedID = id.id
+            DispatchQueue.main.async {
+                guard owner.shortcut?.id == pressedID else { return }
+                owner.accept()
+            }
             return noErr
         }
         let installed = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &shortcutHandler)
-        guard installed == noErr else { shortcutStatus = "Could not install shortcut (\(installed))."; return }
-        let registered = RegisterEventHotKey(UInt32(defaults.integer(forKey: Self.shortcutCodeKey)), UInt32(defaults.integer(forKey: Self.shortcutModifiersKey)), EventHotKeyID(signature: 0x43484E54, id: 1), GetApplicationEventTarget(), 0, &shortcut)
-        shortcutStatus = registered == noErr ? "Shortcut ready." : "Shortcut unavailable (\(registered)); choose another."
+        guard installed == noErr else {
+            shortcutStatus = "Could not install shortcut (\(installed))."
+            return false
+        }
+        return true
     }
     private func focusChanged() {
         // A copy observed during a focus transition has no reliable source attribution.
@@ -292,9 +335,7 @@ struct CopyHintSettings: View {
             }.disabled(!enabled).onChange(of: trigger) { _, _ in controller.configure() }
             if trigger == "shortcut" {
                 CopyHintShortcutRecorder { code, modifiers in
-                    UserDefaults.standard.set(Int(code), forKey: CopyHintController.shortcutCodeKey)
-                    UserDefaults.standard.set(Int(modifiers), forKey: CopyHintController.shortcutModifiersKey)
-                    controller.configure()
+                    controller.recordShortcut(code: code, modifiers: modifiers)
                 }.frame(height: 28).disabled(!enabled)
                 if !controller.shortcutStatus.isEmpty { Text(controller.shortcutStatus).foregroundStyle(.secondary) }
             } else {

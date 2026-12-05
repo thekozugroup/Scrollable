@@ -4,6 +4,7 @@ import Speech
 
 struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
+    @ObservedObject private var shortcuts = ShortcutBindings.shared
     var openMeaningSearch: () -> Void = {}
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage("appearanceMode") private var appearance = "system"
@@ -243,15 +244,7 @@ struct ScrollableSettings: View {
                         }
                     }.formStyle(.grouped)
                 case "shortcuts":
-                    Form {
-                        LabeledContent("Quick capture", value: "⇧⌘C")
-                        LabeledContent("Quick search", value: "⇧⌘F")
-                        LabeledContent("Screenshot selection", value: "⇧⌘2")
-                        LabeledContent("New capture", value: "⌘N")
-                        LabeledContent("Find in library", value: "⌘F")
-                        LabeledContent("Assistant", value: "⌘J")
-                        LabeledContent("Import files", value: "⇧⌘I")
-                    }.formStyle(.grouped)
+                    ShortcutSettings(shortcuts: shortcuts)
                 default:
                     Form {
                         LaunchAtLoginControl()

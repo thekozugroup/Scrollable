@@ -39,21 +39,24 @@ extension FocusedValues {
 }
 
 struct LibraryNavigation: Commands {
+    @ObservedObject private var shortcuts = ShortcutBindings.shared
     @FocusedValue(\.libraryGo) private var actions
     @FocusedValue(\.readerGo) private var reader
 
     var body: some Commands {
         CommandMenu("Go") {
-            ForEach(Array(LibraryCommand.destinations.enumerated()), id: \.offset) { index, name in
-                Button(name) { actions?.open(name) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+            ForEach(ShortcutAction.destinations) { action in
+                Button(action.title) { actions?.open(action.title) }
+                    .keyboardShortcut(shortcuts.keyboardShortcut(for: action))
                     .disabled(actions == nil)
             }
             Divider()
             Button("Command Bar") { actions?.commandBar() }.keyboardShortcut("k").disabled(actions == nil)
             Divider()
-            Button("Back") { actions?.back?() }.keyboardShortcut("[").disabled(actions?.back == nil)
-            Button("Forward") { actions?.forward?() }.keyboardShortcut("]").disabled(actions?.forward == nil)
+            Button("Back") { actions?.back?() }
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .back)).disabled(actions?.back == nil)
+            Button("Forward") { actions?.forward?() }
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .forward)).disabled(actions?.forward == nil)
             Divider()
             Button("First Capture") { actions?.firstCapture?() }
                 .keyboardShortcut(.upArrow).disabled(actions?.firstCapture == nil)
@@ -68,9 +71,9 @@ struct LibraryNavigation: Commands {
             Button(actions?.selecting == true ? "Done Selecting" : "Select Captures") { actions?.toggleSelection?() }
                 .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(actions?.toggleSelection == nil)
             Button("Toggle Inspector") { actions?.toggleInspector?() }
-                .keyboardShortcut("\\").disabled(actions?.toggleInspector == nil)
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleInfo)).disabled(actions?.toggleInspector == nil)
             Button("Toggle Similar") { actions?.toggleSimilar?() }
-                .keyboardShortcut("\\", modifiers: [.command, .shift]).disabled(actions?.toggleSimilar == nil)
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .showSimilar)).disabled(actions?.toggleSimilar == nil)
         }
     }
 }

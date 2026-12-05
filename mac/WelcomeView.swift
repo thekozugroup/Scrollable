@@ -97,6 +97,7 @@ struct WelcomeView: View {
         _step = State(initialValue: startAtFinish ? .finish : (startAtCapture ? .capture : .welcome))
     }
     @State private var lesson: CaptureLesson = .shortcut
+    @ObservedObject private var shortcuts = ShortcutBindings.shared
     @FocusState private var focusedLesson: CaptureLesson?
     @State private var shortcutReceived = false
     @State private var screenCaptureAllowed = false
@@ -571,9 +572,10 @@ struct WelcomeView: View {
     private func lessonCard(_ option: CaptureLesson, interactive: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
-                if option == .shortcut {
+                if option == .shortcut, let shortcut = shortcuts.binding(for: .quickCapture),
+                   shortcuts.failures[.quickCapture] == nil {
                     HStack(spacing: 10) {
-                        ForEach(["⇧", "⌘", "C"], id: \.self) { key in
+                        ForEach(Array(shortcut.keycaps.enumerated()), id: \.offset) { _, key in
                             Text(key).font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.primary : Color(white: 0.14))
                                 .frame(width: 56, height: 56)
@@ -583,7 +585,7 @@ struct WelcomeView: View {
                     }
                     .offset(y: 20)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Shift-Command-C")
+                    .accessibilityLabel(shortcut.label)
                 } else {
                     Image(systemName: option.icon).font(.system(size: 48, weight: .light))
                         .accessibilityHidden(true)

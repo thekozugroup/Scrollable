@@ -50,6 +50,7 @@ enum LibraryLinkOpening: String {
 @MainActor
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
+    @ObservedObject private var shortcuts = ShortcutBindings.shared
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
@@ -344,7 +345,7 @@ struct LibraryView: View {
                                 closeTagBrowser()
                                 sidebarVisible = false
                             } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
-                                .keyboardShortcut("b")
+                                .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -1781,7 +1782,7 @@ struct LibraryView: View {
                     .help("Tags")
                     .popover(isPresented: $showingTagBrowser) { tagBrowser }
                 Button { sidebarVisible = true } label: { Label("Show Sidebar", systemImage: "sidebar.left") }
-                    .keyboardShortcut("b")
+                    .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
                 Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
                     .popover(isPresented: $createPicker) { capturePicker }
             }
@@ -1792,7 +1793,7 @@ struct LibraryView: View {
                             .foregroundStyle(filterBarVisible ? Color.accentColor : Color.secondary)
                     }
                     .frame(width: 31)
-                    .keyboardShortcut("/", modifiers: .command)
+                    .keyboardShortcut(shortcuts.keyboardShortcut(for: .filters))
                     .accessibilityAddTraits(filterBarVisible ? .isSelected : [])
                     .help("Filter Captures")
                     toolbarDivider
@@ -2480,7 +2481,7 @@ struct LibraryView: View {
                     Label("Display", systemImage: layout.wrappedValue.icon)
                 }
                 .buttonStyle(.borderless)
-                .keyboardShortcut("l", modifiers: .command)
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .layoutAndSorting))
                 .accessibilityLabel("Display")
                 .help("Display")
                 .frame(width: 34, height: 34)
@@ -2796,20 +2797,22 @@ struct LibraryView: View {
                             .background(Color.primary, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    HStack(spacing: 4) {
-                        Text("Or press")
-                        ForEach(["⇧", "⌘", "C"], id: \.self) { key in
-                            Text(key)
-                                .frame(minWidth: 20)
-                                .padding(.vertical, 2)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    if let shortcut = shortcuts.binding(for: .quickCapture), shortcuts.failures[.quickCapture] == nil {
+                        HStack(spacing: 4) {
+                            Text("Or press")
+                            ForEach(Array(shortcut.keycaps.enumerated()), id: \.offset) { _, key in
+                                Text(key)
+                                    .frame(minWidth: 20)
+                                    .padding(.vertical, 2)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            Text("in any app")
                         }
-                        Text("in any app")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Or press \(shortcut.label) in any app")
                     }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Or press Shift Command C in any app")
                 }
             }
         }
