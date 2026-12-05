@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 160 | Next verification |
+| Area | Preview 161 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1790,3 +1790,11 @@ Commit `5c28a82` uses shared title derivation for versioned CLI and MCP text bat
 In a separate two-result probe, Build 144 Search at limit one returned a total of one with no cursor. Build 144 Find and both Scrollable commands returned the full total of two with continuation. This confirms the existing CLI Search paging difference. Live Build 144 onboarding and microphone checks remain open. [Search comparison](docs/qa/cli.md#ranked-search-in-preview-100) · [Acceptance ledger](docs/qa/acceptance.md)
 
 Thirty-five targeted Rust tests and strict Clippy passed. The independently downloaded 14,722,272-byte archive matched SHA-256 `cc5b095b26f26c9c35c120325017433278dcd01595ae08ab56ae1ae1c29656ce`. Seven executable signatures and architectures passed, along with the batch replay, upgrade receipt check, MCP, and local replicas. The 50,060 KiB canonical app registered all three extensions. CleanOS verified removal of scratch vaults, scripts, compiler output, archives, and the superseded app. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.160)
+
+## Preview 161 capped CLI Search
+
+Commit `b757b44` aligns capped Search with Build 144. The default is 20 hits. The total counts the items emitted and the capped result has no cursor. Start with `--offset 0` for Scrollable's paginated mode. The downloaded helper matched all 28 capped Search projections and paged all 27 fixture hits with consecutive ranks. Find continued to return a cursor. A Preview 160 Search cursor resumed at rank eight in the new helper. [CLI evidence](docs/qa/cli.md#search-limits-in-preview-161)
+
+The raw note result also confirmed that Build 144 exposes a product-specific HTTPS `openUrl` alongside its custom URI. Scrollable exposes its local URI and additional capture fields. Enabled reference meaning, full capture metadata, and the paired native onboarding and microphone checks remain open.
+
+Forty-seven targeted Rust tests and strict Clippy passed. The 14,722,302-byte public download matched SHA-256 `f2641e53833a6917a3bcbf171638f67802d129208a5eff34bc4cf9a26a96cb8f`. All seven executable signatures and architectures passed, as did Search replay, packaged MCP, and local replicas. The 50,060 KiB canonical app registered all three extensions. CleanOS verified removal of the fixture vaults, build outputs, archives, scripts, and superseded bundle. The one-Mac sample remains 39/48 (81%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.161)
