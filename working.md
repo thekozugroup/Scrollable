@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 202 | Next verification |
+| Area | Preview 203 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2098,3 +2098,9 @@ The current meaning helper returned identical ordered results for the exact trun
 CLI Find, CLI Search, and MCP Find each matched 21 of 27 exact Build 144 snippet and field pairs, up from 11. Original Markdown bytes survived. All 60 focused tests and strict Clippy passed. Formatting checks for the changed renderer passed. Repository-wide rustfmt still flags pre-existing formatting in other ranges. The fixed one-Mac sample remains 39/47 (83%). The equal-size light and dark Display comparison identified different slider and switch geometry. [Excerpt QA](docs/qa/find-excerpts.md#quote-markers-in-preview-202) · [Display comparison](docs/qa/visual-comparison.md#display-panel-in-preview-202)
 
 Source commit `ddba1c1` is the release tag target. The independently downloaded 16,112,412-byte archive matched SHA-256 `dd68fa0a0f7e6d72054b67b1791085f6d1650742f22f1f608236346bdce0f561`. Strict bundle signatures, seven universal executables, packaged MCP checks, and local replica checks passed. The canonical app occupies 57,360 KiB and registers all three extensions. CleanOS verified removal of the builds, scripts, caches, synthetic vaults, archives and superseded app. Available disk space increased by 1,656,432 KiB between cleanup checks. Private QA retains the paired crops and synthetic result projection. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.202)
+
+## Preview 203 Library Display controls
+
+The Display panel now shows Size and Gap in filled tracks and puts the Show names and Show file type switches at the trailing edge. Foreground light and dark checks exercised pointer adjustment, Accessibility increment and decrement, both switches, and the change to List. Tile artwork and focus rendering still differ from Build 144. The fixed acceptance sample remains 39/47 (83%). [Display QA](docs/qa/visual-comparison.md#display-controls-in-preview-203)
+
+Source commit `bf18fb3` is the release tag target. The independently downloaded 16,129,241-byte archive matched SHA-256 `4f0ceca741b881889daf2c22b5fb9172261000a18cef629843646f2d9f95be5a`. Strict signatures, seven universal executables, packaged agent tests and local replica tests passed. The canonical app occupies 57,428 KiB and registers all three extensions. CleanOS verified removal of the temporary app, builds, caches, scripts, synthetic vaults, archives and superseded bundle. Available disk space increased by 885,724 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.203)

@@ -314,3 +314,7 @@ Build 144 and Preview 201 showed the same four leading synthetic tags in 1,280 Ã
 ### Display panel in Preview 202
 
 Paired 1,280 Ã— 800-point Starred windows showed the Display panel in light and dark with Masonry selected, Size at 100%, and Gap at 32 points. The dark panels measured approximately 278 points wide in both apps. The top was near y=302 in Build 144 and y=316 in Scrollable. Build 144 used filled controls with right-aligned in-track values for Size and Gap. Scrollable used standard sliders with separate values. The candidate switch group sits further left. The four layout tiles and their artwork remain visibly different. This comparison exercised opening the panel. The reference appearance returned to System afterward.
+
+### Display controls in Preview 203
+
+Size and Gap use filled tracks with their values at the trailing edge. Show names and Show file type have left-aligned labels and right-aligned switches. Foreground checks in light and dark adjusted Size from 100% to 101% and Gap from 32 to 34 points through Accessibility, then reversed each change. Clicking at the midpoint produced 140% and 24 points. Both switches changed and restored state, and choosing List hid Size. The candidate crops retain differences in layout tile artwork, switch widths, and keyboard focus indication.
