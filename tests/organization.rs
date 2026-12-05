@@ -70,6 +70,7 @@ fn restore_all_trash_preserves_active_captures_and_organization() -> Result<()> 
         let restored = store.call("read", &json!({"id":expected["id"]}))?;
         assert!(restored["updated_at"].as_i64() >= expected["updated_at"].as_i64());
         expected["trashed"] = json!(false);
+        expected.as_object_mut().unwrap().remove("trash_expires_at");
         expected["updated_at"] = restored["updated_at"].clone();
         assert_eq!(restored, expected);
     }
@@ -139,6 +140,92 @@ fn permanent_deletion_retries_managed_cleanup_on_reopen() -> Result<()> {
     std::fs::copy(source, file)?;
     let _store = Store::open(&vault)?;
     assert!(!file.exists());
+    Ok(())
+}
+
+#[test]
+fn library_refresh_expires_trash_without_extending_retention_on_edits() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let row = store.call(
+        "save",
+        &json!({"title":"Retain until cutoff","trashed":true}),
+    )?;
+    let id = &row["id"];
+    let first = row["trash_expires_at"].as_i64().unwrap();
+    let db = rusqlite::Connection::open(root.path().join("scrollable.sqlite3"))?;
+    let now: i64 = db.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+    assert!((now + 2_591_998..=now + 2_592_000).contains(&first));
+    let id_text = id.as_str().unwrap();
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() + 60 WHERE id = ?",
+        [id_text],
+    )?;
+    let edited = store.call(
+        "update",
+        &json!({"id":id,"title":"Edited in Trash","trashed":true}),
+    )?;
+    assert!(edited["trash_expires_at"].as_i64().unwrap() < first);
+    store.call("library_page", &json!({"scope":"trash"}))?;
+    assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 1);
+    store.call("bulk_organize", &json!({"action":"restore","ids":[id]}))?;
+    assert!(store
+        .call("read", &json!({"id":id}))?
+        .get("trash_expires_at")
+        .is_none());
+    store.call("bulk_organize", &json!({"action":"trash","ids":[id]}))?;
+    assert!(
+        store.call("read", &json!({"id":id}))?["trash_expires_at"]
+            .as_i64()
+            .unwrap()
+            >= first
+    );
+    db.execute(
+        "UPDATE captures SET trash_expires_at = unixepoch() WHERE id = ?",
+        [id_text],
+    )?;
+    let active = store.call("save", &json!({"title":"Active"}))?;
+    for _ in 0..2 {
+        store.call("library_page", &json!({"scope":"trash"}))?;
+        assert_eq!(store.call("count", &json!({"scope":"trash"}))?, 0);
+    }
+    assert!(store.call("read", &json!({"id":id})).is_err());
+    assert_eq!(
+        store.call("delete_trashed", &json!({"ids":[id]}))?["deleted"],
+        0
+    );
+    assert_eq!(store.call("read", &json!({"id":active["id"]}))?, active);
+    Ok(())
+}
+
+#[test]
+fn schema_29_trash_gets_one_full_window_on_upgrade() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let row = store.call("save", &json!({"title":"Legacy Trash","trashed":true}))?;
+    let id = &row["id"];
+    drop(store);
+    let db = rusqlite::Connection::open(root.path().join("scrollable.sqlite3"))?;
+    db.execute_batch(
+        "DROP TRIGGER capture_trash_clock_insert;
+         DROP TRIGGER capture_trash_clock_change;
+         DROP INDEX captures_trash_expiry;
+         ALTER TABLE captures DROP COLUMN trash_expires_at;
+         PRAGMA user_version = 29;",
+    )?;
+    let before: i64 = db.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+    let upgraded = Store::open(root.path())?;
+    let deadline = upgraded.call("read", &json!({"id":id}))?["trash_expires_at"]
+        .as_i64()
+        .unwrap();
+    let after: i64 = db.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+    assert!((before + 2_592_000..=after + 2_592_000).contains(&deadline));
+    drop(upgraded);
+    let reopened = Store::open(root.path())?;
+    assert_eq!(
+        reopened.call("read", &json!({"id":id}))?["trash_expires_at"],
+        deadline
+    );
     Ok(())
 }
 

@@ -21,6 +21,7 @@ struct Record {
     id: String,
     created: i64,
     updated: i64,
+    trash_expires_at: Option<i64>,
     opened: Option<i64>,
     fields: Value,
     memberships: Vec<(String, String)>,
@@ -323,6 +324,12 @@ impl Store {
         }
         if !provenance.is_empty() {
             record.source_receipt["annotationProvenance"] = Value::Object(provenance);
+        }
+        if let Some(deadline) = record.trash_expires_at {
+            tx.execute(
+                "UPDATE captures SET trash_expires_at = ? WHERE id = ?",
+                params![deadline, record.id],
+            )?;
         }
         Self::restore_capture_timestamp(&tx, &record.id, record.updated)?;
         if let Some(opened) = record.opened {
@@ -1008,6 +1015,8 @@ fn parse_record(
         id: id.to_owned(),
         created: created.timestamp(),
         updated,
+        trash_expires_at: date(&data["state"]["deletedAt"], "deletedAt")?
+            .map(|deleted| deleted + super::capture_deletion::RETENTION_SECONDS),
         opened,
         fields,
         memberships: ids.into_iter().zip(spaces.into_iter().cloned()).collect(),

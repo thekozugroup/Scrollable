@@ -2963,6 +2963,7 @@ struct LibraryView: View {
         let layoutShowsNames = mode == .justified ? showJustifiedNames : showNames
         let showsTitle = mode != .list && LinkCoverSource.supported(item)
             ? linkTitleVisibility.visible(layoutShowsNames: layoutShowsNames) : layoutShowsNames
+        let trashCountdown = item.trashCountdown()
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             if !selectingCaptures && LibraryCardOpening.opensBeside(modifiers: modifiers) {
@@ -2997,12 +2998,23 @@ struct LibraryView: View {
                                       lineWidth: active ? 2 : 1)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if mode != .list, let trashCountdown {
+                    Text(trashCountdown)
+                        .font(.caption2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityValue(item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
+        .accessibilityValue(trashCountdown ?? item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard !selectingCaptures, cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
             selectOnly(item.id)
@@ -3135,7 +3147,10 @@ struct LibraryView: View {
             Text(item.title).font(.callout).lineLimit(1)
             if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
             Spacer(minLength: 4)
-            Text(listSavedDate(item), format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+            Group {
+                if let countdown = item.trashCountdown() { Text(countdown) }
+                else { Text(listSavedDate(item), format: .relative(presentation: .numeric, unitsStyle: .abbreviated)) }
+            }
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

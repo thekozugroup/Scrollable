@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
 
+pub(super) const RETENTION_SECONDS: i64 = 30 * 24 * 60 * 60;
+
 pub(super) fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
 }
@@ -68,6 +70,36 @@ impl Store {
         tx.commit()?;
         let cleanup_pending = self.clean_deleted_files().is_err();
         Ok(json!({"deleted":deleted,"cleanup_pending":cleanup_pending}))
+    }
+
+    pub(super) fn expire_trash(&self) -> Result<()> {
+        const EXPIRED: &str = "FROM captures WHERE trashed = 1 AND trash_expires_at <= unixepoch()";
+        let expired: bool =
+            self.db
+                .query_row(&format!("SELECT EXISTS(SELECT 1 {EXPIRED})"), [], |row| {
+                    row.get(0)
+                })?;
+        if !expired {
+            return Ok(());
+        }
+        let _lock = self.capture_file_lock(true)?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let ids = {
+            let mut query = tx.prepare(&format!("SELECT id {EXPIRED}"))?;
+            let rows = query.query_map([], |row| row.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for id in &ids {
+            retire(&tx, id)?;
+        }
+        if !ids.is_empty() {
+            Self::prune_empty_stacks(&tx)?;
+        }
+        tx.commit()?;
+        if !ids.is_empty() {
+            let _ = self.clean_deleted_files();
+        }
+        Ok(())
     }
 
     pub(super) fn retry_deleted_files(&self) -> Result<()> {

@@ -289,6 +289,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(imported["triage"], "archive");
     assert_eq!(imported["favorite"], true);
     assert_eq!(imported["trashed"], true);
+    assert_eq!(imported["trash_expires_at"], 1_798_923_037_i64);
     assert_eq!(imported["created_at"], 1_796_331_037_i64);
     assert_eq!(imported["updated_at"], 1_796_331_042_987_i64);
     assert_eq!(

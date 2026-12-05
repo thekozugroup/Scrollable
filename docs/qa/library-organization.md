@@ -74,6 +74,14 @@ Scrollable snapshots the IDs on the first click. Changing selection cleared the 
 
 In local replica tests, both the existing peer with an offline restore and a newly added peer applied the deletion despite older published revisions. Upgrade all peers before enabling this workflow on a shared vault. Earlier exports, backups and published history can retain older copies. Automatic expiry after 30 days and reclamation of shared history remain open. [Resurf Trash guide](https://resurf.so/guides/trash)
 
+### Trash retention in Preview 140
+
+Build 144 exposed **30 days left** in the Trash card accessibility labels. Its guide describes permanent deletion after 30 days. Scrollable stores a deadline when a capture enters Trash. Repeated Trash actions and unrelated edits keep it. Restore clears it. Each Library refresh retires expired captures through the existing managed-file cleanup and replica deletion path. [Resurf Trash guide](https://resurf.so/guides/trash)
+
+The foreground candidate showed **30 days left** for a fresh note and **1 day left** for a note with one hour remaining. Starting the app retired a third note whose deadline had passed. The SQLite check confirmed the deletion record and the survival of both unexpired notes and an active control. The test changed only its disposable vault's deadlines.
+
+Vaults upgraded to schema 30 give existing Trash a full 30-day window from migration. New Resurf vault imports use the source deletion date. Native CSV interchange still skips rows marked deleted. Preview 140 publishes deadlines with trashed capture revisions. Upgrade peers before syncing this build. Local tests covered the cutoff, restore and re-trash, reopening a migrated vault, import provenance, and receipt of a deadline that differs from the local default. Shared replica history and physical iCloud delivery remain open.
+
 ## Library Peek in Preview 123
 
 Select one capture and press Space, or choose Peek from its actions. The preview follows the order of loaded cards in the current Library view. Use Left and Right or click the filmstrip to change captures. Space and Escape close the preview. Return or Open Capture opens the selected item in the full reader. [Resurf Open and peek guide](https://resurf.so/guides/peek)

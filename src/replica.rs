@@ -39,6 +39,8 @@ struct Payload {
     triage: String,
     favorite: bool,
     trashed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trash_expires_at: Option<i64>,
     due_at: Option<i64>,
     created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -895,6 +897,12 @@ impl Store {
             attachment,
             Some((id, Some(payload.created_at))),
         )?;
+        if let Some(deadline) = payload.trash_expires_at {
+            tx.execute(
+                "UPDATE captures SET trash_expires_at = ? WHERE id = ? AND trash_expires_at IS NOT ?",
+                params![deadline, id, deadline],
+            )?;
+        }
         if let Some(metadata) = &payload.source_metadata {
             let fields =
                 json!({"description": metadata.description, "source_app": metadata.source_app});
@@ -1055,6 +1063,12 @@ impl Revision {
             "invalid revision parent"
         );
         let payload = &self.payload;
+        ensure!(
+            payload.trash_expires_at.is_none_or(|deadline| {
+                payload.trashed && chrono::DateTime::from_timestamp(deadline, 0).is_some()
+            }),
+            "invalid Trash expiry"
+        );
         super::attachments::validate_display_name(payload.source_file_name.as_deref())?;
         ensure!(
             !payload.title.trim().is_empty() && !payload.kind.trim().is_empty(),
@@ -1182,6 +1196,7 @@ impl Payload {
     fn content_hash(&self) -> Result<String> {
         let mut content = self.clone();
         content.updated_at = None;
+        content.trash_expires_at = None;
         if content.space_ids.is_some() {
             content.spaces.clear();
         }
@@ -1242,6 +1257,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
         triage: capture.triage.clone(),
         favorite: capture.favorite,
         trashed: capture.trashed,
+        trash_expires_at: capture.trash_expires_at,
         due_at: capture.due_at,
         created_at: capture.created_at,
         updated_at: Some(capture.updated_at),

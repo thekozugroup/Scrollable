@@ -135,8 +135,19 @@ fn permanent_deletion_wins_over_offline_restore_and_old_revisions() -> Result<()
         &json!({"title":"Purge","trashed":true,"body":"old"}),
     )?;
     let id = &discarded["id"];
+    let deadline = discarded["trash_expires_at"].as_i64().unwrap() - 86_400;
+    let db = rusqlite::Connection::open(root.path().join("a/scrollable.sqlite3"))?;
+    db.execute(
+        "UPDATE captures SET trash_expires_at = ? WHERE id = ?",
+        rusqlite::params![deadline, id.as_str().unwrap()],
+    )?;
+    drop(db);
     sync(&a, &shared)?;
     sync(&b, &shared)?;
+    assert_eq!(
+        b.call("read", &json!({"id":id}))?["trash_expires_at"],
+        deadline
+    );
     b.call(
         "update",
         &json!({"id":id,"title":"Offline restore","trashed":false}),

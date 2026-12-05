@@ -45,11 +45,19 @@ struct Capture: Codable, Identifiable, Equatable {
     let favorite: Bool
     let inbox: Bool
     let trashed: Bool
+    var trash_expires_at: Int?
     let created_at: Int
     let file: String?
     var attachments: [PostAttachment]?
 
     var swatch: CaptureSwatch? { kind == "color" ? CaptureSwatch(hex: body) : nil }
+
+    func trashCountdown(now: Date = .now) -> String? {
+        guard trashed, let trash_expires_at else { return nil }
+        let interval = Double(trash_expires_at) - now.timeIntervalSince1970
+        let days = Int(ceil(max(0, interval) / 86_400))
+        return days == 1 ? "1 day left" : "\(days) days left"
+    }
 }
 
 struct CaptureSwatch {

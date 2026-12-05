@@ -136,7 +136,7 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
     (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover, c.source_file_name";
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover, c.source_file_name, c.trash_expires_at";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -203,6 +203,8 @@ struct Capture {
     favorite: bool,
     inbox: bool,
     trashed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trash_expires_at: Option<i64>,
     created_at: i64,
     updated_at: i64,
     opened_at: Option<i64>,
@@ -284,7 +286,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 29 {
+        if version(&db)? < 30 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -379,10 +381,13 @@ impl Store {
             if version(&tx)? == 28 {
                 tx.execute_batch(include_str!("store_v29.sql"))?;
             }
+            if version(&tx)? == 29 {
+                tx.execute_batch(include_str!("store_v30.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 29, "unsupported vault schema version {version}");
+        ensure!(version == 30, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         let store = Self { db, files };
         let _ = store.retry_deleted_files();
@@ -461,7 +466,10 @@ impl Store {
             )?),
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
-            "library_page" => self.library_page(args),
+            "library_page" => {
+                self.expire_trash()?;
+                self.library_page(args)
+            }
             "smart_views" => self.smart_views(),
             "add_smart_view" | "update_smart_view" | "delete_smart_view" => {
                 self.write_smart_view(op, args)
@@ -653,6 +661,7 @@ impl Store {
             favorite: row.get(7)?,
             inbox: row.get(8)?,
             trashed: row.get(9)?,
+            trash_expires_at: row.get(28)?,
             created_at: row.get(10)?,
             updated_at: row.get(22)?,
             opened_at: row.get(23)?,
