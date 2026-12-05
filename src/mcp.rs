@@ -653,10 +653,6 @@ fn read_resurf_file(
         let image = images::signature(&bytes);
         if !resource && image.is_some() {
             let size = size.unwrap_or(2048);
-            ensure!(
-                size == 0 || (128..=4096).contains(&size),
-                "Image size must be 0 or between 128 and 4096 pixels."
-            );
             if size > 0 && images::helper().is_some() {
                 return images::render_verified(
                     &bytes,
@@ -2133,6 +2129,12 @@ fn handle(
                                 "Expected resurf://file/<captureId>/<fileId>.",
                             ));
                         };
+                        if size.is_some_and(|size| size != 0 && !(128..=4096).contains(&size)) {
+                            return Some(images::read_error(
+                                id,
+                                "Image size must be 0 or between 128 and 4096 pixels.",
+                            ));
+                        }
                         return Some(
                             match read_resurf_file(store, vault, uri, capture, file, size, false) {
                                 Ok(content) => {

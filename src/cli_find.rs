@@ -900,11 +900,15 @@ pub(super) fn capture_detail_metadata(capture: &Value, receipt: Option<&Value>) 
             }
         }
     }
-    let content = if super::mcp::note_body(capture).is_some() {
-        json!({"notePath":"note.md"})
-    } else {
-        json!({})
-    };
+    let mut content = json!({});
+    if super::mcp::note_body(capture).is_some()
+        || receipt.is_some_and(|receipt| receipt["sourceNotePath"] == "note.md")
+    {
+        content["notePath"] = json!("note.md");
+    }
+    if capture["link_cover"] == "screenshot" {
+        content["coverSource"] = json!("screenshot");
+    }
     let mut metadata = json!({"schemaVersion":1,"content":content,"state":state});
     if capture["version"].is_number() {
         metadata["sync"] = json!({"version":capture["version"]});

@@ -369,11 +369,13 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
             "SELECT fingerprint, json_type(source_dates, '$.sourceSnapshot') IS NULL
                 OR json_type(source_dates, '$.fileAliases') IS NULL
                 OR (?3 AND json_type(source_dates, '$.browseOrder') IS NULL)
+                OR (?4 AND json_extract(source_dates, '$.sourceNotePath') IS NOT 'note.md')
              FROM resurf_imports WHERE vault_id = ?1 AND source_id = ?2",
             params![
                 vault,
                 record.id,
-                record.source_receipt.get("browseOrder").is_some()
+                record.source_receipt.get("browseOrder").is_some(),
+                record.source_receipt["sourceNotePath"] == "note.md"
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -403,7 +405,8 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
          SET source_dates = json_patch(
              json_set(source_dates,
                  '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
-                 '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases'))),
+                 '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases')),
+                 '$.sourceNotePath', coalesce(json_extract(source_dates, '$.sourceNotePath'), json_extract(?1, '$.sourceNotePath'))),
              CASE WHEN json_type(source_dates, '$.browseOrder') IS NULL
                        AND json_type(?1, '$.browseOrder') = 'object'
                   THEN json_object('browseOrder', json_extract(?1, '$.browseOrder'))
@@ -411,6 +414,8 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
          WHERE vault_id = ?2 AND source_id = ?3
            AND (json_type(source_dates, '$.sourceSnapshot') IS NULL
                 OR json_type(source_dates, '$.fileAliases') IS NULL
+                OR (json_extract(?1, '$.sourceNotePath') = 'note.md'
+                    AND json_extract(source_dates, '$.sourceNotePath') IS NOT 'note.md')
                 OR (json_type(?1, '$.browseOrder') IS NOT NULL
                     AND json_type(source_dates, '$.browseOrder') IS NULL))
            AND fingerprint IN (?4, ?5, ?6, ?7)",
@@ -1009,8 +1014,11 @@ fn parse_record(
             Sha256::digest(serde_json::to_vec(&(&fingerprint, hashes))?)
         );
     }
-    let source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
+    let mut source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"],"sourceSnapshot":source_snapshot(&data),"fileAliases":file_aliases});
+    if note_path == Some("note.md") {
+        source_receipt["sourceNotePath"] = json!("note.md");
+    }
     Ok(Record {
         id: id.to_owned(),
         created: created.timestamp(),

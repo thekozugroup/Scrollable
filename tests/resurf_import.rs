@@ -114,7 +114,7 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
     };
     let hero = png(&capture.join("files/page-snapshot-123.png"), 45)?;
     let favicon = png(&capture.join("files/favicon.png"), 90)?;
-    let row = json!({"schemaVersion":1,"id":"cap_Link","type":"link","title":"Link","createdAt":"2026-12-03T20:50:37.585Z","source":{"url":"https://example.invalid/"},"state":{"deletedAt":"2026-12-03T20:50:37.585Z"},"organization":{},"content":{"coverSource":"screenshot"},"files":[
+    let row = json!({"schemaVersion":1,"id":"cap_Link","type":"link","title":"Link","createdAt":"2026-12-03T20:50:37.585Z","source":{"url":"https://example.invalid/"},"state":{"deletedAt":"2026-12-03T20:50:37.585Z"},"organization":{},"content":{"coverSource":"screenshot","notePath":"note.md"},"files":[
         {"id":"file_favicon","kind":"favicon","mimeType":"image/png","path":"files/favicon.png","sizeBytes":favicon.len()},
         {"id":"file_page_snapshot","kind":"heroImage","mimeType":"image/png","path":"files/page-snapshot-123.png","originalFilename":"page-snapshot.png","width":1,"height":1,"sizeBytes":hero.len()}
     ]});
@@ -126,6 +126,19 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
     let item = store.call("read", &json!({"id":"cap_Link"}))?;
     assert!(item["file"].is_null());
     assert_eq!(item["link_cover"], "screenshot");
+    let content = || -> Result<Value> {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["capture", "get", "cap_Link", "--include", "context", "--json", "--vault"])
+            .arg(root.path().join("destination"))
+            .output()?;
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+        let response: Value = serde_json::from_slice(&output.stdout)?;
+        let capture = &response["data"]["items"][0]["capture"];
+        assert_eq!(capture["files"].as_array().unwrap().len(), 2);
+        assert!(capture["files"].as_array().unwrap().iter().all(|file| file["kind"] != "note"));
+        Ok(capture["metadata"]["content"].clone())
+    };
+    assert_eq!(content()?, json!({"coverSource":"screenshot","notePath":"note.md"}));
     for (kind, bytes) in [("link_cover_screenshot", &hero), ("link_favicon", &favicon)] {
         let attachment = item["attachments"]
             .as_array()
@@ -154,11 +167,14 @@ fn imports_screenshot_and_favicon_as_separate_derived_images() -> Result<()> {
     );
     let db = rusqlite::Connection::open(root.path().join("destination/scrollable.sqlite3"))?;
     db.execute(
-        "UPDATE resurf_imports SET fingerprint = ? WHERE source_id = 'cap_Link'",
+        "UPDATE resurf_imports SET fingerprint = ?, source_dates = json_remove(source_dates, '$.sourceNotePath')
+         WHERE source_id = 'cap_Link'",
         [&old],
     )?;
+    assert_eq!(content()?, json!({"coverSource":"screenshot"}));
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
     assert_eq!(store.call("read", &json!({"id":"cap_Link"}))?, local);
+    assert_eq!(content()?, json!({"coverSource":"screenshot","notePath":"note.md"}));
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
     let exchange = root.path().join("exchange");

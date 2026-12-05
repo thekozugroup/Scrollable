@@ -495,6 +495,21 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
         legacy_read(&backup, "file_ocr")?["result"]["content"][0]["text"],
         ocr
     );
+    let uri = "resurf://file/cap_Colors/file_ocr";
+    let invalid = call(helper, &backup, "scrollable_read", json!({"uri":uri,"size":127}))?;
+    assert_eq!(invalid["result"]["isError"], true);
+    assert_eq!(invalid["result"]["content"][0]["type"], "text");
+    assert!(invalid["result"].get("structuredContent").is_none());
+    let valid = call(helper, &backup, "scrollable_read", json!({"uri":uri,"size":128}))?;
+    assert_eq!(valid["result"]["content"][0]["text"], ocr);
+    let open = call(
+        helper,
+        &backup,
+        "scrollable_read",
+        json!({"uri":"scrollable://open/cap_Colors","size":127}),
+    )?;
+    assert_ne!(open["result"]["isError"], true);
+    assert_eq!(open["result"]["content"][0]["type"], "text");
     assert_eq!(
         legacy_read(&replica, "file_ocr")?["result"]["isError"],
         true

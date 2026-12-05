@@ -72,12 +72,18 @@ Seventeen captures from two backups and one disposable reference vault agreed on
 
 A synthetic PDF highlight on page 71 and a Unicode note highlight were read through the Build 144 public helper and Scrollable's imported vault. Default CLI Get, CLI Get with context, MCP Get, and contextual Find in both interfaces matched all ten projected annotation records. The comparison mapped Build 144's annotation ID to Scrollable's `sourceId` and compared text, quote, highlight flag, original timestamps, attribution, text anchors, PDF page and normalized rectangles where present. Compact CLI Get matched both counts and omitted the annotation list in both apps. The local identifier remains available for editing and deletion. [Import behavior](resurf-vault-import.md#resurf-2x-folder)
 
+### Imported Get content metadata in Preview 144
+
+Three synthetic Build 144 backups supplied 15 captures. Preview 143 omitted the reference's declared `note.md` path on media and links and omitted the screenshot cover choice on two links. The fix matched all 15 `metadata.content` objects and file counts. A declared note path can exist without a saved note file. Only readable files appear in the file inventory. Reimporting an unchanged source backfills the path on an older receipt while retaining local edits. Scrollable retains its local revision and state fields. Two untitled reference notes still have generated display titles after import.
+
 ### `resurf_read`
 
 - **Required:** `uri: s` (minimum length 1), described for handoff, open, HTTPS open URL, or registered file URI.
 - `size: i` (0–4096, default 2048; description allows 0 or 128–4096 for image files).
 
 Effect: read-only content retrieval. Hints: readOnly=true, destructive=false, idempotent=true, openWorld=false. `file:///etc/passwd` returned an error text block and `isError: true`; no content was returned. This tool does not advertise an output schema and its text error was not a structured envelope.
+
+Preview 144 applies the file size argument rule to imported text and binary files as well as images. The paired Build 144 MCP check on a synthetic image matched all 22 error and payload-type projections across its original, palette, OCR, and capture links. File reads accept 0 or 128–4096. Capture links ignored 127. The projection compares the resource or image block when the reference includes an additional status text block.
 
 ### `resurf_create`
 
