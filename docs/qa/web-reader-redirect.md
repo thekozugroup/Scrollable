@@ -30,7 +30,9 @@ The task-owned server was stopped. After leaving the reader and reopening the sa
 
 Preview 129 adds **Settings → General → Links → Open links in**. The default Reader opens a saved link inside Scrollable. Browser opens ordinary Library link activations in the Mac's default browser. Peek, explicit Open in Reader, and Open Beside still use the app's reader. [Resurf reader guide](https://resurf.so/guides/reader)
 
-The foreground fixture opened a loopback link in the default Reader, selected Browser, then used Space to reopen the link in Peek. Clicking a second saved link opened its exact loopback URL in Chrome and recorded a Library open. Clicking a note still opened its text in Scrollable. The fixture rejects browser dispatch for non-links, non-web URLs, and web URLs with credentials. The live Build 144 settings comparison remains open.
+The foreground fixture opened a loopback link in the default Reader, selected Browser, then used Space to reopen the link in Peek. Clicking a second saved link opened its exact loopback URL in Chrome and recorded a Library open. Clicking a note still opened its text in Scrollable. The fixture rejects browser dispatch for non-links, non-web URLs, and web URLs with credentials.
+
+Build 144 showed Resurf and Browser under General → Links, with Resurf selected. Its settings also described Command–Return and O as explicit browser shortcuts. The reference settings were left as found. A paired link activation and the explicit browser shortcuts remain open.
 
 Only the named QA link was returned to recoverable Trash. Inbox returned to zero. The owned server stopped and its port had no listener at verification. No permission settings or unrelated captures were changed.
 
