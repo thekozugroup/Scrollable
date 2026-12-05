@@ -46,4 +46,4 @@ The current one-Mac scope uses 47 checks. The four physical iCloud comparisons a
 - [Vault-wide selection, filtering and stacks](library-organization.md)
 - [Source, release and artifact verification](../../working.md)
 
-Full-area closure additionally requires resolving the outstanding comparisons in the coverage ledger. This sample omits some private provider, license and device workflows covered there.
+Full-area closure additionally requires resolving the remaining in-scope comparisons in the coverage ledger. This sample omits some provider and device workflows covered there.

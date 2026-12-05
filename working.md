@@ -1895,3 +1895,5 @@ The independently downloaded 14,929,890-byte release matched SHA-256 `75deb4a011
 ## Preview 175 Screen Capture and AI setup
 
 The Screen Capture page shows the authorization illustration and status at the retained reference dimensions. Connect AI uses five illustrated provider rows, an explicit model field, and the same verification-before-save operation as Settings. The Swift fixtures passed permission updates, AI setup labels, and all five provider request and response cases. No credentials were entered for this checkpoint. The scoped one-Mac sample remains 39/47 (83%). [Onboarding evidence](docs/onboarding.md#preview-175-screen-capture-and-ai-setup)
+
+The independently downloaded 15,012,480-byte release matched SHA-256 `0b9b2d566770d85853e26fc15f69a7c9c7668ce3397c3c7e18e950c038209f6d`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The downloaded canonical local app occupies 51,644 KiB. CleanOS verified removal of the fixtures, builds, archive copies and superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.175)
