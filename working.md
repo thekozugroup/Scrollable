@@ -1889,3 +1889,5 @@ The independently downloaded 14,901,051-byte release matched SHA-256 `585d55c83c
 ## Preview 174 Welcome and Capture tutorial
 
 The light Welcome and tutorial renders follow the preserved reference's 820 × 580-point layout, grayscale masonry preview, and bottom-aligned primary actions. The native Swift fixture rendered both screens and passed shortcut acknowledgment, screen-access transitions, AI progression, and the Library backdrop check. Live reference onboarding and dark appearance remain open. The current scoped sample is 39/47 (83%). The count of passing checks remains at 39. [Onboarding evidence](docs/onboarding.md#preview-174-welcome-and-capture-tutorial)
+
+The independently downloaded 14,929,890-byte release matched SHA-256 `75deb4a0113ba6f7dcca689e19b2608a1fade7e322525708df61050d853e364a`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The downloaded canonical local app occupies 51,248 KiB. CleanOS verified removal of build output, fixture renders, archive copies, and the superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.174)
