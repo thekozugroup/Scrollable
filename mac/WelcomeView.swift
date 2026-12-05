@@ -359,11 +359,11 @@ struct WelcomeView: View {
                     .focusable()
                     .focused($focusedLesson, equals: option)
                     .onKeyPress(.leftArrow) {
-                        if let previous = neighbors.previous { showLesson(previous) }
+                        if let previous = option.adjacent.previous { showLesson(previous) }
                         return .handled
                     }
                     .onKeyPress(.rightArrow) {
-                        if let next = neighbors.next { showLesson(next) }
+                        if let next = option.adjacent.next { showLesson(next) }
                         return .handled
                     }
                     .help(option.rawValue)
@@ -477,12 +477,19 @@ struct WelcomeView: View {
     private func openLibrary() {
         guard !opening else { return }
         let target = vault
+        let library = model.spaceDragLibrary
         opening = true
         error = nil
         Task {
             defer { opening = false }
             do {
-                try await WelcomeLibraryOpening.open(target, model: model, onComplete: onComplete)
+                let opened = try await WelcomeLibraryOpening.open(
+                    target, model: model, from: library, onComplete: onComplete
+                )
+                if !opened {
+                    selectedVault = nil
+                    self.error = "The active library changed. Review the folder and try again."
+                }
             } catch {
                 step = .finish
                 self.error = "Couldn’t open the library. \(error.localizedDescription)"
@@ -493,16 +500,30 @@ struct WelcomeView: View {
 
 @MainActor
 enum WelcomeLibraryOpening {
-    static func open(_ target: URL, model: LibraryModel, onComplete: () -> Void) async throws {
-        _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
+    @discardableResult
+    static func open(
+        _ target: URL, model: LibraryModel, from library: UUID,
+        validate: (URL) async throws -> Void = { url in
+            _ = try await VaultRPC.call("list", ["limit": 1], vault: url)
+        },
+        onComplete: () -> Void
+    ) async throws -> Bool {
+        guard library == model.spaceDragLibrary else { return false }
+        do {
+            try await validate(target)
+        } catch {
+            guard library == model.spaceDragLibrary else { return false }
+            throw error
+        }
+        guard library == model.spaceDragLibrary else { return false }
         let receipt = target.standardizedFileURL.path == model.vault.standardizedFileURL.path
             ? model.incomingReceipt : nil
-        let library = model.spaceDragLibrary
         try model.switchVault(target)
         if let receipt, receipt.library == library {
             model.incomingReceipt = ReceiptSelection(ids: receipt.ids, library: model.spaceDragLibrary,
                                                      destination: receipt.destination, space: receipt.space)
         }
         onComplete()
+        return true
     }
 }

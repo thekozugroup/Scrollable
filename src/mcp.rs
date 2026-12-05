@@ -307,6 +307,20 @@ pub(super) fn attachment_role(kind: &str) -> &str {
     }
 }
 
+fn imported_file_id<'a>(
+    receipt: Option<&'a Value>,
+    kind: &Value,
+    checksum: &Value,
+) -> Option<&'a str> {
+    let digest = checksum.as_str()?.strip_prefix("sha256:")?;
+    let mut aliases = receipt?["fileAliases"]
+        .as_object()?
+        .iter()
+        .filter(|(_, file)| file["kind"] == *kind && file["sha256"] == digest);
+    let (id, _) = aliases.next()?;
+    (aliases.next().is_none() && scrollable::valid_resurf_file_id(id)).then_some(id)
+}
+
 // Hash at most 8 MiB across a Get; omit checksums when the budget is exhausted.
 pub(super) fn attachment_metadata(
     vault: &Path,
@@ -1969,6 +1983,9 @@ fn handle(
                                         let mut file = json!({"id":format!("attachment_{index}"),"kind":kind,"uri":item["uri"]});
                                         for key in ["sizeBytes", "mimeType", "checksum", "width", "height"] {
                                             if let Some(value) = item.get(key) { file[key] = value.clone(); }
+                                        }
+                                        if let Some(id) = imported_file_id(receipt.as_ref(), &item["kind"], &item["checksum"]) {
+                                            file["sourceId"] = json!(id);
                                         }
                                         if let Some(name) = item["original_filename"].as_str() { file["originalFilename"] = json!(name); }
                                         file

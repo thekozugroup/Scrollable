@@ -45,3 +45,9 @@ New Resurf imports preserve the registered `files/thumb.png` for a PDF as a mana
 Read the PDF's `attachments[0].uri` at size 0 for the original PDF blob. Read its `preview_uri` at size 0 for the original thumbnail PNG. Get and resized Read use that PNG as their source and return one preview per PDF. Native PDFs and previously imported records with no managed thumbnail still render a first-page preview. Their preview URI at size 0 returns an error. Reimporting an unchanged record from an earlier release skips it and preserves local edits.
 
 The mixed-backup comparison was rerun through both servers using the packaged native renderer. Anchor Book's thumbnail and original PDF matched the reference SHA-256 hashes above. The imported thumbnail matched reference MIME and dimensions at 128 (99×128), 512 (396×512), 1024 (792×1024), and default Read (927×1199). At size 0 both servers returned the original 927×1199 PNG. Mixed Get returned three previews, including trashed Ink and the PDF thumbnail. The mixed import regression also verifies byte-for-byte attachment preservation after backup reopen and local replica sync. Resized PNG bytes may differ by encoder.
+
+## Source file IDs in Preview 137
+
+MCP Get adds `files[].sourceId` when an imported attachment matches exactly one receipt entry by stored kind and SHA-256. Continue using `id` and `uri` to address files in Scrollable. Matching uses the existing Get checksum and omits the source ID when the checksum budget runs out or the bytes have changed.
+
+Build 144 and Scrollable returned the same source ID and checksum for all seven originals in the synthetic mixed backup. The batch included six PNGs, one PDF, and the trashed Ink image. The regression checks the imported image, OCR and palette IDs in the original vault and a full backup. It also checks omission in a replica without the import receipt and after changing the original bytes.

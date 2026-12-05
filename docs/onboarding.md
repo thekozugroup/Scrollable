@@ -94,3 +94,7 @@ If the onboarding request leaves access off, **Open System Settings** opens the 
 ### Preview 65 offscreen check
 
 The finish action was 0.1 points right and 0.9 points above the action in the preserved Build 144 image. The production open route rejected a regular file, completed for a valid vault, retained the pending receipt when opening the same vault, and cleared it after changing vaults. The fixture used isolated preferences and invisible windows. The reference's first-run interaction and the differing finish actions remain open.
+
+### Preview 137 library selection during validation
+
+The finish action remained 0.1 points right and 0.9 points above the preserved reference action. The native fixture switched the active library while an older open request was validating its folder. The active and saved library path kept the newer selection, and the older request left setup open. A request already stale at entry skipped validation. Regular-file rejection, valid-folder completion, and the pending receipt checks also passed.

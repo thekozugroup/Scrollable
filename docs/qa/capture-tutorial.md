@@ -21,3 +21,7 @@ On **Capture from anywhere**, clicking **Try it** opened standalone **Quick Capt
 Preview 119 exposed all seven page buttons. Clicking Color selected lesson seven. Left and Right had no effect while the window held keyboard focus. On its AI page, the Ollama connection sheet opened and Cancel returned to setup. Skip AI setup advanced to the disposable library location. No connection was submitted and no microphone, screen-recording, or login-item setting was changed.
 
 The Preview 120 source gave the page buttons explicit keyboard focus. After Get started, the accessibility tree reported both focus and selection on Shortcut. Right advanced through the lessons to Color and stopped there on an extra press. Left returned to Voice. Clicking Shortcut and pressing Left left focus and selection on Shortcut. Tab moved focus to Copy and keep without selecting it. The accessibility tree exposed Shift-Command-C for the shortcut graphic. Spoken VoiceOver output and paired Build 144 tutorial interaction remain open.
+
+## Preview 137 focused page navigation
+
+Both previews started with focus and selection on Shortcut. Tab moved focus to Copy and keep. In Preview 136, Right selected Copy and keep and Left returned to Shortcut. In Preview 137, Right selected Note and Left returned to Copy and keep. After each arrow key, focus and selection agreed. The test sent keyboard events to each foreground app and read the resulting accessibility state. Both runs used disposable preferences and vaults. Build 144 tutorial interaction remains open.

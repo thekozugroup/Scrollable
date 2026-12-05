@@ -22,7 +22,7 @@ enum OnboardingFinalFixture {
         model.incomingReceipt = receipt
         var completed = false
         do {
-            try await WelcomeLibraryOpening.open(blocked, model: model) { completed = true }
+            try await WelcomeLibraryOpening.open(blocked, model: model, from: model.spaceDragLibrary) { completed = true }
             preconditionFailure("A regular file cannot be opened as a vault")
         } catch {
             precondition(!completed && model.vault == vault && model.incomingReceipt == receipt)
@@ -61,7 +61,7 @@ enum OnboardingFinalFixture {
             print(String(format: "finish action center delta x=%.1f y=%.1f", open.x - start.x, open.y - start.y))
         }
 
-        try await WelcomeLibraryOpening.open(vault, model: model) {
+        try await WelcomeLibraryOpening.open(vault, model: model, from: model.spaceDragLibrary) {
             completed = true
             precondition(model.incomingReceipt == ReceiptSelection(ids: receipt.ids, library: model.spaceDragLibrary,
                                                                     destination: nil, space: nil))
@@ -69,11 +69,29 @@ enum OnboardingFinalFixture {
         precondition(completed && model.vault == vault)
         precondition(model.spaceDragLibrary != receipt.library)
         let otherVault = work.appendingPathComponent("Other Synthetic Library", isDirectory: true)
-        try await WelcomeLibraryOpening.open(otherVault, model: model) {
+        try await WelcomeLibraryOpening.open(otherVault, model: model, from: model.spaceDragLibrary) {
             precondition(model.incomingReceipt == nil && model.vault == otherVault)
         }
+        let newerVault = work.appendingPathComponent("Newer Synthetic Library", isDirectory: true)
+        let library = model.spaceDragLibrary
+        let opened = try await WelcomeLibraryOpening.open(vault, model: model, from: library, validate: { target in
+            precondition(target == vault)
+            try model.switchVault(newerVault)
+            _ = try await VaultRPC.call("list", ["limit": 1], vault: target)
+        }) {
+            preconditionFailure("A stale open must not complete onboarding")
+        }
+        precondition(!opened && model.vault == newerVault)
+        precondition(UserDefaults.standard.string(forKey: "libraryPath") == newerVault.path)
+        let started = try await WelcomeLibraryOpening.open(vault, model: model, from: library, validate: { _ in
+            preconditionFailure("A stale open must not start validation")
+        }) {
+            preconditionFailure("A stale open must not complete onboarding")
+        }
+        precondition(!started)
         print("Opening a valid synthetic vault completed; opening a regular file did not.")
         print("Onboarding retained the batch receipt in the same vault and discarded it when changing vaults.")
+        print("A library selected during validation stayed active and onboarding did not complete.")
     }
 
     private struct Label {

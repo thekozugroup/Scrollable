@@ -392,6 +392,18 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
         assert_eq!(capture["fileCount"], 3);
         assert_eq!(capture["body"], ocr);
         assert_eq!(capture["files"][0]["kind"], "original");
+        assert_eq!(capture["files"][0]["id"], "attachment_0");
+        for (index, id) in ["file_original", "file_colors", "file_ocr"]
+            .iter()
+            .enumerate()
+        {
+            let file = &capture["files"][index];
+            if copy == &replica {
+                assert!(file.get("sourceId").is_none());
+            } else {
+                assert_eq!(file["sourceId"], *id);
+            }
+        }
         let recognized = &capture["files"][2];
         assert_eq!(recognized["kind"], "ocr");
         assert_eq!(recognized["mimeType"], "text/plain");
@@ -500,6 +512,22 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
         ocr
     );
     let capture = store.call("read", &json!({"id":"cap_Colors"}))?;
+    let original = Path::new(capture["attachments"][0]["path"].as_str().unwrap());
+    fs::write(original, [PNG, b"different bytes"].concat())?;
+    let changed = call(
+        helper,
+        &vault,
+        "scrollable_get",
+        json!({"ids":["cap_Colors"]}),
+    )?;
+    let file = &changed["result"]["structuredContent"]["data"]["items"][0]["capture"]["files"][0];
+    assert_eq!(file["id"], "attachment_0");
+    assert!(file.get("sourceId").is_none());
+    assert_ne!(
+        file["checksum"],
+        format!("sha256:{:x}", Sha256::digest(PNG))
+    );
+    fs::write(original, PNG)?;
     let file = Path::new(capture["attachments"][2]["path"].as_str().unwrap());
     let outside = root.path().join("outside.txt");
     fs::write(&outside, "private sentinel")?;
