@@ -133,11 +133,11 @@ enum SimilarCaptureSearch {
     }
 
     static func matches(for item: Capture, vault: URL, threshold: Double,
-                        mode: ImageSimilarityMode = .visual) async throws -> (items: [Match], notice: String?) {
+                        mode: ImageSimilarityMode = .visual, imagePreference: String? = nil) async throws -> (items: [Match], notice: String?) {
         guard !item.trashed else { return ([], nil) }
         if item.kind == "image", let path = item.file {
             let images = try await VaultImageSearch.shared.search(itemID: item.id,
-                file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5)
+                file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5, preference: imagePreference)
             return (images.map { Match(id: $0.id, title: $0.title, image: $0.file, createdAt: $0.createdAt) }, nil)
         }
         let query = [String(item.title.prefix(100)), item.user_note, item.body, item.reader_article?.text]

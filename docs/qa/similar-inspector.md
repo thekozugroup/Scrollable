@@ -284,6 +284,8 @@ Preview 112 uses that snapshot in the native inspector, reader, and saved Like T
 
 Preview 113 carries the scored managed filename back from the native helper. CLI and MCP skip a candidate if its current filename differs. A controlled test replaces one image between scoring and response assembly and verifies that only the unchanged match remains. The managed filename stays internal to the ranker.
 
+Preview 121 applies the Library's preference filter to image candidates before ranking Like This results. This matches how CLI and MCP apply a preference. The native lookup checks preference again when it resolves each ranked capture. If a capture changes preference during the search, it can drop out without another result taking its place. Clearing the preference restores unfiltered ranking. The fixture selects a liked image outside the unfiltered Visual top five and a disliked image outside the Composition top five, then checks for each image in the filtered Library and through CLI and MCP. [Preference regression fixture](../../tests/image_similarity_style_fixture.swift)
+
 ## Recolored poster replay
 
 The 19 Poster Parade JPEGs matched their recorded SHA-256 values. Each poster was used as an original-color anchor, and again after grayscale conversion, luminance inversion, and blue/peach duotone conversion. The gallery used the original files and excluded the anchor's own poster. This kept exact copies out of the ranked list. The two existing human reviews defined related results as the same style across different themes. This replay tests palette changes on already labeled designs. Independent naturally recolored designs remain a separate comparison. [Library of Congress Poster Parade](https://www.loc.gov/free-to-use/poster-parade/)

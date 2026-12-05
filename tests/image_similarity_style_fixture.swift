@@ -100,10 +100,29 @@ struct ImageSimilarityStyleFixture {
         precondition(library.captureFilter["like_this_mode"] == nil)
         print("Similar and saved Library filters share the five nearest images. Legacy filters use Visual.")
 
+        let liked = captures.first { candidate in
+            candidate.capture.id != anchor.capture.id && !inspectorVisual.contains { $0.id == candidate.capture.id }
+        }!.capture.id
+        let disliked = captures.first { candidate in
+            candidate.capture.id != anchor.capture.id && candidate.capture.id != liked
+                && !inspectorComposition.contains { $0.id == candidate.capture.id }
+        }!.capture.id
+        _ = try await VaultRPC.call("update", ["id": liked, "preference": "like"], vault: vault)
+        _ = try await VaultRPC.call("update", ["id": disliked, "preference": "dislike"], vault: vault)
+        library.preference = "like"
+        try await waitForRanks(library, expected: [liked])
+        library.relatedCaptureFilter = filter
+        library.preference = "dislike"
+        try await waitForRanks(library, expected: [disliked])
+        library.preference = nil
+        try await waitForRanks(library, expected: inspectorComposition.map(\.id))
+        print("Library ranks each preference before applying the Visual or Composition result limit.")
+
         if CommandLine.arguments.count == 3 {
             let helper = URL(fileURLWithPath: CommandLine.arguments[2])
-            try await checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
-                                  expected: afterTrash.map(\.id), composition: composition.map(\.id))
+            try checkAgents(helper: helper, vault: vault, anchorID: anchor.capture.id,
+                                  expected: afterTrash.map(\.id), composition: composition.map(\.id),
+                                  liked: liked, disliked: disliked)
         }
 
         for index in 0..<16 {
@@ -140,7 +159,8 @@ struct ImageSimilarityStyleFixture {
         throw LibraryFailure("Library similarity ranks did not match: \(library.items.map(\.id))")
     }
 
-    private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String], composition: [String]) async throws {
+    private static func checkAgents(helper: URL, vault: URL, anchorID: String, expected: [String],
+                                    composition: [String], liked: String, disliked: String) throws {
         func call(_ args: [String], request: [String: Any]? = nil) throws -> (Int32, [String: Any]) {
             let process = Process(), input = Pipe(), output = Pipe()
             process.executableURL = helper
@@ -187,9 +207,7 @@ struct ImageSimilarityStyleFixture {
         precondition((byComposition["items"] as! [[String: Any]]).compactMap { $0["id"] as? String } == composition)
         let mcpComposition = try mcp(["id": anchorID, "mode": "composition"])
         precondition(NSDictionary(dictionary: byComposition).isEqual(to: mcpComposition["data"] as! [String: Any]))
-        _ = try await VaultRPC.call("update", ["id": expected[0], "preference": "like"], vault: vault)
-        _ = try await VaultRPC.call("update", ["id": expected[1], "preference": "dislike"], vault: vault)
-        for (preference, id) in [("like", expected[0]), ("dislike", expected[1])] {
+        for (preference, id) in [("like", liked), ("dislike", disliked)] {
             let cliResult = try cli(preference)
             let mcpResult = try mcp(["id": anchorID, "preference": preference])
             precondition(mcpResult["ok"] as? Bool == true)

@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 120 | Next verification |
+| Area | Preview 121 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1485,3 +1485,9 @@ The 14,151,266-byte download from source commit `d054dc9` matched SHA-256 `04ce4
 The installed Resurf 2.16.0 (144) again showed its prior Trash state, then quit before Library navigation. This attempt made no changes to the reference vault. The retained screenshots still provide the reference for states already captured. [Visual comparison](docs/qa/visual-comparison.md#one-mac-review)
 
 The 14,153,321-byte download from source commit `16f7567` matched SHA-256 `c77dd21cbced18de8b98cacd9bcf4e5c767fa75538d6780665dad6c54967cc2e`. Seven universal executables verified, and the packaged agent and local replica smoke tests passed.
+
+## Preview 121 preference-scoped image similarity
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.121). Library Like This previously selected its five nearest images before applying Like or Dislike. It now ranks images within the chosen preference, as CLI and MCP do. The same result limit, two distance functions and stable ordering are used. Unfiltered image results and text similarity keep their previous behavior. [Image similarity evidence](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
+
+The native fixture recovered the sole liked image outside the Visual top five and the sole disliked image outside the Composition top five. Clearing the filter restored the original Composition order. The bundled agent helper matched the preference results through CLI and MCP. The current sample stays at 39/48 (81%). The regression checks Scrollable's three surfaces and leaves Build 144's handling of preferences in a related-image view unverified.

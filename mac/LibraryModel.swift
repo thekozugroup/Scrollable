@@ -517,7 +517,8 @@ final class LibraryModel: ObservableObject {
                 if let item {
                     do {
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
-                                                                        threshold: meaningThreshold, mode: relatedCaptureFilter.mode).items.map(\.id)
+                            threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
+                            imagePreference: args["preference"] as? String).items.map(\.id)
                     } catch is CancellationError {
                         return
                     } catch {

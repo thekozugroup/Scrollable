@@ -23,9 +23,11 @@ actor VaultImageSearch {
     }
 
     func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual,
-                limit: Int = 3) async throws -> [ReaderImageInsights.ImageReference] {
+                limit: Int = 3, preference: String? = nil) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
-        let data = try await VaultRPC.call("image_candidates", ["anchor": itemID], vault: vault)
+        var filters = ["anchor": itemID]
+        filters["preference"] = preference
+        let data = try await VaultRPC.call("image_candidates", filters, vault: vault)
         let candidates = try JSONDecoder().decode([Candidate].self, from: data)
         try Task.checkCancellation()
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
@@ -49,8 +51,9 @@ actor VaultImageSearch {
         try Task.checkCancellation()
         let ordered = ranked.values
         guard !ordered.isEmpty else { return [] }
-        let current = try await VaultRPC.call("list", ["kind": "image", "related_ids": ordered.map(\.id),
-                                                       "limit": ordered.count], vault: vault)
+        var currentArgs: [String: Any] = ["kind": "image", "related_ids": ordered.map(\.id), "limit": ordered.count]
+        currentArgs["preference"] = preference
+        let current = try await VaultRPC.call("list", currentArgs, vault: vault)
         let captures = try JSONDecoder().decode([Capture].self, from: current)
         try Task.checkCancellation()
         return ordered.compactMap { candidate in
