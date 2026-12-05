@@ -73,3 +73,5 @@ Preview 55 adds **Download covers from other websites** in Appearance → Link p
 ## Link-cover defaults in Preview 145
 
 The native link draft now loads a page's declared image from another website by default, matching the recorded Build 144 save. The setting also applies to Refresh cover. With it off, Refresh cover asks before requesting an external image. The loopback fixture observed exactly one cross-origin cover request with no saved preference, one with the setting enabled and zero with it disabled. Both downloaded covers were saved as 24 × 16 page images. Same-origin redirects, duplicate-link reuse and offline reader recovery also passed.
+
+In the downloaded app, opening Change cover and choosing Refresh cover triggered one image request and stored the page cover with the default. With downloads off, the same menu showed Load Image and Cancel. Cancel left the server log with zero cover image requests.
