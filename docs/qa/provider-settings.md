@@ -16,3 +16,9 @@ Both task-launched apps were closed. No screen-recording settings were changed.
 ## Connection sheets on one Mac
 
 Opened and canceled all five native connection sheets in each app. The four hosted forms disabled Connect with an empty key in both. Build 144 asked for a key only. Scrollable also exposes a model ID and its saved-key removal action in those forms. Build 144's Ollama form exposed Connect immediately and identified localhost:11434. Scrollable exposed a local model field and offered Connect with the previously configured model in this session. Neither app sent a request during this check. No key was entered, removed or read. Live configuration of all five providers remains open.
+
+## API-key-first sheets in Preview 207
+
+Build 144 presented the same 400-point-wide sheet for each hosted provider. The empty secure field took focus on open, with a reveal button, Close, Cancel and a disabled Connect action. Scrollable uses the same width, places the secure input first and includes the reveal and dismissal controls. Its model and key-removal disclosure starts collapsed when a valid model ID is already configured. It opens automatically when a model is required. Ollama retains its explicit local model field. The disclosure, modal height and underlying Settings layout still differ from Build 144. macOS may show a Passwords suggestion for Scrollable's native secure field.
+
+Native tests opened and canceled all five connection sheets, checked empty-key focus and Connect availability on all four hosted providers, toggled reveal and hide, and opened the disclosure with a prefilled model. The request fixtures passed for all five providers. The connection sheet now captures the verified model at submission and persists that value on success. No API keys were entered, removed or sent in the paired screen check. Live configuration remains open.

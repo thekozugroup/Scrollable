@@ -358,47 +358,126 @@ private struct ProviderConnectionSheet: View {
     @State private var key = ""
     @State private var status: String?
     @State private var connecting = false
+    @State private var showKey = false
+    @State private var showModel: Bool
+    @FocusState private var keyFocused: Bool
 
     init(provider: AIProvider, initialModel: String, connected: @escaping (String) -> Void, removed: @escaping () -> Void) {
         self.provider = provider
         self.connected = connected
         self.removed = removed
         _model = State(initialValue: initialModel)
+        _showModel = State(initialValue: (try? provider.validateModel(initialModel)) == nil)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Connect \(provider.displayName)").font(.title2.bold())
-            Text(provider.requiresKey ? "Connect sends a test request before saving your key." : "Connect tests a local model at localhost:11434.")
-            TextField("Model ID", text: $model)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Connect \(provider.displayName)")
+                        .fontWeight(.semibold)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 17))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Close")
+                    .disabled(connecting)
+                }
+                Text(provider.requiresKey
+                     ? "Paste an API key. Scrollable sends one test request to verify it."
+                     : "Scrollable connects to Ollama at localhost:11434.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if provider.requiresKey {
-                SecureField("API key", text: $key)
-                Button("Remove Saved Key") {
-                    do { try provider.removeKey(); removed(); status = "Saved key removed." }
-                    catch { status = "Could not remove the saved key." }
-                }.disabled(connecting)
+                VStack(alignment: .leading, spacing: 8) {
+                    keyField
+                    DisclosureGroup("Model and saved key", isExpanded: $showModel) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Model ID", text: $model)
+                            Button("Remove Saved Key") {
+                                do { try provider.removeKey(); removed(); status = "Saved key removed." }
+                                catch { status = "Could not remove the saved key." }
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
+                    .font(.system(size: 12))
+                }
+                .disabled(connecting)
+            } else {
+                TextField("Model ID", text: $model).disabled(connecting)
             }
             if let status { Text(status).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.disabled(connecting)
-                Button(connecting ? "Connecting…" : "Connect") {
-                    connecting = true
-                    Task {
-                        do {
-                            try await provider.connect(model: model, credential: key)
-                            key = ""
-                            connected(model)
-                            status = "Connected."
-                        } catch {
-                            status = "Could not connect. Check the model, credential, and connection."
-                        }
-                        connecting = false
-                    }
-                }.disabled(connecting || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (provider.requiresKey && key.isEmpty))
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(connecting)
+                Button(connecting ? "Connecting…" : "Connect", action: connect)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonBorderShape(.capsule)
+                    .disabled(connecting || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || (provider.requiresKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }
         }
-        .padding(24).frame(width: 440)
+        .font(.system(size: 13))
+        .padding(20).frame(width: 400)
+        .task {
+            await Task.yield()
+            keyFocused = provider.requiresKey
+        }
+    }
+
+    private var keyField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "key").foregroundStyle(.secondary).accessibilityHidden(true)
+            Group {
+                if showKey { TextField("API key", text: $key) }
+                else { SecureField("API key", text: $key) }
+            }
+            .textFieldStyle(.plain)
+            .focused($keyFocused)
+            .accessibilityLabel("API key")
+            Button {
+                showKey.toggle()
+                keyFocused = true
+            } label: {
+                Image(systemName: showKey ? "eye.slash" : "eye")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(showKey ? "Hide API key" : "Show API key")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(keyFocused ? Color.accentColor : Color.secondary.opacity(0.24),
+                              lineWidth: keyFocused ? 1.5 : 1)
+        }
+    }
+
+    private func connect() {
+        let requestedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let credential = key
+        connecting = true
+        Task {
+            do {
+                try await provider.connect(model: requestedModel, credential: credential)
+                key = ""
+                showKey = false
+                connected(requestedModel)
+                status = "Connected."
+            } catch {
+                status = "Could not connect. Check the model, credential, and connection."
+            }
+            connecting = false
+        }
     }
 }
 
