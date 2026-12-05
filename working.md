@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 125 | Next verification |
+| Area | Preview 126 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1523,3 +1523,11 @@ The independently downloaded 14,258,442-byte archive from source commit `a46316c
 ### Library file import provenance
 
 The native Import Files picker now marks each selected file so the Rust store preserves the original basename for CLI and MCP. The native media and agent fixtures passed. A separate helper probe covered the picked basename after a title edit in CLI and MCP Find and Get. Build 144's separate Library import route remains unverified. This check adds no passes to the fixed sample. [File-source QA](docs/qa/posts.md)
+
+## Preview 126 Library file imports
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.126). The release contains the Library file-source change from `4285515`. The independently downloaded 14,259,726-byte archive from `b389943` matched SHA-256 `11c6b7f5546a253b7b5f542474af7ec2134874b5fa830a058c818fa7cdbf9eb7`. Seven universal executables passed architecture and signature checks. Packaged agent and local replica smoke checks passed.
+
+Rust Anything 5.1.1 matched all four Build 144 CLI behavior projections with the downloaded helper. Complete wire responses differed in all four cases. The old backup's triage differs from the reference helper. A fresh reference fixture agreed with its saved state through all four transitions. Build 144's Workspace menu offered no vault switch, and a synthetic Trash item offered Restore. The populated Library comparison remains open. [CLI evidence](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
+
+The canonical local app occupies 48,592 KiB. All three extensions registered from that bundle. CleanOS verified removal of owned build outputs, caches, synthetic vaults, recordings, downloaded tool and ZIP copies, and the superseded app. Available space increased by 825,944 KiB during the release cleanup check. The one-Mac sample remains 39/48 (81%).
