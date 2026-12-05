@@ -6,13 +6,13 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 98 | Next verification |
+| Area | Preview 99 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
 | MCP | 4/4 · 100% | Verify successful reference handoffs and provenance for native captures |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and collect independent style judgments |
+| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test a second design collection |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -1270,3 +1270,13 @@ Targeted Rust suites passed 43 tests with two ignored. Strict Clippy passed. The
 [Download Preview 98](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.98). Commit `186932d` labels Similar results that share the anchor's saved calendar day. The foreground fixture showed the label in Visual and Composition. The nearest Visual match kept its position after backdating and appeared without the label. The native regression and downloaded helper repeated the ordered ranking checks. The paired date-label evidence leaves the fixed sample at **39/52 (75%)**. [Native verification](docs/qa/similar-inspector.md#same-day-labels-in-preview-98)
 
 Thirty targeted Rust tests and strict Clippy passed. The independently downloaded 13,915,666-byte ZIP matched SHA-256 `fb844f528eec60698c0c29fcbb6a6ce18a193be7c8bb142228f8a4a0c2c2b44b`. All seven universal executables passed signature and architecture checks. Packaged agent and local replica smoke tests passed. The release build reported a debug-stripping warning. The canonical app occupies 47,440 KiB and all three extensions registered. CleanOS verified removal of builds, fixture apps and vaults, caches, release copies, and the superseded app. Available space increased by 1,501,728 KiB across cleanup.
+
+## Preview 99 structured agent exports and style review
+
+[Download Preview 99](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.99). Commits `b93ea65`, `aaecb82` and `9d9d9e5` export ordered JSON records with saved timestamps, capture links, exact bodies, saved notes and cached articles. The native fixture checked both a two-capture attachment export and a 17-capture export spanning two read batches. A missing capture in the second batch left no destination folder or staging files. Build 144's disconnected composer offered Markdown and file export for the existing synthetic quote. A successful reference MCP selection link remains open. [Structured export](docs/qa/agent-handoffs.md#structured-source-records-in-preview-99) · [Reference options](docs/qa/reference-handoff.md#preview-99-connection-follow-up)
+
+A second reviewer agreed on 10 of the 12 archival poster labels. Under the second set, Composition recovered 12 of 32 possible cross-theme style matches in the first three results. Vision recovered six and the recorded Build 144 results recovered four. Composition had the highest style nDCG@3 under both label sets. Keep the existing modes while gathering a second design collection. E-means remains after the core release work. [Independent labels and scores](docs/qa/similar-inspector.md#second-poster-review-in-preview-99)
+
+The independently downloaded 13,909,258-byte ZIP matched SHA-256 `0799b80c690078c7192e8fa2dab4831bbb28b15bcebf65fb3748615fb83f3b1b`. Native media fixtures, packaged MCP, local replica tests, and strict signatures for all seven universal executables passed. All three extensions registered from the 47,168 KiB canonical app. CleanOS verified removal of the checkpoint's 1,028,264 KiB scratch tree, including builds, vaults, images, scripts, release copies, and the superseded app. The original milestone journal remains active at 68 KiB pending the unresolved comparisons.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The export and independent scoring fall outside the fixed sample. First-run and microphone behavior, the genuine native selection link, full CLI response and semantic ranking equivalence, physical sync, and signed distribution still need evidence. [Acceptance sample](docs/qa/acceptance.md)
