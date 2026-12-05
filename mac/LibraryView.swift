@@ -1495,16 +1495,23 @@ struct LibraryView: View {
     }
 
     private var historyControls: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 0) {
             Button(action: goBack) { Label("Back", systemImage: "chevron.left") }
+                .frame(width: 31)
                 .disabled(backStack.isEmpty)
+            toolbarDivider
             Button(action: goForward) { Label("Forward", systemImage: "chevron.right") }
+                .frame(width: 31)
                 .disabled(forwardStack.isEmpty)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .background(.quaternary.opacity(0.5), in: Capsule())
+        .foregroundStyle(.secondary)
+        .modifier(LibraryToolbarCapsule())
+    }
+
+    private var toolbarDivider: some View {
+        Divider().frame(height: 16).accessibilityHidden(true)
     }
 
     private var searchField: some View {
@@ -1714,7 +1721,7 @@ struct LibraryView: View {
     }
 
     private var toolbarControls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             if !sidebarVisible {
                 Button { showingTagBrowser.toggle() } label: { Label("Tags", systemImage: "tag") }
                     .help("Tags")
@@ -1724,26 +1731,30 @@ struct LibraryView: View {
                 Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
                     .popover(isPresented: $createPicker) { capturePicker }
             }
-            if directory == nil { filterMenu }
-            if directory == nil && (selectingCaptures || model.scope == "trash") {
-                Button(action: toggleCaptureSelection) {
-                    Label(selectingCaptures ? "Done Selecting" : "Select Items",
-                          systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
+            HStack(spacing: 0) {
+                if directory == nil {
+                    filterMenu.frame(width: 31)
+                    toolbarDivider
                 }
+                if directory == nil && (selectingCaptures || model.scope == "trash") {
+                    Button(action: toggleCaptureSelection) {
+                        Label(selectingCaptures ? "Done Selecting" : "Select Items",
+                              systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .frame(width: 28)
+                    toolbarDivider
+                }
+                Button {
+                    showingSearch = true
+                    searchFocused = true
+                } label: {
+                    Label("Search", systemImage: "magnifyingglass")
+                        .foregroundStyle(showingSearch ? Color.accentColor : Color.secondary)
+                }
+                .frame(width: 31)
+                .help("Search")
             }
-            Button {
-                showingSearch = true
-                searchFocused = true
-            } label: {
-                Label("Search", systemImage: "magnifyingglass")
-            }
-            .help("Search")
-            Button {
-                openWindow(id: "assistant")
-            } label: {
-                Label("Assistant", systemImage: "sparkles")
-            }
-            .help("Assistant")
+            .modifier(LibraryToolbarCapsule())
             Button {
                 if let selected, !selected.trashed {
                     aiCapture = selected
@@ -1751,8 +1762,10 @@ struct LibraryView: View {
                     showingAISetup.toggle()
                 }
             } label: {
-                Label("AI Actions", systemImage: "bolt")
+                Label("AI Actions", systemImage: "bolt.fill")
             }
+            .frame(width: 34)
+            .modifier(LibraryToolbarCapsule())
             .help("AI Actions")
             .popover(isPresented: $showingAISetup, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1778,21 +1791,32 @@ struct LibraryView: View {
                 .padding(14)
                 .frame(width: 255)
             }
-            if directory == nil {
+            HStack(spacing: 0) {
                 Button {
-                    inspectorVisible.toggle()
+                    openWindow(id: "assistant")
                 } label: {
-                    Label("Inspector", systemImage: "sidebar.right")
-                        .foregroundStyle(inspectorVisible ? Color.accentColor : Color.primary)
+                    Label("Assistant", systemImage: "sparkles")
                 }
-                .help(inspectorVisible ? "Hide Inspector" : "Show Inspector")
-                .accessibilityAddTraits(inspectorVisible ? .isSelected : [])
+                .frame(width: 31)
+                .help("Assistant")
+                if directory == nil {
+                    toolbarDivider
+                    Button {
+                        inspectorVisible.toggle()
+                    } label: {
+                        Label("Inspector", systemImage: "info.circle")
+                            .foregroundStyle(inspectorVisible ? Color.primary : Color.secondary)
+                    }
+                    .frame(width: 31)
+                    .help(inspectorVisible ? "Hide Inspector" : "Show Inspector")
+                    .accessibilityAddTraits(inspectorVisible ? .isSelected : [])
+                }
             }
+            .modifier(LibraryToolbarCapsule())
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .background(.quaternary.opacity(0.5), in: Capsule())
+        .foregroundStyle(.secondary)
     }
 
     private var filterMenu: some View {
@@ -1843,12 +1867,13 @@ struct LibraryView: View {
                 Button("Save as Smart Space…") { editSmartSpace() }
             }
         } label: {
-            Label("Filters", systemImage: !hasCaptureFilters
-                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label("Filters", systemImage: "line.3.horizontal.decrease")
+                .foregroundStyle(hasCaptureFilters ? Color.accentColor : Color.secondary)
         }
         .labelStyle(.iconOnly)
         .help("Filter Captures")
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
     }
 
@@ -4044,6 +4069,15 @@ private struct LaterEditor: View {
         }
         .padding(20)
         .frame(width: 390)
+    }
+}
+
+private struct LibraryToolbarCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(height: 34)
+            .background(.quaternary.opacity(0.4), in: Capsule())
+            .overlay { Capsule().strokeBorder(.quaternary).allowsHitTesting(false) }
     }
 }
 
