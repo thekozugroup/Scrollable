@@ -1,7 +1,7 @@
 //! Build 144-shaped read output assembled from Scrollable's local fields.
 use super::{capture_output, list_rows, Map, Result, Store, Value};
 use anyhow::{ensure, Context};
-use pulldown_cmark::{Event, Parser, TagEnd};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read, path::Path};
@@ -384,31 +384,72 @@ pub(super) fn browse_excerpt(capture: &Value) -> Option<String> {
 
 fn markdown_excerpt(markdown: &str) -> String {
     let mut text = String::new();
-    for event in Parser::new(markdown) {
-        let breaks = match event {
-            Event::Text(value) | Event::Code(value) => {
-                text.push_str(&value);
+    let mut in_code_block = false;
+    for (event, range) in Parser::new(markdown).into_offset_iter() {
+        let source = &markdown[range.clone()];
+        let mut breaks = match event {
+            Event::Start(Tag::CodeBlock(_)) => {
+                in_code_block = true;
+                0
+            }
+            Event::Text(ref value) | Event::Code(ref value) => {
+                if in_code_block
+                    && source.starts_with('\n')
+                    && markdown[..range.start].ends_with('\r')
+                {
+                    text.push('\r');
+                }
+                text.push_str(value);
                 0
             }
             Event::HardBreak | Event::SoftBreak | Event::End(TagEnd::Item) => 1,
-            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock) => 2,
+            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock) => {
+                in_code_block = false;
+                2
+            }
             _ => 0,
         };
         if breaks != 0 && !text.is_empty() {
+            let after = markdown[range.end..].trim_start_matches([' ', '\t']);
+            let trailing_ending = LINE_ENDINGS
+                .into_iter()
+                .find(|ending| source.ends_with(ending));
+            let next_ending = LINE_ENDINGS
+                .into_iter()
+                .find(|ending| after.starts_with(ending));
+            let mut first = trailing_ending.or(next_ending).unwrap_or("\n");
+            let mut second = next_ending;
+            if matches!(event, Event::End(TagEnd::Item)) {
+                // A tight list owns the blank line after its last item in the item's range.
+                let mut endings = source[source.trim_end().len()..]
+                    .graphemes(true)
+                    .filter(|ending| LINE_ENDINGS.contains(ending));
+                first = endings.next().unwrap_or(first);
+                second = endings.next();
+                if second.is_some() {
+                    breaks = 2;
+                }
+            }
             let trailing = text
-                .as_bytes()
-                .iter()
+                .graphemes(true)
                 .rev()
-                .take_while(|byte| **byte == b'\n')
+                .take(breaks)
+                .take_while(|grapheme| matches!(*grapheme, "\r\n" | "\r" | "\n"))
                 .count();
-            for _ in trailing..breaks {
-                text.push('\n');
+            for ending in [first, second.unwrap_or(first)]
+                .into_iter()
+                .take(breaks)
+                .skip(trailing)
+            {
+                text.push_str(ending);
             }
         }
     }
     text.truncate(text.trim_end().len());
     text
 }
+
+const LINE_ENDINGS: [&str; 3] = ["\r\n", "\n", "\r"];
 
 // Show enough preceding context for a late match. Indices refer to the original text,
 // including when case folding changes the byte length of a word.

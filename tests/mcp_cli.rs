@@ -155,6 +155,61 @@ fn find_explains_metadata_matches_and_quotes_saved_context() {
 }
 
 #[test]
+fn word_excerpts_preserve_source_line_endings() {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().to_str().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    for (query, body, expected) in [
+        (
+            "Intro",
+            "Intro **paint** indigo.\r\nsecond\n\nThird\r\n \nLast",
+            "Intro paint indigo.\r\nsecond\n\nThird\r\n\nLast",
+        ),
+        (
+            "cobalt",
+            "cobalt\rsecond\r\rthird",
+            "cobalt\rsecond\r\rthird",
+        ),
+        (
+            "citrine",
+            "citrine marker\r\n\r\n```\r\nfirst\r\nsecond\n```\r\n\r\nLast",
+            "citrine marker\r\n\r\nfirst\r\nsecond\n\r\nLast",
+        ),
+        (
+            "Onyx",
+            "Onyx samples\n\n- First\n- Second\n\nLast",
+            "Onyx samples\n\nFirst\nSecond\n\nLast",
+        ),
+    ] {
+        store
+            .call("save", &json!({"title":"Paint notes", "body":body}))
+            .unwrap();
+        for (commands, collection) in [
+            (["capture", "find"], "items"),
+            (["capture", "search"], "results"),
+        ] {
+            let mut args = commands.to_vec();
+            args.extend([query, "--words-only", "--json", "--vault", path]);
+            let output = run(&args, "");
+            assert!(output.status.success(), "{output:?}");
+            let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+            let item = &response["data"][collection][0];
+            assert_eq!(item["matchedField"], "Content", "{response}");
+            assert_eq!(item["snippet"], expected, "{commands:?}");
+        }
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"scrollable_find","arguments":{"query":query,"words_only":true}
+        }});
+        let output = run(&["mcp", "serve", "--vault", path], &request.to_string());
+        assert!(output.status.success(), "{output:?}");
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let item = &response["result"]["structuredContent"]["data"]["items"][0];
+        assert_eq!(item["matchedField"], "Content", "{response}");
+        assert_eq!(item["snippet"], expected);
+    }
+}
+
+#[test]
 fn annotation_text_stays_in_sync_with_find_matches_and_excerpts() {
     let vault = tempfile::tempdir().unwrap();
     let path = vault.path().to_str().unwrap();

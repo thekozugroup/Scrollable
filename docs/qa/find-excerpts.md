@@ -82,3 +82,9 @@ Twenty synthetic notes covered substrings inside words, punctuation between word
 | MCP Find | 60/153 · 153/153 | 42/153 · 153/153 | 120/153 · 153/153 |
 
 Schema 26 rebuilds the SQLite indexes for captures and saved reader text. Ordinary terms use a trigram index. One- and two-character terms scan saved fields. Filter and relevance ordering share the same rules. The migration retained a real Preview 76 synthetic vault's note, cached reader text, and highlight, all of which became searchable by internal substrings. Rebuilding the index preserved those matches. The corpus does not cover all Unicode scripts, every indexed field, or semantic alternatives. [SQLite trigram tokenizer](https://sqlite.org/fts5.html#the_trigram_tokenizer)
+
+## Line endings in Preview 163
+
+Ten synthetic note bodies used LF, CRLF, bare CR, or mixed line endings. Explicit titles kept the test match in the body. The comparison checked the exact excerpt and `Content` field through CLI Find, CLI Search, and MCP Find. All three surfaces improved from one to six matching cases. The matching cases cover plain CRLF, mixed paragraph separators, inline emphasis and links, bare CR, an LF list followed by a paragraph, and an LF code fence.
+
+Build 144 kept CRLF list prefixes, extra blank lines, and the hard-break backslash in the remaining cases. A CRLF code fence also produced extra blank lines around the code in Build 144. Scrollable renders Markdown through the Rust parser and preserves the source endings in the rendered excerpt. The regression checks cover mixed endings inside a fence as well as the three public search routes. This change has no storage migration.
