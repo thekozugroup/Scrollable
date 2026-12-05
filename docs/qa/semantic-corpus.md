@@ -166,6 +166,12 @@ The query was held constant while changing the setting. The product cutoff for t
 
 The shipped Apple ranker reproduced all eleven complete-note expectations and five of the six truncated-note observations. Both bicycle passages produced the same peak Apple word similarity for `bike` (0.343158). Testing the word-vector centroid and the whole-passage sentence score also favored the truncated note. Contextual scores at the best matching word favored the complete note (0.628466 versus 0.609498), but a cutoff between them removed both measured `woodland` matches. Requiring support from a second distinct word reduced complete-corpus agreement to nine of eleven. The independent public model comparison likewise found no configuration that matched both corpora. The shipped ranking stays in use. [Public model comparison](embeddinggemma-public-replay.md#both-build-144-corpora)
 
+### Single-edit candidate replay after Preview 201
+
+At threshold 0.75, the Scrollable meaning helper checked the exact six-note fixture and three alternatives. Each alternative changed only the bicycle note. One removed the trailing railway fragment, one inserted a space between `broken` and `Railway`, and one removed the `<br />` marker while preserving newlines. All four sets gave the same ordered results. `bike` and `bicycle` found Careful repair, `woodland` found Forest paths, and `volcano` returned no hits.
+
+The installed Build 144 Library showed nine active captures at preflight. The reference session ended before importing variants or rebuilding its index. The earlier six-note Build 144 observation still supplies the paired baseline. The production ranker and acceptance count stay unchanged. The task removed its helper, scratch caches and replay inputs.
+
 ### Preview 63 regression coverage
 
 The bundled Preview 62 ranker was replayed on both hash-checked corpora and reproduced 11/11 complete-note results and 5/6 truncated-note results. The Swift fixture now runs both sets and records the extra `bike` match as an open discrepancy. The same fixture verifies keyword fallback, preference filtering, and retrieval of the selected capture through a handoff.
