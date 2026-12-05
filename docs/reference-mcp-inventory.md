@@ -50,6 +50,12 @@ Nine paired MCP cases and ten paired CLI cases matched their projections. Text c
 
 Effect: read-only hydration. Hints: readOnly=true, destructive=false, idempotent=true, openWorld=false. `ids: []` returned structured `invalid_input`; `ids: ["missing"]` returned `not_found`, a failed item, and `isError: true`.
 
+Preview 114 returns `partial_failure` for mixed batches, with successful and failed items in request order. Multiple missing IDs return `not_found` with `failedCount`. With `require_all`, the first missing ID is identified and no results or preview images are returned. These rules apply with and without image previews. Both structured and text results use the same error.
+
+MCP Get adds `type`, `pinned`, `deleted`, `commentCount`, RFC 3339 dates, and the Scrollable capture URI alongside the existing capture fields. The imported creation date retains its precision while its stored creation second agrees. `sourceUpdatedAt` preserves the imported value when subsequent local edits advance `updatedAt`. Scrollable revision numbers, the reference's hosted open link, and its default `context` and `metadata` objects still differ. [Batch QA](qa/cli.md#batch-get-errors-in-preview-114)
+
+A separate Build 144 probe found a default context section for saved notes and for original plain text, JSON, CSV, and Markdown files. The section reports kind, MIME type, availability, total bytes, and truncation. The PNG and a file with a binary extension and UTF-8 contents each returned an empty section list. For 242,000 bytes of synthetic Unicode text, Build 144 returned a 62,855-byte excerpt and marked both the section and context incomplete. This establishes the next default context cases to implement and compare.
+
 ### `resurf_read`
 
 - **Required:** `uri: s` (minimum length 1), described for handoff, open, HTTPS open URL, or registered file URI.

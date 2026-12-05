@@ -6,11 +6,11 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 113 | Next verification |
+| Area | Preview 114 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | Restore a usable isolated Build 144 GUI for Library, onboarding, and controlled microphone checks |
-| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and compare remaining source fields |
+| MCP | 4/4 · 100% | Compare Get's default text context and verify a successful Build 144 selection link |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
@@ -1420,3 +1420,13 @@ The fixed sample is unchanged. Native image and Rust Anything checks add coverag
 The independently downloaded archive was 14,149,171 bytes and matched SHA-256 `70e3dc9e3e417cabfd18f84566615aef7522bd54ae1e5361f8403c7eac1fc596`. All seven universal executables passed strict verification. The canonical app occupies 47,888 KiB and registered all three extensions. CleanOS removed both previews' owned builds, caches, probes, synthetic vaults, temporary tooling, ZIP copies and the superseded local app. The measured available space increased by 1,360,248 KiB during cleanup. The 68 KiB active orchestration journal and private comparison evidence remain. macOS Notification Center still maps the 96-byte localization from the earlier browser probe, which occupies an 8 KiB scratch directory.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The added tests exercise Scrollable beyond the fixed sample. The release still uses ad-hoc signing. Broader performance and spherical e-means evaluation follow the core parity milestone. [Acceptance sample](docs/qa/acceptance.md) · [Performance baseline](docs/qa/performance.md)
+
+## Preview 114 CLI and MCP batch Get
+
+[Download Preview 114](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.114). Commit `350d667` matches Build 144 batch errors for mixed, all-missing and fail-fast Get requests. Both explicit CLI JSON flags exit 6 for a mixed batch. MCP surfaces the same errors with and without image previews and adds a capture URI, dates, type, pin and deletion indicators, and a comment count. Existing epoch values and body fields remain available. After a local edit, `updatedAt` reflects the local destination and `sourceUpdatedAt` continues to identify the imported timestamp. [CLI evidence](docs/qa/cli.md#batch-get-errors-in-preview-114) · [MCP Get evidence](docs/reference-mcp-inventory.md#resurf_get)
+
+The independently downloaded helper matched Build 144's status, exact error fields, and ordered item IDs and statuses in 14 CLI and 17 MCP cases. Three MCP cases included an actual PNG. Twenty-seven metadata values from two notes and one file matched the measured projection. Rust Anything 5.1.1 matched four of four public CLI behavior projections and zero of four complete wire responses. Seventy-one targeted Rust tests, strict Clippy, and packaged MCP and local-replica smoke checks passed.
+
+The 14,153,387-byte downloaded archive matched SHA-256 `b09021e34050d7faf493dabda2c4ba1d6c5b5a3b0e086d3bae223afa47074bf9`. All seven universal executables passed strict verification. The canonical app occupies 47,888 KiB and registered all three extensions. CleanOS verified removal of the disposable vaults, downloaded tooling, scripts, archives, caches, build tree and superseded app. Available space increased by 903,624 KiB across that cleanup.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new cases fall outside the fixed sample. An additional live reference probe established which original text files Get hydrates by default and how the reference reports truncated context. Default text context and full envelope differences remain open. [Acceptance sample](docs/qa/acceptance.md)
