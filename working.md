@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 167 | Next verification |
+| Area | Preview 168 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1838,3 +1838,9 @@ Commit `bf8e92b` imports a Build 144 Smart Space with one author selected in its
 Live QA opened the saved view in both apps. Removing the tag without saving yielded the same one quote. Both apps displayed it in Masonry and Justified with Display open. Revert restored the tag and empty result. Multi-card geometry and matching screenshots remain open. The one-Mac sample stays at 39/48 (81%). [Native QA](docs/qa/visual-comparison.md#populated-author-filter-in-preview-167)
 
 Twenty-six targeted Rust tests and strict Clippy passed. The independently downloaded 14,735,909-byte archive matched SHA-256 `a6019abe58135410d57e5e257b379579ce642f14011caa467ac8991faef97599`. All seven signatures and architectures, packaged MCP, and local replica smoke passed. Three extensions registered from the 50,212 KiB canonical app. CleanOS verified removal of the backup, extracted vaults, compiler output, scripts, and superseded app. The synthetic Author rule remains in the reference app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.167)
+
+## Preview 168 adjustable wall edges
+
+Commit `2572549` applies Display Gap to the edges of Grid, Masonry, and Justified and shows the setting in points. Changing Gap from 32 to 20 moved the first Masonry card approximately 12 points left and up in each app. The downloaded preview retained the 20-point setting in Grid and Justified, and List showed its two density choices. The wall fixture also checked the new Grid column widths and retained 32-point defaults. Build 144's image Smart Space quit with a Swift assertion, so this comparison used a synthetic quote. Multi-card geometry and same-size window comparison remain open. The one-Mac sample stays at 39/48 (81%). [Display QA](docs/qa/visual-comparison.md#adjustable-wall-margins-in-preview-168)
+
+The independently downloaded 14,737,655-byte archive matched SHA-256 `85923588ce8812212da3187bf3f514e33cbf3fdc427f9954b7fda4efe10f52b7`. All seven signature and architecture checks, packaged MCP, and local replicas passed. The three extensions registered from the 50,220 KiB canonical app. CleanOS verified removal of the disposable fixture vault, builds, archives, scripts, and superseded app. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.168)
