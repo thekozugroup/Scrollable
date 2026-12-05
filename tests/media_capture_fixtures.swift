@@ -54,6 +54,24 @@ struct MediaCaptureFixtures {
         precondition(all.count == 7)
         let posts = all.filter { $0.kind == "post" }
         precondition(posts.count == 1 && posts[0].title == "Mixed post")
+        let groupBody = posts[0].body
+        let firstText = groupBody.range(of: "Synthetic text attachment")!
+        let secondText = groupBody.range(of: "Synthetic PDF attachment")!
+        precondition(firstText.lowerBound < secondText.lowerBound)
+        let searchable = try await VaultRPC.call("list", ["query":"PDF attachment", "kind":"post"], vault: vault)
+        let found = try JSONDecoder().decode([Capture].self, from: searchable)
+        precondition(found.map(\.id) == [posts[0].id])
+        let semantic = try await VaultRPC.call("semantic_documents", ["kind":"post"], vault: vault)
+        let documents = try JSONDecoder().decode([SemanticDocument].self, from: semantic)
+        precondition(documents.count == 1 && documents[0].body == groupBody)
+        let query = "PDF attachment"
+        let cli = try helperJSON(["capture", "find", query, "--type", "post", "--words-only", "--json"], vault: vault)
+        verifyGroupedMatch(cli, id: posts[0].id)
+        let call: [String: Any] = ["jsonrpc":"2.0", "id":1, "method":"tools/call",
+            "params":["name":"scrollable_find", "arguments":["query":query, "types":["post"], "include":"summary", "words_only":true]]]
+        let mcp = try helperJSON(["mcp", "serve"], vault: vault, input: JSONSerialization.data(withJSONObject: call) + Data([10]))
+        let response = mcp["result"] as! [String: Any]
+        verifyGroupedMatch(response["structuredContent"] as! [String: Any], id: posts[0].id)
         let reopened = try await PostReader<EmptyView>.load(id: posts[0].id, vault: vault)
         precondition(reopened.map(\.kind) == ["image", "text", "pdf"])
         precondition(reopened.first?.path == posts[0].file)
@@ -73,7 +91,41 @@ struct MediaCaptureFixtures {
         precondition(pdfView.document?.page(at: 0)?.string?.contains("Synthetic PDF attachment") == true)
         let originalsAfter = try mixed.map { try Data(contentsOf: $0) }
         precondition(originalsAfter == originals)
-        print("Media capture fixtures passed: six default captures and one ordered PNG/text/PDF post.")
+        let unreadable = directory.appendingPathComponent("Unreadable.pdf")
+        let invalidPDF = Data("This is not a PDF".utf8)
+        try invalidPDF.write(to: unreadable)
+        let partial = await MediaCaptureReview.persist(files: [unreadable, text], grouped: true,
+            title: "Unreadable PDF with text", destination: nil, vault: vault)
+        precondition(partial.saved == [unreadable, text] && partial.errors.isEmpty)
+        let partialCapture = try JSONDecoder().decode(Capture.self, from: partial.capture!)
+        precondition(partialCapture.body == "Synthetic text attachment")
+        let originalPDF = try Data(contentsOf: URL(fileURLWithPath: partialCapture.file!))
+        precondition(originalPDF == invalidPDF)
+
+        let panelText = directory.appendingPathComponent("direction.png")
+        let canvas = NSImage(size: NSSize(width: 700, height: 150), flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            ("Botanical specimens" as NSString).draw(at: NSPoint(x: 22, y: 42),
+                withAttributes: [.font: NSFont.systemFont(ofSize: 54), .foregroundColor: NSColor.black])
+            return true
+        }
+        let drawing = NSBitmapImageRep(data: canvas.tiffRepresentation!)!
+        try drawing.representation(using: .png, properties: [:])!.write(to: panelText)
+        let ocr = await MediaCaptureReview.persist(files: [panelText, text], grouped: true,
+            title: "Composition references", destination: nil, vault: vault)
+        let ocrCapture = try JSONDecoder().decode(Capture.self, from: ocr.capture!)
+        precondition(ocrCapture.body.localizedCaseInsensitiveContains("Botanical specimens"))
+
+        let large = directory.appendingPathComponent("Long text.txt")
+        try String(repeating: "👁", count: ContentExtraction.byteLimit / 4).write(to: large, atomically: true, encoding: .utf8)
+        let bounded = await MediaCaptureReview.persist(files: [text, large, pdf], grouped: true,
+            title: "Bounded media text", destination: nil, vault: vault)
+        let boundedCapture = try JSONDecoder().decode(Capture.self, from: bounded.capture!)
+        precondition(boundedCapture.body.utf8.count <= ContentExtraction.byteLimit)
+        precondition(boundedCapture.body.hasPrefix("Synthetic text attachment\n\n") && boundedCapture.body.hasSuffix("👁"))
+        precondition(boundedCapture.attachments?.count == 3)
+        print("Media capture fixtures passed: six separate captures, searchable ordered media, and originals preserved after extraction failure.")
         try await screenshotReview(in: directory, png: png)
         try await AgentSelectionFixtures.run(in: directory)
     }
@@ -389,6 +441,32 @@ struct MediaCaptureFixtures {
     private static func captures(vault: URL) async throws -> [Capture] {
         let data = try await VaultRPC.call("list", [:], vault: vault)
         return try JSONDecoder().decode([Capture].self, from: data)
+    }
+
+    private static func helperJSON(_ args: [String], vault: URL, input: Data? = nil) throws -> [String: Any] {
+        let process = Process()
+        process.executableURL = VaultRPC.helper
+        process.arguments = args + ["--vault", vault.path]
+        let output = Pipe()
+        process.standardOutput = output
+        let pipe = Pipe()
+        if input != nil { process.standardInput = pipe }
+        try process.run()
+        if let input {
+            try pipe.fileHandleForWriting.write(contentsOf: input)
+            try pipe.fileHandleForWriting.close()
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0)
+        return try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    }
+
+    private static func verifyGroupedMatch(_ response: [String: Any], id: String) {
+        let data = response["data"] as! [String: Any]
+        let hits = data["items"] as! [[String: Any]]
+        precondition(hits.count == 1 && hits[0]["matchedField"] as? String == "Content")
+        precondition((hits[0]["capture"] as? [String: Any])?["id"] as? String == id)
     }
 
     @MainActor

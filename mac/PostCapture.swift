@@ -114,9 +114,32 @@ final class MediaCaptureReview: ObservableObject {
         if grouped {
             do {
                 let attachments = try PostAttachment.ordered(files)
+                var text: [String] = []
+                var remaining = ContentExtraction.byteLimit
+                for file in files where remaining > 0 {
+                    try Task.checkCancellation()
+                    let extracted = try? await ContentExtraction.fields(for: file)
+                    guard let body = (extracted?["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !body.isEmpty else { continue }
+                    let separator = text.isEmpty ? 0 : 2
+                    guard remaining > separator else { break }
+                    let capacity = remaining - separator
+                    let bytes = body.utf8
+                    if let cutoff = bytes.index(bytes.startIndex, offsetBy: capacity, limitedBy: bytes.endIndex),
+                       cutoff < bytes.endIndex {
+                        var boundary = cutoff
+                        while bytes[boundary] & 0xC0 == 0x80 { bytes.formIndex(before: &boundary) }
+                        if boundary != bytes.startIndex { text.append(String(decoding: bytes[..<boundary], as: UTF8.self)) }
+                        break
+                    }
+                    text.append(body)
+                    remaining -= bytes.count + separator
+                }
+                try Task.checkCancellation()
                 var args: [String: Any] = [
                     "title": title.isEmpty ? "Media Post" : title,
                     "kind": "post",
+                    "body": text.joined(separator: "\n\n"),
                     "attachments": attachments.map { ["path": $0.path, "kind": $0.kind] }
                 ]
                 if let destination { args["spaces"] = [destination] }
