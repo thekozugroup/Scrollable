@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 101 | Next verification |
+| Area | Preview 102 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1300,3 +1300,13 @@ All three Scrollable surfaces agreed on the 17 fixture queries. They matched Bui
 Sixty targeted Rust tests and strict Clippy passed. The independently downloaded 13,941,330-byte archive matched SHA-256 `64cd4196a3d259c7176691946d86ea4d1882676b1a7a5c9001f0d8a8972cbf43`. All seven executables passed strict universal verification. Packaged agent and local replica smoke tests passed. The 47,244 KiB canonical app registered its three extensions. CleanOS verified removal of the owned builds, temporary vaults, scripts, caches, archive copies, and the superseded app. Available space increased by 1,809,640 KiB across cleanup.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new search surfaces extend coverage outside the fixed sample. The `bike` discrepancy and successful reference selection handoff remain open. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 102 grouped media search
+
+[Download Preview 102](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.102). Commit `0817e51` adds bounded image OCR, PDF text, and text attachments to the body of new grouped Media Capture posts in review order. The native fixture passed literal retrieval through the Library store, CLI Find, and MCP Find. It also verified the semantic document projection, preservation of the originals when extraction fails, and a UTF-8 boundary at the combined text limit.
+
+The packaged Apple ranker returned the same synthetic grouped-post meaning hit through the native Library route, CLI Find, CLI Search, and MCP Find. Words Only returned no hit. The packaged and reference helpers matched all nine paired word-search projections for a standalone PDF, including a term on page 71 and a no-match control. This comparison does not establish Build 144 grouped-post behavior. Direct PDF Share and the bare CLI file command still save files without extracting text. Meaning search only considers opening passages.
+
+The independent 13,952,607-byte release download matched SHA-256 `3098506ca63c75954b45889a44e8b7346a6353a5f72fcb5697ad1cc6e606d758`. Seven executables passed strict universal and ad-hoc signature verification. Packaged MCP and local replica smoke tests passed. All three extensions registered from the canonical `dist/Scrollable.app` bundle, which occupies 47,260 KiB. CleanOS verified removal of the owned builds, caches, scratch vaults, scripts, archive copies, and superseded bundle.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
