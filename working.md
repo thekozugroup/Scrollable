@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 102 | Next verification |
+| Area | Preview 103 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1310,3 +1310,13 @@ The packaged Apple ranker returned the same synthetic grouped-post meaning hit t
 The independent 13,952,607-byte release download matched SHA-256 `3098506ca63c75954b45889a44e8b7346a6353a5f72fcb5697ad1cc6e606d758`. Seven executables passed strict universal and ad-hoc signature verification. Packaged MCP and local replica smoke tests passed. All three extensions registered from the canonical `dist/Scrollable.app` bundle, which occupies 47,260 KiB. CleanOS verified removal of the owned builds, caches, scratch vaults, scripts, archive copies, and superseded bundle.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 103 file and PDF Share search
+
+[Download Preview 103](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.103). Commit `6d3b69a` applies the app's local PDF and image extraction to newly staged CLI files and file submissions. The direct PDF Share handler uses the same submission route. Rust persists the original and its extracted text together. `file --no-enrich` skips extraction. An unavailable extractor, timeout, malformed PDF, or locked PDF can leave the original searchable by its metadata alone. Existing captures stay as saved.
+
+The native fixture passed one-save concurrency, routing after a blocked save, byte equality, and receipt replay after Trash. It verified the PDF body, Library word search, CLI Search, and the bare-file option. The packaged helper found a term on page 71 of an 80-page PDF through CLI Find, CLI Search, and MCP Find. In isolated Build 144 vaults the same PDF saved through default file capture, `--no-enrich`, and asset submission. All three returned zero word hits for the sample text. Only default file capture generated a thumbnail. Scrollable adds text retrieval in these routes. The system Apple Preview Share selection remains unverified, and later-page meaning retrieval still needs its own check.
+
+Thirty-eight targeted Rust tests, strict Clippy, the native PDF Share fixture, the image preview fixture, and packaged agent and replica checks passed. The independently downloaded 14,062,128-byte archive matched SHA-256 `869640bd1f3c66a45a28cb9eb2bd06ae477699bfb6150ed3ba2f7e2c7625552a`. Seven universal executables passed strict signature verification. All three extensions registered at the canonical `dist/Scrollable.app` bundle, which occupies 47,684 KiB. CleanOS verified removal of the owned builds, caches, scratch vaults, logs, archive copies, and superseded app.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These file and Share checks fall outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
