@@ -25,6 +25,17 @@ enum LibraryCardOpening: String {
     static func fitsBeside(contentWidth: CGFloat) -> Bool { contentWidth >= 750 }
 }
 
+enum LibraryLinkOpening: String {
+    static let preference = "library.linkOpening"
+    case reader, browser
+
+    func browserURL(kind: String, source: String?) -> URL? {
+        guard self == .browser, kind == "link", let source, let url = URL(string: source),
+              ContentExtraction.isWebURL(url) else { return nil }
+        return url
+    }
+}
+
 @MainActor
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
@@ -32,6 +43,7 @@ struct LibraryView: View {
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
+    @AppStorage(LibraryLinkOpening.preference) private var linkOpening = LibraryLinkOpening.reader
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @Environment(\.colorScheme) private var colorScheme
@@ -48,6 +60,7 @@ struct LibraryView: View {
     @AppStorage("libraryShowFileType") private var showFileType = true
     @State private var displaySettings = false
     @State private var sortSettings = false
+    @GestureState private var tileMagnification = 1.0
     @State private var showingSearch = false
     @State private var searchDraft = ""
     @State private var textCriteria: [String] = []
@@ -2018,6 +2031,7 @@ struct LibraryView: View {
     private var results: some View {
         let mode = layout.wrappedValue
         let items = visibleCaptures
+        let tilePercent = LibraryWallGeometry.pinchZoomPercent(from: tileScale.wrappedValue, magnification: tileMagnification)
         let counts = showStacks ? stackCounts : [:]
         let metadataPaths = model.loading ? [] : items.compactMap { $0.kind == "image" ? $0.file : nil }
         return Group {
@@ -2035,14 +2049,14 @@ struct LibraryView: View {
                                 }
                             case .grid:
                                 let grid = LibraryWallGeometry.gridColumns(
-                                    containerWidth: geometry.size.width, scale: tileScale.wrappedValue, gap: tileGap
+                                    containerWidth: geometry.size.width, scale: tilePercent, gap: tileGap
                                 )
                                 let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: tileGap), count: grid.count)
                                 LazyVGrid(columns: columns, spacing: tileGap) {
                                     ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                                 }
                             case .masonry, .justified:
-                                CaptureWall(justified: mode == .justified, tileSize: tileSize, gap: tileGap) {
+                                CaptureWall(justified: mode == .justified, tileSize: LibraryWallGeometry.tileSize(for: tilePercent), gap: tileGap) {
                                     ForEach(items) { item in
                                         captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0)
                                             .layoutValue(key: CaptureAspect.self, value: aspect(item))
@@ -2058,6 +2072,13 @@ struct LibraryView: View {
                         .padding(.horizontal, mode == .grid ? LibraryWallGeometry.gridInset : 14)
                         .padding(.vertical, mode == .grid ? LibraryWallGeometry.gridInset : mode == .list ? 0 : 14)
                     }
+                    .simultaneousGesture(MagnifyGesture()
+                        .updating($tileMagnification) { value, magnification, _ in magnification = value.magnification }
+                        .onEnded { value in
+                            guard mode != .list else { return }
+                            tileScale.wrappedValue = LibraryWallGeometry.pinchZoomPercent(
+                                from: tileScale.wrappedValue, magnification: value.magnification)
+                        }, including: mode == .list ? .none : .all)
                 }
             }
         }
@@ -2588,6 +2609,12 @@ struct LibraryView: View {
     private func openLibraryCapture(_ item: Capture, stackCount: Int) {
         if stackCount > 1 {
             showStack(item)
+        } else if let url = linkOpening.browserURL(kind: item.kind, source: item.url) {
+            let vault = model.vault
+            openURL(url) { opened in
+                guard opened, model.vault == vault else { return }
+                Task { await model.recordOpen(item.id) }
+            }
         } else {
             reader = item
         }

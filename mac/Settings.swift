@@ -8,6 +8,7 @@ struct ScrollableSettings: View {
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
+    @AppStorage(LibraryLinkOpening.preference) private var linkOpening = LibraryLinkOpening.reader
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
     @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = false
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
@@ -195,10 +196,16 @@ struct ScrollableSettings: View {
                     Form {
                         LaunchAtLoginControl()
                         LaterNotificationSettings()
-                        Picker("Social link capture", selection: $socialLinks) {
-                            Text("Ask each time").tag(SocialLinkPreference.ask)
-                            Text("Save photos").tag(SocialLinkPreference.photos)
-                            Text("Save link").tag(SocialLinkPreference.link)
+                        Section("Links") {
+                            Picker("Open links in", selection: $linkOpening) {
+                                Text("Reader").tag(LibraryLinkOpening.reader)
+                                Text("Browser").tag(LibraryLinkOpening.browser)
+                            }
+                            Picker("Social link capture", selection: $socialLinks) {
+                                Text("Ask each time").tag(SocialLinkPreference.ask)
+                                Text("Save photos").tag(SocialLinkPreference.photos)
+                                Text("Save link").tag(SocialLinkPreference.link)
+                            }
                         }
                         Toggle("Share captures with Resurface widget", isOn: Binding(
                             get: { widgetEnabled },

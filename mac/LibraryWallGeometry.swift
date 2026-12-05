@@ -30,6 +30,11 @@ enum LibraryWallGeometry {
         return tilePercentRange.contains(next) ? next : percent
     }
 
+    static func pinchZoomPercent(from percent: Double, magnification: Double) -> Double {
+        guard magnification.isFinite, magnification > 0 else { return clampedTilePercent(percent) }
+        return clampedTilePercent(percent * min(magnification, 4))
+    }
+
     static func gridColumns(containerWidth: CGFloat, scale: CGFloat, gap: CGFloat) -> (count: Int, width: CGFloat) {
         let width = max(1, containerWidth - 2 * gridInset)
         let minimum = 220 * scale / 100

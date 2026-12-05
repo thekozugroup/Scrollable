@@ -26,6 +26,12 @@ On 3 December 2026, the task-owned loopback server served `/start` as a redirect
 
 The task-owned server was stopped. After leaving the reader and reopening the same capture, the live page area was empty; selecting Reader again displayed the heading and the synthetic paragraphs, including the same offline sentence. This establishes a successful offline reopen in the running app after the reader was opened online. It does not establish behavior after quitting the app, clearing caches, or extracting for the first time offline; the restored capture could have contained previously saved reader data.
 
+## Default destination for saved links
+
+Preview 129 adds **Settings → General → Links → Open links in**. The default Reader opens a saved link inside Scrollable. Browser opens ordinary Library link activations in the Mac's default browser. Peek, explicit Open in Reader, and Open Beside still use the app's reader. [Resurf reader guide](https://resurf.so/guides/reader)
+
+The foreground fixture opened a loopback link in the default Reader, selected Browser, then used Space to reopen the link in Peek. Clicking a second saved link opened its exact loopback URL in Chrome and recorded a Library open. Clicking a note still opened its text in Scrollable. The fixture rejects browser dispatch for non-links, non-web URLs, and web URLs with credentials. The live Build 144 settings comparison remains open.
+
 Only the named QA link was returned to recoverable Trash. Inbox returned to zero. The owned server stopped and its port had no listener at verification. No permission settings or unrelated captures were changed.
 
 ## Link cover workflow
