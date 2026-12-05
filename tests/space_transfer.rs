@@ -116,6 +116,69 @@ fn native_transfer_restores_smart_space_rules_and_preserves_local_deletion() -> 
 
 
 #[test]
+fn native_transfer_restores_like_this_anchor_and_validates_its_rule() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    let anchor = "cap_Anchor";
+    let capture = source.join("Library/2026/12").join(anchor);
+    fs::create_dir_all(&capture)?;
+    let write = |path, value| fs::write(path, serde_json::to_vec(&value).unwrap());
+    write(
+        shared.join("vault.json"),
+        json!({
+            "schemaVersion":1,"vaultId":"vault_Related","app":{"minimumSupportedVersion":"2.0.0"}
+        }),
+    )?;
+    let mut rule = json!({"similarTo":anchor,"sort":"relevance","randomSeed":0,
+        "authorIDs":[],"contentTypes":[],"facets":[],"has":[],"sources":[],"spaceIDs":[],
+        "status":[],"tags":[],"terms":[],"text":""});
+    let supported = rule.to_string();
+    rule["similarTo"] = json!("cap_../invalid");
+    write(
+        shared.join("spaces.json"),
+        json!([
+            {"id":"space_Related","name":"Like the anchor","smartQuery":supported},
+            {"id":"space_Invalid","name":"Bad anchor","smartQuery":rule.to_string()}
+        ]),
+    )?;
+    let body = b"Synthetic anchor";
+    fs::write(capture.join("note.md"), body)?;
+    write(
+        capture.join("capture.json"),
+        json!({
+            "schemaVersion":1,"id":anchor,"type":"note","title":"Source",
+            "createdAt":"2026-12-04T12:00:00Z","state":{"deletedAt":"2026-12-04T18:00:00Z"},
+            "organization":{},"content":{"notePath":"note.md"},
+            "files":[{"kind":"note","path":"note.md","sizeBytes":body.len(),
+                      "checksum":format!("sha256:{:x}",Sha256::digest(body))}]
+        }),
+    )?;
+    let store = Store::open(&scratch.path().join("destination"))?;
+    let args = json!({"path":source});
+    let preview = store.call("resurf_preview", &args)?;
+    assert_eq!(preview["valid"], 1);
+    assert_eq!(
+        preview["spaces"],
+        json!({"valid":1,"skipped":0,"invalid":1})
+    );
+    assert_eq!(store.call("smart_views", &json!({}))?, json!([]));
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let views = store.call("smart_views", &json!({}))?;
+    assert_eq!(views.as_array().unwrap().len(), 1);
+    assert_eq!(views[0]["filters"], json!({"like_this":anchor}));
+    assert_eq!(store.call("read", &json!({"id":anchor}))?["trashed"], true);
+    store.call("update", &json!({"id":anchor,"trashed":false}))?;
+    let retry = store.call("resurf_import", &args)?;
+    assert_eq!(retry["skipped"], 1);
+    assert_eq!(retry["spaces"]["skipped"], 1);
+    assert_eq!(store.call("smart_views", &json!({}))?, views);
+    assert_eq!(store.call("read", &json!({"id":anchor}))?["trashed"], false);
+    Ok(())
+}
+
+#[test]
 fn csv_and_backup_preserve_ordered_duplicate_space_labels() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let source_path = scratch.path().join("source");

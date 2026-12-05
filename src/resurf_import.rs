@@ -1275,7 +1275,7 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
     let rule = query.as_object().context("Smart Space rule must be an object")?;
     for (key, value) in rule {
         match key.as_str() {
-            "terms" | "text" | "dateRange" | "sort" | "randomSeed" => {}
+            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" => {}
             "authorIDs" | "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" | "tags" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
@@ -1289,6 +1289,9 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
         terms.push(text.to_owned());
     }
     let mut filters = json!({});
+    if !query["similarTo"].is_null() {
+        filters["like_this"] = json!(identity(&query["similarTo"], "cap_")?);
+    }
     if !terms.is_empty() {
         filters["query"] = json!(terms.join(" "));
         filters["text_criteria"] = json!(terms);
@@ -1302,12 +1305,21 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
         filters["created_since"] = json!(start);
         filters["created_before"] = json!(end);
     }
-    if let Some(sort) = optional(&query, "sort")? {
-        ensure!(sort == "random", "unsupported Smart Space sort {sort}");
-        filters["sort"] = json!("shuffle");
-        filters["seed"] = json!(query["randomSeed"].as_i64().context("invalid Smart Space random seed")?);
-    } else {
-        ensure!(query["randomSeed"].is_null(), "Smart Space random seed requires random sort");
+    match optional(&query, "sort")? {
+        Some("random") if filters["like_this"].is_null() => {
+            filters["sort"] = json!("shuffle");
+            filters["seed"] = json!(query["randomSeed"]
+                .as_i64()
+                .context("invalid Smart Space random seed")?);
+        }
+        Some("relevance")
+            if !filters["like_this"].is_null()
+                && (query["randomSeed"].is_null() || query["randomSeed"] == 0) => {}
+        Some(sort) => bail!("unsupported Smart Space sort {sort}"),
+        None => ensure!(
+            query["randomSeed"].is_null(),
+            "Smart Space random seed requires random sort"
+        ),
     }
     Ok(filters)
 }

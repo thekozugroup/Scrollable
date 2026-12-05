@@ -1073,6 +1073,10 @@ struct LibraryView: View {
 
     private func show(_ next: Destination, saved: SmartSpace? = nil) {
         let previous = destination
+        let nextSmartSpace = next.smartSpaceID.flatMap { id in
+            saved ?? model.smartSpaces.first { $0.id == id }
+        }
+        if smartSpaceID == nil, nextSmartSpace != nil { previousSmartFilters = smartFilters }
         closeReader()
         clearRelatedResults()
         if next != previous {
@@ -1087,9 +1091,8 @@ struct LibraryView: View {
         inboxPreviewVisible = true
         showingTagBrowser = false
         directory = next.directory
-        if let id = next.smartSpaceID, let view = saved ?? model.smartSpaces.first(where: { $0.id == id }) {
-            if smartSpaceID == nil { previousSmartFilters = smartFilters }
-            smartSpaceID = id
+        if let view = nextSmartSpace {
+            smartSpaceID = view.id
             applySmartFilters(view.filters)
             return
         }
