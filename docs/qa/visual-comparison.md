@@ -166,3 +166,9 @@ Build 144 groups Filter and Search, places AI Actions in a separate circle, and 
 Build 144 opens Type, Tags, Color, Space and Add filter below the toolbar. Applying Note in Starred replaces the Type label with a removable selection and shows the filtered empty message. Removing it restores the unselected Type control. Tags opens a searchable picker. Add filter lists Author, Source, Meaning, Date, Status and Has.
 
 Scrollable exposes those entry points in the same order. In a synthetic vault, Command–Slash opened the bar. Applying Image hid the only note and showed the filtered empty message. Closing the bar kept the filter active, and removing the chip revealed the note again. A tag could be selected from the searchable picker and removed. Selecting an empty Space hid the note, and removing the Space restored it. Filter submenus still use native menus, Space selection uses the existing navigation route, and Meaning opens the separate search window. Article, Product, Voice note and Social categorization still needs paired fixtures.
+
+## Assistant presentation in Build 144
+
+From Starred with Info visible, opening Assistant replaced the 250-point Info pane with a 420-point Assistant pane in the same window. The header exposed New chat, History and Close assistant. With no provider configured, the pane showed **Finish Assistant setup** and **Open AI settings**. Closing Assistant restored the 250-point Info pane. The check used the installed app and sent no request.
+
+Preview 177 still declares Assistant as a separate SwiftUI window. Inline presentation, restoration of the previous inspector, and the configured Assistant state remain open. Preserve Scrollable's request review and provider controls when moving them into the Library.
