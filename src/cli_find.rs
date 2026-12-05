@@ -1005,7 +1005,7 @@ pub(super) fn bounded_text_section(
     size: u64,
     limit: usize,
 ) -> Value {
-    let max = text.len().min(limit).min(CONTEXT_TEXT_LIMIT);
+    let max = text.len().min(limit);
     let end = text
         .grapheme_indices(true)
         .map(|(i, grapheme)| i + grapheme.len())

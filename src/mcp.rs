@@ -21,7 +21,7 @@ use std::{
     borrow::Cow,
     ffi::CString,
     fs::File,
-    io::{self, BufRead, Read, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     os::fd::{AsRawFd, FromRawFd},
     path::Path,
 };
@@ -642,30 +642,35 @@ fn read_resurf_file(
         let Some(path) = attachment["path"].as_str().map(Path::new) else {
             continue;
         };
-        let Ok(mut file) = open_attachment(vault, path) else {
+        let Ok(file) = open_attachment(vault, path) else {
             continue;
+        };
+        let mut file = BufReader::new(file);
+        let image = images::signature(file.fill_buf()?);
+        let size = size.unwrap_or(2048);
+        let preview = !resource && image.is_some() && size > 0 && images::helper().is_some();
+        let limit = if preview {
+            images::SOURCE_LIMIT
+        } else {
+            images::BYTE_LIMIT as u64
         };
         // Verify bytes from the live capture's managed file before serving any part.
         let mut bytes = Vec::new();
-        (&mut file)
-            .take(images::BYTE_LIMIT as u64 + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() > images::BYTE_LIMIT || format!("{:x}", Sha256::digest(&bytes)) != expected {
+        file.take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit || format!("{:x}", Sha256::digest(&bytes)) != expected {
             continue;
         }
-        let image = images::signature(&bytes);
+        if preview {
+            return images::render_verified(
+                &bytes,
+                size,
+                kind == scrollable::PDF_THUMBNAIL_KIND
+                    || kind == scrollable::VIDEO_THUMBNAIL_KIND
+                    || kind == scrollable::LINK_FAVICON_KIND
+                    || scrollable::is_link_cover(kind),
+            );
+        }
         if !resource && image.is_some() {
-            let size = size.unwrap_or(2048);
-            if size > 0 && images::helper().is_some() {
-                return images::render_verified(
-                    &bytes,
-                    size,
-                    kind == scrollable::PDF_THUMBNAIL_KIND
-                        || kind == scrollable::VIDEO_THUMBNAIL_KIND
-                        || kind == scrollable::LINK_FAVICON_KIND
-                        || scrollable::is_link_cover(kind),
-                );
-            }
             return Ok(json!({"type":"image","mimeType":image,"data":base64(&bytes)}));
         }
         ensure!(

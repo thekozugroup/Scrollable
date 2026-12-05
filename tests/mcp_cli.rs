@@ -360,6 +360,8 @@ fn mcp_get_hydrates_managed_text_by_default() {
     };
     let json_file = save("Colors.JSON", b"\xef\xbb\xbf{\"colors\":[\"saffron\"]}");
     let csv_file = save("Colors.csv", b"\xef\xbb\xbfColor,Name\nsaffron,Accent\n");
+    let family = "👨‍👩‍👧‍👦";
+    let clusters = save("Graphemes.txt", family.repeat(20_001).as_bytes());
     let binary = save("Colors.bin", b"UTF-8 in a binary file");
     let unicode = "a".repeat(16_383) + "👩🏽‍💻" + &"x".repeat(3617);
     let long = save("Colors.txt", unicode.as_bytes());
@@ -383,7 +385,7 @@ fn mcp_get_hydrates_managed_text_by_default() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap()["result"].clone()
     };
     let ids: Vec<_> = [
-        &note, &json_file, &binary, &long, &invalid, &removed, &csv_file,
+        &note, &json_file, &binary, &long, &invalid, &removed, &csv_file, &clusters,
     ]
     .into_iter()
     .map(|capture| &capture["id"])
@@ -431,6 +433,11 @@ fn mcp_get_hydrates_managed_text_by_default() {
         resource["contents"][0]["text"],
         context(6)["sections"][0]["text"]
     );
+    assert_eq!(context(7)["complete"], false);
+    let section = &context(7)["sections"][0];
+    assert_eq!(section["truncated"], true);
+    assert_eq!(section["sizeBytes"], 500_025);
+    assert_eq!(section["text"], family.repeat(20_000));
 }
 
 #[test]

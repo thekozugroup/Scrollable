@@ -3,9 +3,11 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import struct
 import subprocess
 import tempfile
@@ -17,16 +19,16 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def fixture_png():
+def fixture_png(width=320, height=160, pixels=None):
     def chunk(kind, data):
         return (struct.pack(">I", len(data)) + kind + data
                 + struct.pack(">I", zlib.crc32(kind + data)))
 
-    width, height = 320, 160
-    pixels = b"".join(
-        b"\0" + b"".join(bytes((x % 256, y, 120)) for x in range(width))
-        for y in range(height)
-    )
+    if pixels is None:
+        pixels = b"".join(
+            b"\0" + b"".join(bytes((x % 256, y, 120)) for x in range(width))
+            for y in range(height)
+        )
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
@@ -159,6 +161,40 @@ def smoke(helper, scratch):
             "MCP Read did not resize the image from its file URI")
     require(image(full, "image/png") == original, "MCP Read did not return the original PNG bytes")
     print("PASS RPC fixtures, MCP filters, ordered Get, preview and original image")
+
+    source = scratch / "reference"
+    shared = source / "System/shared"
+    shared.mkdir(parents=True)
+    (shared / "vault.json").write_text(json.dumps({
+        "schemaVersion": 1, "vaultId": "vault_MediaSmoke",
+        "app": {"minimumSupportedVersion": "2.0.0"},
+    }))
+    capture_id = "cap_LargePreview"
+    folder = source / "Library/2026/12" / capture_id
+    (folder / "files").mkdir(parents=True)
+    width = height = 1800
+    noise = random.Random(72)
+    pixels = b"".join(b"\0" + noise.randbytes(width * 3) for _ in range(height))
+    large = fixture_png(width, height, pixels)
+    require(len(large) > 8 * 1024 * 1024, "Large preview fixture must exceed the response budget")
+    (folder / "files/original.png").write_bytes(large)
+    (folder / "capture.json").write_text(json.dumps({
+        "schemaVersion": 1, "id": capture_id, "type": "image", "title": "Large preview fixture",
+        "createdAt": "2026-12-04T12:00:00Z", "state": {}, "organization": {}, "content": {},
+        "files": [{"id": "file_original", "kind": "original", "path": "files/original.png",
+                   "sizeBytes": len(large), "checksum": "sha256:" + hashlib.sha256(large).hexdigest()}],
+    }))
+    require(rpc("resurf_import", path=str(source))["imported"] == 1, "Large preview import failed")
+    source_uri = f"resurf://file/{capture_id}/file_original"
+    resized, _ = mcp(tool("read", uri=source_uri, size=128), tool("read", uri=source_uri, size=0),
+                     expected_tool_errors=(2,))
+    require(jpeg_dimensions(image(resized, "image/jpeg")) == (128, 128),
+            "MCP Read could not resize an imported source above 8 MiB")
+    managed = Path(rpc("read", id=capture_id)["attachments"][0]["path"])
+    with managed.open("ab") as output:
+        output.write(b"tampered")
+    mcp(tool("read", uri=source_uri, size=128), expected_tool_errors=(1,))
+    print("PASS large imported image preview, original budget and checksum")
 
     body = "Fixture note\n\n![Pasted image](scrollable-inline:note-image-medium)"
     inline_note = rpc("save", title="Inline image fixture", kind="note", body=body,

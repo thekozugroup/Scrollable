@@ -11,7 +11,7 @@ use std::{
 };
 
 pub(super) const BYTE_LIMIT: usize = 8 * 1024 * 1024;
-const SOURCE_LIMIT: u64 = 64 * 1024 * 1024;
+pub(super) const SOURCE_LIMIT: u64 = 64 * 1024 * 1024;
 pub(super) const CAPTURE_LIMIT: usize = 20;
 
 pub(super) fn is_pdf(path: &Path) -> bool {

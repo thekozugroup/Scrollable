@@ -1,8 +1,9 @@
 use super::{attachment_role, note_body, open_attachment};
-use crate::cli_find::{bounded_text_section, CONTEXT_TEXT_LIMIT};
+use crate::cli_find::bounded_text_section;
 use serde_json::{json, Value};
 use std::{io::Read, path::Path};
 use unicode_segmentation::UnicodeSegmentation;
+const SECTION_LIMIT: usize = 1024 * 1024;
 
 pub(super) fn original_mime(path: &Path) -> Option<&'static str> {
     Some(
@@ -116,7 +117,7 @@ impl Budget {
                 return Err("context_budget_exceeded");
             }
             self.read -= size;
-            let prefix = utf8_prefix(&mut file, size)?;
+            let prefix = utf8_prefix(&mut file, size, self.output.min(SECTION_LIMIT))?;
             Ok(self.excerpt(kind, mime, &prefix, size))
         })();
         prefix.unwrap_or_else(|code| {
@@ -132,7 +133,13 @@ impl Budget {
         let (text, bom_bytes) = text
             .strip_prefix('\u{feff}')
             .map_or((text, 0), |stripped| (stripped, 3));
-        let mut section = bounded_text_section(kind, mime, text, size - bom_bytes, self.output);
+        let mut section = bounded_text_section(
+            kind,
+            mime,
+            text,
+            size - bom_bytes,
+            self.output.min(SECTION_LIMIT),
+        );
         section["sizeBytes"] = json!(size);
         self.output -= section["text"].as_str().unwrap_or_default().len();
         section
@@ -140,7 +147,7 @@ impl Budget {
 }
 
 // Validate the whole file within the batch read budget. Keep only the response prefix.
-fn utf8_prefix(file: &mut std::fs::File, size: u64) -> Result<String, &'static str> {
+fn utf8_prefix(file: &mut std::fs::File, size: u64, limit: usize) -> Result<String, &'static str> {
     let mut remaining = size;
     let mut buffer = [0; 16 * 1024];
     let mut tail = 0;
@@ -159,7 +166,7 @@ fn utf8_prefix(file: &mut std::fs::File, size: u64) -> Result<String, &'static s
         };
         let text = std::str::from_utf8(&bytes[..valid]).map_err(|_| "invalid_encoding")?;
         if !capped {
-            let available = CONTEXT_TEXT_LIMIT + 7 - prefix.len();
+            let available = limit + 7 - prefix.len();
             let end = text.floor_char_boundary(available.min(text.len()));
             prefix.push_str(&text[..end]);
             capped = end < text.len();
