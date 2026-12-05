@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
 
-| Area | Preview 104 | Next verification |
+| Area | Preview 105 | Next verification |
 | --- | --- | --- |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
 | App interface and native workflows | 24/28 · 86% | First-run tutorial and finish, microphone approval and denial |
@@ -1330,3 +1330,13 @@ The independently downloaded helper returned a synthetic 80-page PDF for single-
 Eight targeted Rust tests, strict Clippy, the native fixture, and packaged MCP and replica smoke checks passed. The 14,070,035-byte public archive matched SHA-256 `5267e62afc28cca5269c1a153656d6b220df2ff5b2bc5bfb209bac2d641958a2`. Seven universal executables passed strict ad-hoc signature verification. The 47,556 KiB canonical app registered all three extensions. CleanOS verified removal of the owned scratch builds, caches, fixture vaults, logs, archive copies, and superseded app.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The PDF checks fall outside that sample. [Acceptance sample](docs/qa/acceptance.md)
+
+## Preview 105 installed CLI and interface style retrieval
+
+[Download Preview 105](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.105). Commit `2fd15b4` resolves the installed CLI symlink before looking up the bundled ranker. Preview 104 returned `unavailable` on that route. A fresh temporary install of the downloaded 105 CLI verified both visual modes and opted-in meaning search through CLI and MCP.
+
+The interface corpus crossed four subjects, three layouts, and two palettes. Composition returned a different-subject, same-layout result in the top three for 24/24 anchors and Visual did so for 22/24. Requiring a different palette reduced those counts to 0/24 and 9/24, respectively. Weight and contrast probes did not establish a general improvement. Keep both scoring modes and use independently judged examples for the next comparison. Native and CLI matched 48/48 top-five lists. CLI and MCP matched 144/144 lists, including 96 preference-filtered cases. Build 144's public CLI rejected `capture similar`; an enabled native reference replay on these screenshots remains open. [Interface retrieval QA](docs/qa/similar-inspector.md#interface-layout-and-palette-holdout)
+
+Three targeted Rust tests ran with Apple embeddings, and strict Clippy passed. The independent 14,070,046-byte public archive matched SHA-256 `0f1fa0c518c094dea4a298b082e8e07a62739dafd4154a887a0cf73fe966a4e2`. Seven universal executables passed strict signature verification. Packaged MCP and replica smoke checks passed. The canonical app occupies 47,556 KiB and registered all three extensions. CleanOS verified removal of the scratch fixtures, builds, logs, caches, downloaded copies, and superseded app.
+
+**Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** The new style and installed CLI checks fall outside the sample. [Acceptance sample](docs/qa/acceptance.md)
