@@ -1915,3 +1915,5 @@ A live Build 144 follow-up established that the Assistant replaces Info with a 4
 ## Preview 178 inline Library Assistant
 
 Assistant now opens inside the Library, defaults to 420 points, and restores the previous Info state when closed. The packaged app passed Command–J, setup and empty History, local request review, New chat, and restoring an answer from History after reopening the pane. History is scoped to the current Library session. Persistent and multi-turn history and a paired configured reference run remain open. The scoped acceptance sample stays at 39/47 (83%). [Assistant comparison](docs/qa/visual-comparison.md#inline-assistant-in-preview-178)
+
+The independently downloaded 15,223,494-byte archive matched SHA-256 `501c83c038c04b18a23dc6f70eeb700bd24e62cba419527858a2a131d54d51a2`. All seven signatures and architectures, packaged MCP, and local replica checks passed. The canonical app occupies 52,988 KiB. CleanOS verified removal of the test vault, loopback fixture, builds, caches, and archive copies. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.178)
