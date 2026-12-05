@@ -12,14 +12,14 @@ struct WelcomeView: View {
     private enum Step: Int, CaseIterable {
         case welcome, capture, screenCapture, ai, location, finish
 
-        var icon: String {
+        var icon: String? {
             switch self {
-            case .welcome: return "square.stack.fill"
+            case .welcome: return nil
             case .capture: return "keyboard"
             case .screenCapture: return "viewfinder"
             case .ai: return "sparkles"
             case .location: return "folder"
-            case .finish: return "checkmark.circle"
+                case .finish: return "folder.fill"
             }
         }
     }
@@ -80,8 +80,8 @@ struct WelcomeView: View {
                 Color(nsColor: .underPageBackgroundColor)
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, step == .finish ? 62 : 36)
-                if step != .finish && step != .capture {
+                    .padding(.bottom, step == .welcome ? 0 : (step == .finish ? 62 : 36))
+                if step != .welcome && step != .finish && step != .capture {
                     HStack(spacing: 6) {
                         ForEach(Step.allCases, id: \.self) { page in
                             Circle()
@@ -97,21 +97,23 @@ struct WelcomeView: View {
             .overlay(alignment: .trailing) { Divider() }
 
             VStack(alignment: .leading, spacing: 0) {
-                Group {
-                    if step == .finish {
-                        Image(systemName: "folder.fill")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
-                    } else {
-                        Image(systemName: step.icon)
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
+                if let icon = step.icon {
+                    Group {
+                        if step == .finish {
+                            Image(systemName: icon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
+                        } else {
+                            Image(systemName: icon)
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 24)
                 }
-                .accessibilityHidden(true)
-                .padding(.bottom, 24)
                 intro
                 Spacer(minLength: 18)
                 controls
@@ -398,31 +400,15 @@ struct WelcomeView: View {
     }
 
     private var illustration: some View {
-        Color.accentColor.opacity(0.09)
-            .overlay {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(0..<4) { column in
-                        VStack(spacing: 12) {
-                            ForEach(0..<5) { row in
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(Color.accentColor.opacity((column + row).isMultiple(of: 2) ? 0.08 : 0.16))
-                                    .frame(width: 168, height: CGFloat(130 + ((column + row) % 3) * 38))
-                            }
-                        }
-                        .offset(y: CGFloat(column * 24 - 125))
-                    }
-                }
-                .fixedSize()
-            }
-            .overlay {
-                Image(systemName: Step.welcome.icon)
-                    .font(.system(size: 31, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 68, height: 68)
-                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 18))
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-            }
-            .clipped()
+        ZStack {
+            RoundedRectangle(cornerRadius: 42)
+                .fill(Color.indigo.opacity(0.10))
+                .frame(width: 264, height: 264)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 168, height: 168)
+        }
     }
 
     private func heading(_ title: String, size: CGFloat) -> some View {

@@ -149,7 +149,7 @@ final class SyncCoordinator: ObservableObject {
                       CFGetTypeID(value) != CFBooleanGetTypeID() else { return nil }
                 return "\(key.replacingOccurrences(of: "_", with: " ")): \(value)"
             }
-            status = counts.isEmpty ? "Sync completed." : "Sync completed. " + counts.joined(separator: ", ")
+            status = counts.isEmpty ? "Local exchange completed." : "Local exchange completed. " + counts.joined(separator: ", ")
             model.refresh()
         } catch {
             if model.vault == vault, configuredVault == vault, enabled, settingsGeneration == generation { status = "Sync failed: \(error.localizedDescription)" }
@@ -182,7 +182,7 @@ struct SyncSettings: View {
                     .disabled(!coordinator.enabled || coordinator.working)
                 if coordinator.working { ProgressView().controlSize(.small) }
                 Text(coordinator.status).textSelection(.enabled)
-                Text("Your library stays available on this Mac when the shared folder is offline.")
+                Text("Keep a separate local vault on each Mac and choose the same dedicated iCloud Drive folder for sync. Your library stays available when the shared folder is offline. Scrollable reports the local exchange. iCloud Drive handles transfers between Macs separately.")
                     .foregroundStyle(.secondary)
             }
         }

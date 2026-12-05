@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 117 | Next verification |
+| Area | Preview 118 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1461,3 +1461,11 @@ Canceled the separate macOS guest download at the user's request. The VM did not
 The one-Mac sample is **39/48 (81%)**. The original sample remains **39/52 (75%)**. The four physical iCloud checks are outside the current acceptance run. Resurf exited before switching from Trash to Library during this review. Side-by-side comparisons use the retained reference screens where available. [Screen review](docs/qa/visual-comparison.md#one-mac-review)
 
 The 14,177,369-byte archive has SHA-256 `60bf7a19a3e148ed0cd1f042231cd832b73eda12deb888f5ba67e8671f8e5975`.
+
+## Preview 118 welcome and shared-folder sync
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.118). Scrollable's welcome screen now uses its own packaged app icon. The screen rendered at 1640 × 1160 pixels in both appearances. The light render was reviewed against the preserved same-size Build 144 image. Both Scrollable setup actions remained readable. [Visual review](docs/qa/visual-comparison.md#one-mac-review)
+
+Settings now explains how to use a dedicated iCloud Drive folder for replica transport. The status indicates completion of the local exchange. The production coordinator passed the four local configure, replacement, retry and reselection phases. Live iCloud delivery remains outside this run. [Sync evidence](docs/qa/sync-folder-identity.md)
+
+The 14,167,219-byte archive has SHA-256 `4bf75af438cd1b4178dcc6079187eeb9ec3048a41104ecff94da0337a72de75c`. The one-Mac fixed sample remains 39/48. The applied visual change and local replica checks do not add passes to that sample.

@@ -54,9 +54,11 @@ The installed Build 144 showed its synthetic Trash through macOS accessibility i
 
 | Screen states | Paired evidence | Next comparison |
 | --- | --- | --- |
-| Welcome and setup | Six preserved Build 144 pages, paired finish renders, and a live Scrollable shortcut run. [Onboarding](../onboarding.md) | Compare the Scrollable welcome with its actual app icon and verify each tutorial state and position of focus. |
+| Welcome and setup | Six preserved Build 144 pages, paired finish renders, a live Scrollable shortcut run, and a same-size comparison of the first welcome screen. [Onboarding](../onboarding.md) | Verify each tutorial state and position of focus. |
 | Library and navigation | Empty Library and Starred, populated Grid at two widths, Inbox reader, Trash and restore. [Native QA](native.md) | Compare Tags, empty and populated Spaces, and dark appearance with matching fixture content. |
-| Display and sorting | Four layout choices, four sizes and sort behavior. [Display and sort](display-sort.md) | Capture populated Masonry and Justified with both control panels open. |
+| Display and sorting | Four layout choices, tile size and spacing controls, and sort behavior. [Display and sort](display-sort.md) | Capture populated Masonry and Justified with both control panels open. |
 | Capture | Global panel, region workflow, note, links and grouped photos. [Capture comparison](capture-comparison.md) · [Region capture](capture-region.md) | Compare the review and error states for multiple files and voice. Live recording is open. |
 | Reader and inspector | Note, PDF annotation, movie reopen, and image similarity evidence. [PDF](pdf-native.md) · [Movies](movie-resume.md) · [Similarity](similar-inspector.md) | Compare transport states, longer content and narrow-window inspector behavior. |
 | Settings and agent handoff | MCP route and control hierarchy, plus live native attachment handoff. [MCP settings](mcp-settings.md) · [Handoff](reference-handoff.md) | Compare expanded disclosures, keyboard focus and empty-selection feedback. |
+
+The current Scrollable welcome rendered at 1640 × 1160 pixels in light and dark appearance. It displays the packaged Scrollable icon, the app name, and both setup actions. The light rendering was reviewed against the preserved light Build 144 welcome at the same dimensions. Scrollable uses a single indigo panel for its icon and keeps its direct Library action. A matching dark reference image and foreground window chrome remain open.

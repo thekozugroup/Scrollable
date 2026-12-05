@@ -23,7 +23,7 @@ The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window.
 
 | Step | What you can do |
 | --- | --- |
-| Welcome | Start guided setup or use **Skip to library** to open the current default vault. |
+| Welcome | The window shows Scrollable's app icon. Start guided setup or use **Skip to library** to open the current default vault. |
 | Capture tutorial | Browse the lessons for the global shortcut and capture menu. **Launch at login** is optional and can also be changed in Settings → General. |
 | Screen capture | Check the macOS authorization state. **Request screen access** is the only control that prompts for permission. You can continue with access off and enable it later from System Settings under Privacy & Security. |
 | Connect AI | Configure the Library Assistant in the same settings form as the main app, or skip AI setup. Provider settings and keys use the existing preferences and Keychain. |
