@@ -152,7 +152,11 @@ final class MediaCaptureReview: ObservableObject {
                 do {
                     var fields = try await ContentExtraction.fields(for: file)
                     fields["space"] = destination
-                    if screenshots.contains(file) { fields["url"] = source?.absoluteString }
+                    if screenshots.contains(file) {
+                        fields["url"] = source?.absoluteString
+                    } else {
+                        fields["file_picker_source"] = true
+                    }
                     let data = try await VaultRPC.call("save", fields, vault: vault)
                     if files.count == 1 { receipt = data }
                     if let item = try? JSONDecoder().decode(Capture.self, from: data) { ids.append(item.id) }

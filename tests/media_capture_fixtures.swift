@@ -42,6 +42,30 @@ struct MediaCaptureFixtures {
         let separate = try await captures(vault: vault)
         precondition(separate.count == 6 && separate.allSatisfy { $0.kind != "post" && $0.file != nil })
         precondition(Set(separate.map(\.title)).isSuperset(of: ["extra-1", "extra-2", "extra-3"]))
+        let imageCapture = separate.first { $0.title == "fixture" && $0.kind == "image" }!
+        let managedImage = URL(fileURLWithPath: imageCapture.file!)
+        let originalGet = try helperJSON(["capture", "get", imageCapture.id, "--json"], vault: vault)
+        verifyFileSource(originalGet, id: imageCapture.id)
+        let renamed = "PickerProvenanceProbe"
+        _ = try await VaultRPC.call("update", ["id": imageCapture.id, "title": renamed], vault: vault)
+        let managedImageAfterEdit = try Data(contentsOf: managedImage)
+        let originalImageAfterEdit = try Data(contentsOf: png)
+        precondition(managedImageAfterEdit == originals[1] && originalImageAfterEdit == originals[1])
+        let imageGet = try helperJSON(["capture", "get", imageCapture.id, "--json"], vault: vault)
+        verifyFileSource(imageGet, id: imageCapture.id)
+        let imageFind = try helperJSON(["capture", "find", renamed, "--words-only", "--json"], vault: vault)
+        verifyFileSource(imageFind, id: imageCapture.id)
+        for (name, arguments): (String, [String: Any]) in [
+            ("scrollable_find", ["query":renamed, "include":"summary", "words_only":true]),
+            ("scrollable_get", ["ids":[imageCapture.id]])
+        ] {
+            let request: [String: Any] = ["jsonrpc":"2.0", "id":1, "method":"tools/call",
+                "params":["name":name, "arguments":arguments]]
+            let result = try helperJSON(["mcp", "serve"], vault: vault,
+                input: JSONSerialization.data(withJSONObject: request) + Data([10]))
+            let response = result["result"] as! [String: Any]
+            verifyFileSource(response["structuredContent"] as! [String: Any], id: imageCapture.id)
+        }
 
         // Review order intentionally differs from the original picker order.
         review.files = [png, text, pdf]
@@ -467,6 +491,18 @@ struct MediaCaptureFixtures {
         let hits = data["items"] as! [[String: Any]]
         precondition(hits.count == 1 && hits[0]["matchedField"] as? String == "Content")
         precondition((hits[0]["capture"] as? [String: Any])?["id"] as? String == id)
+        let source = (hits[0]["capture"] as! [String: Any])["source"] as? [String: Any]
+        precondition(source?["kind"] as? String != "file" && source?["fileName"] == nil)
+    }
+
+    private static func verifyFileSource(_ response: [String: Any], id: String) {
+        let data = response["data"] as! [String: Any]
+        let items = data["items"] as! [[String: Any]]
+        precondition(items.count == 1)
+        let capture = items[0]["capture"] as! [String: Any]
+        precondition(capture["id"] as? String == id)
+        let source = capture["source"] as! [String: Any]
+        precondition(source["kind"] as? String == "file" && source["fileName"] as? String == "fixture.png")
     }
 
     @MainActor

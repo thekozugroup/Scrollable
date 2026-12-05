@@ -541,6 +541,7 @@ fn summary_with_annotations(
 
 pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option<&Value>) {
     let snapshot = receipt.map_or(&Value::Null, |receipt| &receipt["sourceSnapshot"]);
+    let source_file_name = fields.remove("source_file_name").filter(Value::is_string);
     let mut source = Map::new();
     let mut url_kind = false;
     if let Some(url) = fields
@@ -568,6 +569,7 @@ pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option
     let original_kind = snapshot["kind"].as_str();
     let kind = match original_kind {
         Some(kind) if !matches!(kind, "manual" | "url") => Some(kind),
+        None if source_file_name.is_some() => Some("file"),
         _ if url_kind || (original_kind == Some("url") && source.contains_key("app")) => {
             Some("url")
         }
@@ -582,6 +584,9 @@ pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option
         if !snapshot[key].is_null() {
             source.insert(key.into(), snapshot[key].clone());
         }
+    }
+    if let Some(name) = source_file_name {
+        source.entry("fileName").or_insert(name);
     }
     if !source.is_empty() {
         fields.insert("source".into(), Value::Object(source));

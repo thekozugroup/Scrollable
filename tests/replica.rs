@@ -46,7 +46,7 @@ fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
     fs::write(&file, b"managed bytes")?;
     let capture = a.call(
         "save",
-        &json!({"title":"Synthetic clip","file":file,"space":"Clips"}),
+        &json!({"title":"Synthetic clip","file":file,"space":"Clips","file_picker_source":true}),
     )?;
     sync(&a, &shared)?;
 
@@ -58,6 +58,7 @@ fn guarded_peer_reads_catalogs_revisions_and_managed_files() -> Result<()> {
         assert_eq!(received[key], 1, "{key}");
     }
     let row = b.call("read", &json!({"id":capture["id"]}))?;
+    assert_eq!(row["source_file_name"], "clip.txt");
     assert_eq!(row["spaces"], json!(["Clips"]));
     assert_eq!(fs::read(row["file"].as_str().unwrap())?, b"managed bytes");
     assert_eq!(

@@ -55,6 +55,8 @@ struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_metadata: Option<SourceMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     reader_article: Option<super::reader_articles::ReaderArticle>,
 }
 
@@ -857,7 +859,7 @@ impl Store {
             "url": payload.url, "spaces": payload.spaces, "tags": payload.tags,
             "preference": payload.preference, "triage": payload.triage,
             "favorite": payload.favorite, "trashed": payload.trashed,
-            "due_at": payload.due_at, "file": null
+            "due_at": payload.due_at, "file": null, "source_file_name": payload.source_file_name
         });
         if let Some(asset) = &payload.asset {
             args["original_filename"] = serde_json::to_value(&asset.original_filename)?;
@@ -1034,6 +1036,7 @@ impl Revision {
             "invalid revision parent"
         );
         let payload = &self.payload;
+        super::attachments::validate_display_name(payload.source_file_name.as_deref())?;
         ensure!(
             !payload.title.trim().is_empty() && !payload.kind.trim().is_empty(),
             "invalid capture"
@@ -1243,6 +1246,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
             description: capture.description.clone(),
             source_app: capture.source_app.clone(),
         }),
+        source_file_name: capture.source_file_name.clone(),
         reader_article: super::reader_articles::stored_reader_article(tx, &capture.id)?,
     })
 }

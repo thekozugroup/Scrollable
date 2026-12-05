@@ -335,6 +335,8 @@ impl Store {
                 "user_note" => capture.user_note.as_deref().unwrap_or(""),
                 "source_app" => capture.source_app.as_deref().unwrap_or(""),
                 "source_url" => capture.url.as_deref().unwrap_or(""),
+                "source_kind" if capture.source_file_name.is_some() => "file",
+                "source_file_name" => capture.source_file_name.as_deref().unwrap_or(""),
                 "tags" => &tags,
                 "spaces" => &spaces,
                 "space_ids" => &space_ids,
@@ -583,6 +585,10 @@ fn parse_row(
         if !field(key).is_empty() {
             fields[key] = json!(cell(key));
         }
+    }
+    if field("source_kind") == "file" && !field("source_file_name").is_empty() {
+        let name = super::attachments::validate_display_name(Some(cell("source_file_name")))?;
+        fields["source_file_name"] = json!(name);
     }
     if let Some(value) = organization.get("authors") {
         let authors: Vec<super::authors::Author> = serde_json::from_value(value.clone())?;

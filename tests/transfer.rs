@@ -13,11 +13,12 @@ fn csv_round_trip_preserves_capture_and_uses_public_header() -> Result<()> {
         "save",
         &json!({
             "title":"  A \"quote\",\nsecond line  ", "body":"# café\n\ntext\n",
-            "url":"https://example.org", "file":attachment,"kind":"custom",
+            "url":"https://example.org", "file":attachment,"kind":"custom", "file_picker_source":true,
             "spaces":["one","two;three"],"tags":["a;b","c"],"preference":"like",
             "triage":"later","due_at":4102444800_i64,"favorite":true
         }),
     )?;
+    assert_eq!(saved["source_file_name"], "example.txt");
     let key = json!({"id":saved["id"]});
     source.call("record_open", &key)?;
     let folder = root.path().join("export");

@@ -135,7 +135,7 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
     (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover";
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover, c.source_file_name";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -179,6 +179,8 @@ struct Capture {
     attribution: Option<String>,
     description: Option<String>,
     source_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_file_name: Option<String>,
     title: String,
     kind: String,
     body: String,
@@ -275,7 +277,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 27 {
+        if version(&db)? < 28 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -364,10 +366,13 @@ impl Store {
             if version(&tx)? == 26 {
                 tx.execute_batch(include_str!("store_v27.sql"))?;
             }
+            if version(&tx)? == 27 {
+                tx.execute_batch(include_str!("store_v28.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 27, "unsupported vault schema version {version}");
+        ensure!(version == 28, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         Ok(Self { db, files })
     }
@@ -607,6 +612,7 @@ impl Store {
             attribution: row.get(15)?,
             description: row.get(19)?,
             source_app: row.get(20)?,
+            source_file_name: row.get(27)?,
             version: row.get(21)?,
             authors: {
                 let value: String = row.get(16)?;
@@ -1397,6 +1403,18 @@ impl Store {
         }
 
         let mut fields = std::borrow::Cow::Borrowed(args);
+        if args.get("file_picker_source") == Some(&Value::Bool(true)) {
+            ensure!(
+                op == "save",
+                "file picker provenance requires a new capture"
+            );
+            let source = Path::new(required(args, "file")?);
+            if let Some(name) = attachments::source_name(source) {
+                fields
+                    .to_mut()
+                    .insert("source_file_name".into(), name.into());
+            }
+        }
         if let Some(file) = attachment
             .as_ref()
             .filter(|_| enrich && !args.contains_key("body"))
@@ -1696,6 +1714,13 @@ impl Store {
                 id
             ],
         )?;
+        if args.contains_key("source_file_name") {
+            let name = attachments::validate_display_name(optional(args, "source_file_name")?)?;
+            tx.execute(
+                "UPDATE captures SET source_file_name = ?1 WHERE id = ?2 AND source_file_name IS NOT ?1",
+                params![name, id],
+            )?;
+        }
         if previous_spaces != capture.space_ids {
             let seq: i64 = tx.query_row("SELECT seq FROM captures WHERE id = ?", [&id], |row| {
                 row.get(0)
