@@ -17,6 +17,8 @@ Reference screenshots were captured locally during QA. They are excluded from th
 
 The visible library had Library, Inbox, Starred, Tags, Trash, and Spaces in the sidebar. Its empty state offered Add capture and displayed ⇧⌘C. The onboarding steps before the trial offered no folder picker, so Resurf could not be directed to the requested synthetic vault through this flow. The underlying library path was unverified.
 
+Visual parity covers the noncommercial setup screens. Trial, signup, billing, subscription, license activation and paid-account screens are outside scope. Scrollable keeps its own local-library completion and folder validation.
+
 ## Scrollable setup
 
 The app presents `WelcomeView(model:onComplete:)` in an 820 × 580 point window. The preview uses 529 points. The 291-point action panel has 28-point horizontal insets and bottom-aligned 38-point buttons. Progress dots appear before the final screen.

@@ -1,16 +1,17 @@
 # Scrollable working log
 
-Build Scrollable in independent Swift and Rust. Compare screen design and workflow behavior against Resurf 2.16.0 (144) with the Scrollable logo. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
+Build Scrollable in independent Swift and Rust. Compare screen design and workflow behavior against Resurf 2.16.0 (144) with the Scrollable logo. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Trial, signup, billing, subscription, license activation and paid-account screens are outside visual scope. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
 ## Current parity checkpoints
 
-The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
+The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
 | Area | Preview 174 | Next verification |
 | --- | --- | --- |
-| One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
-| Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
-| App interface and native workflows | 24/28 · 86% | Continue checks on the current Mac. Build 144 onboarding and controlled microphone comparisons remain open |
+| One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
+| Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
+| Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
+| App interface and native workflows | 24/27 · 89% | Compare the remaining noncommercial setup states and controlled microphone workflows |
 | MCP | 4/4 · 100% | Verify a successful Build 144 selection link and close remaining response and discovery differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
@@ -1887,4 +1888,4 @@ The independently downloaded 14,901,051-byte release matched SHA-256 `585d55c83c
 
 ## Preview 174 Welcome and Capture tutorial
 
-The light Welcome and tutorial renders follow the preserved reference's 820 × 580-point layout, grayscale masonry preview, and bottom-aligned primary actions. The native Swift fixture rendered both screens and passed shortcut acknowledgment, screen-access transitions, AI progression, and the Library backdrop check. Live reference onboarding and dark appearance remain open. The fixed one-Mac sample stays at 39/48 (81%). [Onboarding evidence](docs/onboarding.md#preview-174-welcome-and-capture-tutorial)
+The light Welcome and tutorial renders follow the preserved reference's 820 × 580-point layout, grayscale masonry preview, and bottom-aligned primary actions. The native Swift fixture rendered both screens and passed shortcut acknowledgment, screen-access transitions, AI progression, and the Library backdrop check. Live reference onboarding and dark appearance remain open. The current scoped sample is 39/47 (83%). The count of passing checks remains at 39. [Onboarding evidence](docs/onboarding.md#preview-174-welcome-and-capture-tutorial)

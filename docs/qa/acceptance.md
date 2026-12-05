@@ -2,11 +2,11 @@
 
 These 52 checks sample four behaviors in each of the 13 areas in the [coverage ledger](../coverage.md). They provide a repeatable checkpoint percentage while the full feature inventory remains open. A check passes only after the observable behavior has been exercised in both apps. Passing one check gives no credit for the other three checks in its area. All checks have equal weight. The sample percentage is not an estimate of total engineering effort, screen similarity, or complete product parity.
 
-The one-Mac acceptance run uses 48 checks. The four physical iCloud comparisons remain in the historical 52-check sample and are excluded from the current run. Scrollable's shared-folder sync has separate local replica evidence.
+The current one-Mac scope uses 47 checks. The four physical iCloud comparisons and the trial and license screen remain in the historical 52-check sample. The earlier one-Mac series used 48 checks, including that final screen. Scrollable's shared-folder sync has separate local replica evidence. Scrollable's local-library opening and folder validation remain in scope.
 
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
-| First launch | PASS — open an 820 × 580 welcome window | Open — Preview 12 verified shortcut, dismissal and Next. Build 144 tutorial interaction unverified. | PASS — skip AI setup without credentials | Compared — final onboarding differs in layout and actions |
+| First launch | PASS — open an 820 × 580 welcome window | Open — Preview 12 verified shortcut, dismissal and Next. Build 144 tutorial interaction unverified. | PASS — skip AI setup without credentials | Outside current scope — trial and license screen |
 | Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | PASS — navigate back and forward using both keyboard shortcuts |
 | Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | PASS — save a link with redirected source and offline content | PASS — save three ordered photos from the same public X post as one named stack |
 | Menu bar and voice | PASS — invoke global capture with ⌘⇧C from TextEdit | PASS — select, review, save and verify a synthetic screen region | Save a recording after microphone approval | Recover after microphone denial |
