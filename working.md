@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 184 | Next verification |
+| Area | Preview 185 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -1957,3 +1957,8 @@ Source commit `eef4d19` is the release tag target. The independently downloaded 
 The Color chip opens a hue strip, saturation and brightness plane, palette, hex entry, and screen sampler. Pressing Return applies valid hex without dismissing the picker. The selected color combines with existing Library criteria. Rust returns up to seven vault-derived swatches and their counts from a bounded sample of recent eligible captures. The focused 42 Rust tests and strict Clippy passed. The fixed one-Mac sample stays at 39/47 (83%). Reference palette clustering, drag timing and distance remain open. [Color QA](docs/qa/visual-comparison.md#inline-color-picker-in-preview-184)
 
 Source commit `c6f1e7b` is the release tag target. The independently downloaded 15,713,081-byte archive matched SHA-256 `7bcb3b53b4a0f07de70f375900b0f96e9d00b49c2621796e3e47eac8fbac9043`. All seven universal executables, strict signatures, packaged MCP and local replicas passed. The 55,444 KiB canonical app has three registered extensions. CleanOS verified removal of the synthetic vault, build outputs, downloads and superseded bundle. The continuing parity journal and private comparison evidence are retained. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.184)
+
+
+## Preview 185 calendar Date filter
+
+Added the five Build 144 calendar presets, a two-click custom calendar, and saved interval labels. Updated the Has labels to match the reference submenu. The standalone Swift calendar check passed all presets and a daylight-saving boundary. All 33 focused Rust tests and strict Clippy passed. The one-Mac sample stays at 39/47 (83%). Build 144’s saved behavior across later dates, grouped Status and Has chips, and Not enriched classification remain open. [Calendar QA](docs/qa/visual-comparison.md#calendar-date-filter-in-preview-185)

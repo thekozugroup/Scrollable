@@ -10,16 +10,11 @@ enum CaptureStatusFilter: String {
         case .pinned: "Pinned"
         case .untagged: "Untagged"
         case .unopened: "Unopened"
-        case .note: "Note"
-        case .comments: "Comments"
-        case .reminder: "Reminder"
+        case .note: "Has a note"
+        case .comments: "Has comments"
+        case .reminder: "Has a reminder"
         }
     }
-}
-
-struct CaptureDateRange: Equatable {
-    var start: Int?
-    var end: Int?
 }
 
 struct SmartSpace: Decodable, Identifiable {
@@ -57,6 +52,7 @@ struct SmartSpace: Decodable, Identifiable {
         var created_today: Bool?
         var created_since: Int?
         var created_before: Int?
+        var created_period: LibraryDatePeriod?
         var sort: String?
         var seed: Int?
 
@@ -96,6 +92,7 @@ struct SmartSpace: Decodable, Identifiable {
             if result.has_note == false { result.has_note = nil }
             if result.has_comments == false { result.has_comments = nil }
             if result.has_reminder == false { result.has_reminder = nil }
+            if result.created_since == nil || result.created_before == nil { result.created_period = nil }
             if result.created_today == false { result.created_today = nil }
             return result
         }
@@ -293,6 +290,7 @@ struct SmartSpaceEditor: View {
             guard value != -1 else { return }
             draft.filters.created_since = nil
             draft.filters.created_before = nil
+            draft.filters.created_period = nil
             draft.filters.created_today = value == 0 ? true : nil
             draft.filters.created_days = value == 0 ? nil : value
         }

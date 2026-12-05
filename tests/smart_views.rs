@@ -61,7 +61,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
 
     let filters = json!({"scope":"all","query":"probe title","text_criteria":["probe","title"],"meaning":"spare geometric forms","like_this":capture["id"],"kind":"note","space":"missing-space",
         "tag":"test","area":"Research","preference":"like","source":"youtube","pinned":false,
-        "created_today":true,"created_days":7,"created_since":100,"created_before":200,
+        "created_today":true,"created_days":7,"created_since":100,"created_before":200,"created_period":"last_week",
         "untagged":false,"unopened":true,"has_note":true,"has_comments":true,"has_reminder":false});
     let view = store.call(
         "add_smart_view",
@@ -159,6 +159,8 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"meaning":" "}),
         json!({"meaning":"a".repeat(513)}),
         json!({"created_today":"true"}),
+        json!({"created_period":"last_week"}),
+        json!({"created_since":0,"created_before":100,"created_period":"rolling_week"}),
         json!({"created_days":0}),
         json!({"created_days":1.5}),
         json!({"created_days":i64::MAX}),

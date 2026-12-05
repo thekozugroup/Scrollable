@@ -31,6 +31,7 @@ const FILTERS: &[&str] = &[
     "created_today",
     "created_since",
     "created_before",
+    "created_period",
     "sort",
     "seed",
 ];
@@ -112,6 +113,13 @@ impl Store {
                 }
                 "created_since" | "created_before" => {
                     ensure!(value.is_i64(), "{key} must be an integer")
+                }
+                "created_period" => {
+                    ensure!(matches!(value.as_str(), Some("today" | "this_week" | "last_week" | "this_month" | "last_month")),
+                            "invalid saved calendar period");
+                    ensure!(filters.get("created_since").is_some_and(Value::is_i64)
+                            && filters.get("created_before").is_some_and(Value::is_i64),
+                            "saved calendar period requires absolute boundaries");
                 }
                 "created_today" => ensure!(value.is_boolean(), "created_today must be a boolean"),
                 "spaces" => {

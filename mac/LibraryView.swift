@@ -104,8 +104,6 @@ struct LibraryView: View {
         let library: UUID
     }
     @State private var pendingExternalLinkCover: ExternalLinkCover?
-    @State private var fromDate = Date()
-    @State private var throughDate = Date()
     @State private var areaToDelete: String?
     @State private var agentSelection: AgentSelection?
     @State private var selection: String?
@@ -599,7 +597,6 @@ struct LibraryView: View {
         .sheet(item: $smartSpaceEditor) { draft in
             SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
         }
-        .sheet(isPresented: $editingDates) { dateRangeSheet }
         .sheet(isPresented: $editingAuthor) {
             AuthorFilterPicker(vault: model.vault, selected: model.author) { model.author = $0 }
                 .id(model.vault)
@@ -1139,6 +1136,7 @@ struct LibraryView: View {
             showingFilterType = false
             showingFilterSpace = false
             showingFilterColor = false
+            editingDates = false
             showingMeaningFilter = false
             model.meaningFilter = nil
             closeSearch()
@@ -1190,6 +1188,7 @@ struct LibraryView: View {
                            has_note: savedFlag(.note), has_comments: savedFlag(.comments), has_reminder: savedFlag(.reminder),
                            created_days: model.createdDays, created_today: model.createdToday ? true : nil,
                            created_since: model.absoluteDateRange?.start, created_before: model.absoluteDateRange?.end,
+                           created_period: model.absoluteDateRange?.period,
                            sort: savesShuffle ? "shuffle" : nil, seed: savesShuffle ? model.shuffleSeed : nil)
         filters.activeKinds = model.kinds
         filters.activeTags = model.activeTags
@@ -1220,7 +1219,7 @@ struct LibraryView: View {
         model.createdDays = filters.created_days
         model.createdToday = filters.created_today == true
         model.absoluteDateRange = filters.created_since == nil && filters.created_before == nil ? nil :
-            CaptureDateRange(start: filters.created_since, end: filters.created_before)
+            CaptureDateRange(start: filters.created_since, end: filters.created_before, period: filters.created_period)
         if filters.sort == "shuffle" { model.applySavedShuffle(seed: filters.seed ?? 0) }
         else if model.sort == .shuffle { model.undoShuffle() }
         closeSearch()
@@ -1839,6 +1838,12 @@ struct LibraryView: View {
                 }
                 addFilterMenu
                     .popover(isPresented: $showingMeaningFilter, arrowEdge: .bottom) { meaningFilterEditor }
+                    .popover(isPresented: $editingDates, arrowEdge: .bottom) {
+                        LibraryDatePicker { range in
+                            applyDateFilter(range)
+                            editingDates = false
+                        }
+                    }
                 if hasCaptureFilters || !tags.isEmpty || (smartSpaceID != nil && model.space != nil) {
                     Button("Clear filters", systemImage: "xmark.circle", action: clearVisibleFilters)
                         .modifier(LibraryFilterChip(active: false))
@@ -1992,8 +1997,8 @@ struct LibraryView: View {
                 .help("Remove Source filter").modifier(LibraryFilterChip(active: true))
         }
         if model.createdToday || model.createdDays != nil || model.absoluteDateRange != nil {
-            filterChip("Date", value: model.createdToday ? "Today" : model.createdDays.map { "Last \($0) days" } ?? "Date range",
-                       icon: "calendar", clear: { applyDateFilter(days: nil) }) { dateFilters }
+            filterChip("Date", value: model.createdToday ? "Today" : model.createdDays.map { "Last \($0) days" } ?? model.absoluteDateRange?.title ?? "Date range",
+                       icon: "calendar", clear: { applyDateFilter(nil) }) { dateFilters }
         }
         if let preference = model.preference {
             Button(preference.capitalized, systemImage: "xmark") { model.preference = nil }
@@ -2115,12 +2120,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var dateFilters: some View {
-        Button("Any Date") { applyDateFilter(days: nil) }
-        Button("Today") { applyDateFilter(days: nil, today: true) }
-        ForEach([7, 30, 365], id: \.self) { days in
-            Button("Last \(days) Days") { applyDateFilter(days: days) }
+        ForEach(LibraryDatePeriod.allCases, id: \.self) { period in
+            Button(period.title, systemImage: "calendar") {
+                if let range = period.range() { applyDateFilter(range) }
+            }
         }
-        Button("Custom Range…") { startDateEditing() }
+        Button("Custom range…", systemImage: "calendar") { editingDates = true }
     }
 
     private func clearFilterColor() {
@@ -2183,41 +2188,10 @@ struct LibraryView: View {
         }))
     }
 
-    private func applyDateFilter(days: Int?, today: Bool = false, range: CaptureDateRange? = nil) {
-        model.createdDays = days
-        model.createdToday = today
+    private func applyDateFilter(_ range: CaptureDateRange?) {
+        model.createdDays = nil
+        model.createdToday = false
         model.absoluteDateRange = range
-    }
-
-    private func startDateEditing() {
-        fromDate = model.absoluteDateRange?.start.map { Date(timeIntervalSince1970: Double($0)) } ?? .now
-        throughDate = model.absoluteDateRange?.end.flatMap {
-            Calendar.current.date(byAdding: .day, value: -1, to: Date(timeIntervalSince1970: Double($0)))
-        } ?? .now
-        editingDates = true
-    }
-
-    private var dateRangeSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Capture date range").font(.headline)
-            DatePicker("From", selection: $fromDate, displayedComponents: .date)
-            DatePicker("Through", selection: $throughDate, displayedComponents: .date)
-            HStack {
-                Button("Cancel", role: .cancel) { editingDates = false }
-                Spacer()
-                Button("Apply") {
-                    let calendar = Calendar.current
-                    let start = calendar.startOfDay(for: fromDate)
-                    let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: throughDate))
-                    applyDateFilter(days: nil, range: CaptureDateRange(start: Int(start.timeIntervalSince1970), end: end.map { Int($0.timeIntervalSince1970) }))
-                    editingDates = false
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(Calendar.current.startOfDay(for: fromDate) > Calendar.current.startOfDay(for: throughDate))
-            }
-        }
-        .padding(20)
-        .frame(width: 325)
     }
 
     private var displayBar: some View {
@@ -2592,7 +2566,7 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && editor == nil && reader == nil && organization == nil
+        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && !editingDates && editor == nil && reader == nil && organization == nil
             && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
