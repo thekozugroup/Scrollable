@@ -50,6 +50,7 @@ struct Capture: Codable, Identifiable, Equatable {
     let file: String?
     var attachments: [PostAttachment]?
 
+    var displayTitle: String { title.isEmpty ? "Untitled" : title }
     var swatch: CaptureSwatch? { kind == "color" ? CaptureSwatch(hex: body) : nil }
 
     func trashCountdown(now: Date = .now) -> String? {
@@ -570,7 +571,7 @@ final class LibraryModel: ObservableObject {
                     matches = []
                 }
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
-                relatedAnchorTitle = item.map { $0.title.isEmpty ? "Untitled" : $0.title }
+                relatedAnchorTitle = item?.displayTitle
                 args["related_ids"] = matches
             }
             if rankMeaning, args["search_ranked_ids"] == nil {

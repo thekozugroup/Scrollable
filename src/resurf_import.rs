@@ -706,9 +706,7 @@ fn parse_record(
         is_file || matches!(kind, "note" | "quote" | "link"),
         "unsupported capture type {kind}"
     );
-    let title = data["title"]
-        .as_str()
-        .filter(|value| !value.trim().is_empty());
+    let title = optional(&data, "title")?.filter(|value| !value.trim().is_empty());
     let created = parse_date(&data["createdAt"], "createdAt")?.context("missing creation date")?;
     let updated = parse_date(&data["updatedAt"], "updatedAt")?
         .unwrap_or(created)
@@ -1171,17 +1169,8 @@ fn parse_record(
         ensure!(reader_hashes.is_empty(), "reader text is missing");
         None
     };
-    let fallback_title = if title.is_none() && kind == "note" {
-        body.lines()
-            .map(str::trim)
-            .map(|line| line.trim_start_matches('#').trim_start())
-            .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(100).collect::<String>())
-    } else {
-        None
-    };
     let title = title
-        .or(fallback_title.as_deref())
+        .or((kind == "note").then_some(""))
         .context("missing title")?;
     if note_hash.is_none() {
         if let Some((bytes, _)) = &text {

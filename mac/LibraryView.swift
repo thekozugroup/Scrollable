@@ -2551,7 +2551,7 @@ struct LibraryView: View {
         var body: some View {
             HStack {
                 if let capture = initial ?? loaded {
-                    Button(capture.title) { open(capture) }
+                    Button(capture.displayTitle) { open(capture) }
                         .focused(focus, equals: id)
                         .onKeyPress(phases: [.down, .repeat]) { press in
                             guard press.modifiers.isEmpty else { return .ignored }
@@ -3038,7 +3038,7 @@ struct LibraryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
+        .accessibilityLabel(item.displayTitle)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(trashCountdown ?? item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
         .simultaneousGesture(TapGesture(count: 2).onEnded {
@@ -3086,7 +3086,7 @@ struct LibraryView: View {
                         .buttonStyle(.borderless)
                     }
                     Menu { itemActions(item) } label: {
-                        Label("Actions for \(item.title)", systemImage: "ellipsis").labelStyle(.iconOnly)
+                        Label("Actions for \(item.displayTitle)", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -3136,7 +3136,7 @@ struct LibraryView: View {
                 .background(.regularMaterial, in: Circle())
         }
         .buttonStyle(.plain)
-        .help("Peek at \(item.title)")
+        .help("Peek at \(item.displayTitle)")
     }
 
     private func listSavedDate(_ item: Capture) -> Date {
@@ -3170,7 +3170,7 @@ struct LibraryView: View {
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .accessibilityHidden(true)
-            Text(item.title).font(.callout).lineLimit(1)
+            Text(item.displayTitle).font(.callout).lineLimit(1)
             if item.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
             Spacer(minLength: 4)
             Group {
@@ -3198,7 +3198,8 @@ struct LibraryView: View {
         } else if let original = item.attachments?.first(where: \.isOriginal)?.original_filename {
             filename = original
         } else {
-            filename = item.title.lowercased().hasSuffix(suffix.lowercased()) ? item.title : item.title + suffix
+            let title = item.displayTitle
+            filename = title.lowercased().hasSuffix(suffix.lowercased()) ? title : title + suffix
         }
         return VStack(spacing: 0) {
             Color.clear.aspectRatio(LibraryWallGeometry.gridAspect, contentMode: .fit)
@@ -3234,7 +3235,7 @@ struct LibraryView: View {
     private func caption(_ item: Capture, showsTitle: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if showsTitle {
-                Text(item.title).font(.callout.weight(.medium)).lineLimit(1)
+                Text(item.displayTitle).font(.callout.weight(.medium)).lineLimit(1)
             }
             if showFileType {
                 Text(item.kind.capitalized)
@@ -3339,7 +3340,7 @@ struct LibraryView: View {
                         preview(item).frame(height: 140).clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    Text(item.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+                    Text(item.displayTitle).font(.title3.weight(.semibold)).textSelection(.enabled)
                     HStack {
                         Button { reader = item } label: { Label("Open", systemImage: "book") }
                         Button { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) } label: { Label("Edit", systemImage: "pencil") }

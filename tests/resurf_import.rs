@@ -10,6 +10,52 @@ fn write_json(path: &Path, json: &Value) -> Result<()> {
 }
 
 #[test]
+fn imports_an_untitled_note_without_promoting_its_markdown() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    let folder = source.join("Library/2026/12/cap_Untitled");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir_all(&folder)?;
+    write_json(&shared.join("vault.json"), &json!({"schemaVersion":1,"vaultId":"vault_Untitled",
+        "app":{"minimumSupportedVersion":"2.0.0"}}))?;
+    let body = "# Aster lettering\r\n\r\nMatte ink.  \r\n";
+    fs::write(folder.join("note.md"), body)?;
+    write_json(&folder.join("capture.json"), &json!({"schemaVersion":1,"id":"cap_Untitled","type":"note",
+        "createdAt":"2026-12-04T12:00:00Z","state":{},"organization":{},"content":{"notePath":"note.md"},
+        "files":[{"kind":"note","id":"file_note","path":"note.md","sizeBytes":body.len(),
+            "checksum":format!("sha256:{:x}",Sha256::digest(body))}]}))?;
+    let vault = root.path().join("vault");
+    let store = Store::open(&vault)?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_preview", &args)?["valid"], 1);
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let id = json!({"id":"cap_Untitled"});
+    let saved = store.call("read", &id)?;
+    assert_eq!(saved["title"], "");
+    assert_eq!(saved["body"], body);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+        .args(["capture", "search", "Aster", "--words-only", "--json", "--vault"])
+        .arg(&vault)
+        .output()?;
+    assert!(output.status.success());
+    let search: Value = serde_json::from_slice(&output.stdout)?;
+    let hit = &search["data"]["results"][0];
+    assert_eq!(hit["matchedField"], "Content");
+    assert_eq!(hit["capture"]["id"], id["id"]);
+    assert!(hit["capture"].get("title").is_none());
+    let backup = root.path().join("backup");
+    store.call("backup", &json!({"path":backup}))?;
+    let restored = Store::open(&backup)?.call("read", &id)?;
+    assert_eq!(restored["title"], "");
+    assert_eq!(restored["body"], body);
+    store.call("update", &json!({"id":id["id"],"title":"Local title"}))?;
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(store.call("read", &id)?["title"], "Local title");
+    Ok(())
+}
+
+#[test]
 fn recovers_a_complete_image_after_a_creation_date_move() -> Result<()> {
     let root = tempfile::tempdir()?;
     let source = root.path().join("source");
@@ -896,7 +942,7 @@ fn imports_private_build144_mixed_backup_when_supplied() -> Result<()> {
     store.call("update_space", &json!({"name":id,"icon":"star"}))?;
     let edited_spaces = store.call("space_details", &json!({}))?;
     let note = store.call("read", &json!({"id":"cap_39FEC59734734A49BB61"}))?;
-    assert_eq!(note["title"], "Editorial serif study");
+    assert_eq!(note["title"], "");
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 9);
     assert_eq!(store.call("space_details", &json!({}))?, edited_spaces);
     let backup = root.path().join("backup");
