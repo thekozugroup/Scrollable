@@ -1354,8 +1354,8 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
     let rule = query.as_object().context("Smart Space rule must be an object")?;
     for (key, value) in rule {
         match key.as_str() {
-            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" => {}
-            "authorIDs" | "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" | "tags" => {
+            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags" => {}
+            "authorIDs" | "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
             _ => bail!("unsupported Smart Space field {key}"),
@@ -1368,6 +1368,10 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
         terms.push(text.to_owned());
     }
     let mut filters = json!({});
+    let tags = strings(&query["tags"], "Smart Space tags")?;
+    if !tags.is_empty() {
+        filters["tags"] = json!(tags);
+    }
     if !query["similarTo"].is_null() {
         filters["like_this"] = json!(identity(&query["similarTo"], "cap_")?);
     }
@@ -1393,6 +1397,9 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
         }
         Some("relevance")
             if !filters["like_this"].is_null()
+                && (query["randomSeed"].is_null() || query["randomSeed"] == 0) => {}
+        Some("created")
+            if filters["like_this"].is_null()
                 && (query["randomSeed"].is_null() || query["randomSeed"] == 0) => {}
         Some(sort) => bail!("unsupported Smart Space sort {sort}"),
         None => ensure!(

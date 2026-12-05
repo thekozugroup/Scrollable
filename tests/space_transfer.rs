@@ -19,7 +19,7 @@ fn native_transfer_restores_a_registry_without_captures() -> Result<()> {
         {"id":"space_A","name":"Type","icon":"textformat","color":"#6644BB"},
         {"id":"space_B","name":"Motion","icon":"film"},
         {"id":"space_C","name":"Retired","deletedAt":"2026-12-03T20:50:37Z"},
-        {"id":"space_D","name":"Unsupported","smartQuery":"{\"tags\":[\"type\"]}"}
+        {"id":"space_D","name":"Unsupported","smartQuery":"{\"authorIDs\":[\"person\"]}"}
     ]))?;
     fs::write(shared.join("spaces.json"), &registry)?;
     let store = Store::open(&scratch.path().join("destination"))?;
@@ -111,6 +111,35 @@ fn native_transfer_restores_smart_space_rules_and_preserves_local_deletion() -> 
         assert_eq!(vault.call("resurf_import", &args)?["spaces"]["skipped"], 1);
         assert_eq!(vault.call("smart_views", &json!({}))?, json!([]));
     }
+    Ok(())
+}
+
+#[test]
+fn native_transfer_restores_tagged_smart_spaces_with_default_order() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir(source.join("Library"))?;
+    fs::write(shared.join("vault.json"), serde_json::to_vec(&json!({
+        "schemaVersion":1,"vaultId":"vault_Tagged","app":{"minimumSupportedVersion":"2.0.0"}
+    }))?)?;
+    let rule = json!({"sort":"created","randomSeed":0,"tags":["Typography","Poster"]});
+    fs::write(shared.join("spaces.json"), serde_json::to_vec(&json!([
+        {"id":"space_Tagged","name":"Tagged","smartQuery":rule.to_string()},
+        {"id":"space_Invalid","name":"Invalid","smartQuery":"{\"tags\":[\"Typography\",2]}"}
+    ]))?)?;
+    let store = Store::open(&scratch.path().join("destination"))?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_import", &args)?["spaces"], json!({"imported":1,"skipped":0,"invalid":1}));
+    let view = store.call("smart_views", &json!({}))?[0].clone();
+    assert_eq!(view["filters"], json!({"tags":["Typography","Poster"]}));
+    store.call("save", &json!({"title":"Both","tags":["Typography","Poster"]}))?;
+    store.call("save", &json!({"title":"One","tags":["Typography"]}))?;
+    let results = store.call("list", &view["filters"])?;
+    assert_eq!(results.as_array().unwrap().len(), 1);
+    assert_eq!(results[0]["title"], "Both");
+    assert_eq!(store.call("resurf_import", &args)?["spaces"]["skipped"], 1);
     Ok(())
 }
 

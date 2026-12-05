@@ -14,6 +14,12 @@ The downloaded app opened the imported view with no results and a generic anchor
 
 Open a saved Smart Space from a Library with a Like This filter, then press Back. Preview 153 lost the prior filter. The downloaded Preview 154 restored the prior anchor, match order, and mode in separate native Visual and Composition checks. Reference Back behavior and equivalence of distance scores remain open.
 
+## Tag rule import in Preview 166
+
+Build 144 created a Smart Space from two selected synthetic tags. The native backup contained their names in `tags`, `sort: "created"`, and `randomSeed: 0`. Preview 165 rejected the view. Preview 166 imports both names and uses the ordinary newest-first order. It leaves malformed tag values and unsupported sorts in the preview's invalid count.
+
+The same backup improved from five valid Spaces and one invalid rule to six valid Spaces. The saved view retained both names, an unchanged retry skipped all six Spaces, and the hash of the original Space registry stayed identical. The Rust regression also checks a backup rule with a malformed second tag and verifies that the imported filter admits an active note with both tags and excludes an active note with just one.
+
 ### Like This history in Preview 157
 
 A foreground fixture hosted the production Library view in a disposable vault with two images and one note. Library started with a Composition anchor and one matching image. Opening a saved note Smart Space showed one note. Clicking Inbox showed all three captures without either filter. Two Back actions restored the Smart Space, then the Library anchor, Composition mode, and result. Two Forward actions restored the Smart Space, then the unfiltered Inbox. This followed actual native sidebar and toolbar controls. The Build 144 Library still needs a stable reference session for the paired interaction.
