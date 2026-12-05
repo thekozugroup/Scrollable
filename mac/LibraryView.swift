@@ -1092,12 +1092,14 @@ struct LibraryView: View {
     private var goActions: LibraryGoActions {
         var back: (() -> Void)?
         var forward: (() -> Void)?
+        var toggleSelection: (() -> Void)?
         if !backStack.isEmpty { back = { goBack() } }
         if !forwardStack.isEmpty { forward = { goForward() } }
+        if directory == nil && !showingSearch && !searchFocused { toggleSelection = { toggleCaptureSelection() } }
         let canShowInspector = directory == nil && !isInbox && openStack == nil
         return LibraryGoActions(
             open: openDestination, commandBar: { showingCommandBar = true }, back: back, forward: forward, step: stepCapture,
-            selecting: selectingCaptures, toggleSelection: directory == nil && !showingSearch && !searchFocused ? toggleCaptureSelection : nil,
+            selecting: selectingCaptures, toggleSelection: toggleSelection,
             toggleInspector: canShowInspector ? { inspectorVisible.toggle() } : nil,
             toggleSimilar: canShowInspector && showSimilarInspector && selected != nil ? {
                 inspectorVisible = !(inspectorVisible && similarInspectorSelected)
