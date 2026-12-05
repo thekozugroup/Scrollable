@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 121 | Next verification |
+| Area | Preview 122 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1493,3 +1493,7 @@ The 14,153,321-byte download from source commit `16f7567` matched SHA-256 `c77dd
 The native fixture recovered the sole liked image outside the Visual top five and the sole disliked image outside the Composition top five. Clearing the filter restored the original Composition order. The bundled agent helper matched the preference results through CLI and MCP. The current sample stays at 39/48 (81%). The regression checks Scrollable's three surfaces and leaves Build 144's handling of preferences in a related-image view unverified.
 
 The 14,154,286-byte download from source commit `59c36c9` matched SHA-256 `69281b515acd913327b81c75ff1b814144204ca2d0dd84a4dc5d0a10cae0a5c0`. Seven universal executables verified. The packaged agent and local replica smoke checks and all three Rust image similarity integration tests passed.
+
+## Preview 122 image similarity after source changes
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.122). The native app, CLI and MCP now recheck the source and ranked captures together before displaying or returning image matches. Results scored against a source that was replaced or moved to Trash are discarded. The Rust fixture replaced the source through MCP and moved it to Trash during a CLI search. The native fixture verified that a search using a stale view of a trashed source returns no matches. Existing unfiltered and preference-scoped image ranking still passed in both modes. The one-Mac acceptance sample remains 39/48 (81%). This change has no new Build 144 evidence. [Image similarity evidence](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)

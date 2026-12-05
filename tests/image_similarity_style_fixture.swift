@@ -149,6 +149,11 @@ struct ImageSimilarityStyleFixture {
         let withoutSymlink = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
         precondition(!withoutSymlink.contains { $0.id == linked.id })
         print("Native image snapshots include later candidates and exclude trashed and symlinked files.")
+
+        _ = try await VaultRPC.call("update", ["id": anchor.capture.id, "trashed": true], vault: vault)
+        let afterAnchorTrash = try await search.search(itemID: anchor.capture.id, file: file, vault: vault)
+        precondition(afterAnchorTrash.isEmpty)
+        print("Native ranking discards matches when the anchor is in Trash.")
     }
 
     @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {

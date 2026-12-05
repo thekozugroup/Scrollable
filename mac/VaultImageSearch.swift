@@ -51,13 +51,17 @@ actor VaultImageSearch {
         try Task.checkCancellation()
         let ordered = ranked.values
         guard !ordered.isEmpty else { return [] }
-        var currentArgs: [String: Any] = ["kind": "image", "related_ids": ordered.map(\.id), "limit": ordered.count]
-        currentArgs["preference"] = preference
-        let current = try await VaultRPC.call("list", currentArgs, vault: vault)
+        let current = try await VaultRPC.call("list", ["kind": "image", "related_ids": [itemID] + ordered.map(\.id),
+                                                       "limit": ordered.count + 1], vault: vault)
         let captures = try JSONDecoder().decode([Capture].self, from: current)
         try Task.checkCancellation()
+        guard let anchor = captures.first(where: { $0.id == itemID }), let anchorPath = anchor.file else { return [] }
+        let latestFile = URL(fileURLWithPath: anchorPath)
+        guard latestFile.lastPathComponent == file.lastPathComponent,
+              latestFile.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return [] }
         return ordered.compactMap { candidate in
-            guard let capture = captures.first(where: { $0.id == candidate.id }), let path = capture.file else { return nil }
+            guard let capture = captures.first(where: { $0.id == candidate.id }), let path = capture.file,
+                  preference == nil || capture.preference == preference else { return nil }
             let file = URL(fileURLWithPath: path)
             guard file.lastPathComponent == candidate.name,
                   file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return nil }

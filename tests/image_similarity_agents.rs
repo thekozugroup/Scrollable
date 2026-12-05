@@ -93,7 +93,7 @@ fn image_candidates_keep_one_view_across_writes() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn similarity_drops_a_candidate_replaced_after_scoring() {
+fn similarity_revalidates_images_after_scoring() {
     use std::os::unix::fs::PermissionsExt;
 
     let root = tempfile::tempdir().unwrap();
@@ -179,6 +179,44 @@ cat "$dir/ranks.json"
             .unwrap()
             .name
     );
+
+    fs::write(
+        helpers.join("replace.json"),
+        json!({"op":"update","args":{"id":anchor,"file":replacement}}).to_string() + "\n",
+    )
+    .unwrap();
+    let changed = mcp(
+        &binary,
+        vault.to_str().unwrap(),
+        "tools/call",
+        json!({"name":"scrollable_find_similar_images","arguments":{"id":anchor}}),
+    );
+    assert_eq!(changed["result"]["isError"], true, "{changed}");
+    assert_eq!(
+        changed["result"]["structuredContent"]["error"]["code"],
+        "conflict"
+    );
+
+    fs::write(
+        helpers.join("replace.json"),
+        json!({"op":"update","args":{"id":anchor,"trashed":true}}).to_string() + "\n",
+    )
+    .unwrap();
+    let output = run(
+        &binary,
+        &[
+            "capture",
+            "similar",
+            &anchor,
+            "--vault",
+            vault.to_str().unwrap(),
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(output.status.code(), Some(3));
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["error"]["code"], "not_found", "{response}");
 }
 
 #[test]

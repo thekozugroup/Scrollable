@@ -3,7 +3,7 @@ use scrollable::Store;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io::{BufWriter, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -221,6 +221,28 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
         );
     };
     ensure!(matches.len() <= limit, "Invalid image rank count");
+    let ids: Vec<_> = std::iter::once(request.id.as_str())
+        .chain(matches.iter().map(|result| result.id.as_str()))
+        .collect();
+    let current = store.call(
+        "list",
+        &json!({"kind":"image","related_ids":ids,"limit":ids.len()}),
+    )?;
+    let rows: HashMap<_, _> = current
+        .as_array()
+        .context("Missing image captures")?
+        .iter()
+        .filter_map(|row| Some((row["id"].as_str()?, row)))
+        .collect();
+    let Some(current_anchor) = rows.get(request.id.as_str()) else {
+        return failure("not_found", "No active image capture with this ID.");
+    };
+    if image_name(current_anchor, &files) != Some(anchor_name) {
+        return failure(
+            "conflict",
+            "The selected image changed during comparison. Run the search again.",
+        );
+    }
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for result in matches {
@@ -231,20 +253,10 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
                 && seen.insert(result.id.clone()),
             "Invalid image rank"
         );
-        let row = match store.call("read", &json!({"id":result.id})) {
-            Ok(row) => row,
-            Err(error)
-                if matches!(
-                    error.downcast_ref(),
-                    Some(rusqlite::Error::QueryReturnedNoRows)
-                ) =>
-            {
-                continue
-            }
-            Err(error) => return Err(error),
+        let Some(row) = rows.get(result.id.as_str()) else {
+            continue;
         };
-        if row["trashed"] == false
-            && image_name(&row, &files) == Some(result.name.as_str())
+        if image_name(row, &files) == Some(result.name.as_str())
             && request
                 .preference
                 .as_ref()
