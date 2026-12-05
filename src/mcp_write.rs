@@ -175,6 +175,7 @@ pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
             );
         }
     }
+    let requires_nonblank_title = name == "scrollable_create";
     for key in [
         "title",
         "description",
@@ -188,10 +189,17 @@ pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
                 "{key} contains an invalid character"
             );
             ensure!(
-                !matches!(key, "title" | "id") || !value.trim().is_empty(),
+                !(key == "id" || (key == "title" && requires_nonblank_title))
+                    || !value.trim().is_empty(),
                 "{key} must not be blank"
             );
         }
+    }
+    if let Some(Value::String(title)) = fields
+        .get_mut("title")
+        .filter(|_| name == "scrollable_update")
+    {
+        *title = title.trim().to_owned();
     }
     let source = fields.remove("source_url");
     if let Some(url) = source.as_ref().and_then(Value::as_str) {

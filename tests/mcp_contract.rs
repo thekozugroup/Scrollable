@@ -99,6 +99,42 @@ fn local_metadata_spaces_and_validation_are_durable() -> Result<()> {
 }
 
 #[test]
+fn mcp_update_trims_and_clears_titles_without_changing_the_body() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    let store = Store::open(vault)?;
+    let note = store.call(
+        "save",
+        &json!({"title":"Initial","body":"synthetic lichen notes"}),
+    )?;
+    let id = &note["id"];
+    fs::write(vault.join("agent-permissions.json"), br#"{"organize":true}"#)?;
+
+    for blank in ["", " \t "] {
+        let renamed = result(call(
+            vault,
+            "scrollable_update",
+            json!({"id":id,"title":"  Revised  "}),
+        )?);
+        assert_eq!(renamed["title"], "Revised");
+
+        let cleared = result(call(
+            vault,
+            "scrollable_update",
+            json!({"id":id,"title":blank}),
+        )?);
+        assert!(cleared.get("title").is_none());
+        assert_eq!(cleared["body"], "synthetic lichen notes");
+        let read = result(call(vault, "scrollable_get", json!({"ids":[id]}))?);
+        let capture = &read["data"]["items"][0]["capture"];
+        assert_eq!(capture["id"], *id);
+        assert!(capture.get("title").is_none());
+        assert_eq!(store.call("read", &json!({"id":id}))?["title"], "");
+    }
+    Ok(())
+}
+
+#[test]
 fn stale_or_invalid_related_edits_roll_back_every_change() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path();

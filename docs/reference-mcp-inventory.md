@@ -113,6 +113,8 @@ Effect: bulk submission may create captures, read specified local attachments, a
 
 Effect: metadata, organization and comment mutations; description says removing a highlight's comment removes that highlight. Adding comments is non-idempotent; empty text metadata values clear corresponding fields. Hints: readOnly=false, destructive=true, idempotent=false, openWorld=false. Missing ID returned structured `invalid_input`. Split Add/Organize permission behavior for mixed patches was not tested in this inventory.
 
+Preview 155 trims titles passed to `scrollable_update`. An empty or whitespace-only title clears the title. The update result and subsequent MCP Get omit the title, and the note body remains available. The regression exercises both cases through stdio and checks the persisted title. In the Build 144 follow-up, Organize was disabled and all three matching MCP writes returned `scope_denied`. The public CLI's title clearing was measured separately in Preview 150. [CLI evidence](qa/cli.md#versioned-capture-updates)
+
 ### `resurf_organize`
 
 - **Required:** `id: s`.
