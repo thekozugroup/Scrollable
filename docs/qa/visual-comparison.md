@@ -62,3 +62,18 @@ The installed Build 144 showed its synthetic Trash through macOS accessibility i
 | Settings and agent handoff | MCP route and control hierarchy, plus live native attachment handoff. [MCP settings](mcp-settings.md) · [Handoff](reference-handoff.md) | Compare expanded disclosures, keyboard focus and empty-selection feedback. |
 
 The current Scrollable welcome rendered at 1640 × 1160 pixels in light and dark appearance. It displays the packaged Scrollable icon, the app name, and both setup actions. The light rendering was reviewed against the preserved light Build 144 welcome at the same dimensions. Scrollable uses a single indigo panel for its icon and keeps its direct Library action. A matching dark reference image and foreground window chrome remain open.
+
+### All six first-run pages
+
+Reviewed six light appearance pairs on one Mac. A disposable fixture opened each Scrollable page in an unordered 820 × 580-point panel. The six Build 144 images were the earlier foreground captures. The first reference was 2× and the other five were 1×. Both sides were displayed at the same point size for review.
+
+| Page | What the comparison established |
+| --- | --- |
+| Welcome | Scrollable uses its bundled app icon and offers a direct path to the Library. Both screens show a primary setup action. |
+| Capture tutorial | Both show the shortcut, a neighboring lesson and a Try it control. Scrollable places the pagination closer to the cards. Its disposable fixture displayed unavailable login-item status. No shortcut or login item was invoked in this review. |
+| Screen access | Build 144 shows access on. The Scrollable fixture shows access off and the option to continue. A comparison with the same permission state remains open. |
+| AI | Both show an optional setup step and a way to proceed without credentials. Scrollable shows its standard provider form. Build 144 shows a list of providers and a verification action. |
+| Fifth page | Scrollable shows the local vault path and folder picker. Build 144 offers optional community links. |
+| Finish | Scrollable shows the selected vault and opens the Library. Build 144 shows its trial and license options. |
+
+The fixtures established rendered content and dimensions. They did not activate the controls, verify focus, or start a live microphone or login-item check. The fixed acceptance counts are unchanged.
