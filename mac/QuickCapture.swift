@@ -92,8 +92,7 @@ struct QuickCaptureMenu: View {
     static func color(model: LibraryModel) {
         let target = model.vault, library = model.spaceDragLibrary
         NSColorSampler().show { color in
-            guard let rgb = color?.usingColorSpace(.sRGB) else { return }
-            let hex = String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
+            guard let color, let hex = CaptureSwatch.hex(for: color) else { return }
             Task { @MainActor in await model.saveSampledColor(hex, in: target, library: library) }
         }
     }

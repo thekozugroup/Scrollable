@@ -168,6 +168,49 @@ fn query_color(term: &str) -> Option<String> {
     )
 }
 
+pub(super) fn library_swatches(db: &Connection, files: &Path) -> Result<Value> {
+    // shortcut: Sample up to 64 recent captures. A stored color index can cover the full vault.
+    let mut statement = db.prepare(
+        "SELECT CASE WHEN c.kind = 'color' THEN c.body END,
+                (SELECT file FROM capture_attachments WHERE capture = c.seq AND kind = 'image_colors' LIMIT 1),
+                CASE WHEN c.kind IN ('image', 'post', 'file') THEN c.file END
+         FROM captures c WHERE c.trashed = 0 AND (c.kind = 'color' OR c.kind = 'image'
+             OR EXISTS (SELECT 1 FROM capture_attachments WHERE capture = c.seq AND kind = 'image_colors'))
+         ORDER BY c.created_at DESC, c.seq DESC LIMIT 64",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, Option<String>>(2)?))
+    })?;
+    let mut counts = HashMap::<Rgb, u32>::new();
+    for row in rows {
+        let (sample, sidecar, image) = row?;
+        let mut palette = if let Some(sample) = sample {
+            hex_rgb(&sample).into_iter().collect()
+        } else {
+            capture_palette(files, sidecar.as_deref(), image.as_deref())
+        };
+        palette.truncate(8);
+        palette.sort_unstable();
+        palette.dedup();
+        for color in palette {
+            *counts.entry(color).or_default() += 1;
+        }
+    }
+    let mut swatches: Vec<_> = counts.into_iter().collect();
+    swatches.sort_unstable_by_key(|(color, count)| (std::cmp::Reverse(*count), *color));
+    Ok(serde_json::json!(swatches.into_iter().take(7).map(|([r, g, b], count)| {
+        serde_json::json!({"hex":format!("#{r:02X}{g:02X}{b:02X}"),"count":count})
+    }).collect::<Vec<_>>()))
+}
+
+fn capture_palette(files: &Path, sidecar: Option<&str>, image: Option<&str>) -> Vec<Rgb> {
+    sidecar
+        .and_then(|name| imported_palette(files, name))
+        .filter(|colors| !colors.is_empty())
+        .or_else(|| image.map(|name| image_palette(files, name)))
+        .unwrap_or_default()
+}
+
 pub(super) fn register(db: &Connection, files: PathBuf) -> Result<()> {
     let mut palettes: HashMap<_, Vec<(Rgb, SearchColor)>> = HashMap::new();
     let mut query_colors = HashMap::<String, Vec<SearchColor>>::new();
@@ -226,12 +269,7 @@ pub(super) fn register(db: &Connection, files: PathBuf) -> Result<()> {
                 palettes.clear();
             }
             let palette = palettes.entry(key).or_insert_with_key(|(sidecar, image)| {
-                sidecar
-                    .as_deref()
-                    .and_then(|name| imported_palette(&files, name))
-                    .filter(|colors| !colors.is_empty())
-                    .or_else(|| image.as_deref().map(|name| image_palette(&files, name)))
-                    .unwrap_or_default()
+                capture_palette(&files, sidecar.as_deref(), image.as_deref())
                     .into_iter()
                     .map(|rgb| (rgb, search_color(rgb)))
                     .collect()

@@ -442,6 +442,7 @@ impl Store {
             "read_assistant_conversation" => self.read_assistant_conversation(args),
             "read_assistant_exchange" => self.read_assistant_exchange(args),
             "save_assistant_exchange" => self.save_assistant_exchange(args),
+            "library_color_swatches" => color_search::library_swatches(&self.db, &self.files),
             "library_color_options" => Ok(color_search::library_options(
                 optional(args, "query")?.unwrap_or_default(),
             )),

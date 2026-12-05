@@ -94,7 +94,7 @@ struct LibraryView: View {
     @State private var smartSpaceSave: SmartSpaceEditor.Draft?
     @State private var smartSpaceID: String?
     @State private var editingDates = false
-    @State private var editingColor = false
+    @State private var showingFilterColor = false
     @State private var editingAuthor = false
     @State private var choosingLinkCover = false
     @State private var linkCoverTarget: (capture: Capture, library: UUID)?
@@ -104,7 +104,6 @@ struct LibraryView: View {
         let library: UUID
     }
     @State private var pendingExternalLinkCover: ExternalLinkCover?
-    @State private var colorDraft = ""
     @State private var fromDate = Date()
     @State private var throughDate = Date()
     @State private var areaToDelete: String?
@@ -601,7 +600,6 @@ struct LibraryView: View {
             SmartSpaceEditor(draft: draft, model: model, onSave: showSavedSmartSpace)
         }
         .sheet(isPresented: $editingDates) { dateRangeSheet }
-        .sheet(isPresented: $editingColor) { colorFilterSheet }
         .sheet(isPresented: $editingAuthor) {
             AuthorFilterPicker(vault: model.vault, selected: model.author) { model.author = $0 }
                 .id(model.vault)
@@ -759,7 +757,7 @@ struct LibraryView: View {
             smartSpaceSave = nil
             smartSpaceToDelete = nil
             editingDates = false
-            editingColor = false
+            showingFilterColor = false
             editingAuthor = false
             selectOnly(nil)
             directory = nil
@@ -1140,6 +1138,7 @@ struct LibraryView: View {
         if next != previous {
             showingFilterType = false
             showingFilterSpace = false
+            showingFilterColor = false
             showingMeaningFilter = false
             model.meaningFilter = nil
             closeSearch()
@@ -1660,28 +1659,6 @@ struct LibraryView: View {
             .accessibilityHidden(true)
     }
 
-    private var colorFilterSheet: some View {
-        let swatch = CaptureSwatch(hex: colorDraft.trimmingCharacters(in: .whitespacesAndNewlines))
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Color Filter").font(.headline)
-            TextField("Hex color", text: $colorDraft, prompt: Text("#RRGGBB"))
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { editingColor = false }
-                Button("Apply") {
-                    guard let swatch else { return }
-                    model.namedColor = nil
-                    model.color = swatch.hex
-                    editingColor = false
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(swatch == nil)
-            }
-        }
-        .padding(20)
-        .frame(width: 300)
-    }
-
     private func escapeSearch() {
         if searchDraft.isEmpty { closeSearch() }
         else {
@@ -1846,13 +1823,7 @@ struct LibraryView: View {
                     if !tags.isEmpty { removeFilter("Tags") { applyTags([]) } }
                 }
                 .modifier(LibraryFilterChip(active: !tags.isEmpty))
-                filterChip("Color", value: model.color ?? model.namedColor?.capitalized,
-                           icon: "swatchpalette", clear: clearFilterColor) {
-                    ForEach(["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "gray", "black", "white"], id: \.self) { name in
-                        Button(name.capitalized) { model.color = nil; model.namedColor = name }
-                    }
-                    Button("Hex color…") { colorDraft = model.color ?? ""; editingColor = true }
-                }
+                colorFilterChip
                 spaceFilterChip
                 extraFilterChips
                 if let meaning = model.meaningFilter {
@@ -1907,6 +1878,37 @@ struct LibraryView: View {
             LibraryFilterPicker(entries: LibraryCaptureTypes.entries(additional: model.items.map(\.kind) + selected),
                               selected: Set(selected), choose: toggleFilterKind) {
                 showingFilterType = false
+            }
+        }
+    }
+
+    private var colorFilterChip: some View {
+        let title = model.color.map(LibraryColorPicker.title) ?? model.namedColor?.capitalized
+        let swatch = model.color.flatMap(CaptureSwatch.init(hex:))
+        let library = model.spaceDragLibrary
+        return HStack(spacing: 0) {
+            Button { showingFilterColor.toggle() } label: {
+                HStack(spacing: 6) {
+                    if let swatch { colorIndicator(swatch) }
+                    else { Image(systemName: "swatchpalette") }
+                    Text("Color")
+                    if let title { Text(title).foregroundStyle(.secondary) }
+                }
+                .fixedSize()
+            }
+            .accessibilityLabel(title.map { "Color, \($0)" } ?? "Color")
+            .accessibilityActions { if title != nil { Button("Remove", action: clearFilterColor) } }
+            if title != nil { removeFilter("Color", action: clearFilterColor) }
+        }
+        .modifier(LibraryFilterChip(active: title != nil || showingFilterColor))
+        .popover(isPresented: $showingFilterColor,
+                 attachmentAnchor: .rect(.rect(CGRect(x: LibraryColorPicker.width / 2, y: 33, width: 1, height: 1))),
+                 arrowEdge: .bottom) {
+            LibraryColorPicker(currentHex: model.color, namedColor: model.namedColor,
+                               resultCount: model.totalCount, vault: model.vault) { hex in
+                guard model.spaceDragLibrary == library else { return }
+                model.namedColor = nil
+                model.color = hex
             }
         }
     }
@@ -2590,7 +2592,7 @@ struct LibraryView: View {
     }
 
     private var handlesLibraryKeys: Bool {
-        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && editor == nil && reader == nil && organization == nil
+        resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && editor == nil && reader == nil && organization == nil
             && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }

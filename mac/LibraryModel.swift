@@ -70,6 +70,13 @@ struct CaptureSwatch {
     let hex: String
     let color: Color
 
+    static func hex(for color: NSColor) -> String? {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return nil }
+        let channels = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+            .map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", channels[0], channels[1], channels[2])
+    }
+
     init?(hex: String) {
         guard hex.hasPrefix("#"), hex.utf8.count == 7 else { return nil }
         let digits = hex.dropFirst()

@@ -103,6 +103,12 @@ fn library_color_search_filters_and_orders_sampled_and_imported_colors() -> Resu
         1
     );
 
+    let swatches = store.call("library_color_swatches", &json!({}))?;
+    assert_eq!(swatches, json!([
+        {"hex":"#001040","count":1}, {"hex":"#FF7F50","count":1},
+        {"hex":"#FF8051","count":1}, {"hex":"#FF8152","count":1},
+    ]));
+
     let expected = json!([exact["id"], near["id"], "cap_Colors"]);
     for sort in [None, Some("relevance")] {
         let mut args = json!({"color":"#FF7F50"});
@@ -218,5 +224,25 @@ fn native_named_color_options_and_saved_filters_share_search_behavior() -> Resul
         .call("count", &json!({"named_color":"unsupported"}))
         .is_err());
     assert_eq!(page(json!({}))?["total"], 2);
+    Ok(())
+}
+
+#[test]
+fn color_swatches_count_active_records_and_keep_a_bounded_order() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    assert_eq!(store.call("library_color_swatches", &json!({}))?, json!([]));
+    for _ in 0..2 {
+        store.call("save", &json!({"title":"Sample","kind":"color","body":"#a1734c"}))?;
+    }
+    store.call("save", &json!({"title":"Trashed sample","kind":"color","body":"#010101","trashed":true}))?;
+    for value in 2..11 {
+        store.call("save", &json!({"title":"Other sample","kind":"color","body":format!("#0000{value:02X}")}))?;
+    }
+    let swatches = store.call("library_color_swatches", &json!({}))?;
+    assert_eq!(swatches.as_array().unwrap().len(), 7);
+    assert_eq!(swatches[0], json!({"hex":"#A1734C","count":2}));
+    assert_eq!(swatches[1], json!({"hex":"#000002","count":1}));
+    assert!(!swatches.to_string().contains("#010101"));
     Ok(())
 }
