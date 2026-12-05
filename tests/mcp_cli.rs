@@ -1362,6 +1362,54 @@ fn prefixed_pagination_envelopes_and_open_uris() {
             .unwrap()
             .contains("test body"));
     }
+    let first_id = &ids[0];
+    let escaped = format!("%{:02x}{}", first_id.as_bytes()[0], &first_id[1..]);
+    let normalized = call(
+        "scrollable_get",
+        json!({"ids":[format!("  {first_id}  "), format!("resurf://open//{escaped}/detail?view=full"),
+            format!("https://resurf.so/open/#{escaped}")], "include_images":true, "size":128.0}),
+    );
+    let normalized = &normalized["result"]["structuredContent"];
+    assert_eq!(normalized["ok"], true);
+    assert_eq!(normalized["data"]["items"].as_array().unwrap().len(), 3);
+    assert!(normalized["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|item| item["id"] == *first_id));
+    for (arguments, details) in [
+        (json!({}), json!({"field":"ids"})),
+        (
+            json!({"ids": [8]}),
+            json!({"field":"ids","expected":"array of strings"}),
+        ),
+        (json!({"ids": []}), json!({"count":0})),
+        (json!({"ids": [first_id, "   "]}), Value::Null),
+        (
+            json!({"ids": [first_id], "size": 128.5}),
+            json!({"field":"size","expected":"integer"}),
+        ),
+        (
+            json!({"ids": [first_id], "other":true}),
+            json!({"allowed":["ids","include_images","require_all","size"],"received":["other"]}),
+        ),
+    ] {
+        let response = call("scrollable_get", arguments);
+        assert_eq!(response["result"]["isError"], true);
+        let response = &response["result"]["structuredContent"];
+        assert_eq!(response["error"]["code"], "invalid_input");
+        assert_eq!(response["error"]["details"], details);
+        assert!(response.get("data").is_none());
+    }
+    let unrelated = "https://example.invalid/open#missing";
+    let mixed = call("scrollable_get", json!({"ids":[first_id,unrelated]}));
+    let mixed = &mixed["result"]["structuredContent"];
+    assert_eq!(mixed["error"]["code"], "partial_failure");
+    assert_eq!(mixed["data"]["items"][0]["id"], *first_id);
+    assert_eq!(
+        mixed["data"]["items"][1]["error"]["details"]["id"],
+        unrelated
+    );
     for include_images in [false, true] {
         let mixed = call(
             "scrollable_get",

@@ -47,3 +47,16 @@ The reference-independent `tests/starred_render_fixture.swift` compiles with the
 Foreground screenshots of the downloaded Preview 33 and installed build 144 showed zero active captures and used 2,560 × 1,600 pixels each at 2×. Both showed a single top toolbar, the five sidebar destinations in order, a central Add capture action, the global shortcut hint, and footer Sort and Display controls. The reference also showed its synthetic Trash count and Smart Space. Scrollable showed its empty Spaces actions and vault name.
 
 The apps differed in their sidebar row positions, Library artwork, shortcut spacing, inspector icon, and appearance of the toolbar groups. Build 144 also showed an AI Actions button in the toolbar. The comparison records the current empty layout. It adds no full-screen or acceptance claim.
+
+## One-Mac review
+
+The installed Build 144 showed its synthetic Trash through macOS accessibility immediately after launch. It exited before a click could open Library. Keep the earlier screenshots and accessibility records as the reference for states they actually show. A live-only interaction stays open if the reference cannot be held in that state. The review uses Scrollable's own artwork and controls.
+
+| Screen states | Paired evidence | Next comparison |
+| --- | --- | --- |
+| Welcome and setup | Six preserved Build 144 pages, paired finish renders, and a live Scrollable shortcut run. [Onboarding](../onboarding.md) | Compare the Scrollable welcome with its actual app icon and verify each tutorial state and position of focus. |
+| Library and navigation | Empty Library and Starred, populated Grid at two widths, Inbox reader, Trash and restore. [Native QA](native.md) | Compare Tags, empty and populated Spaces, and dark appearance with matching fixture content. |
+| Display and sorting | Four layout choices, four sizes and sort behavior. [Display and sort](display-sort.md) | Capture populated Masonry and Justified with both control panels open. |
+| Capture | Global panel, region workflow, note, links and grouped photos. [Capture comparison](capture-comparison.md) · [Region capture](capture-region.md) | Compare the review and error states for multiple files and voice. Live recording is open. |
+| Reader and inspector | Note, PDF annotation, movie reopen, and image similarity evidence. [PDF](pdf-native.md) · [Movies](movie-resume.md) · [Similarity](similar-inspector.md) | Compare transport states, longer content and narrow-window inspector behavior. |
+| Settings and agent handoff | MCP route and control hierarchy, plus live native attachment handoff. [MCP settings](mcp-settings.md) · [Handoff](reference-handoff.md) | Compare expanded disclosures, keyboard focus and empty-selection feedback. |

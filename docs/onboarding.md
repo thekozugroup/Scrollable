@@ -85,6 +85,8 @@ Preview 35 restores visible **Shortcut received** feedback. An offscreen fixture
 
 The unmodified Build 144 bundle declares App Sandbox, an application group and iCloud entitlements. A new local macOS user with no Apple Account would give the app separate preferences, containers and a GUI session. The guest account is disabled on the QA Mac. This audit created no profile and did not verify a launch. The reference shortcut remains unverified.
 
+The later disposable macOS VM download was canceled at the user's request. No VM booted or mounted the host's Resurf library. Native reference testing continues on the existing Mac.
+
 ### Screen access recovery
 
 If the onboarding request leaves access off, **Open System Settings** opens the macOS screen-recording pane used by the screenshot flow. Returning to Scrollable checks the authorization state again. **Continue without access** still advances to AI setup. The screenshot permission fixture exercises cancellation and readiness with simulated authorization.

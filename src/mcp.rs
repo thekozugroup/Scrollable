@@ -18,6 +18,7 @@ use scrollable::{LocalSubmission, Store};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     ffi::CString,
     fs::File,
     io::{self, BufRead, Read, Seek, SeekFrom, Write},
@@ -87,12 +88,14 @@ fn tools(p: Permissions) -> Vec<Value> {
     );
     similar["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
     list.push(similar);
-    list.push(tool(
+    let mut get = tool(
         "scrollable_get",
-        "Read local captures by ID, optionally returning image previews for up to 20 captures.",
-        json!({"ids":{"type":"array","items":{"type":"string"}},"require_all":{"type":"boolean"},"include_images":{"type":"boolean","default":false},"size":{"type":"integer","minimum":128,"maximum":1024,"default":512}}),
+        "Read local captures by ID or open link, optionally returning image previews for up to 20 captures.",
+        json!({"ids":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"string","minLength":1}},"require_all":{"type":"boolean","default":false},"include_images":{"type":"boolean","default":false},"size":{"type":"integer","minimum":128,"maximum":1024,"default":512}}),
         &["ids"],
-    ));
+    );
+    get["annotations"] = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
+    list.push(get);
     list.push(tool(
         "scrollable_read",
         "Read a capture or managed attachment using the URI returned by Get. A PDF preview URI returns a rendered first page.",
@@ -708,6 +711,17 @@ fn structured_error(id: Value, command: &str, code: &str, message: &str) -> Valu
     structured(id, value)
 }
 
+fn get_input_error(id: Value, message: &str, details: Option<Value>) -> Value {
+    let mut value = envelope("capture.get", Value::Null, Value::Null);
+    value.as_object_mut().unwrap().remove("data");
+    value["ok"] = json!(false);
+    value["error"] = json!({"code":"invalid_input","message":message,"retryable":false});
+    if let Some(details) = details {
+        value["error"]["details"] = details;
+    }
+    structured(id, value)
+}
+
 fn submit_batch(id: Value, store: &Store, request: &Value, organize: bool) -> Value {
     if request["items"]
         .as_array()
@@ -1070,8 +1084,66 @@ fn valid_capture_id(id: &str) -> bool {
     !id.is_empty() && !id.contains(['/', '?', '#', ':']) && !id.chars().any(char::is_control)
 }
 
-fn capture_id(value: &str) -> Option<&str> {
-    open_uri_id(value).or_else(|| valid_capture_id(value).then_some(value))
+fn decode_uri_component(value: &str) -> Option<Cow<'_, str>> {
+    if !value.contains('%') {
+        return Some(Cow::Borrowed(value));
+    }
+    let mut bytes = value.bytes();
+    let mut decoded = Vec::with_capacity(value.len());
+    while let Some(byte) = bytes.next() {
+        decoded.push(if byte == b'%' {
+            let high = (bytes.next()? as char).to_digit(16)?;
+            let low = (bytes.next()? as char).to_digit(16)?;
+            (high * 16 + low) as u8
+        } else {
+            byte
+        });
+    }
+    String::from_utf8(decoded).ok().map(Cow::Owned)
+}
+
+fn get_capture_id(value: &str) -> Cow<'_, str> {
+    let value = value.trim();
+    if let Some(part) = value
+        .strip_prefix("https://resurf.so/open#")
+        .or_else(|| value.strip_prefix("https://resurf.so/open/#"))
+    {
+        if let Some(id) = decode_uri_component(part).filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        }) {
+            return id;
+        }
+    }
+    if let Some(part) = value
+        .strip_prefix("resurf://open/")
+        .or_else(|| value.strip_prefix("scrollable://open/"))
+    {
+        let first = part
+            .trim_start_matches('/')
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default();
+        if let Some(id) = decode_uri_component(first) {
+            let id = match id {
+                Cow::Borrowed(id) => Cow::Borrowed(id.trim()),
+                Cow::Owned(id) => Cow::Owned(id.trim().to_owned()),
+            };
+            if !id.is_empty() {
+                return id;
+            }
+        }
+    }
+    Cow::Borrowed(value)
+}
+
+fn get_preview_size(value: &Value) -> Option<i64> {
+    value.as_i64().or_else(|| {
+        let number = value.as_f64()?;
+        (number.fract() == 0.0).then_some(number as i64)
+    })
 }
 
 fn error(id: Value, code: i64, message: &str) -> Value {
@@ -1590,11 +1662,7 @@ fn handle(
                 return Some(error(id, -32602, "Arguments must be an object"));
             };
             let invalid_argument = |message| {
-                if name == "scrollable_get"
-                    && (object.contains_key("include_images") || object.contains_key("size"))
-                {
-                    structured_error(id.clone(), "capture.get", "invalid_input", message)
-                } else if name == "scrollable_read" && object.contains_key("size") {
+                if name == "scrollable_read" && object.contains_key("size") {
                     images::read_error(id.clone(), message)
                 } else if name == "scrollable_find" {
                     structured_error(id.clone(), "capture.find", "invalid_input", message)
@@ -1611,6 +1679,30 @@ fn handle(
             }
             let schema = &def["inputSchema"];
             let properties = schema["properties"].as_object().unwrap();
+            if name == "scrollable_get" {
+                let received: Vec<_> = object
+                    .keys()
+                    .filter(|key| !properties.contains_key(*key))
+                    .cloned()
+                    .collect();
+                if !received.is_empty() {
+                    let message = format!("Unknown tool argument: {}.", received.join(", "));
+                    return Some(get_input_error(
+                        id,
+                        &message,
+                        Some(json!({
+                            "allowed": properties.keys().collect::<Vec<_>>(), "received":received
+                        })),
+                    ));
+                }
+                if !object.contains_key("ids") {
+                    return Some(get_input_error(
+                        id,
+                        "Missing required tool argument: ids.",
+                        Some(json!({"field":"ids"})),
+                    ));
+                }
+            }
             if object.keys().any(|key| !properties.contains_key(key))
                 || schema["required"]
                     .as_array()
@@ -1629,7 +1721,11 @@ fn handle(
                         if (name == "scrollable_get" && key == "size")
                             || (name == "scrollable_find" && key == "limit") =>
                     {
-                        value.as_i64().is_some()
+                        if name == "scrollable_get" {
+                            get_preview_size(value).is_some()
+                        } else {
+                            value.as_i64().is_some()
+                        }
                     }
                     Some("integer") => value.as_i64().is_some_and(|value| value >= 0),
                     Some("array") => value.as_array().is_some_and(|values| {
@@ -1648,6 +1744,19 @@ fn handle(
                         .is_some_and(|choices| !choices.as_array().unwrap().contains(value))
                     || (name != "scrollable_find" && key == "limit" && value.as_u64() == Some(0))
                 {
+                    if name == "scrollable_get" {
+                        let expected = match key.as_str() {
+                            "ids" => "array of strings",
+                            "size" => "integer",
+                            _ => "boolean",
+                        };
+                        let message = format!("{key} must be a {expected}.");
+                        return Some(get_input_error(
+                            id,
+                            &message,
+                            Some(json!({"field":key,"expected":expected})),
+                        ));
+                    }
                     return Some(invalid_argument("Invalid argument value"));
                 }
             }
@@ -1693,31 +1802,39 @@ fn handle(
                 "scrollable_get" => {
                     let ids = arguments["ids"].as_array().unwrap();
                     if ids.is_empty() || ids.len() > 50 {
-                        return Some(structured_error(
+                        return Some(get_input_error(
                             id,
-                            "capture.get",
-                            "invalid_input",
-                            "ids must contain 1 to 50 IDs",
+                            "ids must contain between 1 and 50 capture IDs.",
+                            Some(json!({"count":ids.len()})),
+                        ));
+                    }
+                    if ids
+                        .iter()
+                        .any(|value| value.as_str().unwrap().trim().is_empty())
+                    {
+                        return Some(get_input_error(
+                            id,
+                            "ids cannot contain an empty capture ID.",
+                            None,
                         ));
                     }
                     let include_images = arguments["include_images"] == true;
                     if include_images && ids.len() > images::CAPTURE_LIMIT {
-                        return Some(structured_error(
+                        return Some(get_input_error(
                             id,
-                            "capture.get",
-                            "invalid_input",
-                            "Image previews accept at most 20 capture IDs.",
+                            "Request image previews for at most 20 captures at a time.",
+                            None,
                         ));
                     }
                     let size = arguments
                         .get("size")
-                        .map_or(512, |value| value.as_u64().unwrap_or(0));
+                        .and_then(get_preview_size)
+                        .unwrap_or(512);
                     if include_images && !(128..=1024).contains(&size) {
-                        return Some(structured_error(
+                        return Some(get_input_error(
                             id,
-                            "capture.get",
-                            "invalid_input",
-                            "Preview size must be between 128 and 1024 pixels.",
+                            "Preview size must be between 128 and 1024 pixels. Use scrollable_read for larger images or originals.",
+                            None,
                         ));
                     }
                     let dates = match SourceDates::open(vault) {
@@ -1736,10 +1853,8 @@ fn handle(
                     let mut dimension_budget = 4 * 1024 * 1024;
                     let mut context_budget = get_context::Budget::new();
                     for item_id in ids {
-                        let original = item_id.as_str().unwrap();
-                        let Some(capture_id) = capture_id(original) else {
-                            return Some(error(id, -32602, "Invalid capture ID or URI"));
-                        };
+                        let normalized = get_capture_id(item_id.as_str().unwrap());
+                        let capture_id = normalized.as_ref();
                         match store.call("agent_read", &json!({"id":capture_id})) {
                             Ok(mut capture) => {
                                 let receipt = match dates.for_capture(capture_id) {
@@ -1917,7 +2032,7 @@ fn handle(
                         value["error"] = error;
                     }
                     if include_images {
-                        let mut response = images::get_previews(id, value, vault, size);
+                        let mut response = images::get_previews(id, value, vault, size as u64);
                         let attachments: Vec<Value> = response["result"]["structuredContent"]
                             ["data"]["items"]
                             .as_array()

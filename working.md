@@ -4,19 +4,20 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 ## Current parity checkpoints
 
-The fixed acceptance sample counts paired Build 144 behavior checks. [Paired performance measurements](docs/qa/performance.md) The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed coverage and leave full screens, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md)
+The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 116 | Next verification |
+| Area | Preview 117 | Next verification |
 | --- | --- | --- |
+| One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
-| App interface and native workflows | 24/28 · 86% | Restore a usable isolated Build 144 GUI for Library, onboarding, and controlled microphone checks |
+| App interface and native workflows | 24/28 · 86% | Continue checks on the current Mac. Build 144 onboarding and controlled microphone comparisons remain open |
 | MCP | 4/4 · 100% | Compare Get's remaining metadata and verify a successful Build 144 selection link |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch and test cross-palette style judgments on independent references |
 | AI | 3/4 · 75% | Live configuration of all five providers |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
-| Physical iCloud sync | 0/4 · 0% | Initial delivery, offline merges, recovery and account isolation on two Macs |
+| Physical iCloud sync | Outside current run | Shared-folder replication has local test coverage. Physical iCloud delivery remains unverified |
 
 Prioritize feature implementation and paired acceptance checks until the bulk of the core Build 144 work is complete. Use short, targeted regression checks during implementation. Measure image retrieval relevance during development so model choices can follow the results. Run the broader performance comparison against Build 144 after the remaining major workflows are in place. [Performance evidence](docs/qa/performance.md)
 
@@ -1450,3 +1451,13 @@ The independently downloaded release matched 51 selected Build 144 projections a
 The 14,166,227-byte archive matched SHA-256 `7d7ed25f1a898a0b44181da8ed1c82a717a7f3690434997d8f333ebf19e2af7d`. Seven universal executables passed strict verification. The 47,920 KiB canonical app registered its three extensions. CleanOS verified removal of the owned release builds, vaults, replay tooling, archive copies and superseded app. The independent native-reference guest task remains active for separate screen verification.
 
 **Fixed Build 144 sample 39/52 (75%), native workflows 24/28 (86%), sampled MCP 4/4 (100%), CLI command availability 31/31 (100%), retrieval 3/4 (75%).** These Get checks add coverage outside the fixed sample. [Acceptance sample](docs/qa/acceptance.md)
+
+Canceled the separate macOS guest download at the user's request. The VM did not boot. Verified that Tart had no guest registration in the task directory, stopped both owned processes and removed the download, copied app bundles and scratch. Available space increased by 28,661,252 KiB during the cancellation and cleanup. Continue on the current Mac. [Reference isolation notes](docs/onboarding.md#first-run-isolation-preflight)
+
+## Preview 117 capture identifiers and one-Mac acceptance
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.117). MCP Get accepts supported capture links and preserves mixed-batch ordering. Invalid input returns a structured tool error. The packaged helper matched 36 selected Build 144 MCP identifier and validation projections and 12 CLI literal-identifier projections. Rust Anything replay matched four CLI behavior projections. The four raw JSON responses still differ. The universal bundle, packaged agent workflow, and local replica smoke passed.
+
+The one-Mac sample is **39/48 (81%)**. The original sample remains **39/52 (75%)**. The four physical iCloud checks are outside the current acceptance run. Resurf exited before switching from Trash to Library during this review. Side-by-side comparisons use the retained reference screens where available. [Screen review](docs/qa/visual-comparison.md#one-mac-review)
+
+The 14,177,369-byte archive has SHA-256 `60bf7a19a3e148ed0cd1f042231cd832b73eda12deb888f5ba67e8671f8e5975`.

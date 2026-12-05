@@ -2,6 +2,8 @@
 
 These 52 checks sample four behaviors in each of the 13 areas in the [coverage ledger](../coverage.md). They provide a repeatable checkpoint percentage while the full feature inventory remains open. A check passes only after the observable behavior has been exercised in both apps. Passing one check gives no credit for the other three checks in its area. All checks have equal weight. The sample percentage is not an estimate of total engineering effort, screen similarity, or complete product parity.
 
+The one-Mac acceptance run uses 48 checks. The four physical iCloud comparisons remain in the historical 52-check sample and are excluded from the current run. Scrollable's shared-folder sync has separate local replica evidence.
+
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
 | First launch | PASS — open an 820 × 580 welcome window | Open — Preview 12 verified shortcut, dismissal and Next. Build 144 tutorial interaction unverified. | PASS — skip AI setup without credentials | Compared — final onboarding differs in layout and actions |
@@ -15,7 +17,7 @@ These 52 checks sample four behaviors in each of the 13 areas in the [coverage l
 | AI | Configure all five providers in their native settings | PASS — submit reviewed source to a live provider | PASS — accept title, tag and Space suggestions independently | PASS — recover from a real provider failure without losing saved data |
 | Agents | PASS — read-only discovery includes find, get and read | PASS — get returns the full known note body | PASS — read opens an original-style capture URI in its selected vault | PASS — match all write permission and revocation paths |
 | Transfer and backup | PASS — create a local backup from the app or its vault service | PASS — compare a reference CSV import with a round-trip export | PASS — restore a backup containing several media types | Import an older reference library without modifying it |
-| Sync | Compare first replication across physical Macs | Reconcile edits made offline on both Macs | Recover an interrupted attachment transfer across devices | Change accounts without exposing a previous vault |
+| Physical iCloud sync | Outside current run — first delivery between Macs | Outside current run — reconcile offline changes between Macs | Outside current run — recover an interrupted attachment transfer between Macs | Outside current run — switch Apple Accounts across Macs |
 | Platform and distribution | PASS — both app executables contain arm64 and x86_64 slices | PASS — share a PDF from Apple Preview and verify the managed original | Invoke a working WidgetKit widget | Compared — both discovered current versions. Scrollable verified the native download and extraction. A usable restart remains open. |
 
 ## Evidence
