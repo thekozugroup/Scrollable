@@ -2043,3 +2043,5 @@ Source commit `7ebf77d` is the release tag target. The independently downloaded 
 ## Preview 196 empty Space geometry
 
 The independently drawn tray mark and revised vertical placement bring the empty regular Space heading within two points of Build 144 in matching light windows. The packaged app verified the heading and paste instruction through Accessibility. The fixed sample remains 39/47 (83%). [Measured comparison](docs/qa/visual-comparison.md#empty-regular-space-geometry-in-preview-196)
+
+Source commit `2817762` is the release tag target. The independently downloaded 16,094,052-byte archive matched SHA-256 `51e0ded1d5c440c6a4a2f67cca6f1b801948bc2555393b0cf2f37a11fac8a0a9` and passed seven universal executables, strict signatures, packaged agent checks and local replica checks. The canonical app occupies 57,316 KiB. CleanOS verified removal of the temporary builds, vaults, scripts, caches, downloads and superseded bundle. Available disk space increased by 903,896 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.196)
