@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 128 | Next verification |
+| Area | Preview 129 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1549,3 +1549,11 @@ The independently downloaded 14,280,918-byte archive from `4475e3c` matched SHA-
 Copy Quote placed the full saved PDF highlight on the clipboard while the reader stayed on page 1. The retained Build 144 check recorded the same quote recovery. These checks add no passes to the fixed 39/48 one-Mac sample. [PDF annotation QA](docs/qa/pdf-native.md)
 
 The independently downloaded 14,319,044-byte archive from `7aa5e3e` matched SHA-256 `6472cd377b3a57ff7bb36f938490e5b3ac70bfa706b8e188a459fecad03bf502`. Seven universal executables passed architecture and signature checks. Packaged MCP and replica smoke checks passed. The canonical app occupies 48,764 KiB and registered all three extensions. CleanOS removed the task builds, vault, fixtures, caches, duplicate archives, and superseded bundle. Free space increased by 919,076 KiB during the cleanup check.
+
+## Preview 129 saved links and pinch zoom
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.129). General → Links now offers Reader and Browser. The foreground fixture verified in-app Reader and Peek, the default browser's exact destination, and preservation of the ordinary note reader. Build 144 exposed the same two destinations and listed explicit browser shortcuts that remain open in Scrollable. The wall now accepts a pinch in Grid, Masonry, and Justified. Scale and bounds passed the native display fixture. Physical trackpad and live reference gesture checks remain open. The one-Mac sample remains 39/48 (81%). [Link QA](docs/qa/web-reader-redirect.md#default-destination-for-saved-links) · [Library zoom QA](docs/qa/native.md#library-keyboard-zoom)
+
+The public Build 144 CLI and MCP agreed with an ascending calendar walk and within-month APFS enumeration in 16/16 queryless fallback probes across two valid layouts. Scrollable still picks samples by creation order. Two inconsistent synthetic layouts exposed limits to the observed rule. [CLI comparison](docs/qa/cli.md#ranked-find-alternatives)
+
+The independently downloaded 14,352,516-byte archive from `286e859` matched SHA-256 `8ce6db7ba22edf57bae592b22ec33f5c475b34513289b75c7860e08708adcdd8`. Seven universal executables passed architecture and signature checks. The packaged MCP and replica smoke checks passed. The canonical app occupies 48,952 KiB and registered all three extensions. CleanOS verified removal of the task builds, loopback fixtures, temporary vaults, caches, duplicate archives, and superseded app. Available space increased by 1,042,840 KiB during cleanup.
