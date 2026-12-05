@@ -1533,6 +1533,11 @@ fn capture_update_checks_versions_and_validates_the_whole_patch() {
     }
     let hits = success(vault, &["find", "Keep", "--words-only", "--json"]);
     assert!(hits["data"]["items"][0]["capture"].get("title").is_none());
+    let search = success(
+        vault,
+        &["capture", "search", "Keep", "--words-only", "--json"],
+    );
+    assert!(search["data"]["results"][0]["capture"].get("title").is_none());
     let exchange = tempfile::tempdir().unwrap();
     let sync = json!({"path":exchange.path()});
     store.call("sync", &sync).unwrap();

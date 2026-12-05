@@ -1151,10 +1151,9 @@ fn execute_compat(
                     .transpose()?;
                 let mut capture = capture_output(capture, false);
                 if let Some(Value::Object(detail)) = detail {
-                    capture
-                        .as_object_mut()
-                        .expect("capture object")
-                        .extend(detail);
+                    let fields = capture.as_object_mut().expect("capture object");
+                    omit_blank_title(fields);
+                    fields.extend(detail);
                 }
                 item["capture"] = capture;
                 results.push(item);
