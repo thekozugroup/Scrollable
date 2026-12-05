@@ -67,3 +67,10 @@ For a candidate-only multi-file check, a disposable synthetic post contained the
 ## Get item count without previews
 
 The build 144 helper returned 50 items for 50 repetitions of a known note ID. Empty and 51-ID requests both returned `isError: true` with `structuredContent.error.code` set to `invalid_input`. Preview 21 supplies the same tool-level result at these boundaries. The preview limit remains 20 IDs. The Rust test exercises all three counts through stdio MCP.
+
+
+## Large imported originals in Preview 151
+
+A Build 144 backup included a seeded 9,454,721-byte, 3072 × 3072 PNG. Preview 150 rejected the imported file link at every tested size. Both Build 144 and the downloaded Preview 151 returned JPEGs at 128, 1024 and 2048 pixels square. Both rejected inline sizes 0 and 4096 on this fixture. JPEG encodings and error messages differed.
+
+Scrollable verifies the original digest before rendering, accepts preview sources up to the existing 64 MiB input limit and retains the 8 MiB per-image response limit. The packaged regression verifies resizing a synthetic imported original over 8 MiB, rejecting an oversized inline original and rejecting the imported URI after its managed bytes change.
