@@ -17,3 +17,9 @@ The in-process fixture rendered the production `ScrollableSettings` and `AgentSe
 The fixture changes the route in a disposable defaults suite and draws the resulting views. It does not click sidebar buttons, start the app’s Settings scene, or measure live focus and VoiceOver traversal. The reference AX evidence establishes control hierarchy, so pixel geometry and live interaction parity remain unverified. No clipboard, setup, or connection action was invoked, and the empty fixture vault remained unchanged. No product code changed for this checkpoint. [Publisher Mac navigation guide](https://resurf.so/guides/mac-navigation)
 
 Run `scripts/test-settings-mcp.sh /absolute/path/to/settings-mcp-preview7.png` to reproduce. Set `SCROLLABLE_TEST_TMPDIR` and `SCROLLABLE_SWIFT_CACHE` to reuse verified local scratch and module caches. The runner removes its temporary files and the fixture removes its defaults suite. The output PNG is intentionally retained.
+
+## Preview 170 server diagnostics
+
+**Test connection** starts the bundled helper for the selected vault with a read-only ceiling. It initializes MCP, lists tools, and verifies that Find, Get, and Read are available. The result shows the server version, available tool count, and read-only access. It identifies the state of the bundled server. A connected external client remains a separate check.
+
+The offscreen settings fixture also runs the diagnostic when `SCROLLABLE_MCP_TEST_HELPER` points to an absolute helper path. The fixture confirmed the bundled server at version 0.1.0 with eight read-only tools, and a failed launch produced an error. A test result from a previous vault is discarded if the selected vault changes while the check is running. [Build 144 server test](reference-handoff.md#native-file-handoff-comparison)

@@ -6,6 +6,8 @@ struct AgentSettings: View {
     @State private var permissions = Permissions()
     @State private var status = ""
     @State private var client = "Codex"
+    @State private var testing = false
+    @State private var testVault: URL?
 
     private struct Permissions: Codable {
         var add = false
@@ -88,33 +90,24 @@ struct AgentSettings: View {
                 }
                 Button("Test connection") {
                     let vault = model.vault
-                    let helper = VaultRPC.helper
+                    testing = true
+                    testVault = vault
+                    status = ""
                     Task {
+                        defer { testing = false }
                         do {
-                            try await Task.detached {
-                                let process = Process()
-                                let input = Pipe(), output = Pipe()
-                                process.executableURL = helper
-                                process.arguments = ["mcp", "serve", "--vault", vault.path]
-                                process.standardInput = input
-                                process.standardOutput = output
-                                process.standardError = Pipe()
-                                try process.run()
-                                input.fileHandleForWriting.write(Data("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"scrollable-settings\",\"version\":\"1\"}}}\n".utf8))
-                                try input.fileHandleForWriting.close()
-                                let data = output.fileHandleForReading.readDataToEndOfFile()
-                                process.waitUntilExit()
-                                guard process.terminationStatus == 0,
-                                      let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                                      let result = response["result"] as? [String: Any],
-                                      result["protocolVersion"] is String else {
-                                    throw NSError(domain: "AgentSettings", code: 1, userInfo: [NSLocalizedDescriptionKey: "MCP initialization failed."])
-                                }
+                            let result = try await Task.detached {
+                                try Self.checkServer(VaultRPC.helper, vault: vault)
                             }.value
-                            status = "Connection successful."
-                        } catch { status = "Connection failed: \(error.localizedDescription)" }
+                            guard testVault == vault else { return }
+                            status = "Server \(result.version) · \(result.tools) tools · Read-only"
+                        } catch {
+                            guard testVault == vault else { return }
+                            status = "Connection failed: \(error.localizedDescription)"
+                        }
                     }
                 }
+                .disabled(testing)
                 if !status.isEmpty { Text(status).textSelection(.enabled) }
             }
             Section("Access") {
@@ -138,6 +131,60 @@ struct AgentSettings: View {
             }
         }
         .onAppear(perform: load)
-        .onChange(of: model.vault) { _, _ in load() }
+        .onChange(of: model.vault) { _, _ in
+            testVault = nil
+            load()
+        }
+    }
+
+    nonisolated static func checkServer(_ helper: URL, vault: URL) throws -> (version: String, tools: Int) {
+        let requests = """
+        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"scrollable-settings","version":"1"}}}
+        {"jsonrpc":"2.0","method":"notifications/initialized"}
+        {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+
+        """
+        let process = Process()
+        let input = Pipe(), output = Pipe()
+        process.executableURL = helper
+        process.arguments = ["mcp", "serve", "--vault", vault.path]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let writer = input.fileHandleForWriting
+        // A helper that exits during startup can close the read side at any time.
+        guard fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+            throw LibraryFailure("Could not prepare the MCP request.")
+        }
+        try process.run()
+        defer { try? writer.close() }
+        do {
+            try writer.write(contentsOf: Data(requests.utf8))
+            try writer.close()
+        } catch {
+            try? writer.close()
+            process.waitUntilExit()
+            throw LibraryFailure("Could not start the MCP server for this library.")
+        }
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw LibraryFailure("Could not start the MCP server for this library.")
+        }
+        let responses = try data.split(separator: 10).compactMap {
+            try JSONSerialization.jsonObject(with: Data($0)) as? [String: Any]
+        }
+        let initialization = responses.first { $0["id"] as? Int == 1 }?["result"] as? [String: Any]
+        let server = initialization?["serverInfo"] as? [String: Any]
+        let discovery = responses.first { $0["id"] as? Int == 2 }?["result"] as? [String: Any]
+        let tools = discovery?["tools"] as? [[String: Any]]
+        let names = Set(tools?.compactMap { $0["name"] as? String } ?? [])
+        guard initialization?["protocolVersion"] as? String == "2025-06-18",
+              server?["name"] as? String == "scrollable",
+              let version = server?["version"] as? String, !version.isEmpty,
+              names.isSuperset(of: ["scrollable_find", "scrollable_get", "scrollable_read"]) else {
+            throw LibraryFailure("MCP initialization or tool discovery failed.")
+        }
+        return (version, names.count)
     }
 }

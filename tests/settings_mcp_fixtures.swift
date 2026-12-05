@@ -63,6 +63,17 @@ enum SettingsMCPFixtures {
         precondition(has(returnedText, "Library folder"))
         let after = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         precondition(before == after, "Rendering mutated the fixture vault")
+        if let helper = ProcessInfo.processInfo.environment["SCROLLABLE_MCP_TEST_HELPER"] {
+            let diagnostic = try AgentSettings.checkServer(URL(fileURLWithPath: helper), vault: expectedVault)
+            precondition(!diagnostic.version.isEmpty && diagnostic.tools >= 3)
+            do {
+                _ = try AgentSettings.checkServer(URL(fileURLWithPath: "/usr/bin/false"), vault: expectedVault)
+                fatalError("A failed helper reported a valid server.")
+            } catch let error as LibraryFailure {
+                precondition(error.localizedDescription == "Could not start the MCP server for this library.")
+            }
+            print("Read-only MCP server \(diagnostic.version) advertised \(diagnostic.tools) tools.")
+        }
         try mcp.write(to: output, options: .atomic)
         print("General → MCP → General routing passed. MCP render OCR:")
         print(strings.joined(separator: " | "))
