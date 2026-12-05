@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 130 | Next verification |
+| Area | Preview 131 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1563,3 +1563,9 @@ The independently downloaded 14,352,516-byte archive from `286e859` matched SHA-
 [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.130). Commit `4241ee7` adds Command–Return and O in Library to open a selected link in the default browser even with Reader selected. The native run opened two exact loopback URLs in Chrome and recorded both opens. A note and multiple selections caused no additional browser requests. Typing O into Library search entered text. Build 144 Settings lists the same shortcuts. Live dispatch in Build 144 remains open, so the one-Mac acceptance sample stays at 39/48 (81%). [Link QA](docs/qa/web-reader-redirect.md#explicit-browser-shortcuts-in-preview-130)
 
 The independently downloaded 14,354,081-byte archive matched SHA-256 `2d638cbe4bb919a4da2e5c3a2c5c3dda33597f9ae1fac5ab634c6b628b66997c`. All seven universal executables passed architecture and strict signature checks. Packaged MCP and local-replica smoke checks passed. The canonical app occupies 48,952 KiB and all three extensions registered from that bundle without changing the Sharing switch. CleanOS verified removal of the task's sandbox, caches, archives, synthetic vault, and superseded preview. The test app and loopback server stopped.
+
+## Preview 131 queryless Find alternatives
+
+[Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.131). Commit `f128723` preserves the original order of complete dated Resurf imports for CLI and MCP Find alternatives. Two synthetic APFS layouts produced 16/16 matches with Build 144, covering the empty primary page, alternative count, and ordered sample IDs. The candidate test covers mixed native records, missing order metadata, import preview, and backfill on unchanged re-import. The 65 targeted Rust tests, the updated regression, and strict Clippy passed. The fixed one-Mac sample remains 39/48 (81%). [CLI and MCP QA](docs/qa/cli.md#imported-browse-samples-in-preview-131)
+
+The independently downloaded 14,391,358-byte archive matched SHA-256 `64e0a12af7488dc22187854a61e93a933b70aef3675744f21c156b54c1992fd5`. Seven universal executables passed strict signature and architecture checks. Packaged MCP, local replica, and all 16 paired projections passed again. The canonical app occupies 49,024 KiB and all three extensions registered from it. CleanOS verified removal of the synthetic vaults, probe, compiler outputs, duplicate archives, and superseded app.
