@@ -22,6 +22,7 @@ struct MediaCaptureFixtures {
         try await checkSocialLinkChoice(directory)
 
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
+        try await checkLibraryImport(directory, png: png, pdf: pdf)
 
         let mixed = [pdf, png, text]
         let originals = try mixed.map { try Data(contentsOf: $0) }
@@ -462,6 +463,29 @@ struct MediaCaptureFixtures {
         print("Screenshot review passed: prefill, cancel, pinned destination, and retry without duplicate saves.")
     }
 
+    @MainActor
+    private static func checkLibraryImport(_ directory: URL, png: URL, pdf: URL) async throws {
+        let vault = directory.appendingPathComponent("Library Import Vault")
+        let model = LibraryModel(vault: vault)
+        let image = directory.appendingPathComponent("Café reference.png")
+        let text = directory.appendingPathComponent("Original source.txt")
+        try FileManager.default.copyItem(at: png, to: image)
+        try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
+        await model.importFiles([image, text], filePickerSource: true).value
+        await model.importFiles([pdf]).value
+        precondition(model.error == nil)
+
+        let imported = try await captures(vault: vault)
+        precondition(imported.count == 3)
+        for (kind, filename): (String, String?) in [("image", image.lastPathComponent),
+                                                     ("text", text.lastPathComponent), ("pdf", nil)] {
+            let capture = imported.first { $0.kind == kind }!
+            let response = try helperJSON(["capture", "get", capture.id, "--json"], vault: vault)
+            verifyFileSource(response, id: capture.id, filename: filename)
+        }
+        print("Library import preserves picked basenames and leaves unmarked imports without picker provenance.")
+    }
+
     private static func captures(vault: URL) async throws -> [Capture] {
         let data = try await VaultRPC.call("list", [:], vault: vault)
         return try JSONDecoder().decode([Capture].self, from: data)
@@ -495,14 +519,16 @@ struct MediaCaptureFixtures {
         precondition(source?["kind"] as? String != "file" && source?["fileName"] == nil)
     }
 
-    private static func verifyFileSource(_ response: [String: Any], id: String) {
+    private static func verifyFileSource(_ response: [String: Any], id: String, filename: String? = "fixture.png") {
         let data = response["data"] as! [String: Any]
         let items = data["items"] as! [[String: Any]]
         precondition(items.count == 1)
         let capture = items[0]["capture"] as! [String: Any]
         precondition(capture["id"] as? String == id)
-        let source = capture["source"] as! [String: Any]
-        precondition(source["kind"] as? String == "file" && source["fileName"] as? String == "fixture.png")
+        let source = capture["source"] as? [String: Any]
+        precondition(source?["fileName"] as? String == filename,
+                     "Expected source basename \(filename ?? "none"), found \(source?["fileName"] ?? "none")")
+        if filename != nil { precondition(source?["kind"] as? String == "file") }
     }
 
     @MainActor

@@ -31,6 +31,8 @@ Build 144's helper read the previously captured `Amber.png` from a disposable co
 
 Scrollable records the basename when Media Capture saves a picked file as its own capture. It keeps this source distinct from the editable title and the current attachment name. Schema 28 preserves the stored value in backups, replicas and CSV transfer. Captures saved before the change have no inferred file-picker origin. Grouped posts and generated screenshots keep their existing source handling.
 
+The Library and File menu's **Import Files** picker uses the same provenance path. A native fixture imported two picked files, including a Unicode basename with a space, and then ran an unmarked import. CLI Get returned each picked basename and left the unmarked import without picker provenance. The same packaged Rust helper preserved the basename through a title edit in CLI Find and Get and MCP Find and Get. Build 144 evidence covers its Media picker. A separate Library import route remains unverified in Build 144.
+
 ## Build 144 public grouped-ingestion check
 
 The installed bundle reported build 144 and its helper passed strict signature verification. The probe used a disposable copy of the empty synthetic vault and two locally generated 1×1 PNGs. It ran public `capture submit --request PATH --attachment-paths PATH --vault VAULT --json --non-interactive` and inspected the resulting user-visible capture files.

@@ -955,18 +955,20 @@ final class LibraryModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.prompt = "Import"
-        if panel.runModal() == .OK { importFiles(panel.urls) }
+        if panel.runModal() == .OK { importFiles(panel.urls, filePickerSource: true) }
     }
 
-    func importFiles(_ urls: [URL], inInbox: Bool = false) {
+    @discardableResult
+    func importFiles(_ urls: [URL], inInbox: Bool = false, filePickerSource: Bool = false) -> Task<Void, Never> {
         let target = vault, destination = inInbox ? nil : space, library = spaceDragLibrary
-        Task {
+        return Task {
             var failures: [String] = []
             for url in urls {
                 do {
                     var fields = try await ContentExtraction.fields(for: url)
                     fields["space"] = destination
                     if inInbox { fields["triage"] = "inbox" }
+                    if filePickerSource { fields["file_picker_source"] = true }
                     let data = try await VaultRPC.call("save", fields, vault: target)
                     if urls.count == 1 { didCapture(data, in: target, library: library) }
                     else if let capture = try? JSONDecoder().decode(Capture.self, from: data) {
