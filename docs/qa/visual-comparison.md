@@ -113,3 +113,9 @@ The downloaded Preview 164 app opened the tagged active note and excluded a tras
 From the empty filtered Build 144 Library, choosing a second synthetic tag kept both selected and left the picker open. Clicking the second tag again removed it while keeping the first. Both reference selections returned zero results, so this probe did not distinguish intersection from union. The Build 144 CLI documents and defaults to matching all selected tags. The reference's earlier selection was restored.
 
 Scrollable uses the same Rust intersection as its CLI, with independent tag toggles in its native popover. Existing Smart Spaces with a single tag can still open, and a newly saved multi-tag Smart Space stores the array of selected tag names. Preview 166 restores tag rules from a Build 144 backup. [Import QA](smart-spaces.md#tag-rule-import-in-preview-166) · [Reference navigation guide](https://resurf.so/guides/mac-navigation)
+
+## Populated Author filter in Preview 167
+
+Both apps opened the same saved Author and tag view from a Build 144 backup. The saved view returned zero. Removing the tag as an unsaved change showed the same one synthetic quote. The Display control exposed Grid, Masonry, Justified, List, Size, Gap, and Show names in both apps. Selecting Masonry and Justified respectively kept the quote visible with Display open. Build 144 used buttons to select layouts and Scrollable used radio controls. Revert restored the tag and returned both views to zero results.
+
+This comparison used live accessibility trees. A one-quote view establishes control availability and result continuity across layout changes. Matched-size screenshots and multi-card layout geometry remain open.
