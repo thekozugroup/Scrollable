@@ -288,7 +288,7 @@ pub(crate) fn bundled_helper() -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let executable = std::env::current_exe().ok()?;
+    let executable = std::env::current_exe().ok()?.canonicalize().ok()?;
     let directory = executable.parent()?;
     if directory.file_name()? != "Helpers"
         || directory.parent()?.file_name()? != "Contents"

@@ -260,3 +260,18 @@ Composition improved cross-theme style rank under both reviews. Only 3 of 19 que
 | 31 | 16, 30, 12 | 30, 21, 24 |
 
 The native ranking helper returned the same top three through CLI and MCP for all 38 mode and anchor combinations. Four additional cases agreed after filtering the candidate pool to explicit likes or dislikes, with both modes tested. These checks used a synthetic vault with the same 19 saved images.
+
+## Interface layout and palette holdout
+
+The corpus uses 24 original 960 × 600 interface screenshots. Each of four subjects (architecture, gardening, travel, and music) appears in an editorial split layout, a catalog grid, and a sidebar dashboard, each rendered in a light and a dark palette. Text, illustration, and some geometry vary by subject. Labels were set by rendering inputs before any ranking. Same-subject images remained in the candidate pool.
+
+A broad match shares the layout and changes the subject. A strict match also changes the palette. For each mode, all 24 images served as anchors. Top 1 and Top 3 count queries with at least one qualifying match at that depth. Mean nDCG@5 rewards placing matches earlier.
+
+| Mode | Broad top 1 | Broad top 3 | Broad nDCG@5 | Strict top 1 | Strict top 3 | Strict nDCG@5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Visual | 8/24 | 22/24 | 0.667 | 0/24 | 9/24 | 0.271 |
+| Composition | 16/24 | 24/24 | 0.815 | 0/24 | 0/24 | 0.220 |
+
+Visual found a different-subject dashboard first for all eight dashboard anchors. Composition did the same for all eight catalog and all eight editorial anchors. Visual placed a strict match in the top three on five catalog and four editorial queries. Composition first admitted strict matches at ranks four and five. Several experimental edge and rank-weight changes gained strict hits while losing broad coverage. Both production modes retain their previous scoring. This test measures layout and theme sensitivity with generated labels. Independent style judgments and an enabled Build 144 visual replay remain open.
+
+The native ranker and the downloaded Preview 104 CLI agreed on 48/48 ordered top-five lists. CLI and MCP agreed on 144/144 lists, including 96 restricted to explicit likes or dislikes. Anchor, trashed-image and note exclusion also passed. Installed CLI testing exposed a helper-discovery failure through the symlink created by `install cli`. Preview 105 resolves the symlink to the app before locating the bundled ranker.

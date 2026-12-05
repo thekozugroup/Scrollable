@@ -285,6 +285,18 @@ fn local_meaning_opt_in_and_filtered_paging() {
     if std::env::var_os("SCROLLABLE_TEST_REQUIRE_SEMANTIC").is_some() {
         assert_eq!(article_match["data"]["mode"], "semantic", "{article_match}");
     }
+    #[cfg(target_os = "macos")]
+    {
+        let installed = scratch.path().join("scrollable");
+        std::os::unix::fs::symlink(&bundled, &installed).unwrap();
+        assert_eq!(
+            find(
+                &installed,
+                json!({"query":"penguin","preference":"neutral","limit":1})
+            ),
+            article_match
+        );
+    }
     assert_eq!(article_match["data"]["items"][0]["id"], link["id"]);
     assert_eq!(
         article_match["data"]["items"][0]["snippet"],
