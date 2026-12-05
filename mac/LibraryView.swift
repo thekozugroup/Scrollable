@@ -67,8 +67,8 @@ struct LibraryView: View {
     @State private var draftColorOptions: [LibraryColorOption] = []
     @State private var showingCommandBar = false
     @State private var pendingCommand: LibraryCommand?
-    @State private var backStack: [Destination] = []
-    @State private var forwardStack: [Destination] = []
+    @State private var backStack: [HistoryEntry] = []
+    @State private var forwardStack: [HistoryEntry] = []
     @FocusState private var searchFocused: Bool
     @FocusState private var resultsFocused: Bool
     @FocusState private var stackMemberFocus: String?
@@ -86,7 +86,6 @@ struct LibraryView: View {
     @State private var smartSpaceEditor: SmartSpaceEditor.Draft?
     @State private var smartSpaceSave: SmartSpaceEditor.Draft?
     @State private var smartSpaceID: String?
-    @State private var previousSmartFilters: SmartSpace.Filters?
     @State private var editingDates = false
     @State private var editingColor = false
     @State private var editingAuthor = false
@@ -161,9 +160,18 @@ struct LibraryView: View {
         var smartSpaceID: String?
     }
 
+    private struct HistoryEntry {
+        let destination: Destination
+        let filters: SmartSpace.Filters?
+    }
+
     private var destination: Destination {
         if let smartSpaceID { return Destination(smartSpaceID: smartSpaceID) }
         return Destination(scope: model.scope, space: model.space, tag: model.tag, directory: directory)
+    }
+
+    private var historyEntry: HistoryEntry {
+        HistoryEntry(destination: destination, filters: smartSpaceID == nil ? smartFilters : nil)
     }
 
     private var selected: Capture? {
@@ -601,8 +609,8 @@ struct LibraryView: View {
                     do {
                         try await model.deleteSmartSpace(view.id)
                         guard model.spaceDragLibrary == library else { return }
-                        backStack.removeAll { $0.smartSpaceID == view.id }
-                        forwardStack.removeAll { $0.smartSpaceID == view.id }
+                        backStack.removeAll { $0.destination.smartSpaceID == view.id }
+                        forwardStack.removeAll { $0.destination.smartSpaceID == view.id }
                         if smartSpaceID == view.id { show(Destination()) }
                     } catch {
                         if model.spaceDragLibrary == library { model.error = error.localizedDescription }
@@ -726,7 +734,6 @@ struct LibraryView: View {
             selectingCaptures = false
             showingTagBrowser = false
             smartSpaceID = nil
-            previousSmartFilters = nil
             smartSpaceEditor = nil
             smartSpaceSave = nil
             smartSpaceToDelete = nil
@@ -1066,17 +1073,16 @@ struct LibraryView: View {
                           smartSpaceID: String? = nil, saved: SmartSpace? = nil) {
         let next = Destination(scope: scope, space: space, tag: tag, directory: directory, smartSpaceID: smartSpaceID)
         guard next != destination else { return }
-        backStack.append(destination)
+        backStack.append(historyEntry)
         forwardStack.removeAll()
         show(next, saved: saved)
     }
 
-    private func show(_ next: Destination, saved: SmartSpace? = nil) {
+    private func show(_ next: Destination, saved: SmartSpace? = nil, filters: SmartSpace.Filters? = nil) {
         let previous = destination
         let nextSmartSpace = next.smartSpaceID.flatMap { id in
             saved ?? model.smartSpaces.first { $0.id == id }
         }
-        if smartSpaceID == nil, nextSmartSpace != nil { previousSmartFilters = smartFilters }
         closeReader()
         clearRelatedResults()
         if next != previous {
@@ -1097,9 +1103,10 @@ struct LibraryView: View {
             return
         }
         smartSpaceID = nil
-        if let saved = previousSmartFilters {
-            previousSmartFilters = nil
-            applySmartFilters(saved)
+        if let filters {
+            applySmartFilters(filters)
+        } else if previous.smartSpaceID != nil {
+            clearCaptureFilters()
         } else if next != previous {
             clearTextCriteria()
         }
@@ -1284,14 +1291,14 @@ struct LibraryView: View {
 
     private func goBack() {
         guard let previous = backStack.popLast() else { return }
-        forwardStack.append(destination)
-        show(previous)
+        forwardStack.append(historyEntry)
+        show(previous.destination, filters: previous.filters)
     }
 
     private func goForward() {
         guard let next = forwardStack.popLast() else { return }
-        backStack.append(destination)
-        show(next)
+        backStack.append(historyEntry)
+        show(next.destination, filters: next.filters)
     }
 
     private var header: some View {
