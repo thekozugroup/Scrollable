@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 150 | Next verification |
+| Area | Preview 151 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1707,3 +1707,12 @@ Build 144 launched and exposed the sidebar, then quit with a Swift assertion whi
 - **Retrieval.** The complete note corpus matches 11/11 observed Build 144 counts. The truncated corpus matches 5/6 and still has one extra `bike` hit. Existing visual probes measure style across subjects and palettes. Matching the reference threshold and validating style rankings across publishers remain open. The broader paired performance pass and e-means evaluation follow core parity. [Meaning corpus](docs/qa/semantic-corpus.md) · [Image relevance](docs/qa/similar-inspector.md)
 - **Transfer and distribution.** Both publisher legacy installer routes still returned HTTP 429. Direct legacy fidelity needs an authentic fixture. Live WidgetKit and updater restart remain open for a Developer ID build. The public artifacts are source and the universal ad-hoc preview. [Legacy fixture search](docs/qa/tooling-and-migration.md) · [WidgetKit evidence](docs/qa/widget-gallery.md) · [Updater evidence](docs/qa/updates.md)
 - **Providers and sync.** Live setup of all five providers still needs authorized test credentials for the four hosted services. The single-Mac test scope keeps physical iCloud delivery outside the fixed sample. Shared-folder replica exchange has local test coverage.
+
+
+## Preview 151 large image previews and Unicode agent context
+
+Commit `7dbce28` allows an imported file link to request a resized preview from a 9,454,721-byte original. The downloaded helper and Build 144 returned square JPEGs at 128, 1024 and 2048 pixels and rejected sizes 0 and 4096 for the same source. The packaged check rejects modified managed bytes. MCP Get returned the same 20,000 emoji graphemes and 500,000 excerpt bytes as Build 144. Scrollable retains a 4 MiB aggregate excerpt limit. These cases extend MCP coverage outside the fixed sample, which stays at 39/48 (81%). [Image evidence](docs/qa/reference-image-context.md#large-imported-originals-in-preview-151) · [Context evidence](docs/reference-mcp-inventory.md#default-text-context-in-preview-115) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.151)
+
+Forty-eight targeted Rust tests, strict Clippy, packaged MCP and local replica checks passed. The independently downloaded 14,660,276-byte archive matched SHA-256 `a16243477864d0de3037f1cd2984a8a0791b8c9b3abbb561c914450ef9096873`. Seven universal executables passed strict verification. The 49,928 KiB canonical app registered all three extensions. CleanOS verified removal of the checkpoint's compiler outputs, copied fixture, archives, scripts and superseded app.
+
+The public Build 144 Trash tool returns a structured receipt with `trashed`, `restored` or `unchanged` and includes the capture's revision. Preview 151 returns its original text capture response. Missing ID and stale revision error codes matched in the replay. Error details, discovery hints and the success receipt remain open.
