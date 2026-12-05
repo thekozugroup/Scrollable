@@ -3534,7 +3534,7 @@ struct LibraryView: View {
                 let article = try await ContentExtraction.webArticle(from: source)
                 guard library == model.spaceDragLibrary else { return }
                 guard let image = article.imageURL else { throw LibraryFailure("This page has no supported cover image.") }
-                if article.automaticImageURL != nil {
+                if LinkCoverSource.automaticImage(for: article) != nil {
                     model.changeLinkCover(item, image: .page) { try await ContentExtraction.webImage(from: image) }
                 } else {
                     pendingExternalLinkCover = ExternalLinkCover(item: item, image: image, library: library)

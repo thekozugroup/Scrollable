@@ -172,6 +172,10 @@ The bundled Preview 62 ranker was replayed on both hash-checked corpora and repr
 
 An additional local Apple embedding probe replaced the closest related word with the query in windows of one to five neighboring words on either side. At radius three, similarity to the original context was 0.767 for the complete bicycle note and 0.760 for the truncated note. At radius four, the order inverted. A single cutoff also dropped expected forest results. The ranker stays unchanged.
 
+### Query-relative context probe
+
+The probe used both six-note fixtures and the existing Apple word score gate for all 12 single-word queries. It replaced the strongest matching word with the query in a short passage, scored the original and substituted passages with Apple sentence embeddings, and subtracted the median score of the other five notes. At radius three, the complete and truncated `bike` margins were 0.253 and 0.244. Omitting one background note at a time gave overlapping ranges of 0.234–0.272 and 0.206–0.264. At radius four the truncated note led. At radius two the margins separated, but an admission threshold between them would remove previously matched queries. The production ranker and fixed checkpoint stay unchanged.
+
 ### Preview 70 similarity threshold
 
 In Build 144's Experiments pane, the **Similarity threshold** slider clamped to 0.50 and 0.95. Entering 0.754 displayed 0.75. The test restored 0.75. The help text says the setting changes meaning results and preserves exact-word matches. This control was measured with the reference model absent.

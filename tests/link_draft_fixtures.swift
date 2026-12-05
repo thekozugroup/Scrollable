@@ -22,7 +22,7 @@ struct LinkDraftFixtures {
                     precondition(expectsCover && capture.file == nil)
                     let raster = InlineNoteImage.raster(try Data(contentsOf: URL(fileURLWithPath: path)))
                     precondition(raster?.width == 24 && raster?.height == 16)
-                    print("Opt-in external cover stored as a page image")
+                    print("External cover stored as a page image")
                     return
                 }
                 try await Task.sleep(for: .milliseconds(100))

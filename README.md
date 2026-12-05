@@ -47,7 +47,7 @@ Library search matches words by default. To also find related concepts, turn on 
 
 After saving one capture, use its receipt to file it into a Space, add a dedicated capture note or tags, pin it, or set a reminder. A repeated link save adds tags and Spaces to the existing capture. The existing title and saved article stay with that capture. [Duplicate link QA](docs/qa/link-duplicate.md)
 
-For a link card, open **Cover image** to choose saved artwork, upload your own image, refresh the page image, or take a website screenshot. Set the default cover and title visibility in **Settings → Appearance → Link previews**. [Link cover QA](docs/qa/web-reader-redirect.md#link-cover-workflow)
+For a link card, open **Cover image** to choose saved artwork, upload your own image, refresh the page image, or take a website screenshot. Set the default cover and title visibility in **Settings → Appearance → Link previews**. That pane also controls whether saving or refreshing can fetch a declared cover from another website. [Link cover QA](docs/qa/web-reader-redirect.md#link-cover-workflow)
 
 ## Give an agent context
 

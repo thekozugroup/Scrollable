@@ -3,7 +3,15 @@ import AppKit
 enum LinkCoverSource: String {
     static let preference = "library.linkCoverSource"
     static let externalImagesPreference = "library.downloadExternalLinkCovers"
+    static let downloadsExternalImagesByDefault = true
     case page, screenshot, custom
+
+    static func automaticImage(for article: ContentExtraction.WebArticle) -> URL? {
+        let preferences = UserDefaults.standard
+        let externalImages = preferences.object(forKey: externalImagesPreference) == nil
+            ? downloadsExternalImagesByDefault : preferences.bool(forKey: externalImagesPreference)
+        return externalImages ? article.imageURL : article.automaticImageURL
+    }
 
     var attachmentKind: String { "link_cover_" + rawValue }
     var label: String {

@@ -10,7 +10,7 @@ struct ScrollableSettings: View {
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @AppStorage(LibraryLinkOpening.preference) private var linkOpening = LibraryLinkOpening.reader
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
-    @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = false
+    @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = LinkCoverSource.downloadsExternalImagesByDefault
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""

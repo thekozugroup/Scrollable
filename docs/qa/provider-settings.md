@@ -12,3 +12,7 @@ Status: **not passed**. The acceptance check requires configuring all five provi
 No API keys were entered, read, saved, removed or overridden. No provider was configured or tested, and no selection persistence or clean-profile default was verified. The existing [local provider comparison](local-provider.md) documents a separate synthetic Ollama exercise; it does not establish this five-provider acceptance check.
 
 Both task-launched apps were closed. No screen-recording settings were changed.
+
+## Connection sheets on one Mac
+
+Opened and canceled all five native connection sheets in each app. The four hosted forms disabled Connect with an empty key in both. Build 144 asked for a key only. Scrollable also exposes a model ID and its saved-key removal action in those forms. Build 144's Ollama form exposed Connect immediately and identified localhost:11434. Scrollable exposed a local model field and offered Connect with the previously configured model in this session. Neither app sent a request during this check. No key was entered, removed or read. Live configuration of all five providers remains open.

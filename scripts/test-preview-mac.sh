@@ -198,6 +198,8 @@ start_server "$tests/web_reader_server.py" "$work/web-port"
 web_url="http://127.0.0.1:$(cat "$work/web-port")/start"
 "$work/web_reader_fixtures" online "$web_url" "$helper" "$work/web-vault"
 SCROLLABLE_VAULT="$work/link-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" online "$web_url" "$work/link-vault"
+SCROLLABLE_VAULT="$work/default-cover-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" \
+    external "${web_url%/start}/default-image" "$work/default-cover-vault" yes
 for state in disabled enabled; do
     if [ "$state" = enabled ]; then opt_in=YES; expected=yes; else opt_in=NO; expected=no; fi
     SCROLLABLE_VAULT="$work/$state-cover-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" \
@@ -208,6 +210,7 @@ if grep -q 'GET /disabled-cover.png ' "$work/server.log"; then
     echo "Disabled external cover was requested" >&2; exit 1
 fi
 [ "$(grep -c 'GET /enabled-cover.png ' "$work/server.log")" -eq 1 ]
+[ "$(grep -c 'GET /default-cover.png ' "$work/server.log")" -eq 1 ]
 stop_server
 "$work/web_reader_fixtures" offline "$web_url" "$helper" "$work/web-vault"
 "$fixture_app/Contents/MacOS/link_draft_fixtures" offline "$web_url" "$work/link-vault"
