@@ -175,7 +175,7 @@ pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
             );
         }
     }
-    let requires_nonblank_title = name == "scrollable_create";
+    let requires_nonblank_title = name == "scrollable_create" && !fields.contains_key("markdown");
     for key in [
         "title",
         "description",
@@ -197,7 +197,7 @@ pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
     }
     if let Some(Value::String(title)) = fields
         .get_mut("title")
-        .filter(|_| name == "scrollable_update")
+        .filter(|_| name == "scrollable_update" || !requires_nonblank_title && name == "scrollable_create")
     {
         *title = title.trim().to_owned();
     }
@@ -222,7 +222,6 @@ pub(crate) fn map(name: &str, mut fields: Map<String, Value>) -> Result<Value> {
             );
             fields.insert("body".into(), body);
             fields.insert("kind".into(), json!("note"));
-            fields.entry("title").or_insert(json!("Untitled note"));
             if let Some(source) = source.filter(|value| value != "") {
                 fields.insert("url".into(), source);
             }

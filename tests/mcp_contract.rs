@@ -99,6 +99,21 @@ fn local_metadata_spaces_and_validation_are_durable() -> Result<()> {
 }
 
 #[test]
+fn mcp_create_derives_a_note_title_and_keeps_an_explicit_blank_title() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    fs::write(vault.join("agent-permissions.json"), br#"{"add":true}"#)?;
+    let markdown = "# **Reference title**\r\n\r\nOriginal Markdown.\n";
+    let derived = result(call(vault, "scrollable_create", json!({"markdown":markdown}))?);
+    assert_eq!(derived["title"], "Reference title\r\n\r\nOriginal Markdown.");
+    assert_eq!(derived["body"], markdown);
+    let blank = result(call(vault, "scrollable_create", json!({"markdown":markdown,"title":" "}))?);
+    assert!(blank.get("title").is_none());
+    assert_eq!(blank["body"], markdown);
+    Ok(())
+}
+
+#[test]
 fn mcp_update_trims_and_clears_titles_without_changing_the_body() -> Result<()> {
     let root = tempfile::tempdir()?;
     let vault = root.path();

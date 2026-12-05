@@ -768,6 +768,38 @@ fn grouped_get_markdown_keeps_order_context_and_batch_exit_codes() {
 }
 
 #[test]
+fn markdown_note_titles_preserve_body_and_explicit_blank_titles() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path();
+    let long = "🧑🏽‍🎨".repeat(81);
+    let shortened = format!("{}…", "🧑🏽‍🎨".repeat(80));
+    for (body, supplied, expected) in [
+        ("\r\n## Loose **letterforms**\r\n\r\nKeep this line.  \r\n", None, Some("Loose letterforms\r\n\r\nKeep this line.")),
+        ("- [x] Review [notes](https://example.invalid) and `type`\n", None, Some("Review notes and type")),
+        ("![Cover](image.png)\nFirst   paragraph.", None, Some("First paragraph.")),
+        ("###\nKeep this line", None, None),
+        ("```swift\nlet x = 1\n```", None, None),
+        ("---\nHeading below", None, None),
+        (&long, None, Some(shortened.as_str())),
+        ("Heading below", Some(""), None),
+        ("Heading below", Some("  Keep **literal**  "), Some("Keep **literal**")),
+    ] {
+        let mut args = vec!["capture", "create", "--body", body, "--json"];
+        if let Some(title) = supplied {
+            args.extend(["--title", title]);
+        }
+        let result = success(vault, &args);
+        let capture = &result["data"]["capture"];
+        assert_eq!(capture.get("title").and_then(Value::as_str), expected, "{body:?}");
+        let saved = success(vault, &["read", capture["id"].as_str().unwrap()]);
+        assert_eq!(saved["body"], body);
+    }
+    let legacy = success(vault, &["note", "--body", "# **Legacy**\n\nKeep this line."]);
+    assert_eq!(legacy["title"], "Legacy");
+    assert_eq!(legacy["body"], "# **Legacy**\n\nKeep this line.");
+}
+
+#[test]
 fn capture_create_reads_markdown_and_persists_its_source_metadata() {
     use std::io::Write;
     use std::process::Stdio;

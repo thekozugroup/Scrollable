@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note --title TITLE (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  capture open ID | reveal ID [--file primary]\n  capture similar ID [--preference like|dislike|neutral] [--limit N] [--mode visual|composition]\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  install cli | completions\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
+const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note [--title TITLE] (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  capture open ID | reveal ID [--file primary]\n  capture similar ID [--preference like|dislike|neutral] [--limit N] [--mode visual|composition]\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  install cli | completions\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
         eprintln!("{error:#}");
@@ -107,6 +107,7 @@ fn run() -> Result<()> {
             "--allow-trash" if command == "mcp" => trash = true,
             "--json" if command != "rpc" && command != "mcp" => {}
             "--stdin" if command == "note" => stdin = true,
+            "--non-interactive" if command == "note" => {},
             "--title" | "--body" | "--space" | "--tag" | "--type" | "--limit" | "--offset"
             | "--preference" | "--scope" | "--sort" | "--order" => {
                 let value = args
@@ -228,11 +229,11 @@ fn run() -> Result<()> {
             "read"
         }
         "note" => {
-            if !positional.is_empty()
-                || !fields.contains_key("title")
-                || !fields.contains_key("body")
-            {
-                bail!("note requires --title and --body or --stdin");
+            if !positional.is_empty() || !fields.contains_key("body") {
+                bail!("note requires --body or --stdin");
+            }
+            if let Some(Value::String(title)) = fields.get_mut("title") {
+                *title = title.trim().to_owned();
             }
             fields.insert("kind".into(), json!("note"));
             "save"
@@ -1045,16 +1046,6 @@ fn execute_compat(
                 let mut input = String::new();
                 io::stdin().read_to_string(&mut input)?;
                 options.insert("markdown".into(), json!(input));
-            }
-            if !options.contains_key("title") {
-                if let Some(title) = options["markdown"].as_str().and_then(|body| {
-                    body.lines()
-                        .map(|line| line.trim().trim_start_matches('#').trim())
-                        .find(|line| !line.is_empty())
-                }) {
-                    let title: String = title.chars().take(120).collect();
-                    options.insert("title".into(), json!(title));
-                }
             }
             let fields = match mcp::write_contract::map("scrollable_create", options) {
                 Ok(fields) => fields,

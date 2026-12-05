@@ -39,6 +39,7 @@ mod agent_write;
 mod ai_review;
 mod annotations;
 mod attachments;
+mod note_title;
 pub const PDF_THUMBNAIL_KIND: &str = "pdf_thumbnail";
 pub const IMAGE_COLORS_KIND: &str = "image_colors";
 pub const IMAGE_OCR_KIND: &str = "image_ocr";
@@ -1636,17 +1637,27 @@ impl Store {
                 "note"
             };
             let (id, created_at) = imported.map_or((None, None), |(id, date)| (Some(id), date));
+            let title = if imported.is_some() {
+                string(args, "title")?.to_owned()
+            } else if optional(args, "kind")?.unwrap_or(kind) == "note" && args.contains_key("body") {
+                match optional(args, "title")? {
+                    Some(title) if !title.trim().is_empty() => title.to_owned(),
+                    Some(_) => {
+                        required(args, "body")?;
+                        String::new()
+                    }
+                    None => note_title::from_markdown(required(args, "body")?),
+                }
+            } else {
+                required(args, "title")?.to_owned()
+            };
             tx.query_row(
                 "INSERT INTO captures(id, title, kind, body, tags, preference, created_at)
                  VALUES (coalesce(?, lower(hex(randomblob(16)))), ?, ?, '', '[]', 'neutral',
                          coalesce(?, unixepoch())) RETURNING id",
                 params![
                     id,
-                    if imported.is_some() {
-                        string(args, "title")?
-                    } else {
-                        required(args, "title")?
-                    },
+                    title,
                     kind,
                     created_at
                 ],

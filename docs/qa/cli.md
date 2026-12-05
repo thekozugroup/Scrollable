@@ -30,6 +30,8 @@ The compatibility surface requires `--vault PATH`. It accepts JSON output and at
 
 A later replay found differences in the fallback. Build 144 removed inline emphasis, link destinations, and inline code markers, collapsed repeated whitespace, and truncated after 80 characters plus an ellipsis. It derived no title from a leading fenced code block, empty heading, or horizontal rule. With an explicit blank title, it saved an untitled note. Scrollable's grouped command strips leading heading markers, keeps inline emphasis, and takes up to 120 characters. It rejects an explicit blank title. The legacy `note` command requires a title. These cases used synthetic stdin input and disposable vaults. Native title presentation remains a separate comparison.
 
+Preview 159 derives titles for new notes in the Rust store. The grouped and legacy CLI commands matched Build 144 on 25 title cases, including emphasis, link labels, tasks, image-only lines, code fences, explicit blank titles, Unicode truncation, and the reference's CRLF handling. Both candidate commands preserved the complete Markdown bytes. The legacy command continues to return raw JSON. MCP uses the same derivation, and the native draft omits its title when the field is blank on a new URL-free note. The native Build 144 editor comparison remains open.
+
 ### Markdown capture reads
 
 `capture get` and `get` accept `--md` or `--format md`. Note content is included by default. `--include context` adds file resources, annotations, and stored text sections. An ordered batch keeps failed items in place. Mixed results exit 6, all missing exits 3, and `--require-all` exits 3 with its diagnostic on stderr before printing any captures.

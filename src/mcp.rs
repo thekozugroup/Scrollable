@@ -2437,7 +2437,7 @@ fn handle(
                             }
                             if let Some(capture) = value.as_object_mut() {
                                 super::public_triage(capture);
-                                if name == "scrollable_update" {
+                                if matches!(name, "scrollable_create" | "scrollable_update") {
                                     super::omit_blank_title(capture);
                                 }
                             }
