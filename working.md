@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 196 | Next verification |
+| Area | Preview 197 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2045,3 +2045,8 @@ Source commit `7ebf77d` is the release tag target. The independently downloaded 
 The independently drawn tray mark and revised vertical placement bring the empty regular Space heading within two points of Build 144 in matching light windows. The packaged app verified the heading and paste instruction through Accessibility. The fixed sample remains 39/47 (83%). [Measured comparison](docs/qa/visual-comparison.md#empty-regular-space-geometry-in-preview-196)
 
 Source commit `2817762` is the release tag target. The independently downloaded 16,094,052-byte archive matched SHA-256 `51e0ded1d5c440c6a4a2f67cca6f1b801948bc2555393b0cf2f37a11fac8a0a9` and passed seven universal executables, strict signatures, packaged agent checks and local replica checks. The canonical app occupies 57,316 KiB. CleanOS verified removal of the temporary builds, vaults, scripts, caches, downloads and superseded bundle. Available disk space increased by 903,896 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.196)
+
+
+## Preview 197 MCP write action hints
+
+Create, Submit, Comment, Organize and Update now advertise their action hints while enabled. The eight-by-eight launch and vault permission matrix verified all six write tools. Create and Submit report local effects. Organize reports that a repeated Later request can change the deadline. All 43 focused Rust tests and strict Clippy passed. The fixed sample remains 39/47 (83%). [MCP write QA](docs/qa/mcp-write-contract.md#tool-action-hints-in-preview-197)

@@ -336,21 +336,28 @@ fn discovery_and_six_tools_track_all_live_and_launch_scope_combinations() -> Res
             let active = ceiling & live;
             let listed = session.request("tools/list", json!({}))?;
             let definitions = listed["result"]["tools"].as_array().unwrap();
-            for (name, capability) in [
-                ("scrollable_create", 1),
-                ("scrollable_submit", 1),
-                ("scrollable_comment", 1),
-                ("scrollable_organize", 2),
-                ("scrollable_update", 3),
-                ("scrollable_trash", 4),
+            for (name, capability, destructive, idempotent) in [
+                ("scrollable_create", 1, false, false),
+                ("scrollable_submit", 1, false, false),
+                ("scrollable_comment", 1, false, false),
+                ("scrollable_organize", 2, true, false),
+                ("scrollable_update", 3, true, false),
+                ("scrollable_trash", 4, true, true),
             ] {
+                let definition = definitions.iter().find(|definition| definition["name"] == name);
                 assert_eq!(
-                    definitions
-                        .iter()
-                        .any(|definition| definition["name"] == name),
+                    definition.is_some(),
                     active & capability != 0,
                     "ceiling {ceiling}, live {live}: {name}"
                 );
+                if let Some(definition) = definition {
+                    assert_eq!(
+                        definition["annotations"],
+                        json!({"readOnlyHint":false,"destructiveHint":destructive,
+                            "idempotentHint":idempotent,"openWorldHint":false}),
+                        "ceiling {ceiling}, live {live}: {name}"
+                    );
+                }
             }
             for (name, args, required) in [
                 ("scrollable_create", json!({"markdown":"Matrix note"}), 1),

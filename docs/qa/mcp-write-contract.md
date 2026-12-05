@@ -16,3 +16,9 @@ Local description and source app are durable in schema v9 and included in vault 
 The focused MCP tests verify default space rejection, explicit creation, case resolution, metadata, clearing, invalid URLs, stale versions, comment edits, and rollback across related records. Existing integration tests cover permission ceilings, concurrent organization and managed-file boundaries.
 
 The same-session scope matrix covers all eight vault configurations under each of the eight launch ceilings, including a read-only launch. Every scope flip checks discovery, authorization for all six write tools, and continued read access. The matrix uses the executable's scoped flags and live vault preferences. Additional checks cover mixed-field rejection before mutation, highlight editing and deletion, default Trash, explicit restore, and a stale Trash version.
+
+## Tool action hints in Preview 197
+
+Create, Submit, Comment, Organize and Update advertise action hints when the client's launch ceiling and the current vault permission allow discovery. The eight-by-eight permission matrix verifies these hints for all six writes, including Trash, alongside execution and read access.
+
+Create and Submit report `openWorldHint: false` because these Scrollable MCP paths store links locally. Build 144 advertises external effects for those tools. Scrollable Organize reports `idempotentHint: false` because repeated Later calls can recalculate a deadline in the absence of `due_at`. Build 144 advertises Organize as idempotent. Successful write response envelopes still require comparison before expanding output schemas. [Build 144 discovery](../reference-mcp-inventory.md#resurf_create)

@@ -171,6 +171,15 @@ fn tools(p: Permissions) -> Vec<Value> {
         list.push(tool("update", "Organize a capture or change its Trash state within the enabled permissions. Note text cannot be edited.", props, &["id"]));
     }
     for definition in &mut list {
+        let destructive = match definition["name"].as_str() {
+            Some("scrollable_create" | "scrollable_submit" | "scrollable_comment") => Some(false),
+            Some("scrollable_organize" | "scrollable_update") => Some(true),
+            _ => None,
+        };
+        if let Some(destructive) = destructive {
+            definition["annotations"] = json!({"readOnlyHint":false,"destructiveHint":destructive,
+                "idempotentHint":false,"openWorldHint":false});
+        }
         if matches!(
             definition["name"].as_str(),
             Some("scrollable_find" | "scrollable_get" | "scrollable_trash")
