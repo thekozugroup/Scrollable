@@ -2724,6 +2724,8 @@ struct LibraryView: View {
                 Text("No results for “\(meaning)”").font(.system(size: 16, weight: .semibold))
                 Text("Search by meaning looks for what you mean, not just the words you typed.")
                     .foregroundStyle(.secondary)
+            } else if model.space != nil && smartSpaceID == nil && model.query.isEmpty && !filtered {
+                emptySpace
             } else {
                 Image(systemName: filtered ? "line.3.horizontal.decrease" : starred || unfilteredLibrary ? "tray.full" : model.scope == "trash" ? "trash" : "tray")
                     .font(.system(size: unfilteredLibrary || starred ? 38 : 30, weight: .medium))
@@ -2769,6 +2771,35 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    private var emptySpace: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tray.full")
+                .font(.system(size: 38, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 8)
+                .accessibilityHidden(true)
+            Text("This space is empty").font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary)
+            Text("Drag captures onto this space, or pick it from a capture’s space menu.")
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 300)
+            HStack(spacing: 4) {
+                Text("Or drop files here, or press")
+                ForEach(["⌘", "V"], id: \.self) { key in
+                    Text(key)
+                        .frame(minWidth: 22)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                }
+                Text("to paste")
+            }
+            .font(.callout)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Or drop files here, or press Command V to paste")
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
     }
 
     private var handlesLibraryKeys: Bool {

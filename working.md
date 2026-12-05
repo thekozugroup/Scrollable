@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 193 | Next verification |
+| Area | Preview 194 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2024,3 +2024,8 @@ Source commit `5441c44` is the release tag target. The independently downloaded 
 The Tags picker now wraps hashtag chips alongside the sidebar. Live verification covered search focus, an unmatched query, Escape, Return selection, and creation of a tag before attaching it to a capture. The Rust vault keeps explicitly created tag names visible after reopen. Existing capture-derived tags retain their previous behavior. All 49 focused Rust checks and strict Clippy passed. The fixed sample remains 39/47 (83%). The reference also supplied a distinct empty Space screen, then exited on a populated Smart Space. [Tag and Space comparison](docs/qa/visual-comparison.md#sidebar-tags-and-empty-space-in-build-144)
 
 Source commit `e5644ce` is the release tag target. The independently downloaded 16,055,342-byte archive matched SHA-256 `199d23edc117261b89ac668aa8342d002f40d04eed9645be1f33ba490c9a0ab3`. All seven universal executables, strict signatures, packaged agent tests and local replica smoke tests passed. The canonical bundle occupies 57,108 KiB with three registered extensions. CleanOS verified removal of the temporary test vaults, builds, compiler data, scripts, downloads and superseded app. Available disk space increased by 1,594,484 KiB between cleanup checks. The private QA evidence occupies 6,996 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.193)
+
+
+## Preview 194 empty regular Space
+
+An empty regular Space now shows the Build 144 heading, filing instructions, and drop and paste hint. The signed candidate switched from an empty to a populated Space and back. The paired captures record differences in the tray symbol and vertical position. The fixed sample remains 39/47 (83%). [Space screen evidence](docs/qa/visual-comparison.md#empty-regular-space-in-preview-194)
