@@ -59,6 +59,7 @@ struct LibraryView: View {
     @State private var collapsedAreas: Set<String> = []
     @State private var targetedSpaceArea: String?
     @State private var peekID: Capture.ID?
+    @State private var hoveredPeekID: Capture.ID?
     @State private var openAfterPeek: Capture.ID?
     @State private var organization: OrganizationAction?
     @State private var spaceToDelete: String?
@@ -620,6 +621,7 @@ struct LibraryView: View {
             if !onboardingPreview && model.stackChanges > 0 { await loadStacks() }
         }
         .onChange(of: model.captureFilter) { _, _ in
+            hoveredPeekID = nil
             if model.incomingReceipt == nil { selectOnly(nil) }
         }
         .onChange(of: model.loading) { _, loading in
@@ -637,6 +639,7 @@ struct LibraryView: View {
         }
         .onChange(of: model.vault) { _, _ in
             guard !onboardingPreview else { return }
+            hoveredPeekID = nil
             clearTextCriteria()
             closeSearch()
             clearRelatedResults()
@@ -2607,6 +2610,12 @@ struct LibraryView: View {
 
     private func handleLibraryKey(_ key: KeyEquivalent, extending: Bool, repeating: Bool = false) -> KeyPress.Result {
         let items = visibleCaptures
+        if key == .space, !extending, selectedIDs.count < 2,
+           let id = selectedIDs.isEmpty ? hoveredPeekID : selection,
+           items.contains(where: { $0.id == id }) {
+            if !repeating { showPeek(id) }
+            return .handled
+        }
         if [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(key) {
             let step = key == .upArrow || key == .leftArrow ? -1 : 1
             if let index = items.firstIndex(where: { $0.id == selection }),
@@ -2656,9 +2665,6 @@ struct LibraryView: View {
             guard !repeating else { return .handled }
             let count = showStacks ? stacks[selected.id].flatMap { stackCounts[$0] } ?? 0 : 0
             openLibraryCapture(selected, stackCount: count)
-        case .space:
-            guard selectedIDs.count == 1 else { return .ignored }
-            if !repeating { showPeek(selected.id) }
         case "a" where isInbox && !repeating: archive(selected)
         case "d" where isInbox && !repeating: trash(selected)
         default: return .ignored
@@ -2747,22 +2753,30 @@ struct LibraryView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if mode != .list && stackCount > 1 {
-                Button { showStack(item) } label: {
-                    Label("\(stackCount)", systemImage: "square.stack")
-                        .font(.caption)
-                        .padding(6)
-                        .background(.regularMaterial, in: Capsule())
+            if mode != .list {
+                HStack(spacing: 6) {
+                    if hoveredPeekID == item.id && !selectingCaptures {
+                        peekButton(item)
+                    }
+                    if stackCount > 1 {
+                        Button { showStack(item) } label: {
+                            Label("\(stackCount)", systemImage: "square.stack")
+                                .font(.caption)
+                                .padding(6)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Open stack of \(stackCount) captures")
+                    }
                 }
-                .buttonStyle(.plain)
                 .padding(6)
-                .accessibilityLabel("Open stack of \(stackCount) captures")
             }
         }
         .accessibilityAddTraits(active ? .isSelected : [])
         .overlay(alignment: .trailing) {
             if mode == .list {
                 HStack(spacing: 4) {
+                    if hoveredPeekID == item.id && !selectingCaptures { peekButton(item) }
                     if stackCount > 1 {
                         Button { showStack(item) } label: {
                             Label("Open stack of \(stackCount) captures", systemImage: "square.stack").labelStyle(.iconOnly)
@@ -2778,6 +2792,10 @@ struct LibraryView: View {
                 }
                 .padding(.trailing, 8)
             }
+        }
+        .onHover { inside in
+            if inside { hoveredPeekID = item.id }
+            else if hoveredPeekID == item.id { hoveredPeekID = nil }
         }
         if item.trashed {
             cell
@@ -2806,6 +2824,17 @@ struct LibraryView: View {
                     }
                 }
         }
+    }
+
+    private func peekButton(_ item: Capture) -> some View {
+        Button { showPeek(item.id) } label: {
+            Label("Peek", systemImage: "eye")
+                .labelStyle(.iconOnly)
+                .padding(6)
+                .background(.regularMaterial, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Peek at \(item.title)")
     }
 
     private func listSavedDate(_ item: Capture) -> Date {

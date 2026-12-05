@@ -142,6 +142,30 @@ struct MovieResumeFixture {
         playback.skip(100)
         try await wait("clamp to end") { abs(playback.player.currentTime().seconds - duration) < 0.2 }
         precondition(MediaPlayback.time(65) == "1:05")
+
+        let peek = MediaPlayback(file: movie, autoplay: true, loopMuted: true)
+        precondition(peek.player.isMuted && peek.player is AVQueuePlayer)
+        try await wait("Peek autoplay") { peek.player.timeControlStatus == .playing }
+        let endpoint = duration - 0.25
+        let seeked = await peek.player.seek(to: CMTime(seconds: endpoint, preferredTimescale: 600),
+                                           toleranceBefore: .zero, toleranceAfter: .zero)
+        precondition(seeked)
+        try await wait("Peek video looped") { peek.player.currentTime().seconds < 2 }
+        peek.player.pause()
+
+        let audio = movie.deletingLastPathComponent().appendingPathComponent("waveform.caf")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 8_000, channels: 1)!
+        let samples = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8_000)!
+        samples.frameLength = 8_000
+        for index in 0..<8_000 { samples.floatChannelData![0][index] = index < 4_000 ? 0.1 : 0.7 }
+        do {
+            let output = try AVAudioFile(forWriting: audio, settings: format.settings)
+            try output.write(from: samples)
+        }
+        let levels = PeekAudioWaveform.sample(audio, bars: 16)
+        precondition(levels.count == 16 && levels.first! < 0.2 && levels.last! > 0.6)
+        precondition(PeekAudioWaveform.sample(audio.appendingPathExtension("missing"), bars: 16).isEmpty)
+        print("Peek video looped muted and the audio waveform distinguished quiet and loud segments.")
     }
 
     @MainActor private static func mountedPlayer(in host: NSView) async throws -> (view: AVPlayerView, player: AVPlayer) {

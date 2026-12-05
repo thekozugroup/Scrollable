@@ -7,9 +7,17 @@ final class MediaPlayback: ObservableObject {
     @Published private(set) var current: Double = 0
     @Published private(set) var duration: Double = 0
     private var observer: Any?
+    private var looper: AVPlayerLooper?
 
-    init(file: URL, autoplay: Bool) {
-        player = AVPlayer(url: file)
+    init(file: URL, autoplay: Bool, loopMuted: Bool = false) {
+        if loopMuted {
+            let queue = AVQueuePlayer()
+            queue.isMuted = true
+            player = queue
+            looper = AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: file))
+        } else {
+            player = AVPlayer(url: file)
+        }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
@@ -34,6 +42,7 @@ final class MediaPlayback: ObservableObject {
     deinit {
         if let observer { player.removeTimeObserver(observer) }
         player.pause()
+        looper?.disableLooping()
     }
 }
 
@@ -42,10 +51,11 @@ struct ReaderMedia: View {
     let audioOnly: Bool
     let vault: URL
     let captureID: String
+    var loopMuted = false
 
     var body: some View {
-        MediaPlaybackView(file: file, audioOnly: audioOnly)
-            .id("\(vault.path)\0\(captureID)\0\(file.path)")
+        MediaPlaybackView(file: file, audioOnly: audioOnly, loopMuted: loopMuted)
+            .id("\(vault.path)\0\(captureID)\0\(file.path)\0\(loopMuted)")
     }
 }
 
@@ -53,9 +63,9 @@ private struct MediaPlaybackView: View {
     let audioOnly: Bool
     @StateObject private var playback: MediaPlayback
 
-    init(file: URL, audioOnly: Bool) {
+    init(file: URL, audioOnly: Bool, loopMuted: Bool) {
         self.audioOnly = audioOnly
-        _playback = StateObject(wrappedValue: MediaPlayback(file: file, autoplay: !audioOnly))
+        _playback = StateObject(wrappedValue: MediaPlayback(file: file, autoplay: !audioOnly, loopMuted: loopMuted))
     }
     var body: some View {
         VStack {

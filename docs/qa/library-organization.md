@@ -63,3 +63,7 @@ The installed Build 144 Trash view showed a separate Select Items mode. Selectin
 Select one capture and press Space, or choose Peek from its actions. The preview follows the order of loaded cards in the current Library view. Use Left and Right or click the filmstrip to change captures. Space and Escape close the preview. Return or Open Capture opens the selected item in the full reader. [Resurf Open and peek guide](https://resurf.so/guides/peek)
 
 A foreground Scrollable build tested three synthetic notes on one Mac. Arrows stepped through the notes with the preview content focused. Space and Escape dismissed the sheet and preserved the original Library selection. Selecting another note in the filmstrip and pressing Return opened that note. A read-only vault query showed an open timestamp only for the explicitly opened note. The comparisons cover note workflows. Build 144 live interaction, hovering to start a preview, and media playback behavior remain open.
+
+## Peek entry and media in Preview 124
+
+Hover a card or List row to reveal its Peek button. With no selection, Space uses the hovered capture. A single selected capture takes precedence. Video Peeks start muted and loop. Audio Peeks show a waveform without creating a player. The native media fixture verified muted playback, wrapping to the start of a synthetic video, and quiet and loud sections of a synthetic audio clip. Full-reader autoplay, pause, skip, and reopening checks also passed. [Resurf Peek guide](https://resurf.so/guides/peek)

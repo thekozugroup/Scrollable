@@ -20,7 +20,7 @@ struct LibraryPeek: View {
                 .padding(12)
                 Divider()
                 CaptureReader(item: item, onNavigate: select, recordsOpen: false,
-                              navigationItems: items)
+                              navigationItems: items, peeking: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 ScrollViewReader { scroll in

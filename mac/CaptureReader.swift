@@ -9,6 +9,7 @@ struct CaptureReader: View {
 
     var recordsOpen = true
     var navigationItems: [Capture]? = nil
+    var peeking = false
 
     @State private var selectedID: Capture.ID?
 
@@ -16,7 +17,7 @@ struct CaptureReader: View {
         let items = navigationItems ?? model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
         let neighbors = ReaderNeighbors(id: current.id, in: items)
-        CaptureReaderContent(item: current, neighbors: neighbors) { id in
+        CaptureReaderContent(item: current, neighbors: neighbors, peeking: peeking) { id in
             if let onNavigate { onNavigate(id) } else { selectedID = id }
         }
             .id(ReaderIdentity(item: current.id, vault: model.vault))
@@ -49,6 +50,7 @@ private struct CaptureReaderContent: View {
     @EnvironmentObject private var model: LibraryModel
     let item: Capture
     let neighbors: ReaderNeighbors
+    let peeking: Bool
     let navigate: (Capture.ID) -> Void
     @State private var copied = false
     @State private var copiedColor = false
@@ -133,10 +135,15 @@ private struct CaptureReaderContent: View {
             }
         case "audio", "video":
             if let file, FileManager.default.isReadableFile(atPath: file.path) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ReaderMedia(file: file, audioOnly: kind == "audio", vault: model.vault, captureID: item.id)
-                    if kind == "audio" {
-                        AudioTranscript(item: item, model: model)
+                if peeking && kind == "audio" {
+                    PeekAudioWaveform(file: file)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ReaderMedia(file: file, audioOnly: kind == "audio", vault: model.vault,
+                                    captureID: item.id, loopMuted: peeking)
+                        if kind == "audio" {
+                            AudioTranscript(item: item, model: model)
+                        }
                     }
                 }
             } else {
