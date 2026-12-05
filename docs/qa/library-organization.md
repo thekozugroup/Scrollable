@@ -67,3 +67,9 @@ A foreground Scrollable build tested three synthetic notes on one Mac. Arrows st
 ## Peek entry and media in Preview 124
 
 Hover a card or List row to reveal its Peek button. With no selection, Space uses the hovered capture. A single selected capture takes precedence. Video Peeks start muted and loop. Audio Peeks show a waveform without creating a player. The native media fixture verified muted playback, wrapping to the start of a synthetic video, and quiet and loud sections of a synthetic audio clip. Full-reader autoplay, pause, skip, and reopening checks also passed. [Resurf Peek guide](https://resurf.so/guides/peek)
+
+## Open Beside in Preview 125
+
+Option-click, Option–Return, and the capture menu open a reader beside the Library when its content area can fit both columns. Another selection updates the reader. Escape closes the reader and preserves the selection. At widths below 750 points, Scrollable opens its full reader. The native display fixture covers the cutoff and the Option modifier. Resurf's guide describes opening in place in a narrow window. [Resurf Open and peek guide](https://resurf.so/guides/peek)
+
+Foreground testing with three synthetic notes verified Option-click, Option–Return, the context menu, switching notes by clicking another card, and closing with Escape. Inbox still opened its own preview. The narrow cutoff passed in the fixture. A foreground check below the cutoff remains open. The installed Build 144 showed Trash and exited during the attempt to open its populated Library. The live reference comparison remains open.

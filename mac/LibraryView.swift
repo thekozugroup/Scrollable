@@ -17,6 +17,12 @@ enum LibraryCardOpening: String {
         let selectionModifiers: NSEvent.ModifierFlags = [.command, .shift, .control, .option]
         return count == (self == .singleClick ? 1 : 2) && modifiers.intersection(selectionModifiers).isEmpty
     }
+
+    static func opensBeside(modifiers: NSEvent.ModifierFlags) -> Bool {
+        modifiers.intersection([.command, .shift, .control, .option]) == .option
+    }
+
+    static func fitsBeside(contentWidth: CGFloat) -> Bool { contentWidth >= 750 }
 }
 
 @MainActor
@@ -106,6 +112,8 @@ struct LibraryView: View {
     @State private var aiCapture: Capture?
     @State private var showingAISetup = false
     @State private var inboxPreviewVisible = true
+    @State private var opensBesideLibrary = false
+    @State private var libraryContentWidth: CGFloat = 0
     @State private var inspectorVisible: Bool
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
@@ -348,11 +356,15 @@ struct LibraryView: View {
                     stackPane(openStack)
                         .frame(minWidth: 280, idealWidth: 400)
                         .ignoresSafeArea(.container, edges: .top)
-                } else if isInbox, inboxPreviewVisible, geometry.size.width >= 750,
-                          let selected = model.items.first(where: { $0.id == selection }) {
+                } else if opensBesideLibrary || (isInbox && inboxPreviewVisible),
+                          LibraryCardOpening.fitsBeside(contentWidth: geometry.size.width),
+                          let selected = opensBesideLibrary ? self.selected : model.items.first(where: { $0.id == selection }) {
                     VStack(spacing: 0) {
                         HStack {
-                            Button("Close Preview", systemImage: "xmark") { inboxPreviewVisible = false }
+                            Button(opensBesideLibrary ? "Close Beside" : "Close Preview", systemImage: "xmark") {
+                                closeBeside()
+                            }
+                            .keyboardShortcut(opensBesideLibrary ? .cancelAction : nil)
                             Button("Open Capture", systemImage: "arrow.up.left.and.arrow.down.right") { reader = selected }
                             Spacer()
                             Menu { itemActions(selected) } label: { Label("Capture Actions", systemImage: "ellipsis.circle") }
@@ -377,6 +389,13 @@ struct LibraryView: View {
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                libraryContentWidth = width
+                if opensBesideLibrary && !LibraryCardOpening.fitsBeside(contentWidth: width) {
+                    opensBesideLibrary = false
+                    reader = selected
+                }
             }
             }
         }
@@ -622,6 +641,7 @@ struct LibraryView: View {
         }
         .onChange(of: model.captureFilter) { _, _ in
             hoveredPeekID = nil
+            opensBesideLibrary = false
             if model.incomingReceipt == nil { selectOnly(nil) }
         }
         .onChange(of: model.loading) { _, loading in
@@ -637,6 +657,9 @@ struct LibraryView: View {
             selectOnly(first.id)
             resultsFocused = true
         }
+        .onChange(of: selected?.id) { _, id in
+            if id == nil { opensBesideLibrary = false }
+        }
         .onChange(of: model.vault) { _, _ in
             guard !onboardingPreview else { return }
             hoveredPeekID = nil
@@ -648,6 +671,7 @@ struct LibraryView: View {
             stacks = [:]
             stackDetails = []
             openStack = nil
+            opensBesideLibrary = false
             stackSelectionOrder = []
             stackToTrash = nil
             stackToRename = nil
@@ -1016,6 +1040,7 @@ struct LibraryView: View {
         }
         selectOnly(nil)
         peekID = nil
+        opensBesideLibrary = false
         inboxPreviewVisible = true
         showingTagBrowser = false
         directory = next.directory
@@ -2023,6 +2048,10 @@ struct LibraryView: View {
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard handlesLibraryKeys else { return .ignored }
+            if press.modifiers == .option, press.key == .return, selectedIDs.count == 1, let selected {
+                if press.phase != .repeat { openBeside(selected) }
+                return .handled
+            }
             if press.modifiers == .command {
                 switch press.key {
                 case "a":
@@ -2485,7 +2514,26 @@ struct LibraryView: View {
     }
 
     private func showStack(_ item: Capture) {
+        opensBesideLibrary = false
         openStack = stackDetails.first { $0.id == stacks[item.id] }
+    }
+
+    private func openBeside(_ item: Capture) {
+        selectOnly(item.id)
+        if showStacks, let stack = stacks[item.id], (stackCounts[stack] ?? 0) > 1 {
+            showStack(item)
+            return
+        }
+        openStack = nil
+        opensBesideLibrary = LibraryCardOpening.fitsBeside(contentWidth: libraryContentWidth)
+        if !opensBesideLibrary { reader = item }
+        resultsFocused = true
+    }
+
+    private func closeBeside() {
+        opensBesideLibrary = false
+        if isInbox { inboxPreviewVisible = false }
+        resultsFocused = true
     }
 
     private func openLibraryCapture(_ item: Capture, stackCount: Int) {
@@ -2626,6 +2674,10 @@ struct LibraryView: View {
             }
             return .handled
         }
+        if key == .escape, opensBesideLibrary {
+            closeBeside()
+            return .handled
+        }
         if key == .escape, selectingCaptures || !selectedIDs.isEmpty {
             selectingCaptures = false
             selectOnly(nil)
@@ -2705,9 +2757,13 @@ struct LibraryView: View {
             ? linkTitleVisibility.visible(layoutShowsNames: layoutShowsNames) : layoutShowsNames
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+            if !selectingCaptures && LibraryCardOpening.opensBeside(modifiers: modifiers) {
+                openBeside(item)
+                return
+            }
             pick(item.id, extending: modifiers.contains(.shift), toggling: selectingCaptures || modifiers.contains(.command))
             resultsFocused = true
-            if !selectingCaptures, cardOpening.opens(on: 1, modifiers: modifiers) {
+            if !selectingCaptures, !opensBesideLibrary, cardOpening.opens(on: 1, modifiers: modifiers) {
                 openLibraryCapture(item, stackCount: stackCount)
             }
         } label: {
@@ -3125,6 +3181,7 @@ struct LibraryView: View {
     private func itemActions(_ item: Capture) -> some View {
         Button("Open in Reader") { reader = item }
         if visibleCaptures.contains(where: { $0.id == item.id }) {
+            Button("Open Beside") { openBeside(item) }
             Button("Peek") { showPeek(item.id) }
         }
         Button("Edit…") { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) }
