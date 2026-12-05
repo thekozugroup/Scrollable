@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust and verify its core macOS workflo
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current run uses one Mac and excludes the four physical iCloud checks from its denominator. The 52-check count remains for comparison with earlier previews. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 149 | Next verification |
+| Area | Preview 150 | Next verification |
 | --- | --- | --- |
 | One-Mac fixed sample | 39/48 · 81% | Check remaining workflows and screen states on this Mac |
 | Overall fixed sample | 39/52 · 75% | Finish the remaining paired workflows and screen comparisons |
@@ -1690,3 +1690,12 @@ Forty-four targeted Rust tests, strict Clippy, packaged agent and local replica 
 Commit `6f91f26` restores an authored quote from a Build 144 backup and matches its original author ID and attribution in structured CLI and MCP Find and Get. The native Library showed the restored author in its chooser, then displayed the quote and Author chip after selection. The regression check covers missing links, duplicate author names, source registry changes, and keeping a local unlink on retry. The fixed one-Mac sample stays at 39/48 (81%). [Import evidence](docs/resurf-vault-import.md#author-links-and-quote-attribution) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.149)
 
 Fifty-eight targeted Rust tests, strict Clippy, and packaged agent and local replica checks passed. The downloaded 14,655,846-byte archive matched SHA-256 `225cee89b45256f5243b7921f561ee9458c19df16c1c65d0f2ad28759d742877`. Seven universal executables passed verification. The 49,924 KiB canonical app registered all three extensions. CleanOS verified removal of the checkpoint's compiler outputs, scripts, copied backup, fixture vaults, archives, and superseded app.
+
+
+## Preview 150 cleared capture titles
+
+Commits `25baf80` and `d95635b` allow a structured CLI update to clear a title and preserve the note body. On a disposable Build 144 note, empty and whitespace-only titles were cleared and a padded replacement was trimmed. The downloaded Scrollable helper matched 21 projections across CLI Update, Get, Find, List and Search and MCP Get and Find. A fresh local replica received the untitled note. The native app opened the disposable vault and showed one Library capture. Native presentation and MCP Update title clearing remain open. The fixed one-Mac sample stays at 39/48 (81%). [CLI evidence](docs/qa/cli.md#versioned-capture-updates) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.150)
+
+Sixty-nine targeted Rust tests, strict Clippy, and packaged agent and local replica checks passed. The downloaded 14,657,043-byte archive matched SHA-256 `af31b677b608ab27738521d140b295459e88877d2ce1b80fcb152d288d51aa58`. Seven universal executables passed verification. The 49,924 KiB canonical app registered all three extensions. CleanOS verified removal of the checkpoint's builds, synthetic vaults, scripts, archive copies, and superseded app.
+
+Build 144 launched and exposed the sidebar, then quit with a Swift assertion while switching to Library. That prevented the author-based Smart Space export. No reference preferences or vault files were manually changed. The public helper still served the isolated CLI and MCP comparisons.
