@@ -318,3 +318,9 @@ Paired 1,280 × 800-point Starred windows showed the Display panel in light and 
 ### Display controls in Preview 203
 
 Size and Gap use filled tracks with their values at the trailing edge. Show names and Show file type have left-aligned labels and right-aligned switches. Foreground checks in light and dark adjusted Size from 100% to 101% and Gap from 32 to 34 points through Accessibility, then reversed each change. Clicking at the midpoint produced 140% and 24 points. Both switches changed and restored state, and choosing List hid Size. The candidate crops retain differences in layout tile artwork, switch widths, and keyboard focus indication.
+
+### Display layout tiles in Preview 204
+
+At the same window size and settings, the four preview windows now have the reference's tinted inner surfaces, subtle borders and shadows. The revised Grid and Masonry cards better match the measured offsets and spacing. The header action and selected label use the smaller type measured in Build 144. In both appearances, the native check activated Grid, Justified, List and Masonry, read each selected state through Accessibility, then applied Grid everywhere from Starred and confirmed it in Library. Fine differences remain in tile contents, text weight and control geometry.
+
+The Build 144 Accessibility controls expose Size from 60% through 220% and Gap from 8 through 48 points for Grid, Masonry and Justified. At 32 points, the reference track fills 60%. Preview 204 still uses a 4–44-point range. Neither app exposes those sliders in List.

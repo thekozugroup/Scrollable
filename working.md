@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 203 | Next verification |
+| Area | Preview 204 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2104,3 +2104,9 @@ Source commit `ddba1c1` is the release tag target. The independently downloaded 
 The Display panel now shows Size and Gap in filled tracks and puts the Show names and Show file type switches at the trailing edge. Foreground light and dark checks exercised pointer adjustment, Accessibility increment and decrement, both switches, and the change to List. Tile artwork and focus rendering still differ from Build 144. The fixed acceptance sample remains 39/47 (83%). [Display QA](docs/qa/visual-comparison.md#display-controls-in-preview-203)
 
 Source commit `bf18fb3` is the release tag target. The independently downloaded 16,129,241-byte archive matched SHA-256 `4f0ceca741b881889daf2c22b5fb9172261000a18cef629843646f2d9f95be5a`. Strict signatures, seven universal executables, packaged agent tests and local replica tests passed. The canonical app occupies 57,428 KiB and registers all three extensions. CleanOS verified removal of the temporary app, builds, caches, scripts, synthetic vaults, archives and superseded bundle. Available disk space increased by 885,724 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.203)
+
+## Preview 204 Display layout tile artwork
+
+The four layout tiles now use inner window surfaces, borders, spacing and card tones measured in Build 144. Both appearances passed all four selections and Accessibility selected-state checks. Use everywhere applied Grid across Starred and Library. A separate reference check found a Gap range of 8–48 points for Grid, Masonry and Justified. Preview 204 uses 4–44 points. Fixed acceptance remains 39/47 (83%). [Display QA](docs/qa/visual-comparison.md#display-layout-tiles-in-preview-204)
+
+Source commit `0864af7` is the release tag target. The independently downloaded 16,142,929-byte archive matched SHA-256 `1a73485a988777ea55083d33b3f24eb3f184c25b811a5ed863592ee5a95bc50e`. Strict signatures, seven universal executables, packaged agent tests and local replica tests passed. The canonical app occupies 57,492 KiB and registers all three extensions. CleanOS verified removal of temporary apps, builds, caches, scripts, vaults, archives and the superseded bundle. Available disk space increased by 917,372 KiB between cleanup checks. Private QA retains the paired crops and reference control observations. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.204)
