@@ -145,6 +145,79 @@ fn native_transfer_restores_tagged_smart_spaces_with_default_order() -> Result<(
 
 
 #[test]
+fn native_transfer_restores_a_smart_space_author_and_tag() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let source = scratch.path().join("resurf");
+    let shared = source.join("System/shared");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir(source.join("Library"))?;
+    let write = |path, value| fs::write(path, serde_json::to_vec(&value).unwrap());
+    write(
+        shared.join("vault.json"),
+        json!({"schemaVersion":1,"vaultId":"vault_Authored","app":{"minimumSupportedVersion":"2.0.0"}}),
+    )?;
+    write(
+        shared.join("authors.json"),
+        json!([
+            {"id":"author_Avery","name":"Avery Clay"},
+            {"id":"author_Morgan","name":"Morgan Reed"}
+        ]),
+    )?;
+    let mut rule = json!({
+        "authorIDs":["author_Avery"],"tags":["Typography"],"sort":"created","randomSeed":0
+    });
+    let supported = rule.to_string();
+    rule["authorIDs"] = json!(["author_Missing"]);
+    let missing = rule.to_string();
+    rule["authorIDs"] = json!(["author_Avery", "author_Morgan"]);
+    write(
+        shared.join("spaces.json"),
+        json!([
+            {"id":"space_Authored","name":"Avery’s typography","smartQuery":supported},
+            {"id":"space_Missing","name":"Missing author","smartQuery":missing},
+            {"id":"space_Multiple","name":"Multiple authors","smartQuery":rule.to_string()}
+        ]),
+    )?;
+    let store = Store::open(&scratch.path().join("destination"))?;
+    let args = json!({"path":source});
+    assert_eq!(
+        store.call("resurf_preview", &args)?["spaces"],
+        json!({"valid":1,"skipped":0,"invalid":2})
+    );
+    assert_eq!(
+        store.call("resurf_import", &args)?["spaces"],
+        json!({"imported":1,"skipped":0,"invalid":2})
+    );
+    let views = store.call("smart_views", &json!({}))?;
+    assert_eq!(views.as_array().unwrap().len(), 1);
+    let filters = &views[0]["filters"];
+    assert_eq!(
+        *filters,
+        json!({"author":"Avery Clay","tags":["Typography"]})
+    );
+
+    for (title, author, tags) in [
+        ("Both", "Avery Clay", json!(["Typography"])),
+        ("Author only", "Avery Clay", json!([])),
+        ("Tag only", "Morgan Reed", json!(["Typography"])),
+    ] {
+        store.call(
+            "save",
+            &json!({"title":title,"kind":"note","authors":[{"name":author}],"tags":tags}),
+        )?;
+    }
+    let results = store.call("list", filters)?;
+    assert_eq!(results.as_array().unwrap().len(), 1);
+    assert_eq!(results[0]["title"], "Both");
+    assert_eq!(
+        store.call("resurf_import", &args)?["spaces"],
+        json!({"imported":0,"skipped":1,"invalid":2})
+    );
+    assert_eq!(store.call("smart_views", &json!({}))?, views);
+    Ok(())
+}
+
+#[test]
 fn native_transfer_restores_like_this_anchor_and_validates_its_rule() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let source = scratch.path().join("resurf");

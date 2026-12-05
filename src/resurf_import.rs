@@ -120,7 +120,7 @@ impl Store {
         let (mut valid, mut imported, mut skipped, mut invalid) = (0, 0, 0, 0);
         let mut problems = Vec::new();
         let (new_spaces, skipped_spaces, invalid_spaces) =
-            self.transfer_resurf_spaces(vault_id, &spaces, preview, &mut problems)?;
+            self.transfer_resurf_spaces(vault_id, &spaces, &authors, preview, &mut problems)?;
         for (id, paths) in candidates {
             let result = (|| -> Result<Option<bool>> {
                 let (rank, path) = match paths.as_slice() {
@@ -189,6 +189,7 @@ impl Store {
         &self,
         vault: &str,
         spaces: &BTreeMap<String, ImportedSpace>,
+        authors: &BTreeMap<String, String>,
         preview: bool,
         problems: &mut Vec<String>,
     ) -> Result<(usize, usize, usize)> {
@@ -225,7 +226,7 @@ impl Store {
                         &tx, &id, &space.name, space.color.as_deref(), space.icon.as_deref(), true, !preview,
                     ).map(|_| ())
                 } else {
-                    self.restore_resurf_smart_view(&tx, &id, space, preview)
+                    self.restore_resurf_smart_view(&tx, &id, space, authors, preview)
                 };
                 match restored {
                     Ok(()) => new += 1,
@@ -247,9 +248,10 @@ impl Store {
         tx: &Transaction<'_>,
         id: &str,
         space: &ImportedSpace,
+        authors: &BTreeMap<String, String>,
         preview: bool,
     ) -> Result<()> {
-        let filters = self.saved_filters(&resurf_smart_filters(&space.smart_query)?)?;
+        let filters = self.saved_filters(&resurf_smart_filters(&space.smart_query, authors)?)?;
         let color = space.color.as_deref().map(color_search::normalized).transpose()?;
         if !preview {
             tx.execute_batch("SAVEPOINT import_smart_view")?;
@@ -1347,15 +1349,15 @@ fn load_authors(shared: &Path) -> Result<BTreeMap<String, String>> {
     Ok(authors)
 }
 
-fn resurf_smart_filters(value: &Value) -> Result<Value> {
+fn resurf_smart_filters(value: &Value, authors: &BTreeMap<String, String>) -> Result<Value> {
     let query: Value = serde_json::from_str(
         value.as_str().context("Smart Space rule must be encoded as text")?,
     )?;
     let rule = query.as_object().context("Smart Space rule must be an object")?;
     for (key, value) in rule {
         match key.as_str() {
-            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags" => {}
-            "authorIDs" | "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" => {
+            "terms" | "text" | "dateRange" | "sort" | "randomSeed" | "similarTo" | "tags" | "authorIDs" => {}
+            "contentTypes" | "facets" | "has" | "sources" | "spaceIDs" | "status" => {
                 ensure!(value.as_array().is_some_and(Vec::is_empty), "unsupported Smart Space filter {key}");
             }
             _ => bail!("unsupported Smart Space field {key}"),
@@ -1371,6 +1373,12 @@ fn resurf_smart_filters(value: &Value) -> Result<Value> {
     let tags = strings(&query["tags"], "Smart Space tags")?;
     if !tags.is_empty() {
         filters["tags"] = json!(tags);
+    }
+    let author_ids = strings(&query["authorIDs"], "Smart Space author IDs")?;
+    ensure!(author_ids.len() <= 1, "multiple Smart Space authors are unsupported");
+    if let Some(id) = author_ids.first() {
+        let name = authors.get(id).with_context(|| format!("unknown Smart Space author {id}"))?;
+        filters["author"] = json!(name);
     }
     if !query["similarTo"].is_null() {
         filters["like_this"] = json!(identity(&query["similarTo"], "cap_")?);

@@ -20,6 +20,12 @@ Build 144 created a Smart Space from two selected synthetic tags. The native bac
 
 The same backup improved from five valid Spaces and one invalid rule to six valid Spaces. The saved view retained both names, an unchanged retry skipped all six Spaces, and the hash of the original Space registry stayed identical. The Rust regression also checks a backup rule with a malformed second tag and verifies that the imported filter admits an active note with both tags and excludes an active note with just one.
 
+## Author rule import in Preview 167
+
+Build 144 reopened a saved Smart Space with a synthetic author and a tag. Its backup stores one `authorIDs` entry and the selected tag. The exported author registry resolves the ID to the display name. Scrollable imports the name and tag into the existing conjunctive filters. Unknown author IDs and rules with multiple authors appear as invalid in preview.
+
+Using the complete backup, Preview 166 previewed six valid Space definitions and one invalid. The new importer restores all seven and skips all seven on retry. The imported view initially returns zero, matching the opened Build 144 view. Adding three synthetic notes to the destination verifies that a matching author alone and a matching tag alone are both insufficient. The source author and Space registries retain their hashes.
+
 ### Like This history in Preview 157
 
 A foreground fixture hosted the production Library view in a disposable vault with two images and one note. Library started with a Composition anchor and one matching image. Opening a saved note Smart Space showed one note. Clicking Inbox showed all three captures without either filter. Two Back actions restored the Smart Space, then the Library anchor, Composition mode, and result. Two Forward actions restored the Smart Space, then the unfiltered Inbox. This followed actual native sidebar and toolbar controls. The Build 144 Library still needs a stable reference session for the paired interaction.
