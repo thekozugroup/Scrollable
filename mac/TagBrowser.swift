@@ -71,11 +71,12 @@ struct TagBrowser: View {
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: "number")
+                                            .font(.system(size: 16))
                                             .foregroundStyle(.secondary)
                                             .accessibilityHidden(true)
                                         Text(tag).lineLimit(1)
                                     }
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: 13))
                                     .padding(.horizontal, 9)
                                     .frame(height: 28)
                                     .background(

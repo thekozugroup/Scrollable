@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 198 | Next verification |
+| Area | Preview 199 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2068,3 +2068,8 @@ Screen comparisons continue outside the fixed sample. The paired Tags picker has
 Create, Organize, and Update return a structured capture receipt with its transaction revision. Existing text response payloads retain their fields, including the absence of a success error flag. The 74 focused Rust checks and strict Clippy passed. Build 144's public CLI confirmed the Create and Update receipt fields, and the live MCP probe verified Trash text and structured receipt equality. The direct successful reference MCP probe for the other writes remains open. The fixed sample stays at 39/47 (83%). [Write receipt evidence](docs/qa/mcp-write-contract.md#capture-write-receipts-in-preview-198)
 
 Source commit `09daa01` is the release tag target. The independently downloaded 16,095,461-byte archive matched SHA-256 `1303052f6d430608522f27f418b2f7c4d1ab35356139cecdaed80f31ebfc7dd7`. Strict signing, seven universal executables, the packaged versioned write chain, packaged agent tests and local replica tests passed. The canonical app occupies 57,316 KiB. CleanOS verified removal of the copied reference vault, synthetic candidate vaults, scripts, builds, caches and archives. Available disk space increased by 1,460,616 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.198)
+
+
+## Preview 199 Tags picker appearance
+
+The light panel and first chip match three sampled Build 144 colors. Native checks verified focus, tag labels and dismissal in both appearances. Paired dark and full-pixel comparisons remain open. A separate ordered Submit replay matched the tested initial and replay projections in empty vaults and isolated a sequence offset when direct captures already existed. The fixed sample stays at 39/47 (83%). [Tags QA](docs/qa/visual-comparison.md#sidebar-tags-appearance-in-preview-199) · [Submit QA](docs/qa/reference-submit.md#ordered-text-and-link-receipts)

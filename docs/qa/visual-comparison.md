@@ -302,3 +302,7 @@ Build 144 and the signed Preview 194 candidate were captured in light appearance
 ### Empty regular Space geometry in Preview 196
 
 Preview 196 uses an independently drawn native tray symbol and aligns the empty state vertically. In matching 1,280 × 800-point light windows, the heading was 0.5 points to the right and 2 points above Build 144. The packaged candidate exposed the title and Command-V hint through Accessibility. The surrounding Space sidebar and inspector retain their separate comparison status.
+
+### Sidebar Tags appearance in Preview 199
+
+The signed candidate used the same four leading synthetic tags and 1,280 × 800-point light window as the retained Build 144 capture. Two sampled panel points matched neutral RGB 254, and the sampled first chip matched neutral RGB 236. Preview 193 measured 236 for the panel and 219 for that chip. Tag labels now use regular weight with a 16-point hashtag. The panel shadow and divider still differ in the retained crops. Foreground Accessibility checks passed search focus, four tag labels, and Escape in light and dark. No paired Build 144 dark image was captured.

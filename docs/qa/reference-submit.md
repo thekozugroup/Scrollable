@@ -101,3 +101,9 @@ The seven paired cases compare Build 144's CLI with Scrollable's MCP on disposab
 Versioned text submissions use the shared Markdown title derivation. An omitted, null, or blank metadata title requests derivation. A nonblank title keeps its text after trimming. A note with no derivable title remains untitled. The original Markdown is stored unchanged.
 
 The paired CLI replay matched all nine ordered cases for headings, links, fences, image-only lines, grapheme truncation, CRLF, explicit and blank titles, and rejection of a whitespace-only body. The eight saved bodies matched their original bytes. Retrying the request returned the same item outcomes and capture IDs in each vault. A separate request containing two different items with identical note bodies saved two distinct captures in both helpers. The candidate MCP regression checks the shared CLI receipt, exact body readback, permission enforcement, and same-ID conflicts.
+
+## Ordered text and link receipts
+
+Compared Build 144 CLI and Preview 198 versioned MCP with one synthetic Markdown note and one loopback link. Against initially empty vaults, both initial and replay receipts matched on batch ID, input closure, pause and cancellation state, counts, revision, and ordered item IDs, states, attempts, sequences, warnings and failure fields. Each implementation reused its own capture IDs and advanced the receipt revision from 6 to 7 on replay.
+
+With one existing synthetic note, Build 144 assigned sequence numbers 2 and 3. Scrollable assigned 1 and 2. The same offset appeared when the baseline note was imported and when both helpers captured it directly. After a new direct note between batches, Build 144 assigned sequence 5 to the next submitted item. The ordered receipts remain stable within each vault. The Build 144 MCP Submit success path remains open.
