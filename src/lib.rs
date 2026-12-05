@@ -74,7 +74,9 @@ pub fn is_derived_attachment(kind: &str) -> bool {
                 | VIDEO_PREVIEW_METADATA_KIND
         )
 }
+mod attachment_text;
 mod authors;
+pub use attachment_text::bundled_preview_helper;
 mod backup;
 mod color_search;
 pub use color_search::apply_query_colors;
@@ -493,13 +495,15 @@ impl Store {
                 serde_json::to_value(self.set_capture_date(args)?).map_err(Into::into)
             }
             "save_voice" => {
-                let capture = self.write("save", args)?;
+                let capture = self.write("save", args, false)?;
                 let version = capture.version;
                 let mut value = serde_json::to_value(capture)?;
                 value["version"] = version.into();
                 Ok(value)
             }
-            "save" | "update" => serde_json::to_value(self.write(op, args)?).map_err(Into::into),
+            "save" | "update" => {
+                serde_json::to_value(self.write(op, args, false)?).map_err(Into::into)
+            }
             "bulk_organize" => self.organize(args),
             "list_stacks"
             | "list_stack_details"
@@ -1291,7 +1295,12 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    fn write(&self, op: &str, args: &Map<String, Value>) -> Result<Capture> {
+    pub fn save_local_file(&self, fields: &Map<String, Value>, enrich: bool) -> Result<Value> {
+        required(fields, "file")?;
+        Ok(serde_json::to_value(self.write("save", fields, enrich)?)?)
+    }
+
+    fn write(&self, op: &str, args: &Map<String, Value>, enrich: bool) -> Result<Capture> {
         let mut inline_image = args
             .contains_key(note_inline_image::KIND)
             .then(|| {
@@ -1346,8 +1355,19 @@ impl Store {
             attachment = Some(self.copy_attachment(Path::new(source))?);
         }
 
+        let mut fields = std::borrow::Cow::Borrowed(args);
+        if let Some(file) = attachment
+            .as_ref()
+            .filter(|_| enrich && !args.contains_key("body"))
+        {
+            let kind = args.get("kind").and_then(Value::as_str).unwrap_or("file");
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            if let Some(body) = attachment_text::read(file.path(), kind, deadline) {
+                fields.to_mut().insert("body".into(), body.into());
+            }
+        }
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let mut capture = self.write_capture(&tx, op, args, attachment.as_ref(), None)?;
+        let mut capture = self.write_capture(&tx, op, &fields, attachment.as_ref(), None)?;
         if let Some(file) = inline_image.as_ref() {
             ensure!(note_inline_image::accepts_image(&capture.kind, &capture.body),
                 "inline note image requires a note or Markdown capture with a standalone image marker");

@@ -7,8 +7,29 @@ enum PreviewError: Error { case invalidArguments, oversized, invalidImage, encod
 
 @main
 struct PreviewMain {
-    static func main() {
+    static func main() async {
         do {
+            if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "--extract-text" {
+                let kind = CommandLine.arguments[2]
+                guard ["pdf", "image", "file"].contains(kind),
+                      let timeout = Int(CommandLine.arguments[4]), (1...10_000).contains(timeout) else {
+                    throw PreviewError.invalidArguments
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(timeout)) { _exit(1) }
+                let file = URL(fileURLWithPath: CommandLine.arguments[3])
+                let attributes = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard attributes.isRegularFile == true, let size = attributes.fileSize,
+                      size <= 256 * 1024 * 1024 else { throw PreviewError.oversized }
+                let fields = try await ContentExtraction.fields(for: file, forcedKind: kind == "file" ? nil : kind)
+                if let text = fields["body"] as? String {
+                    let bytes = text.utf8
+                    var end = bytes.index(bytes.startIndex, offsetBy: ContentExtraction.byteLimit, limitedBy: bytes.endIndex)
+                        ?? bytes.endIndex
+                    while end < bytes.endIndex && bytes[end] & 0xC0 == 0x80 { bytes.formIndex(before: &end) }
+                    try FileHandle.standardOutput.write(contentsOf: Data(bytes[..<end]))
+                }
+                return
+            }
             guard (2...3).contains(CommandLine.arguments.count), let size = Int(CommandLine.arguments[1]), (128...4096).contains(size), CommandLine.arguments.count == 2 || CommandLine.arguments[2] == "--png" else { throw PreviewError.invalidArguments }
             let input = FileHandle.standardInput
             var data = Data()
@@ -63,7 +84,7 @@ struct PreviewMain {
             guard CGImageDestinationFinalize(destination), result.length <= 8 * 1024 * 1024 else { throw PreviewError.encoding }
             try FileHandle.standardOutput.write(contentsOf: result as Data)
         } catch {
-            FileHandle.standardError.write(Data("Image preview failed: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("Media helper failed: \(error)\n".utf8))
             exit(1)
         }
     }

@@ -13,14 +13,14 @@ enum ContentExtraction {
         "xml", "yaml", "yml", "zsh"
     ]
 
-    static func fields(for file: URL) async throws -> [String: Any] {
+    static func fields(for file: URL, forcedKind: String? = nil) async throws -> [String: Any] {
         guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
         let access = file.startAccessingSecurityScopedResource()
         defer { if access { file.stopAccessingSecurityScopedResource() } }
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .contentTypeKey])
         guard values.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
 
-        let kind = attachmentKind(for: file, type: values.contentType)
+        let kind = forcedKind ?? attachmentKind(for: file, type: values.contentType)
         var title = file.deletingPathExtension().lastPathComponent
         let body: String
 
@@ -111,6 +111,7 @@ enum ContentExtraction {
         }
     }
 
+    #if !SCROLLABLE_PREVIEW_HELPER
     static func webImage(from url: URL) async throws -> Data {
         let (data, _) = try await download(from: url, allowRedirects: true,
                                            accept: "image/*", limit: InlineNoteImage.maxBytes) {
@@ -119,6 +120,7 @@ enum ContentExtraction {
         guard let png = InlineNoteImage.png(data) else { throw URLError(.cannotDecodeContentData) }
         return png
     }
+    #endif
 
     private static func download(from url: URL, allowRedirects: Bool, accept: String, limit: Int,
                                  accepts: (String) -> Bool) async throws -> (Data, HTTPURLResponse) {

@@ -319,7 +319,7 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
 fn compatibility_usage(command: &str) -> &str {
     match command {
         "link.read" => "read LINK [--md | --format pretty|md|json]",
-        "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces]",
+        "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces] [--no-enrich]",
         "capture.note" => "capture create [--title TITLE] (--body TEXT | --stdin) [--description TEXT] [--source-url URL] [--source-app NAME] [--tag TAG]... [--space NAME]...",
         "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths | --md | --format md|json]",
         "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths | --md | --format md|json] [--compact]",
@@ -523,7 +523,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 println!("{}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
-            "--no-enrich" if command == "capture.create" => continue,
+            "--no-enrich" if command == "capture.create" => "no_enrich",
             "--stdin" if creates_note => "stdin",
             "--body" if creates_note => "markdown",
             "--description" if creates_note || command == "capture.update" => "description",
@@ -614,7 +614,8 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             }
         };
         let value = match key {
-            "create_spaces" | "compact" | "paths" | "require_all" | "words_only" | "stdin" => {
+            "create_spaces" | "compact" | "paths" | "require_all" | "words_only" | "stdin"
+            | "no_enrich" => {
                 json!(true)
             }
             "non_interactive" | "allow_ui" => json!(true),
@@ -1086,7 +1087,8 @@ fn execute_compat(
             options.insert("kind".into(), json!(attachment_kind(path)));
             let create_spaces = options.remove("create_spaces").is_some();
             resolve_spaces(&store, options.get_mut("spaces"), create_spaces)?;
-            let capture = store.call("save", &Value::Object(options))?;
+            let enrich = options.remove("no_enrich").is_none();
+            let capture = store.save_local_file(&options, enrich)?;
             json!({"capture": capture_output(capture, false), "outcome": "created"})
         }
         "capture.find" => {

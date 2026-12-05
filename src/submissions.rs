@@ -3,6 +3,7 @@ use anyhow::{ensure, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+use std::time::{Duration, Instant};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl Store {
@@ -246,6 +247,8 @@ impl Store {
         let mut revision = 2;
         let mut total_bytes = 0;
         let mut retained = Vec::new();
+        // Limit extraction under the write lock to less than SQLite's busy timeout.
+        let extraction_deadline = Instant::now() + Duration::from_secs(3);
         for item in request.items {
             sequence += 1;
             let mut result =
@@ -351,7 +354,7 @@ impl Store {
                 Ok(fields)
             });
             let state = match fields {
-                Ok(fields) => {
+                Ok(mut fields) => {
                     let existing: Option<String> = if let Some(hash) = &digest {
                         tx.query_row(
                             "SELECT c.id FROM cli_submission_assets a JOIN captures c ON c.id = a.capture_id
@@ -404,6 +407,13 @@ impl Store {
                         }
                     } else {
                         revision += 2;
+                        if let Some((kind, file, _)) = files.first() {
+                            if let Some(body) =
+                                super::attachment_text::read(file.path(), kind, extraction_deadline)
+                            {
+                                fields["body"] = json!(body);
+                            }
+                        }
                         let saved = self.write_capture(
                             &tx,
                             "save",

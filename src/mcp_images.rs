@@ -1,11 +1,12 @@
 use super::{base64, open_attachment, structured};
 use anyhow::{ensure, Context, Result};
+pub(super) use scrollable::bundled_preview_helper as helper;
 use scrollable::Store;
 use serde_json::{json, Value};
 use std::{
     fs::File,
     io::Read,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
 };
 
@@ -50,19 +51,6 @@ fn is_image(path: &Path) -> bool {
                     | "avif"
             )
         })
-}
-
-pub(super) fn helper() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?;
-    let directory = executable.parent()?;
-    if directory.file_name()? != "Helpers"
-        || directory.parent()?.file_name()? != "Contents"
-        || directory.parent()?.parent()?.extension()? != "app"
-    {
-        return None;
-    }
-    let helper = directory.join("scrollable-preview");
-    helper.is_file().then_some(helper)
 }
 
 pub(super) fn signature(bytes: &[u8]) -> Option<&'static str> {

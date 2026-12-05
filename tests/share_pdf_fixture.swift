@@ -10,13 +10,8 @@ enum SharePDFFixture {
         let vault = root.appendingPathComponent("vault")
         let other = root.appendingPathComponent("other")
         let file = root.appendingPathComponent("Synthetic.pdf")
-        let pdf = PDFDocument()
-        pdf.insert(PDFPage(image: NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
-            NSColor.black.setFill()
-            rect.fill()
-            return true
-        })!, at: 0)
-        precondition(pdf.write(to: file))
+        let query = "quartzriverplume"
+        try writePDF("Synthetic PDF text \(query)", to: file)
 
         let item = NSExtensionItem()
         item.attachments = [NSItemProvider(object: file as NSURL)]
@@ -48,6 +43,9 @@ enum SharePDFFixture {
         precondition(result.id == items[0].id)
         precondition(result.vault.resolvingSymlinksInPath().path == vault.resolvingSymlinksInPath().path)
         precondition(items[0].title == "Synthetic.pdf" && items[0].kind == "pdf")
+        precondition(items[0].body.contains(query))
+        let sharedMatches = try await libraryWords(query, vault: vault)
+        precondition(sharedMatches.map(\.id) == [result.id])
         let managed = try Data(contentsOf: URL(fileURLWithPath: items[0].file!))
         let original = try Data(contentsOf: file)
         precondition(managed == original && SharedAttachment.pending(in: inbox).isEmpty)
@@ -81,7 +79,56 @@ enum SharePDFFixture {
         let manual = try await ShareDraft.loadAttachment([item], in: inbox)!
         precondition(!manual.directPDF)
         try manual.discard()
-        print("PDF Share dispatch, durable vault routing, concurrent delivery, and store receipt replay passed")
+
+        _ = try cliData(["file", file.path], vault: other)
+        let bareFile = root.appendingPathComponent("Bare.pdf")
+        try writePDF("Bare PDF text \(query)", to: bareFile)
+        _ = try cliData(["file", bareFile.path, "--no-enrich"], vault: other)
+        let cliCaptures = try await list(other)
+        precondition(cliCaptures.count == 2)
+        let enriched = cliCaptures.first { $0.title == "Synthetic.pdf" }!
+        let bare = cliCaptures.first { $0.title == "Bare.pdf" }!
+        precondition(enriched.kind == "pdf" && enriched.body.contains(query))
+        precondition(bare.kind == "pdf" && bare.body.isEmpty)
+        let bareManaged = try Data(contentsOf: URL(fileURLWithPath: bare.file!))
+        let bareOriginal = try Data(contentsOf: bareFile)
+        precondition(bareManaged == bareOriginal)
+        let cliLibraryMatches = try await libraryWords(query, vault: other)
+        precondition(cliLibraryMatches.map(\.id) == [enriched.id])
+        let search = try cliData(["capture", "search", query, "--words-only"], vault: other)
+        let hits = search["results"] as! [[String: Any]]
+        precondition(hits.count == 1 && hits[0]["matchedField"] as? String == "Content")
+        precondition((hits[0]["capture"] as? [String: Any])?["id"] as? String == enriched.id)
+        print("PDF Share dispatch, durable vault routing, concurrent delivery, store receipt replay, and PDF text ingestion passed")
+    }
+
+    @MainActor private static func writePDF(_ text: String, to file: URL) throws {
+        let canvas = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+        let label = NSTextField(labelWithString: text)
+        label.frame = canvas.bounds
+        canvas.addSubview(label)
+        try canvas.dataWithPDF(inside: canvas.bounds).write(to: file)
+        precondition(PDFDocument(url: file)?.page(at: 0)?.string?.contains(text) == true)
+    }
+
+    private static func libraryWords(_ query: String, vault: URL) async throws -> [Capture] {
+        struct Page: Decodable { let items: [Capture] }
+        let data = try await VaultRPC.call("library_page", ["query": query, "kind": "pdf"], vault: vault)
+        return try JSONDecoder().decode(Page.self, from: data).items
+    }
+
+    private static func cliData(_ args: [String], vault: URL) throws -> [String: Any] {
+        let process = Process()
+        process.executableURL = VaultRPC.helper
+        process.arguments = args + ["--vault", vault.path, "--json"]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let bytes = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0, String(decoding: bytes, as: UTF8.self))
+        let response = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        return response["data"] as! [String: Any]
     }
 
     private static func list(_ vault: URL) async throws -> [Capture] {
