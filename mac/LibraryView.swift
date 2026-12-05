@@ -1007,7 +1007,7 @@ struct LibraryView: View {
         showingTagBrowser = false
         if smartSpaceID != nil {
             model.tag = tag
-        } else if directory == .spaces {
+        } else if directory == .spaces || (tag != nil && model.scope == "trash") {
             navigate("all", tag: tag)
         } else {
             navigate(model.scope, space: model.space, tag: tag)
