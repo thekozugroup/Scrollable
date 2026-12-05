@@ -68,3 +68,11 @@ The foreground comparison opened and confirmed the selected sidebar entry in all
 | Sync | This Mac and iCloud mode tiles and status row |
 | Backup | Manual action, last backup and automatic switch in one grouped card |
 | Data | Transfer action rows and reset actions |
+
+The Shortcuts follow-up opened the editor from Library's Command–1 control. Build 144 displayed **Press shortcut**, validation feedback, and a reset action. Escape dismissed the editor without a new chord.
+
+## Link reader controls in Preview 213
+
+Settings → Appearance → Link previews includes **Always show reader controls**. With it off, Scrollable hides its typography and original-page actions during downward scrolling. It reveals them on upward scrolling, at the article's beginning or end, or when the pointer approaches an edge of the article viewport. With the toggle on, both actions stay visible.
+
+The native check exercised the same long synthetic article with the toggle off and on. It verified hiding on downward scroll, reveal on upward scroll and at the end, pointer approach and departure, and persistent visibility after toggling on in Settings. The reference Appearance pane exposes the same setting. The exact reference action set and a paired live article interaction remain open.

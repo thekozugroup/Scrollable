@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LinkArticleReader: View {
+    static let controlsPreference = "reader.link.alwaysShowControls"
+
     let item: Capture
     let source: URL
     let vault: URL
@@ -14,12 +16,19 @@ struct LinkArticleReader: View {
     @State private var isLoading = true
     @State private var request = 0
     @State private var failure: String?
+    @State private var controlsFollowScroll = true
+    @State private var pointerNearEdge = false
+    @AppStorage(Self.controlsPreference) private var alwaysShowControls = false
     @AppStorage("reader.link.serif") private var serif = false
     @AppStorage("reader.link.size") private var pointSize = 16
 
     private var savedBody: String? {
         let text = item.body.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : item.body
+    }
+
+    private var showControls: Bool {
+        !showingReader || alwaysShowControls || controlsFollowScroll || pointerNearEdge
     }
 
     var body: some View {
@@ -43,11 +52,16 @@ struct LinkArticleReader: View {
                     }
                 }
             }
+            .opacity(showControls ? 1 : 0)
+            .allowsHitTesting(showControls)
+            .accessibilityHidden(!showControls)
 
             if showingReader, let text = storedText ?? savedBody {
                 AnnotatedReader(itemID: item.id, vault: vault) { annotations, jump, selectionChanged in
                     CaptureArticleView(text: text, annotations: annotations, jump: jump,
-                                       selectionChanged: selectionChanged, serif: serif, pointSize: pointSize)
+                                       selectionChanged: selectionChanged, serif: serif, pointSize: pointSize,
+                                       scrollChanged: { controlsFollowScroll = $0 },
+                                       edgeHoverChanged: { pointerNearEdge = $0 })
                 }
                 HStack {
                     Picker("Typeface", selection: $serif) {
@@ -59,9 +73,16 @@ struct LinkArticleReader: View {
                     Button("Larger text", systemImage: "plus") { pointSize += 1 }.disabled(pointSize >= 32)
                 }
                 .labelStyle(.iconOnly)
+                .opacity(showControls ? 1 : 0)
+                .allowsHitTesting(showControls)
+                .accessibilityHidden(!showControls)
             } else {
                 ReaderLiveWeb(source: source)
             }
+        }
+        .onChange(of: showingReader) { _, _ in
+            controlsFollowScroll = true
+            pointerNearEdge = false
         }
         .task(id: request) {
             do {

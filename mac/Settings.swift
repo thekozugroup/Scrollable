@@ -15,6 +15,7 @@ struct ScrollableSettings: View {
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
     @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = LinkCoverSource.downloadsExternalImagesByDefault
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
+    @AppStorage(LinkArticleReader.controlsPreference) private var alwaysShowReaderControls = false
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
     @AppStorage("libraryCompactList") private var compactList = false
@@ -219,6 +220,7 @@ struct ScrollableSettings: View {
                                 (LinkTitleVisibility.always, "Always", "eye"),
                                 (LinkTitleVisibility.hidden, "Hidden", "eye.slash")
                             ], selection: $linkTitleVisibility)
+                            Toggle("Always show reader controls", isOn: $alwaysShowReaderControls)
                             Toggle("Download covers from other websites", isOn: $downloadExternalLinkCovers)
                             Text("Saving a link can send an image request to a different website.")
                                 .font(.caption).foregroundStyle(.secondary)

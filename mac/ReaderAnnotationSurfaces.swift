@@ -281,6 +281,8 @@ struct CaptureArticleView: NSViewRepresentable {
 
     var serif = false
     var pointSize = 16
+    var scrollChanged: ((Bool) -> Void)? = nil
+    var edgeHoverChanged: ((Bool) -> Void)? = nil
 
     private var readerFont: NSFont {
         let font = NSFont.systemFont(ofSize: CGFloat(pointSize))
@@ -300,6 +302,20 @@ struct CaptureArticleView: NSViewRepresentable {
         view.setAccessibilityLabel("Saved article")
         view.delegate = context.coordinator
         scroll.drawsBackground = false
+        if scrollChanged != nil {
+            scroll.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled(_:)),
+                                                   name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        }
+        if edgeHoverChanged != nil {
+            context.coordinator.scroll = scroll
+            context.coordinator.mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseExited]) {
+                [weak coordinator = context.coordinator] event in
+                coordinator?.trackPointer(event)
+                return event
+            }
+            DispatchQueue.main.async { [weak scroll] in scroll?.window?.acceptsMouseMovedEvents = true }
+        }
         return scroll
     }
 
@@ -307,6 +323,8 @@ struct CaptureArticleView: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
         let coordinator = context.coordinator
         coordinator.selectionChanged = selectionChanged
+        coordinator.scrollChanged = scrollChanged
+        coordinator.edgeHoverChanged = edgeHoverChanged
         if view.string != text || coordinator.annotations != annotations
             || coordinator.serif != serif || coordinator.pointSize != pointSize {
             let sameText = view.string == text
@@ -335,12 +353,47 @@ struct CaptureArticleView: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        if let monitor = coordinator.mouseMonitor { NSEvent.removeMonitor(monitor) }
+        NotificationCenter.default.removeObserver(coordinator, name: NSView.boundsDidChangeNotification,
+                                                  object: scroll.contentView)
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         var serif: Bool?
         var pointSize: Int?
         var annotations: [ReaderAnnotation]?
         var lastJump: UUID?
         var selectionChanged: ((ReaderAnchor?) -> Void)?
+        var scrollChanged: ((Bool) -> Void)?
+        var edgeHoverChanged: ((Bool) -> Void)?
+        var mouseMonitor: Any?
+        weak var scroll: NSScrollView?
+        private var lastOffset = CGFloat.zero
+
+        func trackPointer(_ event: NSEvent) {
+            guard let scroll, let window = scroll.window, event.window === window,
+                  event.type == .mouseMoved else {
+                edgeHoverChanged?(false)
+                return
+            }
+            let point = scroll.convert(event.locationInWindow, from: nil)
+            let bounds = scroll.bounds
+            edgeHoverChanged?(bounds.contains(point)
+                              && min(point.y - bounds.minY, bounds.maxY - point.y) < 36)
+        }
+
+        @objc func scrolled(_ notification: Notification) {
+            guard let clip = notification.object as? NSClipView,
+                  let document = clip.documentView, document.isFlipped else { return }
+            let offset = clip.bounds.minY
+            let end = max(0, document.frame.height - clip.bounds.height)
+            let delta = offset - lastOffset
+            guard abs(delta) >= 1 || offset <= 1 || offset >= end - 1 else { return }
+            lastOffset = offset
+            let show = offset <= 1 || offset >= end - 1 || delta < 0
+            DispatchQueue.main.async { [weak self] in self?.scrollChanged?(show) }
+        }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
