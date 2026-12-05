@@ -8,6 +8,98 @@ fn write_json(path: &Path, json: &Value) -> Result<()> {
     fs::write(path, serde_json::to_vec_pretty(json)?)?;
     Ok(())
 }
+#[test]
+fn restores_author_links_and_preserves_agent_ids_until_unlinked() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("source");
+    let shared = source.join("System/shared");
+    let capture = source.join("Library/2026/12/cap_Author");
+    fs::create_dir_all(&shared)?;
+    fs::create_dir_all(&capture)?;
+    write_json(
+        &shared.join("vault.json"),
+        &json!({"schemaVersion":1,
+        "vaultId":"vault_Author","app":{"minimumSupportedVersion":"2.0.0"}}),
+    )?;
+    let author_id = "author_fixture_a";
+    let name = "Avery Clay";
+    write_json(
+        &shared.join("authors.json"),
+        &json!([{"id":author_id,"name":name}]),
+    )?;
+    let body = "A matte glaze";
+    fs::write(capture.join("note.md"), body)?;
+    let path = capture.join("capture.json");
+    let mut record = json!({"schemaVersion":1,"id":"cap_Author","type":"quote",
+        "title":body,"createdAt":"2026-12-04T12:00:00Z","state":{},
+        "organization":{"authorIds":["author_missing"]},
+        "content":{"notePath":"note.md","quoteAttribution":name},
+        "files":[{"kind":"note","path":"note.md","sizeBytes":body.len(),
+            "checksum":format!("sha256:{:x}",Sha256::digest(body))}]});
+    write_json(&path, &record)?;
+    let vault = root.path().join("target");
+    let store = Store::open(&vault)?;
+    let args = json!({"path":source});
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    record["organization"]["authorIds"] = json!([author_id]);
+    write_json(&path, &record)?;
+    assert_eq!(store.call("resurf_preview", &args)?["valid"], 1);
+    assert_eq!(store.call("authors", &json!({}))?, json!([]));
+    assert_eq!(store.call("resurf_import", &args)?["imported"], 1);
+    let linked = json!({"id":"cap_Author","name":name});
+    assert_eq!(
+        store.call("capture_authors", &linked)?["authors"][0]["name"],
+        name
+    );
+    assert_eq!(store.call("count", &json!({"author":name}))?, 1);
+    let agent_ids = || -> Result<Value> {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["get", "cap_Author", "--json", "--vault"])
+            .arg(&vault)
+            .output()?;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let response: Value = serde_json::from_slice(&result.stdout)?;
+        let capture = &response["data"]["items"][0]["capture"];
+        assert_eq!(capture["quoteAttribution"], name);
+        Ok(capture["authorIds"].clone())
+    };
+    assert_eq!(agent_ids()?, json!([author_id]));
+    store.call("unlink_author", &linked)?;
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(agent_ids()?, json!([]));
+    write_json(
+        &shared.join("authors.json"),
+        &json!([{"id":author_id,"name":"Avery Clay Renamed"}]),
+    )?;
+    let changed = store.call("resurf_import", &args)?;
+    assert_eq!(changed["invalid"], 1);
+    assert!(changed["problems"][0]
+        .as_str()
+        .unwrap()
+        .contains("source record changed"));
+    assert_eq!(agent_ids()?, json!([]));
+
+    write_json(
+        &shared.join("authors.json"),
+        &json!([{"id":author_id,"name":name},{"id":"author_duplicate","name":"AVERY CLAY"}]),
+    )?;
+    record["id"] = json!("cap_Duplicate");
+    record["organization"]["authorIds"] = json!([author_id, "author_duplicate"]);
+    let duplicate = capture.with_file_name("cap_Duplicate");
+    fs::create_dir(&duplicate)?;
+    fs::write(duplicate.join("note.md"), body)?;
+    write_json(&duplicate.join("capture.json"), &record)?;
+    assert_eq!(store.call("resurf_preview", &args)?["invalid"], 1);
+    assert_eq!(store.call("resurf_import", &args)?["invalid"], 1);
+    assert!(store
+        .call("read", &json!({"id":"cap_Duplicate"}))
+        .is_err());
+    Ok(())
+}
 
 #[test]
 fn imports_private_build144_screenshot_when_supplied() -> Result<()> {

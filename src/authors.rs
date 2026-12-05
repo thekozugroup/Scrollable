@@ -37,7 +37,7 @@ pub(super) fn validate(authors: &[Author]) -> Result<()> {
     Ok(())
 }
 
-fn resolve(db: &Connection, name: &str) -> Result<Option<i64>> {
+pub(super) fn resolve(db: &Connection, name: &str) -> Result<Option<i64>> {
     Ok(db
         .query_row(
             "SELECT author FROM author_names WHERE normalized = ?",

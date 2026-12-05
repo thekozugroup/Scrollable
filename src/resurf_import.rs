@@ -34,6 +34,7 @@ struct Record {
     opened: Option<i64>,
     fields: Value,
     memberships: Vec<(String, ImportedSpace)>,
+    authors: Vec<(String, String)>,
     primary: Option<PathBuf>,
     asset_hash: Option<String>,
     thumbnail: Option<(Vec<u8>, String)>,
@@ -83,6 +84,7 @@ impl Store {
         );
         let vault_id = identity(&manifest["vaultId"], "vault_")?;
         let spaces = load_spaces(&shared)?;
+        let authors = load_authors(&shared)?;
         let library = confined(&root, Path::new("Library"), true)?;
         let mut candidates = BTreeMap::<String, Vec<(usize, PathBuf)>>::new();
         let mut years = children(&library)?;
@@ -125,7 +127,7 @@ impl Store {
                 let (rank, path) = &paths[0];
                 let relative = path.strip_prefix(&library)?;
                 let directory = confined(&library, relative, true)?;
-                let mut record = parse_record(&directory, &id, &spaces)?;
+                let mut record = parse_record(&directory, &id, &spaces, &authors)?;
                 let created = parse_date(&record.source_receipt["createdAt"], "createdAt")?
                     .context("missing creation date")?;
                 if relative.parent() == Some(Path::new(&created.format("%Y/%m").to_string())) {
@@ -137,6 +139,9 @@ impl Store {
                         backfill_source_receipt(&self.db, vault_id, &record)?;
                     }
                     return Ok(None);
+                }
+                if preview {
+                    check_author_collisions(&self.db, &record.authors)?;
                 }
                 for (id, space) in &record.memberships {
                     super::transfer::restore_space_identity(
@@ -380,6 +385,7 @@ impl Store {
             space_ids.push(id);
         }
         record.fields["spaces"] = serde_json::json!(space_ids);
+        check_author_collisions(&tx, &record.authors)?;
         self.write_capture(
             &tx,
             "save",
@@ -389,6 +395,15 @@ impl Store {
                 .or_else(|| files.first().map(|(_, file, _)| file)),
             Some((&record.id, Some(record.created))),
         )?;
+        if !record.authors.is_empty() {
+            let mut source_ids = Vec::with_capacity(record.authors.len());
+            for (source_id, name) in &record.authors {
+                let local_id =
+                    super::authors::resolve(&tx, name)?.context("imported author is missing")?;
+                source_ids.push(json!([source_id, local_id]));
+            }
+            record.source_receipt["authorIds"] = Value::Array(source_ids);
+        }
         super::agent_write::patch_source_metadata(
             &tx,
             &record.id,
@@ -504,6 +519,23 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
     ensure!(!exists, "capture identity already exists in destination");
     Ok(None)
 }
+fn check_author_collisions(db: &Connection, authors: &[(String, String)]) -> Result<()> {
+    let mut names = HashSet::new();
+    let mut ids = HashSet::new();
+    for (_, name) in authors {
+        ensure!(
+            names.insert(super::authors::name_key(name)),
+            "duplicate author name"
+        );
+        if let Some(id) = super::authors::resolve(db, name)? {
+            ensure!(
+                ids.insert(id),
+                "multiple source authors match local author {name}"
+            );
+        }
+    }
+    Ok(())
+}
 
 fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Result<()> {
     db.execute(
@@ -575,6 +607,7 @@ fn parse_record(
     directory: &Path,
     id: &str,
     space_registry: &BTreeMap<String, ImportedSpace>,
+    author_registry: &BTreeMap<String, String>,
 ) -> Result<Record> {
     let data = read_json(&confined(directory, Path::new("capture.json"), false)?)?;
     ensure!(
@@ -625,10 +658,15 @@ fn parse_record(
     );
 
     let org = object(&data["organization"], "organization")?;
-    ensure!(
-        array(&data["organization"]["authorIds"], "authorIds")?.is_empty(),
-        "author-linked records are unsupported"
-    );
+    let authors = strings(&data["organization"]["authorIds"], "authorIds")?
+        .into_iter()
+        .map(|id| {
+            let name = author_registry
+                .get(&id)
+                .with_context(|| format!("unknown author {id}"))?;
+            Ok((id, name.clone()))
+        })
+        .collect::<Result<Vec<_>>>()?;
     ensure!(
         org.keys().all(|key| matches!(
             key.as_str(),
@@ -668,6 +706,7 @@ fn parse_record(
     ensure!(
         content.keys().all(
             |key| matches!(key.as_str(), "notePath" | "ai" | "colorSwatches")
+                || (kind == "quote" && key == "quoteAttribution")
                 || (kind == "link"
                     && key == "coverSource"
                     && matches!(content[key].as_str(), Some("screenshot")))
@@ -1073,10 +1112,26 @@ fn parse_record(
     if let Some(note) = optional(&data, "userNote")? {
         fields["user_note"] = serde_json::json!(note);
     }
+    let attribution = optional(&data["content"], "quoteAttribution")?;
+    if let Some(attribution) = attribution {
+        fields["attribution"] = json!(attribution);
+    }
+    if !authors.is_empty() || attribution.is_some() {
+        fields["authors"] = Value::Array(
+            authors
+                .iter()
+                .map(|(_, name)| json!({"name":name}))
+                .collect(),
+        );
+    }
     if let Some(app) = optional(&data["source"], "app")?.filter(|app| !app.trim().is_empty()) {
         fields["source_app"] = serde_json::json!(app);
     }
-    let fingerprint_bytes = serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?;
+    let fingerprint_bytes = if authors.is_empty() {
+        serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces))?
+    } else {
+        serde_json::to_vec(&(&data, &note_hash, &asset_hash, &spaces, &authors))?
+    };
     let legacy_fingerprint = format!("{:x}", Sha256::digest(&fingerprint_bytes));
     let fingerprint_without_text = if let Some((_, hash)) = thumbnail.as_ref().or(colors.as_ref()) {
         format!(
@@ -1135,6 +1190,7 @@ fn parse_record(
         opened,
         fields,
         memberships,
+        authors,
         primary,
         asset_hash,
         comments,
@@ -1192,6 +1248,24 @@ fn load_spaces(shared: &Path) -> Result<BTreeMap<String, ImportedSpace>> {
         );
     }
     Ok(out)
+}
+fn load_authors(shared: &Path) -> Result<BTreeMap<String, String>> {
+    let path = shared.join("authors.json");
+    if matches!(path.symlink_metadata(), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(BTreeMap::new());
+    }
+    let value = read_json(&confined(shared, Path::new("authors.json"), false)?)?;
+    let mut authors = BTreeMap::new();
+    for author in value.as_array().context("invalid author registry")? {
+        let id = identity(&author["id"], "author_")?;
+        let name = author["name"].as_str().context("missing author name")?;
+        let name = super::authors::check_name(name)?;
+        ensure!(
+            authors.insert(id.to_owned(), name.to_owned()).is_none(),
+            "duplicate author ID"
+        );
+    }
+    Ok(authors)
 }
 
 fn resurf_smart_filters(value: &Value) -> Result<Value> {

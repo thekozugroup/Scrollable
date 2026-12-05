@@ -1222,11 +1222,7 @@ fn execute_compat(
                         } else {
                             capture_output(capture, include.is_some() && !compact)
                         };
-                        if explicit_json {
-                            if let Some(attribution) = capture["attribution"].as_str() {
-                                capture["quoteAttribution"] = json!(attribution);
-                            }
-                        } else {
+                        if !explicit_json {
                             let comments = capture_comments(&store, &json!({"id": id}))?;
                             capture["commentCount"] = json!(comments.len());
                             if !compact {

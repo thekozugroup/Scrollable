@@ -518,6 +518,9 @@ fn summary_with_annotations(
     fields.insert("fileCount".into(), json!(file_count));
     add_space_ids(fields)?;
     fields.insert("authorIds".into(), json!(author_ids));
+    if let Some(attribution) = fields.get("attribution").and_then(Value::as_str) {
+        fields.insert("quoteAttribution".into(), json!(attribution));
+    }
     fields.retain(|_, value| !value.is_null());
     Ok(capture)
 }
@@ -909,6 +912,11 @@ pub(super) fn capture_detail_metadata(capture: &Value, receipt: Option<&Value>) 
     if capture["link_cover"] == "screenshot" {
         content["coverSource"] = json!("screenshot");
     }
+    if capture["kind"] == "quote" {
+        if let Some(attribution) = capture["attribution"].as_str() {
+            content["quoteAttribution"] = json!(attribution);
+        }
+    }
     let mut metadata = json!({"schemaVersion":1,"content":content,"state":state});
     if capture["version"].is_number() {
         metadata["sync"] = json!({"version":capture["version"]});
@@ -1069,8 +1077,13 @@ impl SourceDates {
 
     pub(super) fn author_ids(&self, id: &str) -> Result<Vec<String>> {
         let mut query = self.0.prepare(
-            "SELECT CAST(ca.author AS TEXT) FROM capture_authors ca
-            JOIN captures c ON c.seq = ca.capture WHERE c.id = ? ORDER BY ca.author",
+            "SELECT coalesce(json_extract(source.value, '$[0]'), CAST(ca.author AS TEXT))
+            FROM capture_authors ca
+            JOIN captures c ON c.seq = ca.capture
+            LEFT JOIN resurf_imports r ON r.capture_id = c.id
+            LEFT JOIN json_each(r.source_dates, '$.authorIds') source
+              ON json_extract(source.value, '$[1]') = ca.author
+            WHERE c.id = ? ORDER BY source.key IS NULL, source.key, ca.author",
         )?;
         let rows = query.query_map([id], |row| row.get(0))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
