@@ -51,6 +51,11 @@ struct Capture: Codable, Identifiable, Equatable {
     var attachments: [PostAttachment]?
 
     var displayTitle: String { title.isEmpty ? "Untitled" : title }
+    var displayFileType: String? {
+        guard let file else { return nil }
+        let ext = URL(fileURLWithPath: file).pathExtension
+        return ext.isEmpty ? nil : ext.uppercased()
+    }
     var swatch: CaptureSwatch? { kind == "color" ? CaptureSwatch(hex: body) : nil }
 
     func trashCountdown(now: Date = .now) -> String? {

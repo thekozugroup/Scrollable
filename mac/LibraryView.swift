@@ -3013,6 +3013,9 @@ struct LibraryView: View {
         let showsTitle = mode != .list && LinkCoverSource.supported(item)
             ? linkTitleVisibility.visible(layoutShowsNames: layoutShowsNames) : layoutShowsNames
         let trashCountdown = item.trashCountdown()
+        let fileType = mode != .list && showFileType ? item.displayFileType : nil
+        let cardStatus = trashCountdown ?? item.swatch?.hex
+            ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : nil)
         let cell = Button {
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             if !selectingCaptures && LibraryCardOpening.opensBeside(modifiers: modifiers) {
@@ -3027,12 +3030,19 @@ struct LibraryView: View {
         } label: {
             Group {
                 if mode == .grid {
-                    gridTile(item, active: active, showsTitle: showsTitle)
+                    gridTile(item, active: active, showsTitle: showsTitle, fileType: fileType)
                 } else if mode != .list {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.aspectRatio(aspect(item), contentMode: .fit)
                             .overlay { preview(item).clipped() }
-                        if showsTitle || showFileType { caption(item, showsTitle: showsTitle).padding(10) }
+                            .overlay(alignment: .topLeading) { fileTypeBadge(fileType) }
+                        if showsTitle {
+                            Text(item.displayTitle)
+                                .font(.callout.weight(.medium))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                        }
                     }
                 } else {
                     listRow(item, selected: active)
@@ -3063,7 +3073,7 @@ struct LibraryView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(item.displayTitle)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityValue(trashCountdown ?? item.swatch?.hex ?? (mode == .list ? listSavedDate(item).formatted(date: .abbreviated, time: .omitted) : ""))
+        .accessibilityValue([cardStatus, fileType].compactMap { $0 }.joined(separator: ", "))
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard !selectingCaptures, cardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) else { return }
             selectOnly(item.id)
@@ -3212,7 +3222,7 @@ struct LibraryView: View {
         .overlay(alignment: .bottom) { Divider().opacity(0.65) }
     }
 
-    private func gridTile(_ item: Capture, active: Bool, showsTitle: Bool) -> some View {
+    private func gridTile(_ item: Capture, active: Bool, showsTitle: Bool, fileType: String?) -> some View {
         let ext = item.file.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
         let suffix = ext.isEmpty ? "" : "." + ext
         let filename: String
@@ -3227,17 +3237,7 @@ struct LibraryView: View {
         return VStack(spacing: 0) {
             Color.clear.aspectRatio(LibraryWallGeometry.gridAspect, contentMode: .fit)
                 .overlay { preview(item) }
-                .overlay(alignment: .topLeading) {
-                    if showFileType {
-                        Text(ext.isEmpty ? item.kind.capitalized : ext.uppercased())
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 4))
-                            .padding(4)
-                    }
-                }
+                .overlay(alignment: .topLeading) { fileTypeBadge(fileType) }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay {
                     if active {
@@ -3255,18 +3255,19 @@ struct LibraryView: View {
         }
     }
 
-    private func caption(_ item: Capture, showsTitle: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if showsTitle {
-                Text(item.displayTitle).font(.callout.weight(.medium)).lineLimit(1)
-            }
-            if showFileType {
-                Text(item.kind.capitalized)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-
+    @ViewBuilder
+    private func fileTypeBadge(_ fileType: String?) -> some View {
+        if let fileType {
+            Text(fileType)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.black.opacity(0.66), in: Capsule())
+                .padding(6)
+                .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func preview(_ item: Capture) -> some View {

@@ -32,6 +32,25 @@ struct DisplaySortFixtures {
         precondition(LibraryLayout.inboxLayout(nil) == .list)
         precondition(LibraryLayout.inboxLayout(.masonry) == .masonry)
         precondition(LibraryLayout.inboxLayout(.grid) == .list)
+        for (kind, path, expected): (String, String?, String?) in [
+            ("image", "/library/files/image.pNg", "PNG"),
+            ("pdf", "/library/files/document.pdf", "PDF"),
+            ("video", "/library/files/video.mp4", "MP4"),
+            ("audio", "/library/files/voice.m4a", "M4A"),
+            ("file", "/library/files/readme", nil),
+            ("quote", nil, nil),
+            ("link", nil, nil),
+        ] {
+            var fields: [String: Any] = [
+                "id": "fixture", "title": "Fixture", "kind": kind, "body": "",
+                "triage": "inbox", "spaces": [], "tags": [], "preference": "neutral",
+                "favorite": false, "inbox": true, "trashed": false, "created_at": 0,
+            ]
+            fields["file"] = path
+            fields["attachments"] = [["kind": "link_favicon", "path": "/library/files/icon.png"]]
+            let item = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: fields))
+            precondition(item.displayFileType == expected)
+        }
         for modifiers: NSEvent.ModifierFlags in [.command, .shift, [.shift, .command], .option, .control] {
             precondition(!LibraryCardOpening.singleClick.opens(on: 1, modifiers: modifiers))
             precondition(!LibraryCardOpening.doubleClick.opens(on: 2, modifiers: modifiers))

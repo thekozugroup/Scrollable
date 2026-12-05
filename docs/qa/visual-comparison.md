@@ -142,3 +142,9 @@ Preview 170 used a base of 155 points for Masonry columns and Justified rows. At
 Scrollable keeps its own card captions, file-type presentation and window controls. Those choices affect absolute vertical placement. The paired comparison checks column widths, row grouping, cover sizes and spacing.
 
 The independently downloaded Preview 171 app showed all six captures in the same order and at the same Display settings. Its 1118 × 749-point window had about 830 points inside the wall margins with the inspector closed. Masonry used three columns around 255 points wide. Justified formed two rows of three at about 208 and 213 points of cover height. Preview 170's live Justified layout had used five plus one at this width. The Swift fixture compares both exact reference widths. The live candidate used a different window width, so measurement of the rendered apps at equal sizes remains open. The six reference captures moved to recoverable Trash, the regular Space returned to zero captures, and both apps quit.
+
+## File badges in Preview 172
+
+Build 144 showed a PNG badge on the upper-left of a synthetic image in Masonry. Switching **Show file type** off hid the badge and kept the filename and image in place. Justified exposed the same control. A quote without primary media showed no badge in Grid even with the setting on. The comparison restored the switch and saved view. The synthetic PNG went to recoverable Trash, returning the regular Space to zero captures.
+
+Preview 172 uses one attachment-extension badge for Grid, Masonry, and Justified. The card accessibility value includes the extension while the setting is on. A capture without a primary file or extension has no badge. List continues to present its own rows. A cached link cover by itself does not supply a file extension. The file-type toggle changes only the overlay in each wall mode, so it does not change the card height.
