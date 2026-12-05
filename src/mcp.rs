@@ -1080,7 +1080,9 @@ fn find_result(
                 item[key] = value.clone();
             }
         }
-        super::public_triage(item.as_object_mut().unwrap());
+        let fields = item.as_object_mut().unwrap();
+        super::public_triage(fields);
+        super::omit_blank_title(fields);
     }
     Ok(item)
 }
@@ -1905,6 +1907,7 @@ fn handle(
                                 };
                                 let fields = capture.as_object_mut().unwrap();
                                 super::public_triage(fields);
+                                super::omit_blank_title(fields);
                                 fields.insert(
                                     "uri".into(),
                                     json!(format!("scrollable://open/{capture_id}")),

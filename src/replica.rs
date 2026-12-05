@@ -1077,10 +1077,7 @@ impl Revision {
             "invalid Trash expiry"
         );
         super::attachments::validate_display_name(payload.source_file_name.as_deref())?;
-        ensure!(
-            !payload.title.trim().is_empty() && !payload.kind.trim().is_empty(),
-            "invalid capture"
-        );
+        ensure!(!payload.kind.trim().is_empty(), "invalid capture");
         ensure!(
             payload
                 .updated_at

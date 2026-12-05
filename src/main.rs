@@ -1274,13 +1274,8 @@ fn execute_compat(
                 }
                 bail!("capture update requires a change");
             }
-            if public_update
-                && options
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .is_some_and(|value| value.trim().is_empty())
-            {
-                return failure("invalid_field", "title must not be blank");
+            if let Some(Value::String(title)) = options.get_mut("title").filter(|_| public_update) {
+                *title = title.trim().to_owned();
             }
             if let Some(triage) = options.get("triage").and_then(Value::as_str) {
                 let (state, due) = match triage {
@@ -1366,6 +1361,7 @@ fn execute_compat(
             };
             let mut capture = capture_output(capture, false);
             if public_update {
+                omit_blank_title(capture.as_object_mut().unwrap());
                 let receipt = cli_find::SourceDates::open(&vault)?.for_capture(&positional[0])?;
                 cli_find::add_source_fields(capture.as_object_mut().unwrap(), receipt.as_ref());
                 if let Some(attribution) = capture["attribution"].as_str() {
@@ -1539,6 +1535,16 @@ fn capture_output(mut capture: Value, include_body: bool) -> Value {
         fields.remove("body");
     }
     capture
+}
+
+fn omit_blank_title(fields: &mut Map<String, Value>) {
+    if fields
+        .get("title")
+        .and_then(Value::as_str)
+        .is_some_and(|title| title.trim().is_empty())
+    {
+        fields.remove("title");
+    }
 }
 
 fn public_triage(fields: &mut Map<String, Value>) {

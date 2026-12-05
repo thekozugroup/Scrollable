@@ -1639,7 +1639,16 @@ impl Store {
                 "INSERT INTO captures(id, title, kind, body, tags, preference, created_at)
                  VALUES (coalesce(?, lower(hex(randomblob(16)))), ?, ?, '', '[]', 'neutral',
                          coalesce(?, unixepoch())) RETURNING id",
-                params![id, required(args, "title")?, kind, created_at],
+                params![
+                    id,
+                    if imported.is_some() {
+                        string(args, "title")?
+                    } else {
+                        required(args, "title")?
+                    },
+                    kind,
+                    created_at
+                ],
                 |row| row.get::<_, String>(0),
             )?
         } else {
@@ -1744,7 +1753,6 @@ impl Store {
         }
         validate_preference(&capture.preference)?;
         ensure!(!capture.kind.trim().is_empty(), "kind must not be empty");
-        ensure!(!capture.title.trim().is_empty(), "title must not be empty");
 
         if attachment.is_some() || args.contains_key("file") {
             ensure!(

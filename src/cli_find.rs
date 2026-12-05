@@ -511,6 +511,7 @@ fn summary_with_annotations(
     let created = capture["created_at"].as_i64();
     let mut capture = capture_output(capture, false);
     let fields = capture.as_object_mut().context("capture object")?;
+    super::omit_blank_title(fields);
     fields.insert("uri".into(), json!(uri));
     add_source_fields(fields, original.as_ref());
     add_source_dates(fields, original.as_ref(), created);

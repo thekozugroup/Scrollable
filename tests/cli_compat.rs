@@ -1521,6 +1521,30 @@ fn capture_update_checks_versions_and_validates_the_whole_patch() {
     assert!(cleared["description"].is_null());
     assert!(cleared["source"].is_null());
 
+    for blank in ["", "   "] {
+        let update = success(
+            vault,
+            &["capture", "update", id, "--title", blank, "--json"],
+        );
+        assert!(update["data"]["capture"].get("title").is_none());
+        let capture = get();
+        assert!(capture.get("title").is_none());
+        assert_eq!(capture["content"]["note"], "Keep this body");
+    }
+    let hits = success(vault, &["find", "Keep", "--words-only", "--json"]);
+    assert!(hits["data"]["items"][0]["capture"].get("title").is_none());
+    let exchange = tempfile::tempdir().unwrap();
+    let sync = json!({"path":exchange.path()});
+    store.call("sync", &sync).unwrap();
+    let replica_dir = tempfile::tempdir().unwrap();
+    let replica = scrollable::Store::open(replica_dir.path()).unwrap();
+    assert_eq!(replica.call("sync", &sync).unwrap()["applied"], 1);
+    let mirrored = replica.call("read", &json!({"id":id})).unwrap();
+    assert_eq!(mirrored["title"], "");
+    assert_eq!(mirrored["body"], "Keep this body");
+    success(vault, &["capture", "update", id, "--title", " Restored ", "--json"]);
+    assert_eq!(get()["title"], "Restored");
+
     let quote = store
         .call(
             "save",
