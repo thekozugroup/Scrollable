@@ -68,6 +68,10 @@ The comparison used two disposable copies of a nine-capture Build 144 backup. Th
 
 In the Preview 155 follow-up, Build 144 accepted a second title edit using revision 1 after the first edit left revision 1 in place. It rejected an expected revision of 0 with `conflict`, exit 5. Scrollable advanced its revision after the first edit and rejected reuse of the initial revision with `conflict`, exit 5. It retained the first title. Both ran against disposable copies of the same synthetic note. Scrollable keeps its revision check so a writer cannot overwrite a newer edit with a stale revision.
 
+### Missing selectors in Preview 274
+
+Structured Find and List match Build 144's missing-tag suggestion and missing-Space message. Both use exit 3 and leave stderr empty. A disposable-vault comparison matched eight CLI errors and four MCP Find errors for an unregistered name and a blank selector. Rust Anything 5.1.1 also matched all four expanded successful read projections from a fresh imported note. Complete read envelopes and conflicting filter flags still differ. Scrollable accepts the native `post` kind.
+
 ## Verification
 
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).

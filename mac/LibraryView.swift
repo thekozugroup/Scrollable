@@ -1113,7 +1113,7 @@ struct LibraryView: View {
                                 .init(color: .white.opacity(0.28), location: 0),
                                 .init(color: .white.opacity(0.035), location: 0.24),
                                 .init(color: .white.opacity(0.035), location: 0.76),
-                                .init(color: .white.opacity(0.28), location: 1),
+                                .init(color: .white.opacity(0.30), location: 1),
                             ], startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
                         }
                     }

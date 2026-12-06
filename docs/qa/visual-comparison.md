@@ -321,6 +321,10 @@ The same four synthetic labels appeared in a 1,280 × 800-point dark Scrollable 
 
 Native checks used two disposable captures. The search field took focus. Return applied the matching tag. Escape closed the picker before and after applying a tag, and the selected filter remained active. These checks passed in light and dark. A separate Preview 271 check used two Down events and Return to select the second tag. A direct synthesized Escape event gave a false failure. Session-level keyboard input reproduced dismissal on Preview 271 and the candidate, so the proposed keyboard code change was reverted. A live Build 144 arrow-key comparison remains open.
 
+#### Dark Tags outline in Preview 274
+
+Opening Tags in a 1,280 × 800-point dark Scrollable window exposed the search field and produced a 2× capture from a disposable library. The most common value across 300 central pixels of the lower outline moved from RGB 107 in Preview 272 to 111, matching the retained Build 144 crop under the same sampling rule. The panel and divider measured 50 and 60 in all three images. The upper outline still measured 107 in Scrollable and 111 in Build 144. The full outline, caret, and shadow still need comparison. The private paired crop has SHA-256 `d0940548bce9d354fcd7d18456812bb6f1ad635d341841a41c26290e23235c3f`.
+
 ### Display panel in Preview 202
 
 Paired 1,280 × 800-point Starred windows showed the Display panel in light and dark with Masonry selected, Size at 100%, and Gap at 32 points. The dark panels measured approximately 278 points wide in both apps. The top was near y=302 in Build 144 and y=316 in Scrollable. Build 144 used filled controls with right-aligned in-track values for Size and Gap. Scrollable used standard sliders with separate values. The candidate switch group sits further left. The four layout tiles and their artwork remain visibly different. This comparison exercised opening the panel. The reference appearance returned to System afterward.

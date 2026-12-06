@@ -1365,10 +1365,10 @@ pub(super) fn resolve_filters(
                     }
                     Err(error) => {
                         let message = error.to_string();
-                        let code = if message.contains("ambiguous") {
-                            "ambiguous_selector"
+                        let (code, message) = if message.contains("ambiguous") {
+                            ("ambiguous_selector", message)
                         } else {
-                            "not_found"
+                            ("not_found", format!("No Space named “{name}” exists in this vault."))
                         };
                         return Ok(Some(
                             json!({"code":code,"message":message,"details":{"selector":name,"trashedCandidates":[]},"retryable":false}),
@@ -1400,8 +1400,14 @@ pub(super) fn resolve_filters(
                 } else {
                     format!("{label} name “{name}” is ambiguous.")
                 };
-                return Ok(Some(json!({"code":code,"message":message,
-                    "details":{"selector":name,"candidates":exact},"retryable":false})));
+                let mut error = json!({"code":code,"message":message,
+                    "details":{"selector":name,"candidates":exact},"retryable":false});
+                if exact.is_empty() {
+                    error["suggestions"] = json!([
+                        "Tag names come from capture data; pick one from a find result's tag refinements or the tags list."
+                    ]);
+                }
+                return Ok(Some(error));
             }
         }
     }

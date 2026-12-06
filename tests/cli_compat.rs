@@ -98,6 +98,34 @@ fn find_text_requires_active_captures_and_trash_browse_remains_available() {
 }
 
 #[test]
+fn find_and_list_explain_missing_tag_and_space_filters() {
+    use serde_json::json;
+
+    let vault = tempfile::tempdir().unwrap();
+    let missing_tag = json!({
+        "code":"not_found",
+        "message":"No tag named “Missing filter” exists in this vault.",
+        "details":{"selector":"Missing filter","candidates":[]},
+        "retryable":false,
+        "suggestions":["Tag names come from capture data; pick one from a find result's tag refinements or the tags list."]
+    });
+    let missing_space = json!({
+        "code":"not_found",
+        "message":"No Space named “Missing filter” exists in this vault.",
+        "details":{"selector":"Missing filter","trashedCandidates":[]},
+        "retryable":false
+    });
+    for command in ["find", "list"] {
+        for (flag, expected) in [("--tag", &missing_tag), ("--space", &missing_space)] {
+            let output = run(vault.path(), &["capture", command, flag, "Missing filter", "--json"]);
+            assert_eq!(output.status.code(), Some(3), "{command} {flag}");
+            assert!(output.stderr.is_empty());
+            assert_eq!(&json_output(&output)["error"], expected);
+        }
+    }
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 
