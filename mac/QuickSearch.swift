@@ -10,6 +10,7 @@ final class QuickSearchController {
         if let panel, panel.isVisible, query.isEmpty {
             NSApp.activate(ignoringOtherApps: true)
             panel.makeKeyAndOrderFront(nil)
+            panel.makeFirstResponder(panel.initialFirstResponder)
             return
         }
         panel?.close()
@@ -37,12 +38,15 @@ private final class QuickSearchPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 
     override func close() {
+        makeFirstResponder(nil)
         super.close()
         contentView = nil
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty {
+        if event.type == .keyDown, event.keyCode == 53,
+           event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
+           (firstResponder as? NSTextView)?.hasMarkedText() != true {
             close()
         } else {
             super.sendEvent(event)
@@ -58,8 +62,8 @@ private struct QuickSearchView: View {
     let openLibrary: () -> Void
     @State private var hits: [Capture] = []
     @State private var destinations: [Destination] = []
-    @State private var collection: Destination?
-    @State private var previousQuery = ""
+    @State private var chips: [Chip] = []
+    @State private var focusRevision = 0
     @State private var loaded: Request?
     @State private var selected: String?
     @State private var failure: String?
@@ -67,7 +71,13 @@ private struct QuickSearchView: View {
     private struct Request: Equatable {
         let vault: URL
         let query: String
-        let collection: Destination?
+        let chips: [Chip]
+    }
+
+    private struct Chip: Identifiable, Equatable {
+        var id = UUID()
+        let title: String
+        var destination: Destination?
     }
 
     private struct Destination: Identifiable, Equatable, Decodable {
@@ -77,6 +87,10 @@ private struct QuickSearchView: View {
         let color: String?
         let icon: String?
         let filters: SmartSpace.Filters?
+
+        var symbol: String {
+            icon ?? (kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder")
+        }
     }
 
     private struct Response: Decodable {
@@ -85,7 +99,12 @@ private struct QuickSearchView: View {
     }
 
     private var request: Request {
-        Request(vault: model.vault, query: query.trimmingCharacters(in: .whitespacesAndNewlines), collection: collection)
+        Request(vault: model.vault, query: query.trimmingCharacters(in: .whitespacesAndNewlines), chips: chips)
+    }
+
+    private var completion: Destination? {
+        guard loaded == request, !request.query.isEmpty, chips.count < 24 else { return nil }
+        return destinations.first
     }
 
     var body: some View {
@@ -94,28 +113,53 @@ private struct QuickSearchView: View {
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
-                if let collection {
-                    HStack {
-                        Image(systemName: collection.kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder")
-                            .accessibilityHidden(true)
-                        Text(collection.name).fontWeight(.medium)
-                        Button("Clear Space", systemImage: "xmark", action: leaveCollection).labelStyle(.iconOnly)
-                        Spacer()
+                if !chips.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(chips) { chip in
+                                HStack(spacing: 5) {
+                                    if let destination = chip.destination {
+                                        Image(systemName: destination.symbol).accessibilityHidden(true)
+                                    }
+                                    Text(chip.title).fontWeight(.medium)
+                                    Button("Remove \(chip.title)", systemImage: "xmark") {
+                                        chips.removeAll { $0.id == chip.id }
+                                        focusRevision += 1
+                                    }
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.primary.opacity(0.08), in: Capsule())
+                            }
+                        }
+                        .padding(.horizontal, 16)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
+                    .scrollIndicators(.hidden)
                     .frame(height: 30)
                 }
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                    QuickSearchField(query: $query, move: moveSelection, submit: {
-                        if selected == nil, let destination = destinations.first, loaded == request {
-                            enterCollection(destination)
-                        } else if let hit = currentHit {
-                            open(hit.id)
+                    QuickSearchField(query: $query, focusRevision: focusRevision, move: moveSelection, submit: submit,
+                                     complete: complete)
+                        .frame(height: 30)
+                    if let completion {
+                        Button {
+                            addChip(Chip(title: completion.name, destination: completion))
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(completion.name).lineLimit(1)
+                                Text("Tab").font(.caption)
+                                    .padding(.horizontal, 4).padding(.vertical, 2)
+                                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                            }
                         }
-                    })
-                    .frame(height: 30)
+                        .buttonStyle(.plain)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Complete \(completion.name)")
+                    }
                     Button("Close", systemImage: "xmark.circle.fill", action: close)
                         .labelStyle(.iconOnly).buttonStyle(.plain)
                 }
@@ -128,14 +172,14 @@ private struct QuickSearchView: View {
                         HStack(spacing: 8) {
                             ForEach(destinations) { destination in
                                 Button {
-                                    enterCollection(destination)
+                                    addChip(Chip(title: destination.name, destination: destination))
                                 } label: {
-                                    Label(destination.name, systemImage: destination.icon ??
-                                          (destination.kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder"))
+                                    Label(destination.name, systemImage: destination.symbol)
                                 }
                                 .buttonStyle(.bordered)
                                 .buttonBorderShape(.capsule)
                                 .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
+                                .disabled(chips.count >= 24)
                             }
                         }.padding(.horizontal, 12).padding(.vertical, 6)
                     }
@@ -181,20 +225,30 @@ private struct QuickSearchView: View {
         .frame(width: 1120, height: 840)
         .task(id: request) { await search(request) }
         .onChange(of: model.vault) { _, _ in
-            collection = nil
-            previousQuery = ""
+            chips = []
         }
     }
 
-    private func enterCollection(_ destination: Destination) {
-        previousQuery = query
-        collection = destination
+    private func addChip(_ chip: Chip) {
+        guard chips.count < 24 else { return }
+        chips.append(chip)
         query = ""
+        focusRevision += 1
     }
 
-    private func leaveCollection() {
-        collection = nil
-        query = previousQuery
+    private func complete() -> Bool {
+        guard let completion else { return false }
+        addChip(Chip(title: completion.name, destination: completion))
+        return true
+    }
+
+    private func submit() {
+        guard loaded == request else { return }
+        if let hit = currentHit {
+            open(hit.id)
+        } else if !request.query.isEmpty {
+            addChip(Chip(title: request.query))
+        }
     }
 
     private var currentHit: Capture? {
@@ -202,11 +256,17 @@ private struct QuickSearchView: View {
         return hits.first(where: { $0.id == selected }) ?? hits.first
     }
 
-    private func moveSelection(_ delta: Int) {
-        guard loaded == request, !hits.isEmpty else { return }
-        let current = selected.flatMap { id in hits.firstIndex { $0.id == id } }
-        let next = current.map { min(max(0, $0 + delta), hits.count - 1) } ?? 0
-        selected = hits[next].id
+    private func moveSelection(_ delta: Int) -> Bool {
+        guard loaded == request, !hits.isEmpty else { return false }
+        if let selected, let index = hits.firstIndex(where: { $0.id == selected }) {
+            let next = index + delta
+            self.selected = next < 0 ? nil : hits[min(next, hits.count - 1)].id
+        } else if delta == 3 {
+            selected = hits[0].id
+        } else {
+            return delta == -3
+        }
+        return true
     }
 
     private func search(_ request: Request) async {
@@ -215,13 +275,17 @@ private struct QuickSearchView: View {
         do {
             if !request.query.isEmpty { try await Task.sleep(for: .milliseconds(140)) }
             var args: [String: Any] = ["query": request.query]
-            if let collection = request.collection {
-                if let saved = collection.filters {
-                    args["filters"] = try await model.quickSearchFilters(saved, vault: request.vault)
+            var filters: [[String: Any]] = []
+            for chip in request.chips {
+                if let saved = chip.destination?.filters {
+                    filters.append(try await model.quickSearchFilters(saved, vault: request.vault))
+                } else if let destination = chip.destination {
+                    filters.append(["space": destination.id])
                 } else {
-                    args["space"] = collection.id
+                    filters.append(["query": chip.title, "quick_search_space_names": true])
                 }
             }
+            args["chips"] = filters
             let data = try await VaultRPC.call("quick_search", args, vault: request.vault)
             let results = try JSONDecoder().decode(Response.self, from: data)
             try Task.checkCancellation()
@@ -239,8 +303,10 @@ private struct QuickSearchView: View {
 
 private struct QuickSearchField: NSViewRepresentable {
     @Binding var query: String
-    let move: (Int) -> Void
+    let focusRevision: Int
+    let move: (Int) -> Bool
     let submit: () -> Void
+    let complete: () -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -251,6 +317,8 @@ private struct QuickSearchField: NSViewRepresentable {
         field.isBordered = false
         field.focusRingType = .none
         field.drawsBackground = false
+        field.cell?.wraps = false
+        field.cell?.isScrollable = true
         field.font = .systemFont(ofSize: 20)
         field.delegate = context.coordinator
         DispatchQueue.main.async { [weak field] in
@@ -262,8 +330,17 @@ private struct QuickSearchField: NSViewRepresentable {
     }
 
     func updateNSView(_ field: NSTextField, context: Context) {
+        let previousRevision = context.coordinator.view.focusRevision
         context.coordinator.view = self
+        guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
         if field.stringValue != query { field.stringValue = query }
+        if focusRevision != previousRevision {
+            DispatchQueue.main.async { [weak field] in
+                guard let field, let window = field.window else { return }
+                window.makeFirstResponder(field)
+                field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+            }
+        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -271,17 +348,23 @@ private struct QuickSearchField: NSViewRepresentable {
         init(_ view: QuickSearchField) { self.view = view }
 
         func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTextField { view.query = field.stringValue }
+            if let field = notification.object as? NSTextField,
+               (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+                view.query = field.stringValue
+            }
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
             switch command {
-            case #selector(NSResponder.moveUp(_:)): view.move(-3)
-            case #selector(NSResponder.moveDown(_:)): view.move(3)
-            case #selector(NSResponder.insertNewline(_:)): view.submit()
+            case #selector(NSResponder.moveUp(_:)): return view.move(-3)
+            case #selector(NSResponder.moveDown(_:)): return view.move(3)
+            case #selector(NSResponder.moveLeft(_:)): return view.move(-1)
+            case #selector(NSResponder.moveRight(_:)): return view.move(1)
+            case #selector(NSResponder.insertTab(_:)): return view.complete()
+            case #selector(NSResponder.insertNewline(_:)): view.submit(); return true
             default: return false
             }
-            return true
         }
     }
 }

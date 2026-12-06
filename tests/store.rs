@@ -572,6 +572,14 @@ fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results(
     assert_eq!(scoped["captures"].as_array().unwrap().len(), 1);
     assert_eq!(scoped["captures"][0]["id"], member["id"]);
     assert_eq!(scoped["destinations"], json!([]));
+    let chips = json!([{"space":space}, smart["filters"], {"query":"sketch"}]);
+    let intersected = store.call("quick_search", &json!({"query":"in","chips":chips}))?;
+    assert_eq!(intersected["captures"].as_array().unwrap().len(), 1);
+    assert_eq!(intersected["captures"][0]["id"], member["id"]);
+    assert_eq!(intersected["destinations"].as_array().unwrap().len(), 3);
+    let disjoint = store.call("quick_search", &json!({"chips":[{"space":space},{"space":spaces[0]["id"]}]}))?;
+    assert_eq!(disjoint["captures"], json!([]));
+    assert!(store.call("quick_search", &json!({"chips":[{"quick_search_filters":[]}]})).is_err());
     assert_eq!(store.call("quick_search", &json!({"query":"outside","space":space}))?["captures"], json!([]));
     store.call("rename_space", &json!({"name":space,"new_name":"Celadon Studio"}))?;
     assert_eq!(store.call("quick_search", &json!({"query":"indigo sketch"}))?["captures"], json!([]));

@@ -888,6 +888,19 @@ impl Store {
                 values.push(list.into());
             }
         }
+        if let Some(filters) = args.get("quick_search_filters") {
+            let filters = filters.as_array().context("Quick Search filters must be an array")?;
+            ensure!(filters.len() <= 24, "too many Quick Search filters");
+            for filter in filters {
+                let filter = filter.as_object().context("each Quick Search filter must be an object")?;
+                ensure!(!filter.contains_key("quick_search_filters"), "nested Quick Search filters");
+                let (conditions, parameters) = self.capture_filter(filter)?;
+                sql.push_str(" AND (");
+                sql.push_str(&conditions["WHERE ".len()..]);
+                sql.push(')');
+                values.extend(parameters);
+            }
+        }
         for (key, clause) in [
             ("pinned", " AND c.favorite = 1"),
             ("untagged", " AND NOT EXISTS (SELECT 1 FROM capture_tags WHERE capture = c.seq)"),

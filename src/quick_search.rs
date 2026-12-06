@@ -14,21 +14,23 @@ impl Store {
             (None, None) => Map::new(),
             _ => bail!("only one collection can be searched at a time"),
         };
-        let is_collection = !filters.is_empty() || args.contains_key("filters");
+        let legacy_collection = !filters.is_empty() || args.contains_key("filters");
+        if let Some(chips) = args.get("chips") {
+            ensure!(!legacy_collection, "use chips or a single collection");
+            filters.insert("quick_search_filters".into(), chips.clone());
+        }
         // The collection's text filter and the search box must both match.
         let capture_query = [optional(&filters, "query")?.unwrap_or_default(), query].join(" ");
         if !capture_query.trim().is_empty() {
             filters.insert("query".into(), capture_query.trim().into());
         }
         filters.insert("limit".into(), 24.into());
-        if !is_collection {
-            filters.insert("quick_search_space_names".into(), true.into());
-        }
+        filters.insert("quick_search_space_names".into(), true.into());
 
         let tx = self.db.unchecked_transaction()?;
         let captures = self.list(&filters)?;
         let mut destinations = Vec::new();
-        if !is_collection && !query.trim().is_empty() {
+        if !legacy_collection && !query.trim().is_empty() {
             let terms = query_terms(query)
                 .map(|term| term.text.to_lowercase())
                 .collect::<Vec<_>>();
