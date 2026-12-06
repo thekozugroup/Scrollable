@@ -8,7 +8,7 @@ The release milestone covers the core inspiration workflow. Save and organize im
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 285 | Next verification |
+| Area | Preview 286 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -26,7 +26,7 @@ Prioritize feature implementation and paired acceptance checks until the bulk of
 
 ### Retrieval follow-up
 
-- [ ] Evaluate spherical e-means as a separate experiment after the core release. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
+- [ ] Evaluate spherical e-means as a separate experiment after the Build 144 parity work. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
 - Include the current Apple Vision feature-print distance as a baseline. Clustering groups the vectors produced by the encoder. Test whether the groups capture visual style across subjects before using them for ranking or examples. [E-Means paper](https://arxiv.org/abs/2611.09501)
 - Compare direct cosine similarity, one average per preference, and multiple prototypes on held-out examples. Include pairs that share a style across different subjects and pairs that share a subject across different styles. Measure nDCG@10, coverage of distinct liked styles, disliked examples in the top 10, warm p95 latency, and rebuild time on Apple silicon. Set thresholds against the baselines before running the comparison. Ship clustering if the results improve style ranking within the agreed latency budget. If the encoder primarily groups by subject, evaluate a style-focused encoder separately.
 

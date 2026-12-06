@@ -78,6 +78,12 @@ Build 144's public CLI created a synthetic note in the installed QA library and 
 
 The published Preview 284 opened an equivalent note in a disposable library. Accessibility returned the text with literal equals. The reference exit leaves the saved-reader comparison open. The test made no reader or annotation offset change.
 
+### Library note save shortcut in Preview 286
+
+In Build 144, Command–Return saved a new Library note and closed the draft. The public helper returned the exact typed sentence, including the paired equals, followed by a newline. Preview 285 hid the paired equals in its editor but left the draft open on Command–Return. The paired draft crop has SHA-256 `c945a29d02b19e9f5a69c8a7028c2ceb306eea25c7cfa3199f9cddb5ba6e3d17`.
+
+The Preview 286 native replay confirmed that Command–Return left an empty draft unsaved, Return inserted a paragraph without saving, and Command–Return saved one note. A fresh Rust helper returned the two typed lines with the paired equals intact. Scrollable preserved the typed ending. Build 144 again exited after the public Open command returned success. The synthetic note moved to recoverable Trash. The reference returned to nine active items and reached 124 Trash items. The saved-reader comparison remains open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

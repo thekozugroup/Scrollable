@@ -4719,7 +4719,7 @@ struct CaptureEditor: View {
                 } catch { failure = error.localizedDescription }
             }
         }
-        .keyboardShortcut(.defaultAction)
+        .keyboardShortcut(libraryComposer ? KeyboardShortcut(.return, modifiers: .command) : .defaultAction)
         .disabled(!draft.canSave || saving || saved)
     }
 
