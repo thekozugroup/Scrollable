@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 251 | Next verification |
+| Area | Preview 253 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2481,3 +2481,9 @@ The public archive matched independent GitHub and production updater downloads. 
 Commit `445b764` updates the light panel edge, search badge background, and empty-state spacing from a paired Build 144 foreground comparison. The reference and Scrollable used the same synthetic query. The downloaded Scrollable app showed the updated panel, held field focus, and opened the disposable Library from its badge. The shadow near the panel remains different. The fixed sample remains 39/47 (83%). [Native QA](docs/qa/capture-comparison.md#light-quick-search-panel-in-preview-252)
 
 The public archive matched independent GitHub and production updater downloads. It contains 17,080,286 bytes with SHA-256 `f6090a3a2345f978c7a1327ce91180dd174cae90be8a68663c4e2acbd52f7972`. Seven universal executables passed strict verification, and packaged MCP and local replicas passed. The canonical bundle occupied 62,232 KiB with all three extensions registered. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.252)
+
+## Preview 253 Quick Search restoration
+
+Commit `1f64974` restores the current Library's draft and applied filters when Quick Search reopens in the same app session. Build 144 and the downloaded Scrollable build both restored a committed filter and an uncommitted query after the Close button and a launcher reopen. The candidate also verified that a new explicit query replaces the saved state and a switch to a different disposable Library clears it. A reference app restart and the reference's explicit-query behavior remain unchecked. The fixed one-Mac sample stays at 39/47 (83%). [Native QA](docs/qa/capture-comparison.md#quick-search-state-on-reopen-in-preview-253)
+
+The public archive matched independent GitHub and production updater downloads. It contains 17,085,335 bytes with SHA-256 `5acfe8b95fcafe2aaab1a781a3fb136770384858dd6021dd51946c578b06418e`. Seven universal executables passed strict verification. Packaged MCP and local replicas passed. The canonical app occupies 62,252 KiB and registers all three extensions. CleanOS verified removal of the two previews' builds, downloads, scripts, test vaults, superseded bundles and orchestration journal, estimated at 1,259,200,512 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.253)
