@@ -1888,6 +1888,8 @@ fn resources_discover_and_read_local_captures_and_report_handoff_errors() {
     assert_eq!(responses[5]["result"]["content"][0]["text"], markdown);
     assert_eq!(responses[6]["error"]["code"], -32602);
     assert_eq!(responses[7]["error"]["code"], -32002);
+    let message = responses[7]["error"]["message"].as_str().unwrap();
+    assert!(message.contains("another library") && message.contains("30 days"));
     assert_eq!(responses[8]["error"]["code"], -32602);
 }
 

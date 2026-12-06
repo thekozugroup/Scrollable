@@ -31,3 +31,5 @@ Both previews started with focus and selection on Shortcut. Tab moved focus to C
 Scrollable shows Shortcut, Copy and keep, Drag and drop, Safari, Chrome, and iPhone and iPad in order. The retained Build 144 screen confirms six dots, the first two cards, and part of the **Show a hint** control. The installed reference contains the corresponding six capture topics. The browser instructions describe Scrollable's own extensions. The phone card describes an AirDrop workflow for the Mac app. The copy card reveals the instructions for turning on Scrollable's copy hint.
 
 The installed Build 144 menu preflight found no tutorial replay command. The complete reference illustrations, copy-hint transition, keyboard behavior, and first-run replay remain open. A passing Scrollable-only test does not close the paired acceptance check.
+
+During the Preview 240 follow-up, Build 144 listed **Welcome to Resurf** in its Window menu. After the completed setup it was disabled, and the accessibility tree exposed no welcome controls. This did not provide a replay route. No setup flags or app-container files were changed.

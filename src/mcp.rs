@@ -1507,7 +1507,7 @@ fn handoff_markdown(
     {
         return Some(Err((
             -32602,
-            "A handoff ID must contain 32 lowercase hexadecimal characters.".into(),
+            "A handoff ID must contain 32 lowercase hexadecimal characters. Ask the sender to share the selection again.".into(),
         )));
     }
     Some(match store.call("read_handoff", &json!({"id":id})) {
@@ -1528,7 +1528,7 @@ fn handoff_markdown(
         }
         Err(_) => Err((
             -32002,
-            format!("No Scrollable handoff {id} in this library, or it has expired."),
+            format!("No Scrollable handoff {id} in this library. It may belong to another library or have expired after 30 days. Ask the sender to share the selection again."),
         )),
     })
 }
@@ -1567,7 +1567,7 @@ pub(super) fn read_link(
     }
     Err((
         "invalid_input",
-        "Expected a capture or selection handoff link.".into(),
+        "Use a capture link (scrollable://open/<id>) or a selection handoff link (scrollable://handoff/<id>).".into(),
     ))
 }
 

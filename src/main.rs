@@ -1020,13 +1020,13 @@ fn execute_compat(
         let uri = &positional[0];
         return Ok(match mcp::read_link(&store, &vault, uri) {
             Ok(text) => (json!({"link":uri, "markdown":text}), Value::Null, None),
-            Err((code, message)) => (
-                Value::Null,
-                Value::Null,
-                Some(
-                    json!({"code":code,"message":message,"retryable":false,"details":{"uri":uri}}),
-                ),
-            ),
+            Err((code, message)) => {
+                let mut error = json!({"code":code,"message":message,"retryable":false});
+                if code != "not_found" {
+                    error["details"] = json!({"uri":uri});
+                }
+                (Value::Null, Value::Null, Some(error))
+            }
         });
     }
     let id = || json!({"id": positional[0]});

@@ -1880,7 +1880,18 @@ fn link_reads_preserve_preferences_and_support_markdown_or_json() {
     ] {
         let result = run(&vault, &["read", link, "--json"]);
         assert_eq!(result.status.code(), Some(exit));
-        assert_eq!(json_output(&result)["error"]["code"], code);
+        let output = json_output(&result);
+        let error = &output["error"];
+        assert_eq!(error["code"], code);
+        if code == "not_found" {
+            assert!(error.get("details").is_none());
+        } else {
+            assert_eq!(error["details"]["uri"], link);
+        }
+        if link.contains("/handoff/") && code == "not_found" {
+            let message = error["message"].as_str().unwrap();
+            assert!(message.contains("another library") && message.contains("30 days"));
+        }
     }
     let absent = root.path().join("absent");
     assert!(!run(&absent, &["read", &uri]).status.success());
