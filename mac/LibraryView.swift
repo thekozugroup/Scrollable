@@ -92,6 +92,7 @@ struct LibraryView: View {
     @State private var showingFilterSpace = false
     @State private var showingFilterTags = false
     @State private var showingAddFilters = false
+    @FocusState private var dateCascadeFocused: Bool
     @State private var showingStatusChoices = false
     @State private var showingHasChoices = false
     @State private var showingMeaningFilter = false
@@ -109,6 +110,7 @@ struct LibraryView: View {
     @State private var smartSpaceSave: SmartSpaceEditor.Draft?
     @State private var smartSpaceID: String?
     @State private var editingDates = false
+    @State private var dateCascade: DateCascade?
     @State private var showingFilterColor = false
     @State private var showingAuthorChoices = false
     @State private var showingSourceChoices = false
@@ -530,8 +532,32 @@ struct LibraryView: View {
                     let width: CGFloat = showingAuthorChoices || showingSourceChoices ? 220 + LibraryFilterPicker.width + 6 : 220
                     Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeAddFilters)
                         .accessibilityHidden(true)
-                    addFilterPanels
-                        .offset(x: max(6, min(button.minX, geometry.size.width - width - 6)), y: button.maxY + 4)
+                    let x = max(6, min(button.minX, geometry.size.width - width - 6))
+                    let y = button.maxY + 4
+                    addFilterPanels.offset(x: x, y: y)
+                    if let dateCascade {
+                        let layout = DateCascade.Layout(menuX: x, menuY: y, hasSource: model.source == nil,
+                                                        size: geometry.size)
+                        dateCascadeChoices
+                            .offset(x: layout.periods.x, y: layout.periods.y)
+                            .focusable()
+                            .focused($dateCascadeFocused)
+                            .focusEffectDisabled()
+                            .onAppear { dateCascadeFocused = true }
+                            .onKeyPress(.escape) {
+                                if self.dateCascade == .calendar { self.dateCascade = .periods }
+                                else { closeAddFilters() }
+                                return .handled
+                            }
+                        if dateCascade == .calendar {
+                            LibraryDatePicker(cancel: { self.dateCascade = .periods }) { range in
+                                applyDateFilter(range)
+                                closeAddFilters()
+                            }
+                            .modifier(AddFilterPanelStyle())
+                            .offset(x: layout.calendar.x, y: layout.calendar.y)
+                        }
+                    }
                 }
             }
         }
@@ -2250,6 +2276,7 @@ struct LibraryView: View {
         HStack(alignment: .top, spacing: 6) {
             VStack(spacing: 0) {
                 filterMenuButton("Author", icon: "person", submenu: true) {
+                    dateCascade = nil
                     showingSourceChoices = false
                     showingStatusChoices = false
                     showingHasChoices = false
@@ -2257,6 +2284,7 @@ struct LibraryView: View {
                 }
                 if model.source == nil {
                     filterMenuButton("Source", icon: "link", submenu: true) {
+                        dateCascade = nil
                         showingAuthorChoices = false
                         showingStatusChoices = false
                         showingHasChoices = false
@@ -2264,10 +2292,10 @@ struct LibraryView: View {
                     }
                 }
                 filterMenuButton("Meaning", icon: "sparkles") { closeAddFilters(); editMeaningFilter() }
-                Menu { dateFilters } label: { filterMenuRow("Date", icon: "calendar", submenu: true) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                dateCascadeButton("Date", active: dateCascade != nil, action: showDateCascade)
                 if model.statusFilters.isDisjoint(with: CaptureStatusFilter.statusChoices) {
                     filterMenuButton("Status", icon: "flag", submenu: true) {
+                        dateCascade = nil
                         showingSourceChoices = false
                         showingAuthorChoices = false
                         showingHasChoices = false
@@ -2279,6 +2307,7 @@ struct LibraryView: View {
                 }
                 if model.statusFilters.isDisjoint(with: CaptureStatusFilter.hasChoices) {
                     filterMenuButton("Has", icon: "checkmark.circle.fill", submenu: true) {
+                        dateCascade = nil
                         showingSourceChoices = false
                         showingAuthorChoices = false
                         showingStatusChoices = false
@@ -2304,6 +2333,7 @@ struct LibraryView: View {
                     }
                 } label: { filterMenuRow("More filters", icon: "ellipsis", submenu: true) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .onHover { if $0 { dateCascade = nil } }
             }
             .buttonStyle(.plain)
             .padding(6)
@@ -2364,6 +2394,8 @@ struct LibraryView: View {
     }
 
     private func closeAddFilters() {
+        dateCascade = nil
+        dateCascadeFocused = false
         showingAuthorChoices = false
         showingSourceChoices = false
         showingStatusChoices = false
@@ -2471,6 +2503,40 @@ struct LibraryView: View {
             }
         }
         Button("Custom range…", systemImage: "calendar") { closeAddFilters(); editingDates = true }
+    }
+
+    private func showDateCascade() {
+        showingAuthorChoices = false
+        showingSourceChoices = false
+        showingStatusChoices = false
+        showingHasChoices = false
+        dateCascade = .periods
+    }
+
+    private func dateCascadeButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            filterMenuRow(title, icon: "calendar", submenu: true)
+                .background(active ? Color.primary.opacity(0.075) : .clear, in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .onHover { if $0 { action() } }
+        .onKeyPress(.rightArrow) { action(); return .handled }
+    }
+
+    private var dateCascadeChoices: some View {
+        VStack(spacing: 0) {
+            ForEach(LibraryDatePeriod.allCases, id: \.self) { period in
+                filterMenuButton(period.title, icon: "calendar") {
+                    if let range = period.range() { applyDateFilter(range); closeAddFilters() }
+                }
+            }
+            Divider().padding(.vertical, 5)
+            dateCascadeButton("Custom range…", active: dateCascade == .calendar) { dateCascade = .calendar }
+        }
+        .padding(6)
+        .frame(width: DateCascade.Layout.menuWidth)
+        .modifier(AddFilterPanelStyle())
     }
 
     private func clearFilterColor() {

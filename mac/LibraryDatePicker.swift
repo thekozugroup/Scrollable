@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LibraryDatePicker: View {
+    static let width: CGFloat = 264
+    var cancel: (() -> Void)? = nil
     let apply: (CaptureDateRange) -> Void
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
@@ -42,9 +44,11 @@ struct LibraryDatePicker: View {
                 .foregroundStyle(.secondary)
         }
         .padding(10)
-        .frame(width: 264)
+        .frame(width: Self.width)
         .font(.system(size: 13))
-        .onExitCommand { dismiss() }
+        .onExitCommand {
+            if let cancel { cancel() } else { dismiss() }
+        }
     }
 
     private func monthButton(_ title: String, icon: String, step: Int) -> some View {
@@ -79,5 +83,32 @@ struct LibraryDatePicker: View {
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
+    }
+}
+
+enum DateCascade {
+    case periods, calendar
+
+    struct Layout {
+        static let menuWidth: CGFloat = 220
+        let periods: CGPoint
+        let calendar: CGPoint
+
+        init(menuX: CGFloat, menuY: CGFloat, hasSource: Bool, size: CGSize) {
+            let gap: CGFloat = 6
+            let rowHeight: CGFloat = 32
+            let periodsOnRight = menuX + 2 * Self.menuWidth + gap <= size.width
+            let periodsX = periodsOnRight ? menuX + Self.menuWidth + gap : max(gap, menuX - Self.menuWidth - gap)
+            let dateRow = menuY + (hasSource ? 3 : 2) * rowHeight
+            let periodsY = max(gap, min(dateRow, size.height - 224))
+            periods = CGPoint(x: periodsX, y: periodsY)
+
+            let right = periodsX + Self.menuWidth + gap
+            let left = periodsX - LibraryDatePicker.width - gap
+            let fitsRight = right + LibraryDatePicker.width <= size.width
+            let calendarX = fitsRight && (periodsOnRight || left < gap) ? right : max(gap, left)
+            let customRow = periodsY + CGFloat(LibraryDatePeriod.allCases.count) * rowHeight + 11
+            calendar = CGPoint(x: calendarX, y: max(gap, min(customRow, size.height - 288)))
+        }
     }
 }

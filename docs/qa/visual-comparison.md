@@ -239,6 +239,12 @@ The packaged Scrollable candidate showed all five Date presets. Last week select
 
 The Preview 287 reference recheck opened Date by hovering its row and opened the calendar by hovering Custom range. In the 1280 × 800-point Library, the Date submenu opened to the right of the Add filter panel, aligned to the Date row. At the trailing edge, the calendar opened to the left of its Custom range row. Both parent menus remained visible. The private crop has SHA-256 `7b3b259437383e5999e5b9197dc5a03ab795ff5fe9ef5c91c4db3a54d6ee82f0`. This recheck confirms layout and hover behavior. It used the empty Starred view and dismissed the menus without selecting a date.
 
+### Cascading Date picker in Preview 288
+
+Scrollable opens Date and Custom range on hover or activation in Add filter. The calendars and presets open beside their owning rows, with room for a left-side calendar near the trailing edge. The 1280 × 800-point comparison showed both parent menus in both apps. Panel materials, label weight, and the lower edge of the Add filter panel still differ. The date chip's existing menu remains available for editing an active range. The paired crop has SHA-256 `e3328a48ef4f97172f0a157e6f05572404c24f10e5b3594b53853ffa0d4a9ebf`.
+
+In Build 144, a disposable starred note from December 6 was excluded by December 3–5 and included by Today. The note moved to recoverable Trash, restoring the original active and pinned counts. Scrollable's six-note test retained exactly December 3, 4, and 5 after the same custom selection, and only December 6 after applying Today. The native test used Escape after picking a first day and reopened the calendar before applying the complete range. A Rust read independently confirmed the selected membership for both date windows. The two fixtures provide the same December 6 inclusion and exclusion checks. Build 144's populated membership at the two custom endpoints remains open.
+
 ## Grouped Status and Has in Preview 186
 
 Build 144’s Add filter menu is a column of icon rows. Status opens a second column. Selecting Pinned applies the Status, Pinned chip, closes the secondary column, and retains the main menu without its Status row. Has can then add a separate criterion. Clicking an active Status chip removes it. The comparison took place in Starred and restored the starting view.
