@@ -19,3 +19,11 @@ On the same Mac, Build 144 found a synthetic note by words unique to its descrip
 The candidate opened a disposable vault written by packaged Preview 55 and backfilled the two metadata fields during the schema 21 to 22 migration. The Rust regression checks replacement and clearing of indexed metadata. Preview 55 refused to open an upgraded vault. The exact semantic rank, response snippets and the other reference search fields remain separate checks.
 
 Rust Anything 5.1.1 recorded those five public reference calls and replayed them against each helper. Build 144 passed its self-replay and the candidate passed 5/5 on ordered titles. Native Library ID lookup and MCP Find also returned the migrated note. The separately downloaded Preview 56 helper repeated the source-app query successfully. [Rust Anything release](https://github.com/erkamyaman/rust-anything/releases/tag/v5.1.1)
+
+## Space names in CLI and MCP Find
+
+Build 144 and a local Rust build read four synthetic notes with distinct title, tag, ordinary Space name, and body matches. The fixture ran in two opposite save orders. Both apps returned the same ordered titles, match modes, and field labels for exact words, prefixes, interior substrings, mixed-field terms, a quoted Space name, a Space-scoped query, and an absent term. Each surface matched 14 of 14 projections.
+
+For an unquoted single term, Scrollable places tag matches and ordinary Space name matches after the title group. The observed mixed-field queries followed newest-first order when no title contained every term. A Space name match reports Words and Space. The quoted Space name in this fixture reported Metadata. The shared Find snapshot uses the same Space-name predicate for counts, paging, refinements, alternatives, and distinguishing word hits from meaning-only hits. The focused regression also exercises a candidate present in both the Space-name and meaning results.
+
+The comparison leaves exact ordering within a title group, other multi-field combinations, complete response parity, and the native Quick Search overlay open.

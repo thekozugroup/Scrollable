@@ -991,10 +991,23 @@ impl Store {
             if let Some(query) = query {
                 let title = literal_search::condition(query, values, true);
                 let mut order = format!("({title}) DESC, ");
+                let space_names = args.get("quick_search_space_names") == Some(&Value::Bool(true));
                 if let Some(ids) = library_meaning_ids(args)? {
-                    let words = literal_search::condition(query, values, false);
+                    let words = literal_search::capture_condition(query, values, space_names);
                     values.push(ids.into());
                     order.push_str(&format!("CASE WHEN ({words}) THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END, "));
+                }
+                if args.get("find_literal_rank") == Some(&Value::Bool(true)) {
+                    let mut terms = query_terms(query);
+                    if let (Some(term), None) = (terms.next(), terms.next()) {
+                        if !term.quoted {
+                            let needle = term.text.to_lowercase();
+                            order.push_str("EXISTS (SELECT 1 FROM capture_tags t WHERE t.capture = c.seq AND literal_contains(t.tag, ?)) DESC, ");
+                            order.push_str(literal_search::SPACE_NAME_MATCH);
+                            order.push_str(" DESC, ");
+                            values.extend([needle.clone().into(), needle.into()]);
+                        }
+                    }
                 }
                 order.push_str("c.created_at DESC, ");
                 if args.get("find_sample") == Some(&Value::Bool(true)) {
@@ -1350,6 +1363,10 @@ impl Store {
     ) -> Result<FindPage> {
         use sha2::{Digest, Sha256};
 
+        let mut find_args = args.clone();
+        find_args.insert("quick_search_space_names".into(), Value::Bool(true));
+        find_args.insert("find_literal_rank".into(), Value::Bool(true));
+        let args = &find_args;
         let tx = self.db.unchecked_transaction()?;
         let (filter, mut values) = self.capture_filter(args)?;
         let order = self.capture_order(args, &mut values)?;
@@ -1386,7 +1403,7 @@ impl Store {
             if meaning_total > 0 && !rows.is_empty() {
                 let ids: Vec<_> = rows.iter().map(|row| &row["id"]).collect();
                 let mut values = vec![serde_json::to_string(&ids)?.into()];
-                let words = literal_search::condition(query, &mut values, false);
+                let words = literal_search::capture_condition(query, &mut values, true);
                 let mut statement = tx.prepare(&format!(
                     "SELECT c.id FROM json_each(?) j JOIN captures c ON c.id = j.value WHERE NOT ({words})"
                 ))?;

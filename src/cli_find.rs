@@ -302,10 +302,14 @@ pub(super) fn find_match(
         };
         item["matchedBy"] = json!("words");
         let lower_title = title.to_lowercase();
+        let quoted_phrase = terms.len() == 1
+            && scrollable::query_terms(query).next().is_some_and(|term| term.quoted);
         let field = if terms.iter().all(|term| lower_title.contains(term)) {
             Some("Title")
         } else if string_array(capture, "tags").any(matches) {
             Some("Tag")
+        } else if string_array(capture, "spaces").any(matches) {
+            Some(if quoted_phrase { "Metadata" } else { "Space" })
         } else if capture["url"].as_str().is_some_and(matches) {
             Some("URL")
         } else if [note, description, body].into_iter().any(matches)
@@ -357,6 +361,7 @@ pub(super) fn searched_fields(query: Option<&str>) -> Value {
             "comments",
             "highlights",
             "tags",
+            "Space names",
             "URL",
             "source app",
             "author"

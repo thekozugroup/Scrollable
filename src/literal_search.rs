@@ -83,6 +83,10 @@ pub(super) fn capture_condition(
     match_condition(query, values, false, space_names)
 }
 
+pub(super) const SPACE_NAME_MATCH: &str =
+    "EXISTS (SELECT 1 FROM capture_spaces m JOIN spaces s ON s.sync_id = m.space
+             WHERE m.capture = c.seq AND literal_contains(s.name, ?))";
+
 fn match_condition(
     query: &str,
     values: &mut Vec<SqlValue>,
@@ -128,11 +132,7 @@ fn match_condition(
         }
         if space_names {
             if let Some(fields) = subtotals.last_mut() {
-                *fields = format!(
-                    "({fields} OR EXISTS (
-                     SELECT 1 FROM capture_spaces m JOIN spaces s ON s.sync_id = m.space
-                     WHERE m.capture = c.seq AND literal_contains(s.name, ?)))"
-                );
+                *fields = format!("({fields} OR {SPACE_NAME_MATCH})");
             }
             values.push(term.text.to_lowercase().into());
         }

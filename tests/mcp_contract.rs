@@ -729,6 +729,64 @@ fn find_by_color_keeps_closest_first_and_rejects_invalid_hex() -> Result<()> {
 }
 
 #[test]
+fn find_words_match_space_names_on_cli_and_mcp() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path();
+    let store = Store::open(vault)?;
+    let title = store.call("save", &json!({"title":"Calcitesilica Tile","body":"Archive"}))?;
+    let tag = store.call("save", &json!({"title":"Tagged Tile","body":"Archive","tags":["calcitesilica"]}))?;
+    let member = store.call("save", &json!({"title":"Filed Tile","body":"Archive","spaces":["Calcitesilica Studio"]}))?;
+    let body = store.call("save", &json!({"title":"Loose Tile","body":"Archive calcitesilica"}))?;
+    assert_eq!(
+        store.call("list_ids", &json!({"query":"calcitesilica"}))?,
+        json!([title["id"], body["id"], tag["id"]])
+    );
+
+    for (query, expected) in [
+        ("calcitesilica", vec![(&title, "Title"), (&tag, "Tag"), (&member, "Space"), (&body, "Content")]),
+        ("calcitesili", vec![(&title, "Title"), (&tag, "Tag"), (&member, "Space"), (&body, "Content")]),
+        ("calcitesilica archive", vec![(&body, "Content"), (&member, "Space"), (&tag, "Tag"), (&title, "Content")]),
+        ("\"Calcitesilica Studio\"", vec![(&member, "Metadata")]),
+        ("calcitesilica missingword", vec![]),
+    ] {
+        let cli = Command::new(env!("CARGO_BIN_EXE_scrollable"))
+            .args(["find", query, "--words-only", "--json", "--vault"])
+            .arg(vault)
+            .output()?;
+        assert!(cli.status.success(), "{}", String::from_utf8_lossy(&cli.stderr));
+        let cli: Value = serde_json::from_slice(&cli.stdout)?;
+        let mcp = call(vault, "scrollable_find", json!({
+            "query":query, "words_only":true, "include":"summary"
+        }))?;
+        for response in [&cli, &mcp["result"]["structuredContent"]] {
+            assert_eq!(response["page"]["total"], expected.len(), "{query}");
+            let hits = response["data"]["items"].as_array().unwrap();
+            assert_eq!(hits.len(), expected.len(), "{query}");
+            for (hit, (capture, field)) in hits.iter().zip(&expected) {
+                assert_eq!(hit["capture"]["id"], capture["id"], "{query}");
+                assert_eq!(hit["matchedBy"], "words", "{query}");
+                assert_eq!(hit["matchedField"], *field, "{query}");
+            }
+        }
+    }
+
+    let scoped = call(vault, "scrollable_find", json!({
+        "query":"calcitesilica","words_only":true,"spaces":["Calcitesilica Studio"]
+    }))?;
+    assert_eq!(scoped["result"]["structuredContent"]["data"]["items"][0]["id"], member["id"]);
+
+    let meaning = store.call("save", &json!({"title":"Similar palette","body":"A green tile."}))?;
+    let hybrid = json!({"query":"calcitesilica","meaning_ids":[meaning["id"],member["id"]]});
+    let hybrid = store.find_page(hybrid.as_object().unwrap(), false)?;
+    assert_eq!(hybrid.meaning_total, 1);
+    assert_eq!(hybrid.rows[2]["id"], member["id"]);
+    assert_eq!(hybrid.rows[4]["id"], meaning["id"]);
+    assert!(!hybrid.meaning_matches.contains(member["id"].as_str().unwrap()));
+    assert!(hybrid.meaning_matches.contains(meaning["id"].as_str().unwrap()));
+    Ok(())
+}
+
+#[test]
 fn find_response_budget_advances_cursor_by_items_returned() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path();
