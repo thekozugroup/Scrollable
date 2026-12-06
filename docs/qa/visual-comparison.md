@@ -4,6 +4,12 @@
 
 The retained Build 144 accessibility tree shows 28 × 28 pt Back and Forward controls in a 1280 × 800 pt Library window. Preview 315 reported 6.5 × 11.5 pt bounds for each control. Preview 316 reports 28 × 28 pt for both. A disposable foreground run navigated from Library into a Space, clicked inside the top-left corner of Back to return to Library, and clicked inside the corresponding corner of Forward to reopen the Space. Accessibility presses and centered clicks also navigated successfully. The control origins still differ from Build 144 by at most 3 points on either axis in the captured windows.
 
+## Library toolbar actions in Preview 317
+
+Build 144 measured 28 × 28 pt for Create capture, Collapse sidebar, Filter and Search. Preview 316 reported 10.5 × 10.5, 15 × 12, 13 × 8, and 12.5 × 13 pt respectively. Preview 317 reported 28 × 28 pt for all four. Mouse clicks three points inside their top-left corners opened the capture picker, collapsed the sidebar, toggled the filter bar, and opened search. The Inspector's capsule remains 34 pt tall. Center clicks toggled the inspector and reopened the sidebar after collapse.
+
+The retained Build 144 and foreground Scrollable Starred screenshots both measure 1280 × 800 pt at 2×. The sidebar's Create and Collapse icons occupy similar positions. The two toolbar groups still differ in border treatment. Scrollable uses macOS traffic lights and retains the narrower right-side group after removal of the AI and Assistant controls. The private two-row toolbar crop occupies 52 KiB. SHA-256 `3445fd2c0cdc8f1d3e65c2b6144561e7926a36899c6b1b09bd1b1d56d3a47bcf`.
+
 ## Evidence and limits
 
 Compared window-scoped screenshots of Resurf 2.16.0 build 144 and Scrollable, both showing an empty Starred view. The reference window is 2560 × 1600 pixels (1280 × 800 points at 2×); Scrollable is 1640 × 1224 pixels (820 × 612 points at 2×). Measurements below are approximate screenshot coordinates in points, not pixel-match targets. Window sizes, sidebar contents, and library counts differ. Neither image establishes behavior during resizing or interaction. The reference screenshots remain outside the repository.

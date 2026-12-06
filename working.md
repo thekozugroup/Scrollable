@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 316, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
+| Core inspiration workflow | Preview 317, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2951,3 +2951,9 @@ Release commit `a2d7017` matches Build 144's measured 28 × 28 pt Back and Forwa
 The downloaded app passed the 50-image MCP project replay and same-Mac replicas. Six executables passed universal architecture and strict ad-hoc signature verification. The 16,351,832-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `ff6a2bdd7588281b9ceb65ae92c7b8e10b458da252f437f9e7eb762f0e304426`. The canonical app at `dist/Scrollable.app` occupies 59,864 KiB. Craft Anything's live MCP session reported 0.6.1, matching the publisher's latest release. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.316) · [Craft Anything release](https://github.com/storytold/craft-anything/releases/tag/v0.6.1)
 
 CleanOS removed and verified the task-owned builds, registrations, test vaults, temporary tools, downloads and run files. Available space increased by 1,053,660 KiB during cleanup. The two earlier Chrome scratch paths listed above remain held by Notification Center.
+
+## Preview 317 Library toolbar actions
+
+Release commit `eea29c6` gives Create Capture, Hide Sidebar, Filter and Search the same 28 × 28 pt targets observed in Build 144. The downloaded app verified each action by clicking three points inside its top-left corner. Inspector toggling and sidebar reopening also passed. Matched-size Starred captures show residual border and right-group spacing differences. The private comparison crop is `qa-private/comparison/preview317-library-toolbar.png` (52 KiB). The historical one-Mac behavior sample stays 39/47 (83%). [Visual QA](docs/qa/visual-comparison.md#library-toolbar-actions-in-preview-317)
+
+Six universal executables, packaged 50-image MCP retrieval, and same-Mac replicas passed. The 16,353,395-byte archive matched independent GitHub and production updater downloads. SHA-256 `237a31655664cc41c43d52066a2a1b2914b79d5d23d06c9e73d6566e579a6e0c`. The canonical app at `dist/Scrollable.app` occupies 59,860 KiB. CleanOS verified removal of temporary builds, vaults, registrations, tools, archives and orchestration files. Available space increased by 1,054,192 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.317)
