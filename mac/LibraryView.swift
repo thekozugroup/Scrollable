@@ -1618,13 +1618,19 @@ struct LibraryView: View {
 
     private var historyControls: some View {
         HStack(spacing: 0) {
-            Button(action: goBack) { Label("Back", systemImage: "chevron.left") }
-                .frame(width: 31)
-                .disabled(backStack.isEmpty)
+            Button(action: goBack) {
+                Label("Back", systemImage: "chevron.left")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .disabled(backStack.isEmpty)
             toolbarDivider
-            Button(action: goForward) { Label("Forward", systemImage: "chevron.right") }
-                .frame(width: 31)
-                .disabled(forwardStack.isEmpty)
+            Button(action: goForward) {
+                Label("Forward", systemImage: "chevron.right")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .disabled(forwardStack.isEmpty)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
