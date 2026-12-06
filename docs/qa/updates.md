@@ -71,3 +71,9 @@ The production client later discovered Preview 31 from Preview 30. Its verified 
 Build 144 showed the installed version and an Automatic updates switch in **Settings → General → Updates**. Clicking **Check now** changed the label in the same row to **You're up to date**. There was no newer build to install. Preview 236 opened the standalone updates window from that row. Preview 237 checks the feed inline and shows the installed version, progress, result and retry control. When a newer release exists, **View update** opens the verified ZIP workflow. The app menu continues to open that window directly.
 
 The downloaded Preview 236 bundle had no signing team and failed Gatekeeper assessment with exit status 3. This Mac has no valid code-signing identities. A signed restart and automatic install-on-quit are still open. The preview retains manual verified downloads with quarantine metadata. [Resurf update guide](https://resurf.so/guides/updates) · [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+## What’s new in Preview 306
+
+The Build 144 workspace menu offers **What’s new**. It opens a native sheet with the publication date, release heading, categorized changes, and **Open full changelog**. The paired Scrollable sheet opens from the same menu and loads the latest public Scrollable title, date, and notes through the existing release client. It shows notes when the running preview is current. Scrollable’s release entries use the published text and do not have Resurf’s change badges. The foreground check exercised the menu, the sheet, its changelog control, and Escape. The browser destination was left unopened.
+
+The update window explains preview signing before download. The existing verified ZIP and manual installation path continues to apply. The host reported zero valid code-signing identities, and signed installation and automatic restart remain open.
