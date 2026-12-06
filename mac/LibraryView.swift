@@ -1074,9 +1074,9 @@ struct LibraryView: View {
         }
     }
 
-    private var tagBrowser: some View {
+    private func tagBrowser(dividerColor: Color = Color.primary.opacity(0.05)) -> some View {
         TagBrowser(tags: model.tags, activeTags: model.activeTags, toggle: { toggleTag($0) }, clear: { applyTags([]) },
-                   close: closeTagBrowser, create: { model.createTag($0) })
+                   close: closeTagBrowser, create: { model.createTag($0) }, dividerColor: dividerColor)
     }
 
     private func toggleTagBrowser() {
@@ -1100,7 +1100,7 @@ struct LibraryView: View {
                 let button = geometry[anchor]
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeTagBrowser)
                     .accessibilityHidden(true)
-                tagBrowser
+                tagBrowser(dividerColor: colorScheme == .dark ? Color(white: 60.0 / 255) : Color.primary.opacity(0.05))
                     .background(Color(white: (colorScheme == .light ? 254.0 : 50.0) / 255),
                                 in: RoundedRectangle(cornerRadius: 18))
                     .overlay {
@@ -1785,7 +1785,7 @@ struct LibraryView: View {
             if !sidebarVisible {
                 Button(action: toggleTagBrowser) { Label("Tags", systemImage: "tag") }
                     .help("Tags")
-                    .popover(isPresented: $showingTagBrowser) { tagBrowser }
+                    .popover(isPresented: $showingTagBrowser) { tagBrowser() }
                 Button { sidebarVisible = true } label: { Label("Show Sidebar", systemImage: "sidebar.left") }
                     .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
                 Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }

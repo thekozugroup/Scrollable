@@ -8,6 +8,7 @@ struct TagBrowser: View {
     let clear: () -> Void
     var close: (() -> Void)? = nil
     var create: ((String) -> Void)? = nil
+    var dividerColor: Color = Color.primary.opacity(0.05)
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
@@ -51,7 +52,7 @@ struct TagBrowser: View {
                     .padding(.bottom, 5)
             }
             Rectangle()
-                .fill(Color.primary.opacity(0.05))
+                .fill(dividerColor)
                 .frame(height: 0.5)
                 .accessibilityHidden(true)
             if matches.isEmpty, !searchText.isEmpty, let create {
