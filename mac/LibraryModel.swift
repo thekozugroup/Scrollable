@@ -569,6 +569,16 @@ final class LibraryModel: ObservableObject {
         do {
             let decoder = JSONDecoder()
             let rankMeaning = !append && useMeaningInLibrary && Self.hasTextQuery(query)
+            if !append, let meaningFilter {
+                var search = args
+                for key in ["related_ids", "meaning_filter_ids", "meaning_ids", "meaning_only"] {
+                    search.removeValue(forKey: key)
+                }
+                search["query"] = meaningFilter
+                let ids = try await libraryMeaningIDs(search, vault: target)
+                guard generation == number, !Task.isCancelled, vault == target else { return false }
+                args["meaning_filter_ids"] = ids
+            }
             if !append, let relatedCaptureFilter {
                 let item = try await relatedCapture(relatedCaptureFilter.id, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
@@ -576,7 +586,7 @@ final class LibraryModel: ObservableObject {
                 if let item {
                     do {
                         var imageFilters = args
-                        for key in ["related_ids", "meaning_filter_ids", "meaning_ids", "meaning_only"] {
+                        for key in ["related_ids", "meaning_ids", "meaning_only"] {
                             imageFilters.removeValue(forKey: key)
                         }
                         if rankMeaning, item.kind == "image", item.file != nil {
@@ -608,14 +618,6 @@ final class LibraryModel: ObservableObject {
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
                 relatedAnchorTitle = item?.displayTitle
                 args["related_ids"] = matches
-            }
-            if !append, let meaningFilter {
-                var search = args
-                for key in ["meaning_filter_ids", "meaning_ids", "meaning_only"] { search.removeValue(forKey: key) }
-                search["query"] = meaningFilter
-                let ids = try await libraryMeaningIDs(search, vault: target)
-                guard generation == number, !Task.isCancelled, vault == target else { return false }
-                args["meaning_filter_ids"] = ids
             }
             if rankMeaning, args["search_ranked_ids"] == nil {
                 let ids = try await libraryMeaningIDs(args, vault: target)
@@ -687,6 +689,11 @@ final class LibraryModel: ObservableObject {
             filters["created_before"] = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
                 .map { Int($0.timeIntervalSince1970) }
         }
+        if let meaning = saved.meaning {
+            var search = filters
+            search["query"] = meaning
+            filters["meaning_filter_ids"] = try await libraryMeaningIDs(search, vault: vault)
+        }
         if let related = saved.relatedCaptureFilter {
             if let anchor = try await relatedCapture(related.id, vault: vault) {
                 filters["related_ids"] = try await SimilarCaptureSearch.matches(for: anchor, vault: vault,
@@ -694,11 +701,6 @@ final class LibraryModel: ObservableObject {
             } else {
                 filters["related_ids"] = [String]()
             }
-        }
-        if let meaning = saved.meaning {
-            var search = filters
-            search["query"] = meaning
-            filters["meaning_filter_ids"] = try await libraryMeaningIDs(search, vault: vault)
         }
         return filters
     }

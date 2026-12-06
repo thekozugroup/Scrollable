@@ -298,6 +298,14 @@ Preview 135 applies the Rust Library filters before ranking Like This images. Th
 
 Preview 136 runs Library Meaning before visual ranking when Like This uses an image anchor. The selected Words/Meaning mode determines which candidates can reach the five-image limit. The source counts describe the eligible image pool before that limit, so switching to Words still reports meaning-only candidates. The native fixture uses a controlled meaning helper to return one visually distant image. It verifies that the image appears in All and Meaning, disappears in Words, and responds to threshold changes. A separate fixture verifies cancellation of the previous meaning request and keyword fallback. This exercises how the two searches combine. The Build 144 meaning corpus and paired visual ranking remain separate open checks.
 
+### Explicit Meaning before image ranking in Preview 236
+
+Preview 235 could return zero results when a user combined an explicit Meaning chip with Like This. The candidate image search first kept five results and then searched for meaning within those five. The native regression reproduced the problem with one eligible distant image outside the unfiltered five. The saved-filter path in Quick Search had the same ordering.
+
+Preview 236 resolves the explicit Meaning filter before ranking visual candidates in the Library and when opening a saved Smart Space in Quick Search. The Rust vault restricts the image input to the returned IDs. The anchor remains excluded and the five-result limit still applies after ranking. The comparison uses controlled synthetic images and an injected meaning ranker to establish filter order.
+
+Build 144 opened the existing **QA Like This 1204** Smart Space in Quick Search with zero captures. The Experiments pane showed the Text + images model unavailable, zero indexed images, and **Use in library search** off. Opening Inbox hit the previously observed duplicate capture ID. The comparison did not modify the reference captures, enable indexing, or download the model. A populated paired order for Like This with Tag, Starred, Words or Meaning remains open. [Reference vault behavior](https://resurf.so/guides/vault)
+
 ## Recolored poster replay
 
 The 19 Poster Parade JPEGs matched their recorded SHA-256 values. Each poster was used as an original-color anchor, and again after grayscale conversion, luminance inversion, and blue/peach duotone conversion. The gallery used the original files and excluded the anchor's own poster. This kept exact copies out of the ranked list. The two existing human reviews defined related results as the same style across different themes. This replay tests palette changes on already labeled designs. Independent naturally recolored designs remain a separate comparison. [Library of Congress Poster Parade](https://www.loc.gov/free-to-use/poster-parade/)

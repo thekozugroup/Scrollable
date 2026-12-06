@@ -219,6 +219,18 @@ struct ImageSimilarityStyleFixture {
         library.setMeaningThreshold(0.75)
         try await waitForRanks(library, expected: [target.id])
         print("Like This preserves a meaning-only image outside the unfiltered five, across toggles and threshold changes.")
+
+        library.query = ""
+        library.meaningFilter = "fixture design mood"
+        try await waitForRanks(library, expected: [target.id])
+        let saved = SmartSpace.Filters(meaning: "fixture design mood", like_this: anchor.id)
+        let filters = try await library.quickSearchFilters(saved, vault: vault)
+        precondition(filters["related_ids"] as? [String] == [target.id])
+        let quick = try await VaultRPC.call("quick_search", ["filters": filters], vault: vault)
+        struct QuickResults: Decodable { let captures: [Capture] }
+        let results = try JSONDecoder().decode(QuickResults.self, from: quick)
+        precondition(results.captures.map(\.id) == [target.id])
+        print("Library and Quick Search rank only images that satisfy an explicit Meaning filter.")
     }
 
     @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {
