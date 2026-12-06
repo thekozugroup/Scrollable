@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 268 | Next verification |
+| Area | Preview 270 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2593,3 +2593,15 @@ Commit `b7cafd8` matches the dark sidebar divider at neutral RGB 60 in the retai
 The 18,540,183-byte release matched independent GitHub and production updater downloads. SHA-256 `54bcc6e4d2f00e8bd45dde20322d8d2b6bbbee4c3de5eaaab74ac9361b217152`. Seven universal executables, packaged agent and local replica checks passed. The canonical local app occupies 66,412 KiB and registers all three extensions. CleanOS verified removal of the checkpoint's tools, builds, test vaults, archives, superseded app and journal, estimated at 1,788,370,944 allocated bytes. The private comparison remains in `qa-private/comparison/`. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.268)
 
 The earlier Chrome for Testing scratch tree occupies 8 KiB. The browser files are gone. CleanOS blocks removal of the remaining tree while macOS NotificationCenter holds a reference to a removed browser resource. The active parent parity journal occupies 68 KiB. Both remain under `/private/tmp/ai-development`.
+
+## Preview 269 file handoff folder
+
+Commit `bf91792` matches the observed Build 144 filenames `context.md`, `sources.json`, and `handoff.json`, and keeps the question in the receipt on file export. The native fixture passed ordered source records, exact original bytes, annotations, the imported PDF original, clipboard draft text, and rollback. Existing exports keep their original paths. Exact Build 144 source JSON fields and media attachment paths remain open. The fixed one-Mac sample stays at 39/47 (83%). [Export QA](docs/qa/agent-handoffs.md#export-folder-in-preview-269)
+
+The 18,537,494-byte release matched independent GitHub and production updater downloads. SHA-256 `210f0a2ff8c3239225a64e43f1b22ed726c6795c7fa9fa2e8d7784fb100af47f`. Seven universal executables, packaged MCP, and local replica checks passed. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.269)
+
+## Preview 270 long MCP Get batches
+
+Commit `653f52e` raises the aggregate Get excerpt limit to 24 MiB. The downloaded helper and Build 144 returned identical excerpt text, source byte size, and truncation and availability flags in synthetic requests for 1, 10, 20, and 50 items. The 50-item request returned 25,000,000 excerpt bytes in both apps and used about 50 MB of stdio output. The earlier helper returned 4,194,300 excerpt bytes before it emptied the remaining sections. The new ceiling covers the measured comparison. Reference behavior beyond this total remains open. All 52 focused Rust tests passed. The fixed one-Mac sample stays at 39/47 (83%). [Paired MCP evidence](docs/reference-mcp-inventory.md#long-get-batches-in-preview-270)
+
+The 18,537,501-byte release matched independent GitHub and production updater downloads. SHA-256 `e151ff81c0207a0ec36aea2a607e8bc4a24ee63c7c9257d9da92db6260467757`. Seven universal executables, packaged MCP, and local replica checks passed. The canonical local app occupies 66,412 KiB and registers all three extensions. CleanOS verified removal of Preview 269 and 270 tool downloads, builds, vaults, archives, scripts, superseded bundles, and both completed journals, estimated at 1,802,698,752 allocated bytes. Available space increased by 1,683,492 KiB between cleanup checks. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.270)
