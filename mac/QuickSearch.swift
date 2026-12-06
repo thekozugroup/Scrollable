@@ -92,6 +92,25 @@ private struct QuickSearchView: View {
         var id = UUID()
         let title: String
         var destination: Destination?
+
+        var displayOrder: (group: Int, label: String) {
+            guard let destination else { return (4, "") }
+            let group: Int
+            if destination.filterGroup == "facet" || destination.id == "type:code" {
+                group = 3
+            } else {
+                switch destination.kind {
+                case "space", "smart": group = 0
+                case "tag": group = 1
+                case "type": group = 2
+                case "color": return (5, "")
+                case "date": group = 6
+                case "sort": group = 8
+                default: group = 7
+                }
+            }
+            return (group, title)
+        }
     }
 
     private struct Destination: Identifiable, Equatable, Decodable {
@@ -154,55 +173,42 @@ private struct QuickSearchView: View {
         return destinations.first
     }
 
-    private var chipWidth: CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
-        return min(340, chips.enumerated().reduce(0) { width, item in
-            let (index, chip) = item
-            let title = (chip.title as NSString).size(withAttributes: attributes).width
-            return width + min(160, title) + 56 + (index == 0 ? 0 : 6)
-        })
+    private var displayChips: [Chip] {
+        // Swift sort is stable, so free-text and color chips retain selection order.
+        chips.sorted {
+            let first = $0.displayOrder
+            let second = $1.displayOrder
+            if first.group != second.group { return first.group < second.group }
+            return first.label.localizedStandardCompare(second.label) == .orderedAscending
+        }
     }
 
-    private var chipRow: some View {
-        ScrollViewReader { scroll in
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(chips) { chip in
-                        HStack(spacing: 4) {
-                            chipIcon(chip.destination?.symbol ?? "magnifyingglass", color: chip.destination?.swatch)
-                            Text(chip.title)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .frame(maxWidth: 160, alignment: .leading)
-                                .clipped()
-                            Button {
-                                chips.removeAll { $0.id == chip.id }
-                                focusRevision += 1
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 15))
-                                    .frame(width: 18, height: 18)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Remove \(chip.title)")
-                        }
-                        .padding(.leading, 8)
-                        .padding(.trailing, 6)
-                        .frame(height: 28)
-                        .background(.primary.opacity(0.08), in: Capsule())
-                        .id(chip.id)
-                    }
-                }
+    private func appliedChip(_ chip: Chip) -> some View {
+        HStack(spacing: 4) {
+            chipIcon(chip.destination?.symbol ?? "magnifyingglass", color: chip.destination?.swatch)
+            Text(chip.title)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: 160, alignment: .leading)
+                .clipped()
+            Button {
+                chips.removeAll { $0.id == chip.id }
+                focusRevision += 1
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
             }
-            .scrollIndicators(.hidden)
-            .onChange(of: chips.last?.id, initial: true) { _, id in
-                if let id { scroll.scrollTo(id) }
-            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Remove \(chip.title)")
         }
+        .padding(.leading, 8)
+        .padding(.trailing, 6)
         .font(.system(size: 12))
-        .frame(width: chipWidth, height: 30)
+        .frame(height: 28)
+        .background(.primary.opacity(0.08), in: Capsule())
     }
 
     private func chipIcon(_ symbol: String, color: Color?) -> some View {
@@ -219,7 +225,7 @@ private struct QuickSearchView: View {
     }
 
     private var searchRow: some View {
-        HStack(spacing: chips.isEmpty ? 10 : 6) {
+        QuickSearchHeaderLayout(spacing: chips.isEmpty ? 10 : 6) {
             if chips.isEmpty {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 23))
@@ -227,7 +233,9 @@ private struct QuickSearchView: View {
                     .frame(width: 26)
                     .accessibilityHidden(true)
             } else {
-                chipRow
+                ForEach(displayChips) { chip in
+                    appliedChip(chip)
+                }
             }
             QuickSearchField(query: $query, composing: $composing, suggestion: completion?.name,
                              focusRevision: focusRevision, move: moveSelection, submit: submit,
@@ -271,7 +279,6 @@ private struct QuickSearchView: View {
         }
         .font(.system(size: 18))
         .padding(.horizontal, 12)
-        .frame(height: 48)
     }
 
     var body: some View {
@@ -387,8 +394,8 @@ private struct QuickSearchView: View {
         if chip.destination?.kind == "sort", chip.destination?.filters?.sort == "shuffle" {
             chip.destination?.filters?.seed = Int.random(in: 1...Int(Int32.max))
         }
-        if chip.destination?.kind == "sort" {
-            chips.removeAll { $0.destination?.kind == "sort" }
+        if let kind = chip.destination?.kind, kind == "sort" || kind == "date" {
+            chips.removeAll { $0.destination?.kind == kind }
         }
         chips.append(chip)
         query = ""
@@ -464,6 +471,54 @@ private struct QuickSearchView: View {
             guard !Task.isCancelled, request == self.request else { return }
             failure = error.localizedDescription
         }
+    }
+}
+
+private struct QuickSearchHeaderLayout: Layout {
+    let spacing: CGFloat
+    private let rowHeight: CGFloat = 48
+    private let rowStep: CGFloat = 40
+    private let fieldMinimumWidth: CGFloat = 260
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 736
+        let frames = frames(width: width, subviews: subviews)
+        let height = frames.dropLast().last.map { $0.midY + rowHeight / 2 } ?? rowHeight
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
+        guard let close = subviews.last, subviews.count >= 2 else { return [] }
+        let closeSize = close.sizeThatFits(.unspecified)
+        let trailing = width - closeSize.width - spacing
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var frames: [CGRect] = []
+        for view in subviews.dropLast(2) {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > trailing {
+                x = 0
+                y += rowStep
+            }
+            frames.append(CGRect(x: x, y: y + (rowHeight - size.height) / 2,
+                                 width: size.width, height: size.height))
+            x += size.width + spacing
+        }
+        if x > 0 && trailing - x < fieldMinimumWidth {
+            x = 0
+            y += rowStep
+        }
+        frames.append(CGRect(x: x, y: y + (rowHeight - 30) / 2, width: max(0, trailing - x), height: 30))
+        frames.append(CGRect(x: width - closeSize.width, y: (rowHeight + y - closeSize.height) / 2,
+                             width: closeSize.width, height: closeSize.height))
+        return frames
     }
 }
 
