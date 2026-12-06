@@ -244,6 +244,102 @@ fn find_and_list_use_the_last_triage_filter_and_report_invalid_values() {
 }
 
 #[test]
+fn find_and_list_match_inline_filter_arguments_and_validation() {
+    use serde_json::json;
+
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    store
+        .call(
+            "save",
+            &json!({
+                "title":"Copper card","kind":"note","tags":["Copper"],"spaces":["Style shelf"]
+            }),
+        )
+        .unwrap();
+    store
+        .call(
+            "save",
+            &json!({"title":"Grid card","kind":"note","tags":["Grid"]}),
+        )
+        .unwrap();
+
+    for command in ["find", "list"] {
+        let accepted = success(
+            vault.path(),
+            &[
+                "capture",
+                command,
+                "--type=note",
+                "--tag=copper",
+                "--space=Style shelf",
+                "--sort",
+                "opened",
+                "--sort=created",
+                "--order=desc",
+                "--order=asc",
+                "--json",
+            ],
+        );
+        assert_eq!(accepted["page"]["total"], 1);
+
+        let usage = run(
+            vault.path(),
+            &[command, "--order=ASC", "--order=asc", "--json"],
+        );
+        assert_eq!(usage.status.code(), Some(2));
+        let error = &json_output(&usage)["error"];
+        assert_eq!(error["code"], "invalid_usage");
+        assert!(error["message"]
+            .as_str()
+            .unwrap()
+            .contains("The value 'ASC' is invalid"));
+        let plain = run(vault.path(), &[command, "--order=ASC", "--format", "json"]);
+        assert_eq!(plain.status.code(), Some(2));
+        assert!(plain.stdout.is_empty());
+        assert!(String::from_utf8(plain.stderr)
+            .unwrap()
+            .contains(&format!("Usage: scrollable {command} ")));
+
+        let selector = run(vault.path(), &[command, "--tag=#Copper", "--json"]);
+        assert_eq!(selector.status.code(), Some(3));
+        assert_eq!(
+            json_output(&selector)["error"]["details"]["candidates"],
+            json!(["Copper"])
+        );
+
+        let space = run(
+            vault.path(),
+            &[command, "--space= Style shelf ", "--tag=absent"],
+        );
+        assert_eq!(space.status.code(), Some(3));
+        assert!(String::from_utf8(space.stderr)
+            .unwrap()
+            .contains("No Space named “ Style shelf ”"));
+
+        let invalid_type = run(
+            vault.path(),
+            &[command, "--type=bad", "--space=absent", "--json"],
+        );
+        let error = &json_output(&invalid_type)["error"];
+        assert_eq!(error["details"]["received"], json!(["bad"]));
+        assert_eq!(error["details"]["allowed"][12], "social");
+    }
+    let find = success(
+        vault.path(),
+        &[
+            "find",
+            "--tag=Grid",
+            "--tag=Copper",
+            "--tag-match=all",
+            "--tag-match=any",
+            "--json",
+        ],
+    );
+    assert_eq!(find["page"]["total"], 2);
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 

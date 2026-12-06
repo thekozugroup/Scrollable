@@ -62,12 +62,11 @@ fn run() -> Result<()> {
     if argv.first().is_some_and(|arg| arg == "install") {
         return cli_install::run(&argv[1..]);
     }
-    if argv.first().is_some_and(|arg| arg == "find")
-        && argv
-            .iter()
-            .skip(1)
-            .take_while(|arg| arg.as_str() != "--")
-            .any(|arg| {
+    if argv.first().is_some_and(|arg| arg == "find") {
+        let mut flags = argv[1..].iter().take_while(|arg| arg.as_str() != "--");
+        let standalone_order = flags.clone().any(|arg| arg == "--order")
+            && !flags.clone().any(|arg| arg == "--sort" || arg == "--scope" || arg == "--preference");
+        if standalone_order || flags.any(|arg| {
                 matches!(
                     arg.as_str(),
                     "--json"
@@ -80,10 +79,15 @@ fn run() -> Result<()> {
                         | "--pinned"
                         | "--not-pinned"
                         | "--triage"
-                ) || arg.starts_with("--triage=")
-            })
-    {
-        return run_compat(("capture.find", 1), &argv);
+                        | "--tag-match"
+                        | "--space-match"
+                ) || arg.split_once('=').is_some_and(|(flag, _)| {
+                    matches!(flag, "--type" | "--tag" | "--space" | "--triage" |
+                        "--tag-match" | "--space-match" | "--sort" | "--order")
+                })
+            }) {
+            return run_compat(("capture.find", 1), &argv);
+        }
     }
     if let Some(command) = compatibility_command(&argv) {
         return run_compat(command?, &argv);
@@ -428,18 +432,20 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
         return run_compat_inner(command, skip, argv);
     }
     if let Err(err) = run_compat_inner(command, skip, argv) {
-        if let Some(conflict) = err.downcast_ref::<LifecycleFlagConflict>() {
+        if let Some(parse_error) = err.downcast_ref::<FilterParseError>() {
             if json_flag {
                 println!(
                     "{}",
                     cli_capabilities::envelope(
                         command,
                         Value::Null,
-                        Some(json!({"code":"invalid_usage","message":conflict.0,"retryable":false}))
+                        Some(
+                            json!({"code":"invalid_usage","message":parse_error.0,"retryable":false})
+                        )
                     )
                 );
             } else {
-                eprintln!("{}", conflict.0);
+                eprintln!("{}", parse_error.0);
             }
             std::process::exit(2);
         }
@@ -471,15 +477,29 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
 }
 
 #[derive(Debug)]
-struct LifecycleFlagConflict(String);
+struct FilterParseError(String);
 
-impl std::fmt::Display for LifecycleFlagConflict {
+impl std::fmt::Display for FilterParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for LifecycleFlagConflict {}
+impl std::error::Error for FilterParseError {}
+
+impl FilterParseError {
+    fn new(message: &str, command: &str, invocation: &[String]) -> Self {
+        let invocation = invocation.join(" ");
+        let arguments = if command == "capture.find" {
+            "[<options>] [<query>]"
+        } else {
+            "<options>"
+        };
+        Self(format!(
+            "{message}\nUsage: scrollable {invocation} {arguments}\n  See 'scrollable {invocation} --help' for more information."
+        ))
+    }
+}
 
 fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let public_update = command == "capture.update" && skip == 2;
@@ -500,12 +520,25 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let mut lifecycle_flag = None;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
-        let value = |args: &mut std::slice::Iter<'_, String>| {
-            args.next()
-                .cloned()
+        let (flag, inline) = arg
+            .split_once('=')
+            .filter(|(flag, _)| groups && (*flag == "--triage" || filter_option(command, flag).is_some()))
+            .map_or((arg.as_str(), None), |(flag, value)| (flag, Some(value)));
+        let value = |args: &mut std::slice::Iter<'_, String>| -> Result<String> {
+            let definition = groups.then(|| filter_option(command, flag)).flatten();
+            if let Some((_, _, help)) = definition {
+                if inline == Some("") || inline.is_none() && args.as_slice().first()
+                    .is_none_or(|next| next.starts_with("--"))
+                {
+                    let name = &flag[2..];
+                    let message = format!("Error: Missing value for '{flag} <{name}>'\nHelp:  {flag} <{name}>  {help}");
+                    return Err(FilterParseError::new(&message, command, &argv[..skip]).into());
+                }
+            }
+            inline.map(str::to_owned).or_else(|| args.next().cloned())
                 .with_context(|| format!("{arg} requires a value"))
         };
-        let key = match arg.as_str() {
+        let key = match flag {
             "--" => {
                 positional.extend(args.cloned());
                 break;
@@ -596,13 +629,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 set(&mut options, "include", json!("context"))?;
                 continue;
             }
-            "--tag-match" | "--space-match" if command == "capture.find" => {
-                if arg == "--tag-match" {
-                    "tag_match"
-                } else {
-                    "space_match"
-                }
-            }
+            "--tag-match" | "--space-match" if command == "capture.find" => &flag[2..],
             "--require-all" if command == "capture.get" => "require_all",
             "--include-content" if command == "capture.get" => {
                 set(&mut options, "include", json!("content"))?;
@@ -633,15 +660,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                     if previous == arg {
                         continue;
                     }
-                    let invocation = argv[..skip].join(" ");
-                    let arguments = if command == "capture.find" {
-                        "[<options>] [<query>]"
-                    } else {
-                        "<options>"
-                    };
-                    return Err(LifecycleFlagConflict(format!(
-                        "Error: Value to be set with flag '{arg}' had already been set with flag '{previous}'\nUsage: scrollable {invocation} {arguments}\n  See 'scrollable {invocation} --help' for more information."
-                    ))
+                    return Err(FilterParseError::new(&format!(
+                        "Error: Value to be set with flag '{arg}' had already been set with flag '{previous}'"
+                    ), command, &argv[..skip])
                     .into());
                 }
                 lifecycle_flag = Some(arg);
@@ -656,9 +677,9 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--tag" | "--space" | "--type"
-                if groups || (command == "capture.create" || creates_note) && arg != "--type" =>
+                if groups || (command == "capture.create" || creates_note) && flag != "--type" =>
             {
-                let key = match arg.as_str() {
+                let key = match flag {
                     "--tag" => "tags",
                     "--space" => "spaces",
                     _ => "kinds",
@@ -691,15 +712,11 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 options.insert("triage".into(), json!(value(&mut args)?));
                 continue;
             }
-            flag if groups && flag.starts_with("--triage=") => {
-                options.insert("triage".into(), json!(&flag["--triage=".len()..]));
-                continue;
-            }
             "--triage" if command == "capture.update" => "triage",
             "--limit" | "--offset" | "--cursor" | "--sort" | "--order"
                 if groups || command == "capture.search" =>
             {
-                &arg[2..]
+                &flag[2..]
             }
             _ if arg.starts_with('-') => bail!("unsupported argument for {command}: {arg}"),
             _ => {
@@ -707,6 +724,16 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
         };
+        if groups && matches!(key, "tag-match" | "space-match" | "sort" | "order") {
+            let value = value(&mut args)?;
+            let (allowed, choices, help) = filter_option(command, flag).unwrap();
+            if !allowed.contains(&value.as_str()) {
+                let message = format!("Error: The value '{value}' is invalid for '{flag} <{key}>'. Please provide one of {choices}.\nHelp:  {flag} <{key}>  {help}");
+                return Err(FilterParseError::new(&message, command, &argv[..skip]).into());
+            }
+            options.insert(key.replace('-', "_"), json!(value));
+            continue;
+        }
         let value = match key {
             "create_spaces" | "compact" | "paths" | "require_all" | "words_only" | "stdin"
             | "no_enrich" => {
@@ -877,6 +904,40 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         && error
             .as_ref()
             .is_some_and(|error| error["code"] == "invalid_usage");
+    if groups && !explicit_json {
+        if let Some(error) = error.as_ref().filter(|error| {
+            error["details"].get("selector").is_some() || error["details"].get("received").is_some()
+        }) {
+            eprintln!(
+                "scrollable: {}",
+                error["message"].as_str().unwrap_or_default()
+            );
+            if let Some(details) = error["details"].as_object() {
+                for (key, value) in details {
+                    let text = if let Some(values) = value.as_array() {
+                        values
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    } else {
+                        value.as_str().unwrap_or_default().to_owned()
+                    };
+                    eprintln!("  {key}: {text}");
+                }
+            }
+            if let Some(hints) = error["suggestions"].as_array() {
+                for hint in hints.iter().filter_map(Value::as_str) {
+                    eprintln!("  hint: {hint}");
+                }
+            }
+            std::process::exit(if error["code"] == "invalid_input" {
+                2
+            } else {
+                3
+            });
+        }
+    }
     if markdown || pretty_search || find_usage_error {
         let output = if find_usage_error {
             None
@@ -1041,6 +1102,31 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         std::process::exit(failure_exit);
     }
     Ok(())
+}
+
+fn filter_option(command: &str, flag: &str) -> Option<(&'static [&'static str], &'static str, &'static str)> {
+    let find = command == "capture.find";
+    Some(match flag {
+        "--type" if find => (&[], "", "Filter by capture type. Repeatable; any may match."),
+        "--type" => (&[], "", "Filter by capture type. Repeatable."),
+        "--tag" if find => (&[], "", "Filter by exact tag name. Repeatable."),
+        "--tag" => (&[], "", "Filter by tag. Repeatable; all must match."),
+        "--space" => (&[], "", "Filter by Space ID or unique name. Repeatable."),
+        "--tag-match" if find => (&["all", "any"], "'all' and 'any'", "How repeated tags combine: all or any."),
+        "--space-match" if find => (&["all", "any"], "'all' and 'any'", "How repeated Spaces combine: all or any."),
+        "--sort" if find => (
+            &["relevance", "created", "updated", "opened"],
+            "'relevance', 'created', 'updated' or 'opened'",
+            "Sort by relevance, created, updated, or opened. Defaults to relevance with text, created otherwise.",
+        ),
+        "--sort" => (
+            &["created", "updated", "opened"],
+            "'created', 'updated' or 'opened'",
+            "Sort field: created, updated, or opened.",
+        ),
+        "--order" => (&["asc", "desc"], "'asc' and 'desc'", "Sort order: asc or desc."),
+        _ => return None,
+    })
 }
 
 fn set(options: &mut Map<String, Value>, key: &str, value: Value) -> Result<()> {
@@ -1285,13 +1371,9 @@ fn execute_compat(
         }
         "capture.list" => {
             let paths = options.remove("paths").is_some();
-            if explicit_json {
-                options.insert("space_match".into(), json!("any"));
-                if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
-                    return Ok((Value::Null, Value::Null, Some(error)));
-                }
-            } else {
-                resolve_spaces(&store, options.get_mut("spaces"), false)?;
+            options.insert("space_match".into(), json!("any"));
+            if let Some(error) = cli_find::resolve_filters(&store, &mut options)? {
+                return Ok((Value::Null, Value::Null, Some(error)));
             }
             let list = list_rows(&store, options, false, true)?;
             let captures = list.rows;

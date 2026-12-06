@@ -16,6 +16,9 @@ pub(super) fn execute(
     warnings: &mut Vec<Value>,
 ) -> Result<(Value, Value, Option<Value>)> {
     let query = query.map(str::trim).filter(|query| !query.is_empty());
+    if query.is_none() && options.get("sort").is_some_and(|sort| sort == "relevance") {
+        options.insert("sort".into(), json!("created"));
+    }
     options.entry("limit").or_insert(json!(20));
     options.entry("tag_match").or_insert(json!("all"));
     options.entry("space_match").or_insert(json!("any"));
@@ -1346,7 +1349,40 @@ pub(super) fn resolve_filters(
     store: &Store,
     options: &mut Map<String, Value>,
 ) -> Result<Option<Value>> {
-    for (key, registry, label) in [("tags", "tags", "tag"), ("spaces", "spaces", "Space")] {
+    if let Some(types) = options.get("kinds").and_then(Value::as_array) {
+        const STANDARD: &[&str] = &[
+            "note",
+            "quote",
+            "color",
+            "link",
+            "product",
+            "article",
+            "pdf",
+            "image",
+            "video",
+            "audio",
+            "voiceNote",
+            "file",
+            "social",
+        ];
+        let mut invalid = Vec::new();
+        for value in types {
+            let kind = value.as_str().context("invalid type filter")?;
+            if !STANDARD.contains(&kind)
+                && store.call("count", &json!({"kind":kind}))? == 0
+                && store.call("count", &json!({"kind":kind,"scope":"trash"}))? == 0
+            {
+                invalid.push(kind);
+            }
+        }
+        if !invalid.is_empty() {
+            return Ok(Some(
+                json!({"code":"invalid_input","details":{"received":invalid,"allowed":STANDARD},
+                "message":format!("Unknown capture type: {}.",invalid.join(", ")),"retryable":false}),
+            ));
+        }
+    }
+    for (key, registry, label) in [("spaces", "spaces", "Space"), ("tags", "tags", "tag")] {
         let Some(selectors) = options.get_mut(key).and_then(Value::as_array_mut) else {
             continue;
         };
@@ -1358,7 +1394,12 @@ pub(super) fn resolve_filters(
         for selector in selectors {
             let name = selector.as_str().context("invalid filter name")?;
             if key == "spaces" {
-                match store.resolve_space_selector(name, false) {
+                let resolution = if name.trim() == name {
+                    store.resolve_space_selector(name, false)
+                } else {
+                    Err(anyhow::anyhow!("space selector contains outer whitespace"))
+                };
+                match resolution {
                     Ok(canonical) => {
                         *selector = json!(canonical);
                         continue;
@@ -1368,7 +1409,10 @@ pub(super) fn resolve_filters(
                         let (code, message) = if message.contains("ambiguous") {
                             ("ambiguous_selector", message)
                         } else {
-                            ("not_found", format!("No Space named “{name}” exists in this vault."))
+                            (
+                                "not_found",
+                                format!("No Space named “{name}” exists in this vault."),
+                            )
                         };
                         return Ok(Some(
                             json!({"code":code,"message":message,"details":{"selector":name,"trashedCandidates":[]},"retryable":false}),
@@ -1376,12 +1420,15 @@ pub(super) fn resolve_filters(
                     }
                 }
             }
-            let exact = available
+            let folded = name.to_lowercase();
+            let tags = available
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(Value::as_str)
-                .filter(|value| value.to_lowercase() == name.to_lowercase())
+                .filter_map(Value::as_str);
+            let exact = tags
+                .clone()
+                .filter(|value| value.to_lowercase() == folded)
                 .collect::<Vec<_>>();
             let canonical = exact
                 .iter()
@@ -1403,46 +1450,21 @@ pub(super) fn resolve_filters(
                 let mut error = json!({"code":code,"message":message,
                     "details":{"selector":name,"candidates":exact},"retryable":false});
                 if exact.is_empty() {
+                    if !folded.is_empty() {
+                        let candidates = tags
+                            .filter(|tag| {
+                                let tag = tag.to_lowercase();
+                                folded.contains(&tag) || tag.contains(&folded)
+                            })
+                            .collect::<Vec<_>>();
+                        error["details"]["candidates"] = json!(candidates);
+                    }
                     error["suggestions"] = json!([
                         "Tag names come from capture data; pick one from a find result's tag refinements or the tags list."
                     ]);
                 }
                 return Ok(Some(error));
             }
-        }
-    }
-    if let Some(types) = options.get("kinds").and_then(Value::as_array) {
-        const STANDARD: &[&str] = &[
-            "note",
-            "quote",
-            "color",
-            "link",
-            "product",
-            "article",
-            "pdf",
-            "image",
-            "video",
-            "audio",
-            "voiceNote",
-            "file",
-            "social",
-            "post",
-        ];
-        let mut invalid = Vec::new();
-        for value in types {
-            let kind = value.as_str().context("invalid type filter")?;
-            if !STANDARD.contains(&kind)
-                && store.call("count", &json!({"kind":kind}))? == 0
-                && store.call("count", &json!({"kind":kind,"scope":"trash"}))? == 0
-            {
-                invalid.push(kind);
-            }
-        }
-        if !invalid.is_empty() {
-            return Ok(Some(
-                json!({"code":"invalid_input","details":{"received":invalid,"allowed":STANDARD},
-                "message":format!("Unknown capture type: {}.",invalid.join(", ")),"retryable":false}),
-            ));
         }
     }
     Ok(None)
