@@ -7,6 +7,8 @@ struct MarkdownEditor: View {
     var inlineImage: Data?
     var pendingImage: Data?
     var onImage: ((Data?) -> Void)?
+    var pageStyle = false
+    @Binding var showingFormatting: Bool
     @State private var editor: InlineMarkdownTextView?
     @State private var slashQuery: NoteSlashQuery?
     @State private var slashSelection = 0
@@ -21,36 +23,38 @@ struct MarkdownEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                ForEach(formats, id: \.0) { item in
-                    Button {
-                        guard let editor, editor.string == text else { return }
-                        if inlineImageAllowed && (item.2 == "**" || item.2 == "_") {
-                            editor.toggleEmphasis(delimiter: item.2 == "_" ? "*" : item.2)
-                        } else {
-                            editor.format(editor.selectedRange(), prefix: item.2, suffix: item.3)
+            if !pageStyle || showingFormatting {
+                HStack(spacing: 8) {
+                    ForEach(formats, id: \.0) { item in
+                        Button {
+                            guard let editor, editor.string == text else { return }
+                            if inlineImageAllowed && (item.2 == "**" || item.2 == "_") {
+                                editor.toggleEmphasis(delimiter: item.2 == "_" ? "*" : item.2)
+                            } else {
+                                editor.format(editor.selectedRange(), prefix: item.2, suffix: item.3)
+                            }
+                        } label: {
+                            Image(systemName: item.1).frame(width: 24, height: 24)
                         }
-                    } label: {
-                        Image(systemName: item.1).frame(width: 24, height: 24)
+                        .buttonStyle(.plain).help(item.0).accessibilityLabel(item.0)
+                        .disabled(preview)
                     }
-                    .buttonStyle(.plain).help(item.0).accessibilityLabel(item.0)
-                    .disabled(preview)
-                }
-                if inlineImageAllowed && InlineNoteImage.hasMarker(text) {
-                    Menu("Image Width", systemImage: "arrow.left.and.right") {
-                        ForEach(InlineNoteImage.Width.allCases, id: \.self) { width in
-                            Button(width.rawValue.capitalized) { changeImageWidth(width) }
+                    if inlineImageAllowed && InlineNoteImage.hasMarker(text) {
+                        Menu("Image Width", systemImage: "arrow.left.and.right") {
+                            ForEach(InlineNoteImage.Width.allCases, id: \.self) { width in
+                                Button(width.rawValue.capitalized) { changeImageWidth(width) }
+                            }
                         }
+                        .labelStyle(.iconOnly)
+                        .help("Image Width")
                     }
-                    .labelStyle(.iconOnly)
-                    .help("Image Width")
+                    Spacer()
+                    Toggle(isOn: $preview) { Label("Preview", systemImage: "eye").labelStyle(.iconOnly) }
+                        .toggleStyle(.button).help("Preview Markdown")
                 }
-                Spacer()
-                Toggle(isOn: $preview) { Label("Preview", systemImage: "eye").labelStyle(.iconOnly) }
-                    .toggleStyle(.button).help("Preview Markdown")
+                .padding(6)
+                Divider()
             }
-            .padding(6)
-            Divider()
             if !preview, let query = slashQuery, !query.commands.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(query.commands.enumerated()), id: \.offset) { index, command in
@@ -76,10 +80,19 @@ struct MarkdownEditor: View {
             ZStack {
                 MarkdownField(text: $text, editor: $editor, onImage: inlineImageAllowed ? onImage : nil,
                               pendingImage: pendingImage, imageRejected: { imageNotice = $0 },
-                              slashChanged: inlineImageAllowed ? updateSlash : nil, slashKey: handleSlashKey)
+                              slashChanged: inlineImageAllowed ? updateSlash : nil, slashKey: handleSlashKey,
+                              pageStyle: pageStyle)
                     .opacity(preview ? 0 : 1)
                     .allowsHitTesting(!preview)
                     .accessibilityHidden(preview)
+                if pageStyle && text.isEmpty && !preview {
+                    Text("Start writing, or press ‘/’ for commands")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
                 if preview {
                     if inlineImageAllowed && InlineNoteImage.hasMarker(text) {
                         ReaderNoteSurface(text: text, label: "Markdown preview", annotations: [], jump: nil,
@@ -94,7 +107,11 @@ struct MarkdownEditor: View {
             if let imageNotice { Text(imageNotice).font(.caption).foregroundStyle(.secondary).padding(6) }
         }
         .frame(minHeight: 175)
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+        .overlay {
+            if !pageStyle {
+                RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary).allowsHitTesting(false)
+            }
+        }
         .onChange(of: text) { _, _ in imageNotice = nil }
         .onChange(of: preview) { _, active in
             if active {
@@ -165,6 +182,7 @@ private struct MarkdownField: NSViewRepresentable {
     let imageRejected: (String) -> Void
     let slashChanged: ((NoteSlashQuery?) -> Void)?
     let slashKey: (Selector) -> Bool
+    let pageStyle: Bool
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownField
@@ -197,7 +215,12 @@ private struct MarkdownField: NSViewRepresentable {
         guard let view = scroll.documentView as? InlineMarkdownTextView else { return scroll }
         view.isRichText = false
         view.font = .systemFont(ofSize: 14)
-        view.textContainerInset = NSSize(width: 9, height: 9)
+        view.textContainerInset = pageStyle ? .zero : NSSize(width: 9, height: 9)
+        if pageStyle {
+            scroll.drawsBackground = false
+            view.drawsBackground = false
+            view.textContainer?.lineFragmentPadding = 0
+        }
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.allowsUndo = true
@@ -221,7 +244,10 @@ private struct MarkdownField: NSViewRepresentable {
                 return nil
             }
         }
-        DispatchQueue.main.async { editor = view }
+        DispatchQueue.main.async {
+            editor = view
+            if pageStyle { view.window?.makeFirstResponder(view) }
+        }
         return scroll
     }
 

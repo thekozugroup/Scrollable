@@ -380,7 +380,9 @@ struct LibraryView: View {
                     }
             }
             if let draft = editor {
-                CaptureEditor(draft: draft, spaces: model.spaceRows, close: {
+                CaptureEditor(draft: draft, spaces: model.spaceRows,
+                              libraryComposer: draft.kind == "note" && draft.captureID == nil && draft.attachment == nil,
+                              close: {
                     if let attachment = draft.attachment {
                         do { try attachment.discard() }
                         catch let error as CocoaError where error.code == .fileNoSuchFile {}
@@ -402,6 +404,7 @@ struct LibraryView: View {
                     return true
                 }
                 .id(draft.id)
+                .background(librarySurface)
             } else if let reader {
                 let captures = readerCaptures
                 VStack(spacing: 0) {
@@ -4478,12 +4481,25 @@ struct CaptureEditor: View {
     @State private var saved = false
     @State private var failure: String?
     @State private var pendingInlineImage: Data?
+    @State private var showingNoteDetails = false
+    @State private var showingNoteFormatting = false
     @State var draft: CaptureDraft
     let spaces: [LibraryModel.SpaceAppearance]
+    var libraryComposer = false
     let close: () -> Void
     let save: ([String: Any]) async throws -> Bool
 
     var body: some View {
+        Group {
+            if libraryComposer { noteComposer } else { captureForm }
+        }
+        .disabled(saving)
+        .alert("Couldn’t save capture", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+
+    private var captureForm: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(draft.captureID == nil ? "New " + draft.kind.capitalized : "Edit Capture").font(.title2.weight(.semibold))
             Form {
@@ -4500,36 +4516,108 @@ struct CaptureEditor: View {
                 }
                 TextField("Tags", text: $draft.tags, prompt: Text("Comma-separated"))
                 LabeledContent("Body") {
-                    MarkdownEditor(text: $draft.body, inlineImageAllowed: draft.supportsInlineImage,
-                                   inlineImage: pendingInlineImage ?? draft.inlineImage,
-                                   pendingImage: pendingInlineImage,
-                                   onImage: { pendingInlineImage = $0 })
+                    markdown
                 }
             }
             HStack {
                 Spacer()
                 Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    saving = true
-                    Task {
-                        defer { saving = false }
-                        do {
-                            guard try await persist() else { return }
-                            saved = true
-                            close()
-                        } catch { failure = error.localizedDescription }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!draft.canSave || saving || saved)
+                saveButton
             }
         }
-        .disabled(saving)
         .padding(24)
         .frame(maxWidth: 780, maxHeight: .infinity)
-        .alert("Couldn’t save capture", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") { failure = nil }
-        } message: { Text(failure ?? "") }
+    }
+
+    private var noteComposer: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Text("New note")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    HStack(spacing: 0) {
+                        Button("Back", systemImage: "chevron.left", action: close)
+                            .keyboardShortcut(.cancelAction)
+                            .frame(width: 28)
+                        Button("Forward", systemImage: "chevron.right") {}
+                            .disabled(true)
+                            .frame(width: 28)
+                    }
+                    .labelStyle(.iconOnly)
+                    .modifier(LibraryToolbarCapsule())
+                    SpacesMenu(spaces: spaces, selected: $draft.spaces, inboxLabel: true)
+                        .menuStyle(.borderlessButton)
+                        .padding(.horizontal, 8)
+                        .fixedSize()
+                        .modifier(LibraryToolbarCapsule())
+                    Spacer()
+                    saveButton
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 54)
+                        .modifier(LibraryToolbarCapsule())
+                    Button("Note details", systemImage: "info.circle") { showingNoteDetails.toggle() }
+                        .labelStyle(.iconOnly)
+                        .frame(width: 30)
+                        .modifier(LibraryToolbarCapsule())
+                        .popover(isPresented: $showingNoteDetails, arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Note details").font(.headline)
+                                TextField("Title", text: $draft.title).accessibilityLabel("Title")
+                                TextField("Tags", text: $draft.tags, prompt: Text("Comma-separated"))
+                                    .accessibilityLabel("Tags")
+                                if !draft.url.isEmpty {
+                                    TextField("URL", text: $draft.url).accessibilityLabel("URL")
+                                }
+                            }
+                            .padding(16)
+                            .frame(width: 290)
+                        }
+                }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 52)
+            markdown
+                .frame(maxWidth: 650, maxHeight: .infinity)
+                .padding(.horizontal, 28)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button("Formatting", systemImage: "keyboard") { showingNoteFormatting.toggle() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Formatting and Markdown preview")
+                .accessibilityAddTraits(showingNoteFormatting ? .isSelected : [])
+                .padding(16)
+        }
+    }
+
+    private var markdown: some View {
+        MarkdownEditor(text: $draft.body, inlineImageAllowed: draft.supportsInlineImage,
+                       inlineImage: pendingInlineImage ?? draft.inlineImage, pendingImage: pendingInlineImage,
+                       onImage: { pendingInlineImage = $0 }, pageStyle: libraryComposer,
+                       showingFormatting: $showingNoteFormatting)
+    }
+
+    private var saveButton: some View {
+        Button("Save") {
+            saving = true
+            Task {
+                defer { saving = false }
+                do {
+                    guard try await persist() else { return }
+                    saved = true
+                    close()
+                } catch { failure = error.localizedDescription }
+            }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(!draft.canSave || saving || saved)
     }
 
     private func persist() async throws -> Bool {
@@ -4549,9 +4637,14 @@ struct CaptureEditor: View {
 private struct SpacesMenu: View {
     let spaces: [LibraryModel.SpaceAppearance]
     @Binding var selected: [String]
+    var inboxLabel = false
 
     var body: some View {
         Menu {
+            if inboxLabel {
+                Button("Inbox", systemImage: "tray.fill") { selected = [] }
+                if !spaces.isEmpty { Divider() }
+            }
             ForEach(spaces, id: \.selector) { space in
                 Toggle(space.name + (spaces.filter { $0.name.caseInsensitiveCompare(space.name) == .orderedSame }.count > 1 ? " — " + space.selector : ""), isOn: Binding(
                     get: { selected.contains(space.selector) },
@@ -4565,8 +4658,15 @@ private struct SpacesMenu: View {
                 ))
             }
         } label: {
-            Text(selected.isEmpty ? "None" : selected.map { id in spaces.first { $0.selector == id }?.name ?? id }.joined(separator: ", "))
-                .lineLimit(1)
+            let title = selected.isEmpty ? (inboxLabel ? "Inbox" : "None")
+                : selected.map { id in spaces.first { $0.selector == id }?.name ?? id }.joined(separator: ", ")
+            if inboxLabel {
+                Label(title, systemImage: selected.isEmpty ? "tray.fill" : "folder")
+                    .lineLimit(1)
+                    .accessibilityLabel("Space, \(title)")
+            } else {
+                Text(title).lineLimit(1)
+            }
         }
     }
 }

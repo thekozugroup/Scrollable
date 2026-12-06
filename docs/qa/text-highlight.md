@@ -34,6 +34,14 @@ In Build 144, Command-B and Command-I turned each style on before typing and off
 
 The paired light appearance captures showed bold and italic with no opening or closing delimiter glyphs. The native fixture exercised nested emphasis, emoji, decomposed Unicode, literal code and escapes, selection, and the existing heading undo and annotation checks. The private comparison has SHA-256 `60e9426710e1abc28bbe93102b7d23a5052c12c41f8eb57ede7c76c9098b7ac3`. The note editor's overall layout, multiline emphasis, and other rich blocks remain open.
 
+### Library note composer in Preview 279
+
+The Library's new standalone note uses a document surface with an Inbox destination control, Save, and a centered heading. Formatting is available through the keyboard icon. The details popover retains title and tag editing. Notes opened through Quick Capture and existing capture edits use their prior forms.
+
+At 1280 × 800 points in light appearance, the writing prompt began at x=426, y=82 in both Build 144 and the signed Scrollable package. The heading began at x=722 in both crops, with a one-point vertical difference. Save was disabled on the empty Scrollable draft. The native replay verified initial body focus, tag entry, text entry, Save, formatting toolbar visibility, and Escape cancellation. A fresh Rust helper found one capture with the exact body and tag. The private comparison has SHA-256 `d048c8a3335e1be7b3a5be0c986afa2f4e5d178f9f811ae118b64fce59b1c6a4`.
+
+The right-side toolbar, formatting control position, and dark appearance still require comparison. This replay covered the Library composer.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.
