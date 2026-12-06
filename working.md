@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 256 | Next verification |
+| Area | Preview 257 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2511,3 +2511,11 @@ Commit `23e5b62` changes the native JPEG preview quality to the ImageIO setting 
 Build 144 reopened to the synthetic filtered Library. Attempting to reach the populated Library by clearing the tag filter ended the process. After reopening without restored windows, the Inbox keyboard shortcut also ended the process. The attempt left the visible capture counts and permissions unchanged. It adds no paired screen evidence. The fixed one-Mac sample remains 39/47 (83%). [Fixed checks](docs/qa/acceptance.md)
 
 The 17,084,667-byte archive matched the independent GitHub and production updater downloads. SHA-256 `7c1f2642e223e792e2c1b8f0ba8dec670bbfbee9b65e20e4856dc591749d6a4e`. Seven universal executables passed strict verification. The canonical local bundle occupies 62,276 KiB and registers all three extensions. CleanOS verified removal of the temporary test libraries, build files, archives, scripts, superseded bundle and orchestration journal, estimated at 926,478,336 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.256)
+
+## Preview 257 Sync settings
+
+Commit `d48850a` adds the Build 144 **This Mac** and **iCloud** modes and compact status row to the native Sync settings. Build 144 opened the off-state settings and its account-status window without a Library interaction. The candidate's same-size native check covered status help, folder picker cancellation, a completed exchange with a disposable local folder and a switch back to **This Mac**. All six SyncCoordinator phases and the settings-render OCR assertions passed. The account report and physical iCloud remain unverified. The fixed one-Mac sample stays at 39/47 (83%). [Sync QA](docs/qa/sync-folder-identity.md#sync-settings-in-preview-257)
+
+A follow-up Build 144 Capture check verified the Copy Hint **Double-tap** and **Shortcut** states and restored **Double-tap**. With no shortcut configured, the reference displayed its fallback to double-tap Option. The Capture settings currently leave the Trigger and Key choices in menus. The browser controls require a separate integration comparison. [Copy Hint QA](docs/qa/copy-hint.md)
+
+The 17,124,360-byte public archive matched independent GitHub and production updater downloads. SHA-256 `00135623c43fc33951b8d94b2856e8e90ada02824e5a920200134a7c6aa91809`. Seven universal executables passed strict verification. Packaged MCP and replicas passed. The canonical local bundle occupies 62,444 KiB and registers all three extensions. CleanOS verified removal of the owned build outputs, vaults, compiler cache, test app copies, archives, scripts and orchestration journal, estimated at 1,549,459,456 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.257)
