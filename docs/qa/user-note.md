@@ -41,3 +41,9 @@ The retained Build 144 quote shows **Type**, **Device**, and **Created**, in tha
 Native saves record the configured computer name at creation. Resurf imports use their saved source label, and CSV and folder sync carry known labels forward. Older native captures without provenance omit the Device row. A folder replica that receives an older record without a device keeps any origin it already knows. Upgrade all folder-sync peers before publishing revisions with the new field.
 
 The foreground fixture showed the device and footer controls, persisted Like, and verified the computer name on a new capture saved through the native URL route. A separate disposable vault returned the same device through structured CLI and MCP Get. Without a managed original, Scrollable's Finder action reveals the vault's files folder. Finder selection and clipboard bytes were outside this check.
+
+## Populated Space and Tags in Preview 299
+
+The Build 144 quote showed a folder chip for its Space and a hashtag chip for its tag. Both offered inline removal. The plus buttons opened searchable chip pickers. Clicking a Space or tag added it and kept the picker open. Clicking it again removed it. The Space test preserved the capture's Inbox state. A search with no matching Space offered **Create space**. The synthetic reference capture was unpinned, cleared of the test memberships, and returned to recoverable Trash.
+
+Scrollable uses the same attached chip and picker structure. The candidate replay toggled an existing Space and tag twice, created and attached one of each from search, removed the chips inline, and confirmed the Inbox state and remaining memberships after each step. The paired captures cover the light quote inspector. Scrollable's native popover arrow, vertical spacing, and per-picker recent choices still differ. Build 144 create confirmation and keyboard navigation across both apps remain unchecked.

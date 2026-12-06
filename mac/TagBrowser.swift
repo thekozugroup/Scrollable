@@ -139,6 +139,7 @@ struct TagBrowser: View {
 struct TagChipLayout: Layout {
     var spacing: CGFloat = 6
     var rowSpacing: CGFloat = 8
+    var chipHeight: CGFloat = 28
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 248
@@ -160,9 +161,9 @@ struct TagChipLayout: Layout {
             let chipWidth = min(width, size.width)
             if x > 0 && x + chipWidth > width {
                 x = 0
-                y += 28 + rowSpacing
+                y += chipHeight + rowSpacing
             }
-            let frame = CGRect(x: x, y: y, width: chipWidth, height: 28)
+            let frame = CGRect(x: x, y: y, width: chipWidth, height: chipHeight)
             x += chipWidth + spacing
             return frame
         }

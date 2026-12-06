@@ -948,6 +948,21 @@ final class LibraryModel: ObservableObject {
         Task { await perform("update", args, at: target) }
     }
 
+    func changeCaptureMembership(_ id: String, _ value: String, field: String) async -> Bool {
+        let target = vault, library = spaceDragLibrary
+        do {
+            let data = try await VaultRPC.call("update", ["id": id, field: [value]], vault: target)
+            let capture = try JSONDecoder().decode(Capture.self, from: data)
+            guard spaceDragLibrary == library else { return false }
+            if let index = items.firstIndex(where: { $0.id == id }) { items[index] = capture }
+            refresh()
+            return true
+        } catch {
+            if spaceDragLibrary == library { self.error = error.localizedDescription }
+            return false
+        }
+    }
+
     func setCaptureDate(_ item: Capture, to date: Date) {
         change("set_capture_date", ["id": item.id, "created_at": Int(date.timeIntervalSince1970),
                                     "if_created_at": item.created_at]) {

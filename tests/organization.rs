@@ -207,7 +207,9 @@ fn schema_29_trash_gets_one_full_window_on_upgrade() -> Result<()> {
     drop(store);
     let db = rusqlite::Connection::open(root.path().join("scrollable.sqlite3"))?;
     db.execute_batch(
-        "DROP TRIGGER vault_intake_capture_insert;
+        "DROP TRIGGER resurf_device_name_replica_update;
+         ALTER TABLE captures DROP COLUMN device_name;
+         DROP TRIGGER vault_intake_capture_insert;
          DROP TABLE vault_intake_sequence;
          DROP TABLE assistant_exchanges;
          DROP TABLE resurf_smart_view_imports;

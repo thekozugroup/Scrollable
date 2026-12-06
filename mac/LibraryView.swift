@@ -4306,31 +4306,21 @@ struct LibraryView: View {
 
     private func inspectorMetadata(_ item: Capture) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            inspectorSection("Space") {
-                if !item.trashed {
-                    Button("Add to Space", systemImage: "plus") {
-                        if model.spaceRows.isEmpty { editName(.space) }
-                        else { organization = OrganizationAction(item: item, later: false) }
-                    }
-                    .labelStyle(.iconOnly)
-                }
+            let spaces = model.spaceRows.map { row in
+                CaptureMembershipSection.Entry(id: row.selector, label: row.name,
+                                               searchLabel: model.spaceMenuLabel(row), icon: "folder.fill")
             }
-            ForEach(Array((item.space_ids ?? item.spaces).enumerated()), id: \.offset) { _, space in
-                Button(model.spaceLabel(space)) { navigate("all", space: space) }.buttonStyle(.link)
+            let selectedSpaces = (item.space_ids ?? item.spaces).map { id in
+                spaces.first { $0.id == id } ?? .init(id: id, label: model.spaceLabel(id), icon: "folder.fill")
             }
-            Divider()
-            inspectorSection("Tags") {
-                if !item.trashed {
-                    Button("Add Tags", systemImage: "plus") {
-                        newTag = ""
-                        newTagIDs = [item.id]
-                    }
-                    .labelStyle(.iconOnly)
-                }
+            CaptureMembershipSection(kind: .space, entries: spaces, selected: selectedSpaces, readOnly: item.trashed,
+                                     open: { navigate("all", space: $0) }) { id, add in
+                await model.changeCaptureMembership(item.id, id, field: add ? "add_spaces" : "remove_spaces")
             }
-            ForEach(item.tags, id: \.self) { tag in
-                Button { navigate("all", tags: [tag]) } label: { Label(tag, systemImage: "tag") }
-                    .buttonStyle(.link)
+            CaptureMembershipSection(kind: .tag, entries: model.tags.map { .init(id: $0, label: $0, icon: "number") },
+                                     selected: item.tags.map { .init(id: $0, label: $0, icon: "number") },
+                                     readOnly: item.trashed, open: { navigate("all", tags: [$0]) }) { tag, add in
+                await model.changeCaptureMembership(item.id, tag, field: add ? "add_tags" : "remove_tags")
             }
             Divider()
             CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
@@ -4395,15 +4385,6 @@ struct LibraryView: View {
                 ReaderImageInsights(itemID: item.id, file: URL(fileURLWithPath: path), vault: model.vault)
             }
         }
-    }
-
-    private func inspectorSection<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack {
-            Text(title).font(.caption.weight(.medium)).textCase(.uppercase).foregroundStyle(.secondary)
-            Spacer()
-            control().buttonStyle(.borderless)
-        }
-        .frame(minHeight: 24)
     }
 
     private func inspectorFooter(_ item: Capture) -> some View {
