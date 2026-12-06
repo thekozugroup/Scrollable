@@ -62,6 +62,10 @@ The downloaded Scrollable build matched all 40 projected results across syntheti
 
 Preview 151 raised the MCP Get section ceiling to 1 MiB and retained the 20,000-grapheme cutoff and the existing 4 MiB batch output and 32 MiB attachment-read budgets. A synthetic text original contained 20,001 family emoji clusters in 500,025 UTF-8 bytes. Build 144 and the downloaded preview both returned exactly 20,000 clusters (500,000 bytes), marked the excerpt truncated and reported the context as incomplete. The previous preview returned 10,485 clusters (262,125 bytes). A ten-item repeat produced 5,000,000 excerpt bytes in Build 144. Scrollable's batch cap still limits that workload.
 
+### Long Get batches in Preview 270
+
+Build 144 and the Preview 270 source helper returned 500,000 excerpt bytes per item in batches of 1, 10, 20, and 50. Each request repeated the ID of the same synthetic UTF-8 original. Preview 269 returned 4,194,300 excerpt bytes in each batch of 10 or more. That was eight full excerpts, one partial excerpt, and then empty excerpts. Preview 270 raises the batch text limit to 24 MiB. The 1 MiB section limit, 20,000-grapheme cutoff, and 32 MiB attachment-validation limit still apply. The largest compared batch carried 25,000,000 excerpt bytes and approximately 50 MB over stdio. The reference's behavior beyond this excerpt total remains open.
+
 ### Capture metadata and annotations in Preview 116
 
 Build 144 includes highlights in Get's `comments` array and `commentCount`. Compact CLI Get keeps the count and omits the array. Scrollable now follows those rules in structured CLI and MCP Get. The local annotation ID, original text, quote, highlight flag and PDF page are available to agents. Imported reference annotation IDs, text prefix and suffix, PDF rectangles and edit timestamps remain outside the projection.

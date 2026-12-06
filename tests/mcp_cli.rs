@@ -652,6 +652,19 @@ fn mcp_get_hydrates_managed_text_by_default() {
     assert_eq!(section["truncated"], true);
     assert_eq!(section["sizeBytes"], 500_025);
     assert_eq!(section["text"], family.repeat(20_000));
+
+    let ids = vec![&clusters["id"]; 10];
+    let batch = call(
+        "tools/call",
+        json!({"name":"scrollable_get","arguments":{"ids":ids}}),
+    );
+    assert_eq!(batch["isError"], false);
+    let items = batch["structuredContent"]["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), ids.len());
+    for item in items {
+        assert_eq!(item["id"], clusters["id"]);
+        assert_eq!(&item["capture"]["context"], context(7));
+    }
 }
 
 #[test]

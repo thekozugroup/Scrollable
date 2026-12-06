@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::{io::Read, path::Path};
 use unicode_segmentation::UnicodeSegmentation;
 const SECTION_LIMIT: usize = 1024 * 1024;
+const BATCH_OUTPUT_LIMIT: usize = 24 * 1024 * 1024;
 
 pub(super) fn original_mime(path: &Path) -> Option<&'static str> {
     Some(
@@ -35,7 +36,7 @@ impl Budget {
     pub(super) fn new() -> Self {
         Self {
             read: 32 * 1024 * 1024,
-            output: 4 * 1024 * 1024,
+            output: BATCH_OUTPUT_LIMIT,
         }
     }
 
