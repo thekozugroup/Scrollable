@@ -52,6 +52,7 @@ struct SendToAgentSheet: View {
                 .lineLimit(3...6)
                 .focused($questionFocused)
                 .padding(.horizontal, 4)
+                .padding(.bottom, 12)
             if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
             else if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
             else if !useHandoff || !connectionStatus.contains(recipient) {
@@ -72,7 +73,7 @@ struct SendToAgentSheet: View {
             footer
         }
         .padding(12)
-        .frame(width: 520)
+        .frame(width: 496)
         .interactiveDismissDisabled(busy)
         .onChange(of: recipient) { _, _ in handoffOverride = nil }
         .task(id: selection.vault) {
@@ -224,7 +225,7 @@ struct SendToAgentSheet: View {
             }
         }
         .padding(6)
-        .frame(width: 224)
+        .frame(width: 212)
     }
 
     private func actionRow(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
