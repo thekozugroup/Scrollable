@@ -311,6 +311,10 @@ The signed candidate used the same four leading synthetic tags and 1,280 × 800-
 
 Build 144 and Preview 201 showed the same four leading synthetic tags in 1,280 × 800-point dark windows. The sampled outline and first chip matched at neutral RGB 106 and 65. The panel sampled at 50 in Build 144 and 49 in Scrollable. The divider sampled at 60 and 57. The paired crops still differ around the glyphs and shadow. A foreground check in both appearances verified that Search tags took focus, the four labels appeared, and Escape dismissed the picker. The candidate's light panel sampled at 254 and its first chip at 235.
 
+#### Sidebar Tags divider in Preview 268
+
+The retained Build 144 dark panel sampled at neutral RGB 60 along the divider under Search tags. An offscreen render of the Scrollable Tags component using the sidebar's dark surface and divider also measured 60 at 2×. An inline-filter control with the same surface and the standard divider measured 59. The candidate rendered the same four synthetic tag labels. This comparison measures the divider and does not cover the foreground focus, outer border, or shadow in Preview 268. The private side-by-side image has SHA-256 `e1fd463af80fd0a25d115352992fa63f071d47c7187c6638d8f1b46728e3c3a7`.
+
 ### Display panel in Preview 202
 
 Paired 1,280 × 800-point Starred windows showed the Display panel in light and dark with Masonry selected, Size at 100%, and Gap at 32 points. The dark panels measured approximately 278 points wide in both apps. The top was near y=302 in Build 144 and y=316 in Scrollable. Build 144 used filled controls with right-aligned in-track values for Size and Gap. Scrollable used standard sliders with separate values. The candidate switch group sits further left. The four layout tiles and their artwork remain visibly different. This comparison exercised opening the panel. The reference appearance returned to System afterward.

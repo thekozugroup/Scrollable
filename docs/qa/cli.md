@@ -90,6 +90,8 @@ The four cases are a known find, an empty find, a one-item list, and get by ID. 
 
 The public Preview 208 helper matched all four expanded projections in a fresh Rust Anything 5.1.1 run against installed Build 144 using the same one-note fixture. Build 144 matched 4/4 raw responses on self-replay. Preview 208 matched 0/4 raw responses. The cases establish the recorded read assertions and leave complete response compatibility open.
 
+The Preview 268 source helper repeated that result on a newly created synthetic note in a disposable Build 144 library. Scrollable imported the same capture and matched both Find projections, List, and Get. It matched 0/4 full responses. Build 144 matched 4/4 on raw self-replay.
+
 The Preview 125 helper matched all four projected cases in a fresh Rust Anything 5.1.1 run against the installed Build 144 helper. The Build 144 helper matched all four raw cases on self-replay. Scrollable matched zero complete envelopes. On this fixture, the Build 144 Get and List public responses both reported `inbox`, while the backup's `state.archivedAt` was populated. Scrollable imported the backup as `archived`. The replay projection excludes triage.
 
 A fresh note in a separate disposable Build 144 vault reported `archived`, `inbox`, `later`, and `inbox` after four public update calls. Its saved `state.archivedAt` was present only when archived. The current import rule follows the saved state. This fresh run did not reproduce the older backup discrepancy.
