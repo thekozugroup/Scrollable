@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 231 | Next verification |
+| Area | Preview 232 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2319,3 +2319,7 @@ Commit `e8c197e` implements the observed Quick Search type and facet groups in R
 All 279 Rust tests passed, with three ignored. Strict Clippy, packaged MCP and local replica checks passed. Rust Anything 5.1.1 matched 4/4 expanded CLI projections on the synthetic read corpus and 0/4 full candidate envelopes. Build 144's raw self-replay matched 3/4. The fixed one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.231)
 
 The 16,944,062-byte archive matched GitHub and the production updater download. SHA-256 `73de4c38f43b0d6e2be16e15d7f0c7360ea25ce943b01e9e6dddef5405231256`. The downloaded app matched all 17 foreground projections and passed packaged MCP, local replica and seven-executable verification. The ad-hoc signed local bundle occupies 61,724 KiB with all three extensions registered. CleanOS verified removal of the compiler outputs, scripts, app copies, archives, replay tool and temporary vaults. The cleanup preview measured 2,847,072,256 allocated bytes. Chip display order remains a separate mismatch. Build 144 displayed Image before Note in both selection orders and Reading before Screenshot in both.
+
+## Preview 232 applied Quick Search chips
+
+Commit `ba84356` matches the measured chip display order, wraps applied chips with the search field, and replaces the active date on selection. Swift preserves the original request order, so Rust ranking precedence remains intact. The universal candidate matched 20/20 applied chip sequences and their search-field row. Foreground tests passed Tab, mixed-type results, a long chip label, removal with typed text preserved, focus and Escape. All 18 Rust store tests and packaged MCP and local replica smoke tests passed. The fixed sample remains 39/47 (83%). [Paired QA](docs/qa/capture-comparison.md#applied-chip-order-in-preview-232) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.232)

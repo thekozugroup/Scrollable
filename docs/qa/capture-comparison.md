@@ -182,3 +182,9 @@ In Build 144, Image plus Note returned both types in either order. Screenshot pl
 Preview 230 reproduced the erroneous empty results for Image plus Note and Reading plus Screenshot. The candidate now combines alternatives inside each explicit type or facet group and intersects the groups with other filters. The Rust test verifies the query before pagination, plus the existing rank, literal and collection tests. The probes used only synthetic controls. Complete source classification and exact chip display order remain open.
 
 The universal candidate matched all 17 foreground projections, including both orders of the types and facets, a literal narrowing term, Pinned, source suggestions, and hiding a repeated Image suggestion. The comparisons check which synthetic content classes appear. They do not compare all returned IDs or ranking across different fixture sizes.
+
+### Applied chip order in Preview 232
+
+Build 144 presented collections, tags, types, facets, typed terms, palette colors, date, status, and sort in that order in the measured combinations. Within the tested collections, types, and facets, it displayed labels alphabetically across reversed selection orders. It preserved the insertion order of typed terms and palette colors. Selecting a new date replaced the previous range. A wide chip row placed the search field on the next 40-point row. When enough space remained after a wrapped chip, the field followed it on that same row.
+
+Preview 231 displayed chips in selection order, kept two dates, and scrolled the chips horizontally. The candidate matched 20/20 paired chip sequences and every measured search-field row. The native checks also verified Tab, mixed-type results, a long chip label, removal with typed text preserved, focus and Escape. Scrollable preserves request order for the Rust ranking rules. The Rust store tests passed. Exact text-field bounds, chip colors, and live input method handling remain open.
