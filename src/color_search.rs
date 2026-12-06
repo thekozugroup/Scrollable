@@ -54,35 +54,47 @@ const COLOR_ALIASES: &[(&str, &str)] = &[
 ];
 
 pub(super) fn library_options(query: &str) -> Value {
+    color_options(query, false)
+}
+
+pub(super) fn quick_search_options(query: &str) -> Value {
+    color_options(query, true)
+}
+
+fn color_options(query: &str, allow_substring: bool) -> Value {
     let query = query.trim().to_ascii_lowercase();
-    if let Ok(hex) = normalized(&query) {
+    let hex = if allow_substring && query.starts_with('#') {
+        query_color(&query)
+    } else {
+        normalized(&query).ok()
+    };
+    if let Some(hex) = hex {
         return serde_json::json!([{"name":hex,"hex":hex,"is_prefix":true}]);
     }
     if query.is_empty() || !query.bytes().all(|ch| ch.is_ascii_alphabetic()) {
         return serde_json::json!([]);
     }
     let mut suggestions = Vec::new();
-    let canonical = LIBRARY_COLORS
-        .iter()
-        .copied()
-        .filter(|name| name.starts_with(&query));
+    let matches = |name: &str| name.starts_with(&query) || allow_substring && name.contains(&query);
+    let canonical = LIBRARY_COLORS.iter().copied().filter(|name| matches(name));
     let aliases = COLOR_ALIASES
         .iter()
-        .filter(|(alias, _)| alias.starts_with(&query));
-    for (name, is_prefix) in canonical
-        .map(|name| (name, true))
-        .chain(aliases.map(|(_, name)| (*name, false)))
+        .filter(|(alias, _)| matches(alias));
+    for (name, is_alias) in canonical
+        .map(|name| (name, false))
+        .chain(aliases.map(|(_, name)| (*name, true)))
     {
         if suggestions.iter().any(|(found, _)| *found == name) {
             continue;
         }
-        suggestions.push((name, is_prefix));
+        suggestions.push((name, is_alias));
     }
     serde_json::json!(suggestions
         .into_iter()
-        .filter_map(|(name, is_prefix)| {
-            query_color(name)
-                .map(|hex| serde_json::json!({"name":name,"hex":hex,"is_prefix":is_prefix}))
+        .filter_map(|(name, is_alias)| {
+            query_color(name).map(|hex| serde_json::json!({
+                "name":name,"hex":hex,"is_prefix":!is_alias && name.starts_with(&query),
+            }))
         })
         .collect::<Vec<_>>())
 }
@@ -122,6 +134,24 @@ pub fn apply_query_colors(args: &mut Map<String, Value>, query: &str) {
         }
         args.insert("query_colors".into(), serde_json::json!(colors));
     }
+}
+
+pub(super) fn quick_search_query(query: &str) -> (Map<String, Value>, bool) {
+    let mut explicit = false;
+    let mut terms = Vec::new();
+    for term in crate::query_terms(query) {
+        if !term.quoted {
+            if let Some(hex) = term.text.to_ascii_lowercase().strip_prefix("color:").and_then(query_color) {
+                terms.push(hex);
+                explicit = true;
+                continue;
+            }
+        }
+        terms.push(if term.quoted { format!("\"{}\"", term.text) } else { term.text.to_owned() });
+    }
+    let mut filters = Map::new();
+    apply_query_colors(&mut filters, &terms.join(" "));
+    (filters, explicit)
 }
 
 fn query_color(term: &str) -> Option<String> {

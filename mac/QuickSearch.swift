@@ -100,10 +100,37 @@ private struct QuickSearchView: View {
         let name: String
         let color: String?
         let icon: String?
-        let filters: SmartSpace.Filters?
+        var filters: SmartSpace.Filters?
+
+        var swatch: Color? {
+            guard kind == "color" else { return nil }
+            return color.flatMap { CaptureSwatch(hex: $0)?.color }
+        }
 
         var symbol: String {
-            icon ?? (kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder")
+            switch kind {
+            case "type":
+                let captureKind = filters?.activeKinds.first ?? ""
+                if captureKind == "screenshot" || ["screenshot", "screenshots"].contains(name.lowercased()) {
+                    return "camera.viewfinder"
+                }
+                return LibraryCaptureTypes.icon(for: captureKind)
+            case "color": return "paintpalette"
+            case "date": return "calendar"
+            case "sort": return filters?.sort == "shuffle" ? "shuffle" : "arrow.up.arrow.down"
+            case "filter":
+                if filters?.pinned == true { return "pin" }
+                if filters?.created_today == true { return "calendar" }
+                return "line.3.horizontal.decrease.circle"
+            case "tag": return "tag"
+            case "source": return "globe"
+            case "smart": return icon ?? "line.3.horizontal.decrease.circle"
+            default: return icon ?? "folder"
+            }
+        }
+
+        var suggestionSymbol: String {
+            kind == "space" || kind == "smart" ? icon ?? "folder.fill" : symbol
         }
     }
 
@@ -136,10 +163,14 @@ private struct QuickSearchView: View {
                 HStack(spacing: 6) {
                     ForEach(chips) { chip in
                         HStack(spacing: 5) {
-                            Image(systemName: chip.destination?.symbol ?? "magnifyingglass")
-                                .font(.system(size: 15))
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                            if let color = chip.destination?.swatch {
+                                swatchIcon(color)
+                            } else {
+                                Image(systemName: chip.destination?.symbol ?? "magnifyingglass")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
                             Text(chip.title)
                                 .fontWeight(.medium)
                                 .lineLimit(1)
@@ -167,6 +198,14 @@ private struct QuickSearchView: View {
         }
         .font(.system(size: 12))
         .frame(width: chipWidth, height: 30)
+    }
+
+    private func swatchIcon(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(color)
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.primary.opacity(0.18)) }
+            .frame(width: 12, height: 12)
+            .accessibilityHidden(true)
     }
 
     private var searchRow: some View {
@@ -230,11 +269,19 @@ private struct QuickSearchView: View {
                             Button {
                                 addChip(Chip(title: destination.name, destination: destination))
                             } label: {
-                                Label(destination.name, systemImage: destination.icon ?? "folder.fill")
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 28)
-                                    .background(.primary.opacity(0.08), in: Capsule())
+                                Label {
+                                    Text(destination.name)
+                                } icon: {
+                                    if let color = destination.swatch {
+                                        swatchIcon(color)
+                                    } else {
+                                        Image(systemName: destination.suggestionSymbol)
+                                    }
+                                }
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .frame(height: 28)
+                                .background(.primary.opacity(0.08), in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(destination.name)
@@ -319,6 +366,13 @@ private struct QuickSearchView: View {
 
     private func addChip(_ chip: Chip) {
         guard chips.count < 24 else { return }
+        var chip = chip
+        if chip.destination?.kind == "sort", chip.destination?.filters?.sort == "shuffle" {
+            chip.destination?.filters?.seed = Int.random(in: 1...Int(Int32.max))
+        }
+        if chip.destination?.kind == "sort" {
+            chips.removeAll { $0.destination?.kind == "sort" }
+        }
         chips.append(chip)
         query = ""
         focusRevision += 1
@@ -365,7 +419,11 @@ private struct QuickSearchView: View {
             var args: [String: Any] = ["query": request.query]
             var filters: [[String: Any]] = []
             for chip in request.chips {
-                if let saved = chip.destination?.filters {
+                if var saved = chip.destination?.filters {
+                    if let range = saved.created_period?.range() {
+                        saved.created_since = saved.created_since ?? range.start
+                        saved.created_before = saved.created_before ?? range.end
+                    }
                     filters.append(try await model.quickSearchFilters(saved, vault: request.vault))
                 } else if let destination = chip.destination {
                     filters.append(["space": destination.id])

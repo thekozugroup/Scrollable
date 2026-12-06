@@ -554,7 +554,9 @@ fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results(
     let smart = store.call("add_smart_view", &json!({"name":"Indigo Study","filters":{"query":"folded","spaces":[space]}}))?;
 
     let matches = store.call("quick_search", &json!({"query":"indigo"}))?;
-    let destinations = matches["destinations"].as_array().unwrap();
+    let destinations: Vec<_> = matches["destinations"].as_array().unwrap().iter()
+        .filter(|destination| matches!(destination["kind"].as_str(), Some("space" | "smart")))
+        .collect();
     assert_eq!(destinations.len(), 3);
     assert_eq!(destinations[0]["name"], "Indigo Empty");
     assert_eq!(destinations[1]["id"], space.clone());
@@ -576,7 +578,9 @@ fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results(
     let intersected = store.call("quick_search", &json!({"query":"in","chips":chips}))?;
     assert_eq!(intersected["captures"].as_array().unwrap().len(), 1);
     assert_eq!(intersected["captures"][0]["id"], member["id"]);
-    assert_eq!(intersected["destinations"].as_array().unwrap().len(), 3);
+    assert_eq!(intersected["destinations"].as_array().unwrap().iter()
+        .filter(|destination| matches!(destination["kind"].as_str(), Some("space" | "smart")))
+        .count(), 3);
     let disjoint = store.call("quick_search", &json!({"chips":[{"space":space},{"space":spaces[0]["id"]}]}))?;
     assert_eq!(disjoint["captures"], json!([]));
     assert!(store.call("quick_search", &json!({"chips":[{"quick_search_filters":[]}]})).is_err());
@@ -586,6 +590,44 @@ fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results(
     assert_eq!(store.call("quick_search", &json!({"query":"celadon"}))?["captures"][0]["id"], member["id"]);
     store.call("update", &json!({"id":member["id"],"spaces":[]}))?;
     assert_eq!(store.call("quick_search", &json!({"query":"celadon"}))?["captures"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn quick_search_suggests_and_applies_builtin_and_tag_filters() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let red = store.call("save_sampled_color", &json!({"color":"#FF0000"}))?;
+    let blue = store.call("save_sampled_color", &json!({"color":"#007AFF"}))?;
+    let text = store.call("save", &json!({
+        "title":"Red field notes","body":"Red text","tags":["QA field"],"favorite":true,
+    }))?;
+    let search = |query| store.call("quick_search", &json!({"query":query}));
+    let find_filter = |result: &serde_json::Value, id: &str| {
+        result["destinations"].as_array().unwrap().iter()
+            .find(|item| item["id"] == id).unwrap()["filters"].clone()
+    };
+
+    let color = search("red")?;
+    assert_eq!(color["destinations"][0]["name"], "Red");
+    assert_eq!(color["destinations"][1]["name"], "Reddit");
+    assert_eq!(color["captures"][0]["id"], red["capture"]["id"]);
+    assert_eq!(color["captures"][1]["id"], text["id"]);
+    assert_eq!(search("color:red")?["captures"].as_array().unwrap().len(), 1);
+    assert_eq!(search("\"red\"")?["captures"][0]["id"], text["id"]);
+    assert_eq!(search("#f00")?["destinations"][0]["name"], "#FF0000");
+    assert_eq!(find_filter(&search("mag")?, "color:pink"), json!({"named_color":"pink"}));
+    assert_eq!(find_filter(&search("day")?, "date:today"), json!({"created_period":"today"}));
+    assert_eq!(find_filter(&search("ndo")?, "sort:shuffle"), json!({"sort":"shuffle"}));
+
+    let kind = find_filter(&search("col")?, "type:color");
+    let swatch = find_filter(&search("#007aff")?, "color:#007AFF");
+    let pinned = find_filter(&search("pin")?, "filter:pinned");
+    let tag = find_filter(&search("field")?, "tag:QA field");
+    let filtered = |chips| store.call("quick_search", &json!({"chips":chips}));
+    assert_eq!(filtered(vec![kind, swatch])?["captures"][0]["id"], blue["capture"]["id"]);
+    assert_eq!(filtered(vec![tag, pinned])?["captures"][0]["id"], text["id"]);
+    assert_eq!(search("type:image")?["destinations"], json!([]));
     Ok(())
 }
 

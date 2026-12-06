@@ -1,9 +1,124 @@
 use super::*;
 use serde_json::json;
 
+const TYPES: &[(&str, &str)] = &[
+    ("Article", "article"),
+    ("Audio", "audio"),
+    ("Code", "code"),
+    ("Color", "color"),
+    ("File", "file"),
+    ("Image", "image"),
+    ("Link", "link"),
+    ("Note", "note"),
+    ("PDF", "pdf"),
+    ("Product", "product"),
+    ("Quote", "quote"),
+    ("Social", "social"),
+    ("Video", "video"),
+    ("Voice note", "voiceNote"),
+];
+const DATES: &[(&str, &str)] = &[
+    ("Last month", "last_month"),
+    ("Last week", "last_week"),
+    ("This month", "this_month"),
+    ("This week", "this_week"),
+    ("Today", "today"),
+];
+const SOURCES: &[(&str, &str)] = &[
+    ("Figma", "figma.com"),
+    ("GitHub", "github.com"),
+    ("Reddit", "reddit.com"),
+    ("Twitter", "x.com"),
+    ("YouTube", "youtube"),
+];
+
+fn filter_suggestion(kind: &str, name: &str, value: &str, filters: Value) -> Value {
+    json!({"id":format!("{kind}:{value}"),"kind":kind,"name":name,"filters":filters})
+}
+
+fn built_in_suggestions(query: &str) -> Vec<Value> {
+    let mut matches = Vec::new();
+    let mut add = |suggestion: Value, alias: bool| {
+        let name = suggestion["name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase();
+        let rank = if name == query {
+            0
+        } else if name.starts_with(query) {
+            1
+        } else if alias {
+            2
+        } else if name.contains(query) {
+            3
+        } else {
+            return;
+        };
+        matches.push((rank, name, suggestion));
+    };
+    for &(name, kind) in TYPES {
+        add(
+            filter_suggestion("type", name, kind, json!({"kind":kind})),
+            false,
+        );
+    }
+    for &(name, period) in DATES {
+        add(
+            filter_suggestion("date", name, period, json!({"created_period":period})),
+            false,
+        );
+    }
+    for &(name, source) in SOURCES {
+        add(
+            filter_suggestion("source", name, source, json!({"source":source})),
+            false,
+        );
+    }
+    for (name, sort) in [("Recent", "newest"), ("Random", "shuffle")] {
+        add(
+            filter_suggestion("sort", name, sort, json!({"sort":sort})),
+            false,
+        );
+    }
+    add(
+        filter_suggestion("filter", "Pinned", "pinned", json!({"pinned":true})),
+        false,
+    );
+    for color in color_search::quick_search_options(query)
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let (Some(name), Some(hex)) = (color["name"].as_str(), color["hex"].as_str()) else {
+            continue;
+        };
+        let filters = if name.starts_with('#') {
+            json!({"color":hex})
+        } else {
+            json!({"named_color":name})
+        };
+        let mut title = name.to_owned();
+        title[..1].make_ascii_uppercase();
+        let mut suggestion = filter_suggestion("color", &title, name, filters);
+        suggestion["color"] = hex.into();
+        add(
+            suggestion,
+            color["is_prefix"] == false || name.starts_with('#'),
+        );
+    }
+    matches.sort_by(|(rank, name, _), (other_rank, other_name, _)| {
+        (rank, name).cmp(&(other_rank, other_name))
+    });
+    matches
+        .into_iter()
+        .take(5)
+        .map(|(_, _, suggestion)| suggestion)
+        .collect()
+}
+
 impl Store {
     pub(super) fn quick_search(&self, args: &Map<String, Value>) -> Result<Value> {
-        let query = optional(args, "query")?.unwrap_or_default();
+        let query = optional(args, "query")?.unwrap_or_default().trim();
         ensure!(!query.contains('\0'), "query contains a null character");
         let mut filters = match (optional(args, "space")?, args.get("filters")) {
             (Some(space), None) => Map::from_iter([("space".into(), space.into())]),
@@ -17,15 +132,30 @@ impl Store {
         let legacy_collection = !filters.is_empty() || args.contains_key("filters");
         if let Some(chips) = args.get("chips") {
             ensure!(!legacy_collection, "use chips or a single collection");
-            let chips = chips.as_array().context("Quick Search filters must be an array")?;
+            let chips = chips
+                .as_array()
+                .context("Quick Search filters must be an array")?;
             ensure!(chips.len() <= 24, "too many Quick Search filters");
             if let Some(ordered) = chips.iter().filter_map(Value::as_object).find(|chip| {
-                ["sort", "related_ids", "meaning_filter_ids"]
-                    .iter()
-                    .any(|key| chip.contains_key(*key))
+                [
+                    "sort",
+                    "related_ids",
+                    "meaning_filter_ids",
+                    "color",
+                    "named_color",
+                ]
+                .iter()
+                .any(|key| chip.contains_key(*key))
             }) {
                 // The first chip with its own order sorts the intersection before pagination.
-                for key in ["sort", "seed", "related_ids", "meaning_filter_ids"] {
+                for key in [
+                    "sort",
+                    "seed",
+                    "related_ids",
+                    "meaning_filter_ids",
+                    "color",
+                    "named_color",
+                ] {
                     if let Some(value) = ordered.get(key) {
                         filters.insert(key.into(), value.clone());
                     }
@@ -46,9 +176,32 @@ impl Store {
         filters.insert("quick_search_updated_order".into(), true.into());
 
         let tx = self.db.unchecked_transaction()?;
-        let captures = self.list(&filters)?;
+        let mut captures = Vec::new();
+        let mut include_literal = true;
+        if !query.is_empty() && !legacy_collection {
+            let (color_query, explicit) = color_search::quick_search_query(&capture_query);
+            if color_query.contains_key("query_colors") {
+                let mut colored = filters.clone();
+                colored.remove("query");
+                colored.extend(color_query);
+                captures = self.list(&colored)?;
+                include_literal = !explicit;
+            }
+        }
+        if include_literal && captures.len() < 24 {
+            for capture in self.list(&filters)? {
+                if !captures.iter().any(|existing| existing.id == capture.id) {
+                    captures.push(capture);
+                    if captures.len() == 24 {
+                        break;
+                    }
+                }
+            }
+        }
         let mut destinations = Vec::new();
-        if !legacy_collection && !query.trim().is_empty() {
+        if !legacy_collection && !query.is_empty() {
+            let lower = query.to_lowercase();
+            destinations = built_in_suggestions(&lower);
             let terms = query_terms(query)
                 .map(|term| term.text.to_lowercase())
                 .collect::<Vec<_>>();
@@ -78,6 +231,17 @@ impl Store {
                         "filters": stored.as_deref().map(serde_json::from_str::<Value>).transpose()?,
                     }));
                 }
+                let mut statement = tx.prepare(
+                    "SELECT DISTINCT tag FROM capture_tags t JOIN captures c ON c.seq = t.capture
+                     WHERE c.trashed = 0 AND literal_contains(tag, ?1)
+                     ORDER BY tag COLLATE NOCASE, tag LIMIT 12",
+                )?;
+                let tags = statement.query_map([&lower], |row| row.get::<_, String>(0))?;
+                for tag in tags {
+                    let tag = tag?;
+                    destinations.push(filter_suggestion("tag", &tag, &tag, json!({"tag":tag})));
+                }
+                destinations.truncate(12);
             }
         }
         tx.commit()?;
