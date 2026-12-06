@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 257 | Next verification |
+| Area | Preview 258 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2519,3 +2519,9 @@ Commit `d48850a` adds the Build 144 **This Mac** and **iCloud** modes and compac
 A follow-up Build 144 Capture check verified the Copy Hint **Double-tap** and **Shortcut** states and restored **Double-tap**. With no shortcut configured, the reference displayed its fallback to double-tap Option. The Capture settings currently leave the Trigger and Key choices in menus. The browser controls require a separate integration comparison. [Copy Hint QA](docs/qa/copy-hint.md)
 
 The 17,124,360-byte public archive matched independent GitHub and production updater downloads. SHA-256 `00135623c43fc33951b8d94b2856e8e90ada02824e5a920200134a7c6aa91809`. Seven universal executables passed strict verification. Packaged MCP and replicas passed. The canonical local bundle occupies 62,444 KiB and registers all three extensions. CleanOS verified removal of the owned build outputs, vaults, compiler cache, test app copies, archives, scripts and orchestration journal, estimated at 1,549,459,456 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.257)
+
+## Preview 258 Copy Hint
+
+Commit `f6306c4` adds the Build 144 Copy card controls to Capture settings. Native Accessibility exposed both trigger choices, all five modifier choices, and disabled and selected states. The disposable native check cancelled the recorder with Escape, registered a chord, reopened the app and recovered that chord. The synthetic controller fixture delivered two Option taps while Shortcut was unconfigured and verified the exact managed file in Inbox. A physical gesture comparison in both production apps and browser extension controls remain open. The fixed one-Mac sample stays at 39/47 (83%). [Copy Hint QA](docs/qa/copy-hint.md#capture-settings-in-preview-258)
+
+The public archive's 17,145,798 bytes matched independent GitHub and updater downloads. SHA-256 `49684c13e20f0f987f184d74a6f28d5fd6841803f6f804e380a541f498e46f19`. The downloaded app passed packaged agent and local replica checks and strict verification of seven universal executables. The canonical app occupies 62,544 KiB and registers all three extensions. CleanOS verified removal of the owned fixture libraries, development builds, compiler outputs, archives, scripts and orchestration journal, estimated at 1,100,812,288 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.258)
