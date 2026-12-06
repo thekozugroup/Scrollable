@@ -90,7 +90,18 @@ fn bounded(mut file: impl Read, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn render(file: File, size: u64, limit: usize, png: bool) -> Result<(Value, usize)> {
+struct RenderedImage {
+    bytes: Vec<u8>,
+    mime: &'static str,
+}
+
+impl RenderedImage {
+    fn block(&self) -> Value {
+        json!({"type":"image","mimeType":self.mime,"data":base64(&self.bytes)})
+    }
+}
+
+fn render(file: File, size: u64, limit: usize, png: bool) -> Result<RenderedImage> {
     let bytes = if size == 0 {
         bounded(file, limit)?
     } else {
@@ -123,19 +134,39 @@ fn render(file: File, size: u64, limit: usize, png: bool) -> Result<(Value, usiz
         mime == "image/png" || (!png && (size == 0 || mime == "image/jpeg")),
         "Invalid preview output encoding"
     );
-    Ok((
-        json!({"type":"image","mimeType":mime,"data":base64(&bytes)}),
-        bytes.len(),
-    ))
+    Ok(RenderedImage { bytes, mime })
 }
 
-pub(super) fn render_verified(bytes: &[u8], size: u64, png: bool) -> Result<Value> {
+pub(super) fn read_verified_image(
+    bytes: &[u8],
+    mime: &'static str,
+    uri: &str,
+    size: Option<u64>,
+    png: bool,
+    original_dimensions: Option<(u64, u64)>,
+) -> Result<Vec<Value>> {
     use std::io::{Seek, Write};
 
-    let mut snapshot = tempfile::tempfile()?;
-    snapshot.write_all(bytes)?;
-    snapshot.rewind()?;
-    Ok(render(snapshot, size, BYTE_LIMIT, png)?.0)
+    let rendered;
+    let (bytes, mime, label) = if let Some(size) = size {
+        let mut snapshot = tempfile::tempfile()?;
+        snapshot.write_all(bytes)?;
+        snapshot.rewind()?;
+        rendered = render(snapshot, size, BYTE_LIMIT, png)?;
+        (&rendered.bytes[..], rendered.mime, "Image preview")
+    } else {
+        (bytes, mime, "Original image")
+    };
+    let mut content = Vec::with_capacity(2);
+    let dimensions = original_dimensions.filter(|_| size.is_none()).or_else(|| {
+        let encoded = imagesize::blob_size(bytes).ok()?;
+        Some((encoded.width as u64, encoded.height as u64))
+    });
+    if let Some((width, height)) = dimensions {
+        content.push(json!({"type":"text","text":format!("{label} ({width} × {height}): {uri}")}));
+    }
+    content.push(json!({"type":"image","mimeType":mime,"data":base64(bytes)}));
+    Ok(content)
 }
 
 pub(super) fn read_visual(
@@ -171,7 +202,7 @@ pub(super) fn read_visual(
             BYTE_LIMIT,
             pdf_preview || attachment["kind"] == scrollable::PDF_THUMBNAIL_KIND,
         )?
-        .0,
+        .block(),
     ))
 }
 
@@ -223,10 +254,10 @@ pub(super) fn get_previews(id: Value, mut value: Value, vault: &Path, size: u64)
                 continue;
             }
             match open_attachment(vault, path).and_then(|file| render(file, size, budget, png)) {
-                Ok((image, used)) => {
-                    budget -= used;
-                    blocks.push(json!({"type":"resource_link","uri":uri,"name":"Image preview","mimeType":image["mimeType"]}));
-                    blocks.push(image);
+                Ok(image) => {
+                    budget -= image.bytes.len();
+                    blocks.push(json!({"type":"resource_link","uri":uri,"name":"Image preview","mimeType":image.mime}));
+                    blocks.push(image.block());
                 }
                 Err(error) => {
                     let code = if error.to_string().contains("inline byte budget") {

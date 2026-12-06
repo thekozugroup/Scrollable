@@ -618,7 +618,7 @@ fn read_resurf_file(
     file_id: &str,
     size: Option<u64>,
     resource: bool,
-) -> Result<Value> {
+) -> Result<Vec<Value>> {
     use anyhow::Context;
     let receipt = SourceDates::open(vault)?.for_capture(capture_id)?;
     let alias = receipt
@@ -644,7 +644,7 @@ fn read_resurf_file(
             format!("{:x}", Sha256::digest(body.as_bytes())) == expected,
             "The imported note has changed."
         );
-        return Ok(text_attachment(body, "text/markdown", uri, resource));
+        return Ok(vec![text_attachment(body, "text/markdown", uri, resource)]);
     }
     for attachment in capture["attachments"]
         .as_array()
@@ -673,24 +673,29 @@ fn read_resurf_file(
         if bytes.len() as u64 > limit || format!("{:x}", Sha256::digest(&bytes)) != expected {
             continue;
         }
-        if preview {
-            return images::render_verified(
+        if let Some(mime) = image.filter(|_| !resource) {
+            let png = kind == scrollable::PDF_THUMBNAIL_KIND
+                || kind == scrollable::VIDEO_THUMBNAIL_KIND
+                || kind == scrollable::LINK_FAVICON_KIND
+                || scrollable::is_link_cover(kind);
+            let dimensions = receipt
+                .as_ref()
+                .and_then(|value| value["fileDimensions"].get(file_id))
+                .and_then(|value| Some((value[0].as_u64()?, value[1].as_u64()?)));
+            return images::read_verified_image(
                 &bytes,
-                size,
-                kind == scrollable::PDF_THUMBNAIL_KIND
-                    || kind == scrollable::VIDEO_THUMBNAIL_KIND
-                    || kind == scrollable::LINK_FAVICON_KIND
-                    || scrollable::is_link_cover(kind),
+                mime,
+                uri,
+                preview.then_some(size),
+                png,
+                dimensions,
             );
-        }
-        if !resource && image.is_some() {
-            return Ok(json!({"type":"image","mimeType":image,"data":base64(&bytes)}));
         }
         ensure!(
             image.is_some() || bytes.len() <= NOTE_LIMIT,
             "Attachment exceeds 1 MiB inline limit"
         );
-        return encode_attachment(&bytes, path, kind, uri, resource);
+        return Ok(vec![encode_attachment(&bytes, path, kind, uri, resource)?]);
     }
     anyhow::bail!("The original imported file is unavailable or has changed.")
 }
@@ -1676,8 +1681,8 @@ fn handle(
                 };
                 return Some(
                     match read_resurf_file(store, vault, uri, capture, file, None, true) {
-                        Ok(content) => {
-                            json!({"jsonrpc":"2.0","id":id,"result":{"contents":[content]}})
+                        Ok(contents) => {
+                            json!({"jsonrpc":"2.0","id":id,"result":{"contents":contents}})
                         }
                         Err(err) => error(id, -32002, &format!("{err:#}")),
                     },
@@ -2273,7 +2278,7 @@ fn handle(
                         return Some(
                             match read_resurf_file(store, vault, uri, capture, file, size, false) {
                                 Ok(content) => {
-                                    json!({"jsonrpc":"2.0","id":id,"result":{"content":[content],"isError":false}})
+                                    json!({"jsonrpc":"2.0","id":id,"result":{"content":content,"isError":false}})
                                 }
                                 Err(err) => images::read_error(id, &format!("{err:#}")),
                             },

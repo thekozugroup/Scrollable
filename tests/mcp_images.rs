@@ -349,7 +349,7 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             "schemaVersion":1,"id":"cap_Colors","type":"image","title":"Copper image",
             "createdAt":"2026-12-03T20:50:37.585Z","state":{},"organization":{},"content":{},
             "files":[
-                {"id":"file_original","kind":"original","path":"files/original.png","sizeBytes":PNG.len(),
+                {"id":"file_original","kind":"original","path":"files/original.png","sizeBytes":PNG.len(),"width":1,"height":2,
                  "checksum":format!("sha256:{:x}", Sha256::digest(PNG))},
                 {"id":"file_colors","kind":"colors","path":"files/colors.json","sizeBytes":palette.len()},
                 {"id":"file_ocr","kind":"ocr","path":"files/ocr.txt","sizeBytes":ocr.len()}
@@ -517,10 +517,12 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
             json!({"uri":format!("resurf://file/cap_Colors/{id}"),"size":0}),
         )
     };
-    assert_eq!(
-        legacy_read(&vault, "file_original")?["result"]["content"][0]["mimeType"],
-        "image/png"
-    );
+    let original = legacy_read(&vault, "file_original")?;
+    let blocks = original["result"]["content"].as_array().unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0], json!({"type":"text","text":"Original image (1 × 2): resurf://file/cap_Colors/file_original"}));
+    assert_eq!(blocks[1]["type"], "image");
+    assert_eq!(blocks[1]["mimeType"], "image/png");
     assert_eq!(
         legacy_read(&backup, "file_ocr")?["result"]["content"][0]["text"],
         ocr
@@ -545,6 +547,14 @@ fn imported_resurf_palette_and_ocr_are_readable_and_survive_replication() -> Res
         true
     );
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
+    db.execute(
+        "UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.fileDimensions')",
+        [],
+    )?;
+    assert_eq!(legacy_read(&vault, "file_original")?["result"]["content"][0]["text"],
+        "Original image (1 × 1): resurf://file/cap_Colors/file_original");
+    assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
+    assert_eq!(legacy_read(&vault, "file_original")?["result"]["content"][0], blocks[0]);
     db.execute(
         "UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.fileAliases')",
         [],

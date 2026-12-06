@@ -498,13 +498,15 @@ fn check_identity(db: &Connection, vault: &str, record: &Record) -> Result<Optio
                 OR (?3 AND json_type(source_dates, '$.browseOrder') IS NULL)
                 OR (?4 AND json_extract(source_dates, '$.sourceNotePath') IS NOT 'note.md')
                 OR (?5 AND json_type(source_dates, '$.enriched') IS NULL)
+                OR (?6 AND json_type(source_dates, '$.fileDimensions') IS NULL)
              FROM resurf_imports WHERE vault_id = ?1 AND source_id = ?2",
             params![
                 vault,
                 record.id,
                 record.source_receipt.get("browseOrder").is_some(),
                 record.source_receipt["sourceNotePath"] == "note.md",
-                record.source_receipt["enriched"] == true
+                record.source_receipt["enriched"] == true,
+                record.source_receipt.get("fileDimensions").is_some()
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -548,7 +550,7 @@ fn check_author_collisions(db: &Connection, authors: &[(String, String)]) -> Res
 fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Result<()> {
     db.execute(
         "UPDATE resurf_imports
-         SET source_dates = json_patch(json_patch(
+         SET source_dates = json_patch(json_patch(json_patch(
              json_set(source_dates,
                  '$.sourceSnapshot', coalesce(json_extract(source_dates, '$.sourceSnapshot'), json_extract(?1, '$.sourceSnapshot')),
                  '$.fileAliases', coalesce(json_extract(source_dates, '$.fileAliases'), json_extract(?1, '$.fileAliases')),
@@ -560,6 +562,10 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
              CASE WHEN json_type(source_dates, '$.enriched') IS NULL
                        AND json_extract(?1, '$.enriched') = 1
                   THEN json_object('enriched', json('true'))
+                  ELSE '{}' END),
+             CASE WHEN json_type(source_dates, '$.fileDimensions') IS NULL
+                       AND json_type(?1, '$.fileDimensions') = 'object'
+                  THEN json_object('fileDimensions', json_extract(?1, '$.fileDimensions'))
                   ELSE '{}' END)
          WHERE vault_id = ?2 AND source_id = ?3
            AND (json_type(source_dates, '$.sourceSnapshot') IS NULL
@@ -569,7 +575,9 @@ fn backfill_source_receipt(db: &Connection, vault: &str, record: &Record) -> Res
                 OR (json_type(?1, '$.browseOrder') IS NOT NULL
                     AND json_type(source_dates, '$.browseOrder') IS NULL)
                 OR (json_extract(?1, '$.enriched') = 1
-                    AND json_type(source_dates, '$.enriched') IS NULL))
+                    AND json_type(source_dates, '$.enriched') IS NULL)
+                OR (json_type(?1, '$.fileDimensions') = 'object'
+                    AND json_type(source_dates, '$.fileDimensions') IS NULL))
            AND fingerprint IN (?4, ?5, ?6, ?7)",
         params![
             record.source_receipt.to_string(),
@@ -826,6 +834,7 @@ fn parse_record(
     let mut reader_hashes = Vec::new();
     let mut reader_files = Vec::new();
     let mut file_aliases = Fields::new();
+    let mut file_dimensions = Fields::new();
     let mut link_images = Vec::new();
     let mut listed = HashSet::from([directory.join("capture.json")]);
     for record in array(&data["files"], "files")? {
@@ -1001,6 +1010,14 @@ fn parse_record(
                     .is_none(),
                 "duplicate source file ID"
             );
+            if let (Some(width), Some(height)) = (record["width"].as_u64(), record["height"].as_u64()) {
+                if (1..=32768).contains(&width)
+                    && (1..=32768).contains(&height)
+                    && width * height <= 100_000_000
+                {
+                    file_dimensions.insert(id.to_owned(), json!([width, height]));
+                }
+            }
         }
     }
     let mut pending = vec![directory.to_owned()];
@@ -1268,6 +1285,9 @@ fn parse_record(
     }
     let mut source_receipt = json!({"createdAt":data["createdAt"],"updatedAt":data["updatedAt"],
         "state":data["state"],"sourceSnapshot":source_snapshot(&data),"fileAliases":file_aliases});
+    if !file_dimensions.is_empty() {
+        source_receipt["fileDimensions"] = Value::Object(file_dimensions);
+    }
     let ai = &data["content"]["ai"];
     if ai["clearedAt"].is_null() && ai["generatedAt"].as_str()
         .is_some_and(|value| DateTime::parse_from_rfc3339(value).is_ok()) {

@@ -190,6 +190,8 @@ def smoke(helper, scratch):
                      expected_tool_errors=(2,))
     require(jpeg_dimensions(image(resized, "image/jpeg")) == (128, 128),
             "MCP Read could not resize an imported source above 8 MiB")
+    require(resized["content"][0] == {"type": "text", "text": f"Image preview (128 × 128): {source_uri}"},
+            "MCP Read did not label the rendered dimensions before the image")
     managed = Path(rpc("read", id=capture_id)["attachments"][0]["path"])
     with managed.open("ab") as output:
         output.write(b"tampered")

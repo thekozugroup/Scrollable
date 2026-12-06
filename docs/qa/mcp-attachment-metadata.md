@@ -6,6 +6,12 @@ Checksum reads share an 8 MiB budget per Get. Attachments too large for the rema
 
 The `mcp_attachment_metadata_is_bounded_and_matches_original_bytes` fixture checks PNG and PDF MIME, byte counts and SHA-256, ordered attachments, managed URIs and omission for an over-budget file. The MCP integration suite covers managed-file boundaries and existing Get behavior. [Reference comparison](reference-image-context.md)
 
+## Imported image Read in Preview 255
+
+The paired replay called Read on a portrait, a landscape, a PDF thumbnail, the PDF original and an OCR sidecar at original size, 128 pixels and the default size. All nine image calls matched Build 144's text and image block order and dimension labels. The three original images and both resized PDF thumbnail responses also matched image bytes. Four resized photo responses had different JPEG bytes. The PNG thumbnail reports the imported 927 × 1200 dimensions for the original and measures 927 × 1199 for the default-size preview. The PDF and OCR calls retained their original response shape.
+
+Read uses saved dimensions only for an original with a matching imported file ID and checksum. Older imports use encoded dimensions until a repeat import fills in the receipt. Resized images use the rendered dimensions. The existing `resources/read` response remains a single resource.
+
 ## Preview 13 packaged check
 
 On December 3, 2026, MCP Get and Read used a disposable copy of the synthetic mixed reference vault and its candidate import. The signed build 13 candidate helper SHA-256 was `abad088d81aca7de250397a2ba8bdd75222f30e5b0df7df1241b92aa3d719fc8`; the build 144 reference helper SHA-256 was `37cbb52e149c1f7dc67f8100282b5a8ba5b38f944180c7e1d9a666ed02dbeb1a`. Both returned original resource links with `image/png` and `application/pdf` respectively. Read with size 0 returned identical originals; their Get metadata agreed with the bytes:
