@@ -35,10 +35,12 @@ extension LibraryModel {
                 panel.contentView = nil
                 draft.cancel()
             },
-            didSave: {
+            didSave: { finished in
                 guard draft.vault == self.vault, library == self.spaceDragLibrary else { return }
-                if let capture = draft.savedCapture {
-                    self.didCapture(capture, in: draft.vault, library: library, persistent: draft.persistentReceipt)
+                if finished, let capture = draft.savedCaptures.last {
+                    let ids = draft.savedCaptures.compactMap { try? JSONDecoder().decode(Capture.self, from: $0).id }
+                    self.didCapture(capture, in: draft.vault, library: library,
+                                    persistent: draft.persistentReceipt, batchIDs: ids)
                 } else {
                     self.refresh()
                 }
@@ -58,7 +60,7 @@ final class MediaCaptureReview: ObservableObject {
     let vault: URL
     let destination: String?
     let persistentReceipt: Bool
-    private(set) var savedCapture: Data?
+    private(set) var savedCaptures: [Data] = []
     @Published var takingScreenshot = false
     @Published var sourceText = ""
     var hasScreenshots: Bool { !temporaryFiles.isEmpty }
@@ -95,18 +97,18 @@ final class MediaCaptureReview: ObservableObject {
                                         title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                                         destination: destination, vault: vault,
                                         screenshots: temporaryFiles, source: source)
-        savedCapture = result.capture
+        savedCaptures.append(contentsOf: result.captures)
         for file in result.saved { remove(file) }
         if !result.errors.isEmpty { message = result.errors.joined(separator: "\n") }
         return result.errors.isEmpty
     }
 
     static func persist(files: [URL], grouped: Bool, title: String, destination: String?, vault: URL,
-                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?) {
-        guard !files.isEmpty else { return ([], [], nil) }
+                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], captures: [Data]) {
+        guard !files.isEmpty else { return ([], [], []) }
         var saved: [URL] = []
         var failures: [String] = []
-        var receipt: Data?
+        var captures: [Data] = []
         if grouped {
             do {
                 let attachments = try PostAttachment.ordered(files)
@@ -140,7 +142,7 @@ final class MediaCaptureReview: ObservableObject {
                 ]
                 if let destination { args["spaces"] = [destination] }
                 if files.contains(where: screenshots.contains) { args["url"] = source?.absoluteString }
-                receipt = try await VaultRPC.call("save", args, vault: vault)
+                captures.append(try await VaultRPC.call("save", args, vault: vault))
                 saved = files
             } catch { failures.append(error.localizedDescription) }
         } else {
@@ -153,13 +155,12 @@ final class MediaCaptureReview: ObservableObject {
                     } else {
                         fields["file_picker_source"] = true
                     }
-                    let data = try await VaultRPC.call("save", fields, vault: vault)
-                    if files.count == 1 { receipt = data }
+                    captures.append(try await VaultRPC.call("save", fields, vault: vault))
                     saved.append(file)
                 } catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
             }
         }
-        return (saved, failures, receipt)
+        return (saved, failures, captures)
     }
 
     func add(_ urls: [URL]) {
@@ -257,7 +258,7 @@ final class MediaCaptureReview: ObservableObject {
 private struct MediaCaptureReviewView: View {
     @ObservedObject var draft: MediaCaptureReview
     let close: () -> Void
-    let didSave: () -> Void
+    let didSave: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -308,11 +309,11 @@ private struct MediaCaptureReviewView: View {
                 Button("Add Files", systemImage: "plus") { draft.addFiles() }
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Save") {
+                Button("Capture") {
                     Task {
                         let finished = await draft.save()
-                        didSave()
                         if finished { close() }
+                        didSave(finished)
                     }
                 }
                     .keyboardShortcut(.return, modifiers: [.command])

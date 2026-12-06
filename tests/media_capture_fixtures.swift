@@ -41,6 +41,9 @@ struct MediaCaptureFixtures {
         precondition(separateErrors.errors.isEmpty, separateErrors.errors.joined(separator: "\n"))
         let separate = try await captures(vault: vault)
         precondition(separate.count == 6 && separate.allSatisfy { $0.kind != "post" && $0.file != nil })
+        let receiptCaptures = try separateErrors.captures.map { try JSONDecoder().decode(Capture.self, from: $0) }
+        precondition(receiptCaptures.map(\.kind) == ["pdf", "image", "text", "text", "text", "text"])
+        precondition(Set(receiptCaptures.map(\.id)) == Set(separate.map(\.id)))
         precondition(Set(separate.map(\.title)).isSuperset(of: ["extra-1", "extra-2", "extra-3"]))
         let imageCapture = separate.first { $0.title == "fixture" && $0.kind == "image" }!
         let managedImage = URL(fileURLWithPath: imageCapture.file!)
@@ -121,7 +124,8 @@ struct MediaCaptureFixtures {
         let partial = await MediaCaptureReview.persist(files: [unreadable, text], grouped: true,
             title: "Unreadable PDF with text", destination: nil, vault: vault)
         precondition(partial.saved == [unreadable, text] && partial.errors.isEmpty)
-        let partialCapture = try JSONDecoder().decode(Capture.self, from: partial.capture!)
+        precondition(partial.captures.count == 1)
+        let partialCapture = try JSONDecoder().decode(Capture.self, from: partial.captures[0])
         precondition(partialCapture.body == "Synthetic text attachment")
         let originalPDF = try Data(contentsOf: URL(fileURLWithPath: partialCapture.file!))
         precondition(originalPDF == invalidPDF)
@@ -138,14 +142,16 @@ struct MediaCaptureFixtures {
         try drawing.representation(using: .png, properties: [:])!.write(to: panelText)
         let ocr = await MediaCaptureReview.persist(files: [panelText, text], grouped: true,
             title: "Composition references", destination: nil, vault: vault)
-        let ocrCapture = try JSONDecoder().decode(Capture.self, from: ocr.capture!)
+        precondition(ocr.captures.count == 1)
+        let ocrCapture = try JSONDecoder().decode(Capture.self, from: ocr.captures[0])
         precondition(ocrCapture.body.localizedCaseInsensitiveContains("Botanical specimens"))
 
         let large = directory.appendingPathComponent("Long text.txt")
         try String(repeating: "👁", count: ContentExtraction.byteLimit / 4).write(to: large, atomically: true, encoding: .utf8)
         let bounded = await MediaCaptureReview.persist(files: [text, large, pdf], grouped: true,
             title: "Bounded media text", destination: nil, vault: vault)
-        let boundedCapture = try JSONDecoder().decode(Capture.self, from: bounded.capture!)
+        precondition(bounded.captures.count == 1)
+        let boundedCapture = try JSONDecoder().decode(Capture.self, from: bounded.captures[0])
         precondition(boundedCapture.body.utf8.count <= ContentExtraction.byteLimit)
         precondition(boundedCapture.body.hasPrefix("Synthetic text attachment\n\n") && boundedCapture.body.hasSuffix("👁"))
         precondition(boundedCapture.attachments?.count == 3)
@@ -364,6 +370,8 @@ struct MediaCaptureFixtures {
         let second = await draft.save()
         precondition(second && draft.files.isEmpty)
         let saved = try await captures(vault: target)
+        let receipt = try draft.savedCaptures.map { try JSONDecoder().decode(Capture.self, from: $0) }
+        precondition(receipt.map(\.title) == ["retry", "missing"] && Set(receipt.map(\.id)) == Set(saved.map(\.id)))
         let otherCaptures = try await captures(vault: other)
         precondition(saved.count == 2 && saved.allSatisfy { $0.spaces == ["Pinned"] })
         precondition(otherCaptures.isEmpty)
