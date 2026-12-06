@@ -2259,3 +2259,7 @@ Preview 225 includes the Space-name Find change from `eb9e5d8` and tags `5e2fb3a
 The 16,890,610-byte archive matched the independent GitHub and production updater downloads. SHA-256 `33e9f105db99380d21998803a61987e177d80b9337475b0f044a8f841f911e57`. The bundle passed signature and architecture checks for seven universal executables. Packaged MCP and local replica checks passed. The downloaded helper found a synthetic capture through its Space name. The release is ad-hoc signed. The one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.225)
 
 The canonical `dist/Scrollable.app` occupies 61,432 KiB and has all three extensions registered. CleanOS verified removal of the temporary worktree, compiler outputs, test vaults, archive copies, and superseded Preview 224 bundle. The cleanup plan measured an estimated 2,782,158,848 allocated bytes.
+
+### Native Quick Search ranking follow-up
+
+Build 144 and Preview 225 returned the same four synthetic images for `QA Date`, in different orders. The narrower two-image query also differed in order. Both apps agreed on the one-image and no-match queries. The documented four-image result repeated after other queries. Build 144's populated Library quit on a duplicate capture ID, but the standalone overlay worked. The duplicate records leave the ranking rule unresolved. The one-Mac sample remains 39/47 (83%). [Native ranking comparison](docs/qa/capture-comparison.md#native-quick-search-image-ranking-in-preview-225)

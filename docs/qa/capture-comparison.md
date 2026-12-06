@@ -119,3 +119,16 @@ In the native fixture, the saved Like This Smart Space returned an exact image t
 Build 144 displayed four matching collections in the first row and a fifth in the second for the broad `QA` query. The accessibility positions differed by 40 points between rows. Scrollable now wraps suggestions with the same row step. Its result grid starts below the last suggestion row, so all buttons have room to operate.
 
 The isolated native fixture reused the five synthetic reference names and added three long names to force a third row. The last button appeared above the grid and could be selected. Selection created a chip and kept the expected capture visible. Build 144 also returned four synthetic image results for `QA Date` in the order Contrast, Near A, Near B, Anchor. This records one observed order. Identical populated input and broader ranking comparisons remain open.
+
+## Native Quick Search image ranking in Preview 225
+
+On one Mac, the installed Build 144 and Preview 225 opened their native search overlays. The comparison copied the four existing synthetic image captures into a disposable Scrollable vault. The import accepted all four with zero invalid records. It used the complete image records for two IDs with duplicate metadata in the reference vault. Build 144 read its existing fixture. Neither the fixture contents nor its sync settings were edited.
+
+| Query | Build 144 | Preview 225 |
+| --- | --- | --- |
+| `QA Date` | Contrast, Near A, Near B, Anchor | Near B, Near A, Contrast, Anchor |
+| `QA Date Near` | Near A, Near B | Near B, Near A |
+| `QA Date Contrast` | Contrast | Contrast |
+| `QA Unmatched fixture` | No matches | No matches |
+
+Repeating `QA Date` after other queries reproduced each app's order. The four-image subset also retained each app's order for `date` and `date qa`. Build 144 quit when opening the populated Library and reported a duplicate capture ID. Its standalone search still returned the four images. The repeated result establishes the mismatch for these images. The duplicate records and prior date edits leave field priority and tie-breaking unresolved.
