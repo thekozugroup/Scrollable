@@ -112,7 +112,7 @@ private struct QuickSearchView: View {
             case "type":
                 let captureKind = filters?.activeKinds.first ?? ""
                 if captureKind == "screenshot" || ["screenshot", "screenshots"].contains(name.lowercased()) {
-                    return "camera.viewfinder"
+                    return "arrow.up.right.and.arrow.down.left"
                 }
                 return LibraryCaptureTypes.icon(for: captureKind)
             case "color": return "paintpalette"
@@ -121,6 +121,7 @@ private struct QuickSearchView: View {
             case "filter":
                 if filters?.pinned == true { return "pin" }
                 if filters?.created_today == true { return "calendar" }
+                if filters?.has_reader == true { return "doc.text" }
                 return "line.3.horizontal.decrease.circle"
             case "tag": return "tag"
             case "source": return "globe"

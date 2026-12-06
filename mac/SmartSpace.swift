@@ -97,6 +97,7 @@ struct SmartSpace: Decodable, Identifiable {
         var has_note: Bool?
         var has_comments: Bool?
         var has_reminder: Bool?
+        var has_reader: Bool?
         var created_days: Int?
         var created_today: Bool?
         var created_since: Int?

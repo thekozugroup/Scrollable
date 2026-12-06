@@ -910,6 +910,9 @@ impl Store {
                                              AND json_extract(source_dates, '$.enriched') = 1)"),
             ("unopened", " AND NOT EXISTS (SELECT 1 FROM capture_history WHERE capture_id = c.id AND opened_at IS NOT NULL)"),
             ("has_note", " AND c.user_note IS NOT NULL"),
+            ("has_reader", " AND lower(c.kind) IN ('link', 'url', 'web', 'article')
+                             AND EXISTS (SELECT 1 FROM reader_articles r
+                                         WHERE r.capture_id = c.id AND r.source_url = c.url)"),
             ("has_comments", " AND EXISTS (SELECT 1 FROM annotations WHERE capture_id = c.id AND kind = 'comment')"),
             ("has_reminder", " AND c.triage = 'later' AND c.due_at > unixepoch()"),
         ] {

@@ -57,11 +57,13 @@ fn built_in_suggestions(query: &str) -> Vec<Value> {
         matches.push((rank, name, suggestion));
     };
     for &(name, kind) in TYPES {
-        add(
-            filter_suggestion("type", name, kind, json!({"kind":kind})),
-            false,
-        );
+        add(filter_suggestion("type", name, kind, json!({"kind":kind})), false);
     }
+    // Build 144 includes ordinary, region-captured, and URL-backed images in Screenshot.
+    add(
+        filter_suggestion("type", "Screenshot", "screenshot", json!({"kind":"image"})),
+        false,
+    );
     for &(name, period) in DATES {
         add(
             filter_suggestion("date", name, period, json!({"created_period":period})),
@@ -82,6 +84,10 @@ fn built_in_suggestions(query: &str) -> Vec<Value> {
     }
     add(
         filter_suggestion("filter", "Pinned", "pinned", json!({"pinned":true})),
+        false,
+    );
+    add(
+        filter_suggestion("filter", "Reading", "reading", json!({"has_reader":true})),
         false,
     );
     for color in color_search::quick_search_options(query)

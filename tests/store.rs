@@ -632,6 +632,45 @@ fn quick_search_suggests_and_applies_builtin_and_tag_filters() -> Result<()> {
 }
 
 #[test]
+fn quick_search_screenshot_and_reading_facets_use_existing_capture_data() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let image = store.call("save", &json!({"title":"Imported PNG","kind":"image"}))?;
+    let remote = store.call("save", &json!({
+        "title":"URL-based image","kind":"image","url":"https://example.com/image.png"
+    }))?;
+    let pdf = store.call("save", &json!({"title":"Readable PDF","kind":"pdf"}))?;
+    let article = store.call("save", &json!({
+        "title":"Offline reader","kind":"link","url":"https://example.com/article",
+        "reader_article":{"source_url":"https://example.com/article","final_url":"https://example.com/article",
+                          "text":"Stored article text"}
+    }))?;
+    store.call("save", &json!({"title":"Plain bookmark","kind":"link","url":"https://example.com/"}))?;
+
+    let search = |query| store.call("quick_search", &json!({"query":query}));
+    let screenshot = search("scree")?;
+    assert_eq!(screenshot["destinations"][0]["id"], "type:screenshot");
+    assert_eq!(screenshot["destinations"][0]["name"], "Screenshot");
+    let image_filters = &screenshot["destinations"][0]["filters"];
+    assert_eq!(image_filters, &json!({"kind":"image"}));
+    let screenshots = store.call("quick_search", &json!({"chips":[image_filters]}))?;
+    let images: Vec<_> = screenshots["captures"].as_array().unwrap()
+        .iter().map(|capture| &capture["id"]).collect();
+    assert_eq!(images, vec![&remote["id"], &image["id"]]);
+    assert!(!images.contains(&&pdf["id"]));
+
+    let reading = search("read")?;
+    assert_eq!(reading["destinations"][0]["id"], "filter:reading");
+    let filters = &reading["destinations"][0]["filters"];
+    let reads = store.call("quick_search", &json!({"chips":[filters]}))?;
+    assert_eq!(reads["captures"].as_array().unwrap().len(), 1);
+    assert_eq!(reads["captures"][0]["id"], article["id"]);
+    store.call("update", &json!({"id":article["id"],"url":"https://example.com/replaced"}))?;
+    assert_eq!(store.call("quick_search", &json!({"chips":[filters]}))?["captures"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn quick_search_uses_ranked_chip_order_before_limiting_results() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;
