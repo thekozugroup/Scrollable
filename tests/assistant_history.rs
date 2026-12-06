@@ -72,7 +72,9 @@ fn assistant_history_groups_followups_and_migrates_standalone_exchanges() -> Res
     drop(Store::open(vault)?);
     let database = Connection::open(vault.join("scrollable.sqlite3"))?;
     database.execute_batch(
-        "DROP INDEX assistant_exchange_conversation;
+        "DROP TRIGGER vault_intake_capture_insert;
+         DROP TABLE vault_intake_sequence;
+         DROP INDEX assistant_exchange_conversation;
          ALTER TABLE assistant_exchanges DROP COLUMN conversation_id;
          PRAGMA user_version = 32;",
     )?;

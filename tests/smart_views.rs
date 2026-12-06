@@ -4,7 +4,9 @@ use serde_json::json;
 
 fn remove_later_storage(db: &rusqlite::Connection) -> Result<()> {
     db.execute_batch(
-        "DROP TABLE assistant_exchanges;
+        "DROP TRIGGER vault_intake_capture_insert;
+         DROP TABLE vault_intake_sequence;
+         DROP TABLE assistant_exchanges;
          DROP TABLE resurf_smart_view_imports;
          DROP TRIGGER capture_trash_clock_insert;
          DROP TRIGGER capture_trash_clock_change;
@@ -47,7 +49,7 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3"))?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?,
-        34
+        36
     );
     assert_eq!(
         store.call("read", &json!({"id":capture["id"]}))?["title"],
