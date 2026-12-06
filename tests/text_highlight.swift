@@ -25,7 +25,7 @@ struct TextHighlightFixture {
         let noteEditor = InlineMarkdownTextView()
         noteEditor.allowsUndo = true
         editorWindow.contentView = noteEditor
-        noteEditor.enableHeadingPresentation()
+        noteEditor.enableMarkdownPresentation()
         let input = "Café 🌊\n/heading 3"
         let caret = NSRange(location: input.utf16.count, length: 0)
         let commandQuery = NoteSlashQuery(source: input, selection: caret)!
@@ -55,22 +55,57 @@ struct TextHighlightFixture {
         let markerGlyph = layoutManager.glyphIndexForCharacter(at: marker.location)
         precondition(layoutManager.propertyForGlyph(at: markerGlyph).contains(.null))
         noteEditor.setSelectedRange(NSRange(location: marker.location + 1, length: 0))
-        noteEditor.updateHeadingMarkerVisibility(editing: true)
+        noteEditor.updateMarkerVisibility(editing: true)
         _ = layoutManager.numberOfGlyphs
         precondition(!layoutManager.propertyForGlyph(at: markerGlyph).contains(.null))
         noteEditor.setSelectedRange(NSRange(location: noteEditor.string.utf16.count, length: 0))
-        noteEditor.updateHeadingMarkerVisibility(editing: true)
+        noteEditor.updateMarkerVisibility(editing: true)
         typingUndo.undo()
         precondition(noteEditor.string.utf8.elementsEqual(beforeTyping.utf8))
         typingUndo.redo()
         precondition(noteEditor.string.utf8.elementsEqual(expectedHeading.utf8))
         let codeExample = "````md\n```\n### literal\n````\n## Heading"
         noteEditor.string = codeExample
-        noteEditor.updateHeadingPresentation()
+        noteEditor.updateMarkdownPresentation()
         let literal = (codeExample as NSString).range(of: "### literal")
         let literalFont = noteEditor.textStorage!.attribute(.font, at: literal.location, effectiveRange: nil) as! NSFont
         precondition(literalFont.pointSize == 14)
         precondition(noteEditor.string.utf8.elementsEqual(codeExample.utf8))
+        let inlineSource = "👋 **Bold _cafe\u{301}_ text** and *italic*\n# ***Both***\n`*literal*` and \\*escaped*"
+        noteEditor.string = inlineSource
+        noteEditor.setSelectedRange(NSRange(location: inlineSource.utf16.count, length: 0))
+        noteEditor.updateMarkdownPresentation()
+        let inline = inlineSource as NSString
+        for (text, expected) in [("Bold", NSFontTraitMask.boldFontMask),
+                                 ("italic", .italicFontMask),
+                                 ("cafe\u{301}", [.boldFontMask, .italicFontMask]),
+                                 ("Both", [.boldFontMask, .italicFontMask]),
+                                 ("literal", []), ("escaped", [])] {
+            let range = inline.range(of: text)
+            let font = noteEditor.textStorage!.attribute(.font, at: range.location, effectiveRange: nil) as! NSFont
+            let traits = NSFontManager.shared.traits(of: font)
+            precondition(traits.intersection([.boldFontMask, .italicFontMask]) == expected, text)
+        }
+        _ = layoutManager.numberOfGlyphs
+        for (text, hidden) in [("**Bold", true), ("_cafe", true), ("***Both", true), ("*literal", false)] {
+            let range = inline.range(of: text)
+            let glyph = layoutManager.glyphIndexForCharacter(at: range.location)
+            precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null) == hidden, text)
+        }
+        precondition(noteEditor.string.utf8.elementsEqual(inlineSource.utf8))
+        noteEditor.string = "Café"
+        noteEditor.setSelectedRange(NSRange(location: 0, length: 4))
+        noteEditor.updateMarkdownPresentation()
+        noteEditor.toggleEmphasis(delimiter: "**")
+        precondition(noteEditor.string == "**Café**" && noteEditor.selectedRange() == NSRange(location: 2, length: 4))
+        noteEditor.toggleEmphasis(delimiter: "**")
+        precondition(noteEditor.string == "Café" && noteEditor.selectedRange() == NSRange(location: 0, length: 4))
+        noteEditor.setSelectedRange(NSRange(location: 4, length: 0))
+        noteEditor.toggleEmphasis(delimiter: "*")
+        noteEditor.insertText("More", replacementRange: noteEditor.selectedRange())
+        noteEditor.toggleEmphasis(delimiter: "*")
+        noteEditor.insertText(" plain", replacementRange: noteEditor.selectedRange())
+        precondition(noteEditor.string == "Café*More* plain")
         noteEditor.undoManager?.removeAllActions()
         noteEditor.string = "Café 🌊\nAfter image"
         var pasted: Data?

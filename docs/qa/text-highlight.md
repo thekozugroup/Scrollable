@@ -28,6 +28,12 @@ Foreground tests followed the same Heading 3 slash action in Preview 276 and 277
 
 This matches the recorded Build 144 Heading 3 behavior. Exact heading geometry, inline formatting during editing, and other rich blocks remain open.
 
+### Inline emphasis in Preview 278
+
+In Build 144, Command-B and Command-I turned each style on before typing and off afterward. Both styles appeared without their Markdown delimiters. The synthetic reference draft was cleared without saving. Scrollable repeats the shortcut sequence and also applies or removes emphasis on selected text. A fresh Rust Get returned the exact saved Markdown, `**Bold sample** *Italic sample*`.
+
+The paired light appearance captures showed bold and italic with no opening or closing delimiter glyphs. The native fixture exercised nested emphasis, emoji, decomposed Unicode, literal code and escapes, selection, and the existing heading undo and annotation checks. The private comparison has SHA-256 `60e9426710e1abc28bbe93102b7d23a5052c12c41f8eb57ede7c76c9098b7ac3`. The note editor's overall layout, multiline emphasis, and other rich blocks remain open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

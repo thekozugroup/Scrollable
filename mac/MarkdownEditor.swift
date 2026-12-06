@@ -25,7 +25,11 @@ struct MarkdownEditor: View {
                 ForEach(formats, id: \.0) { item in
                     Button {
                         guard let editor, editor.string == text else { return }
-                        editor.format(editor.selectedRange(), prefix: item.2, suffix: item.3)
+                        if inlineImageAllowed && (item.2 == "**" || item.2 == "_") {
+                            editor.toggleEmphasis(delimiter: item.2 == "_" ? "*" : item.2)
+                        } else {
+                            editor.format(editor.selectedRange(), prefix: item.2, suffix: item.3)
+                        }
                     } label: {
                         Image(systemName: item.1).frame(width: 24, height: 24)
                     }
@@ -164,6 +168,7 @@ private struct MarkdownField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownField
+        var keyMonitor: Any?
         init(_ parent: MarkdownField) { self.parent = parent }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
@@ -173,7 +178,7 @@ private struct MarkdownField: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             if let view = notification.object as? NSTextView { updateSlash(view) }
-            (notification.object as? InlineMarkdownTextView)?.updateHeadingMarkerVisibility()
+            (notification.object as? InlineMarkdownTextView)?.updateMarkerVisibility()
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -198,15 +203,35 @@ private struct MarkdownField: NSViewRepresentable {
         view.allowsUndo = true
         view.setAccessibilityLabel("Body")
         view.string = text
-        if slashChanged != nil { view.enableHeadingPresentation() }
+        if slashChanged != nil { view.enableMarkdownPresentation() }
         view.delegate = context.coordinator
         view.imagePaste = onImage
         view.pendingImage = pendingImage
         view.imageRejected = imageRejected
         if onImage != nil { view.registerForDraggedTypes([.png, .tiff, .fileURL]) }
+        if slashChanged != nil {
+            context.coordinator.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak view] event in
+                guard let view, view.window?.firstResponder === view, !view.hasMarkedText(),
+                      event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return event }
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "b": view.toggleEmphasis(delimiter: "**")
+                case "i": view.toggleEmphasis(delimiter: "*")
+                default: return event
+                }
+                return nil
+            }
+        }
         DispatchQueue.main.async { editor = view }
         return scroll
     }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        if let monitor = coordinator.keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            coordinator.keyMonitor = nil
+        }
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         if let view = scroll.documentView as? InlineMarkdownTextView {
@@ -215,7 +240,7 @@ private struct MarkdownField: NSViewRepresentable {
             view.imageRejected = imageRejected
             if !view.string.utf8.elementsEqual(text.utf8) {
                 view.string = text
-                view.updateHeadingPresentation()
+                view.updateMarkdownPresentation()
             }
         }
     }
@@ -225,47 +250,93 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
     var imagePaste: ((Data?) -> Void)?
     var imageRejected: ((String) -> Void)?
     var pendingImage: Data?
-    private var headingPresentationEnabled = false
-    private var headingMarkers = IndexSet()
-    private var hiddenHeadingMarkers = IndexSet()
+    private var markdownPresentationEnabled = false
+    private var markdownMarkers = IndexSet()
+    private var hiddenMarkdownMarkers = IndexSet()
+    private static let inlineOptions = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: true)
 
-    func enableHeadingPresentation() {
-        headingPresentationEnabled = true
+    func enableMarkdownPresentation() {
+        markdownPresentationEnabled = true
         // Suppress marker glyphs while keeping the storage offsets used by edits and undo.
         layoutManager?.delegate = self
-        updateHeadingPresentation()
+        updateMarkdownPresentation()
     }
 
     override func didChangeText() {
-        updateHeadingPresentation()
+        updateMarkdownPresentation()
         super.didChangeText()
+    }
+
+    func toggleEmphasis(delimiter: String) {
+        let selection = selectedRange()
+        let source = string as NSString
+        let width = delimiter.utf16.count
+        if selection.location >= width, selection.location <= source.length,
+           selection.length <= source.length - selection.location,
+           width <= source.length - NSMaxRange(selection) {
+            let start = selection.location - width
+            let end = NSMaxRange(selection)
+            let opening = NSRange(location: start, length: width)
+            let closing = NSRange(location: end, length: width)
+            let hasLeading = source.substring(with: opening) == delimiter
+            let hasTrailing = source.substring(with: closing) == delimiter
+            if hasLeading, hasTrailing, selection.length == 0 {
+                format(NSUnionRange(opening, closing), prefix: "", suffix: "", keepSelection: false)
+                return
+            }
+            if hasLeading, hasTrailing, markdownMarkers.contains(integersIn: start..<selection.location),
+               markdownMarkers.contains(integersIn: end..<end + width) {
+                let content = source.substring(with: selection)
+                let span = NSUnionRange(opening, closing)
+                guard shouldChangeText(in: span, replacementString: content) else { return }
+                textStorage?.replaceCharacters(in: span, with: content)
+                setSelectedRange(NSRange(location: start, length: selection.length))
+                didChangeText()
+                window?.makeFirstResponder(self)
+                return
+            }
+        }
+        if selection.length == 0, selection.location <= source.length,
+           width <= source.length - selection.location {
+            let end = selection.location + width
+            let closing = NSRange(location: selection.location, length: width)
+            if markdownMarkers.contains(integersIn: selection.location..<end),
+               source.substring(with: closing) == delimiter {
+                setSelectedRange(NSRange(location: end, length: 0))
+                updateMarkerVisibility()
+                window?.makeFirstResponder(self)
+                return
+            }
+        }
+        format(selection, prefix: delimiter, suffix: delimiter)
     }
 
     override func becomeFirstResponder() -> Bool {
         let focused = super.becomeFirstResponder()
-        if focused { updateHeadingMarkerVisibility(editing: true) }
+        if focused { updateMarkerVisibility(editing: true) }
         return focused
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { updateHeadingMarkerVisibility(editing: false) }
+        if resigned { updateMarkerVisibility(editing: false) }
         return resigned
     }
 
-    func updateHeadingPresentation() {
-        guard headingPresentationEnabled, !hasMarkedText(), let storage = textStorage else { return }
+    func updateMarkdownPresentation() {
+        guard markdownPresentationEnabled, !hasMarkedText(), let storage = textStorage else { return }
         let source = string as NSString
         let fullRange = NSRange(location: 0, length: source.length)
         let bodyFont = NSFont.systemFont(ofSize: 14)
-        headingMarkers.removeAll()
+        markdownMarkers.removeAll()
         storage.beginEditing()
         storage.addAttribute(.font, value: bodyFont, range: fullRange)
         var fence: (marker: Character, width: Int)?
         source.enumerateSubstrings(in: fullRange, options: .byLines) { line, range, _, _ in
             guard let line else { return }
             let indent = line.prefix(while: { $0 == " " }).count
-            guard indent <= 3 else { return }
+            guard indent <= 3, line.first != "\t" else { return }
             let trimmed = line.dropFirst(indent)
             if let marker = trimmed.first, marker == "`" || marker == "~" {
                 let width = trimmed.prefix(while: { $0 == marker }).count
@@ -283,30 +354,98 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
             }
             guard fence == nil else { return }
             let level = trimmed.prefix(while: { $0 == "#" }).count
-            guard (1...6).contains(level),
-                  let separator = trimmed.dropFirst(level).first, separator == " " || separator == "\t" else { return }
-            let markerStart = range.location + indent
-            self.headingMarkers.insert(integersIn: markerStart..<markerStart + level + 1)
-            storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: bodyFont.pointSize + (level == 1 ? 5 : 2)),
-                                 range: range)
+            var font = bodyFont
+            var inlineRange = range
+            if (1...6).contains(level),
+               let separator = trimmed.dropFirst(level).first, separator == " " || separator == "\t" {
+                let markerStart = range.location + indent
+                let markerEnd = markerStart + level + 1
+                self.markdownMarkers.insert(integersIn: markerStart..<markerEnd)
+                font = NSFont.boldSystemFont(ofSize: bodyFont.pointSize + (level == 1 ? 5 : 2))
+                storage.addAttribute(.font, value: font, range: range)
+                inlineRange = NSRange(location: markerEnd, length: NSMaxRange(range) - markerEnd)
+            }
+            self.styleEmphasis(source.substring(with: inlineRange), at: inlineRange.location, font: font, storage: storage)
         }
         storage.endEditing()
-        updateHeadingMarkerVisibility()
+        updateMarkerVisibility()
     }
 
-    func updateHeadingMarkerVisibility(editing: Bool? = nil) {
-        guard headingPresentationEnabled, !hasMarkedText(), let layoutManager else { return }
+    private func styleEmphasis(_ text: String, at offset: Int, font: NSFont, storage: NSTextStorage) {
+        guard text.contains("*") || text.contains("_"),
+              let parsed = try? AttributedString(markdown: text, options: Self.inlineOptions) else { return }
+        let manager = NSFontManager.shared
+        var spans: [(range: NSRange, width: Int)] = []
+        var bold: NSRange?
+        var italic: NSRange?
+        for run in parsed.runs {
+            guard let position = run.markdownSourcePosition, let sourceRange = Range(position, in: text) else { return }
+            let range = NSRange(sourceRange, in: text)
+            let intent = run.inlinePresentationIntent ?? []
+            let isBold = intent.contains(.stronglyEmphasized)
+            let isItalic = intent.contains(.emphasized)
+            if isBold {
+                bold = bold.map { NSUnionRange($0, range) } ?? range
+            } else if let finished = bold {
+                spans.append((finished, 2))
+                bold = nil
+            }
+            if isItalic {
+                italic = italic.map { NSUnionRange($0, range) } ?? range
+            } else if let finished = italic {
+                spans.append((finished, 1))
+                italic = nil
+            }
+            if isBold || isItalic {
+                var styledFont = font
+                if isBold { styledFont = manager.convert(styledFont, toHaveTrait: .boldFontMask) }
+                if isItalic { styledFont = manager.convert(styledFont, toHaveTrait: .italicFontMask) }
+                storage.addAttribute(.font, value: styledFont,
+                                     range: NSRange(location: offset + range.location, length: range.length))
+            }
+        }
+        if let bold { spans.append((bold, 2)) }
+        if let italic { spans.append((italic, 1)) }
+
+        let source = text as NSString
+        var markers = IndexSet()
+        for span in spans.sorted(by: { $0.range.length < $1.range.length }) {
+            var start = span.range.location
+            var end = NSMaxRange(span.range)
+            // Innermost emphasis consumes its delimiters first.
+            while start > 0 && markers.contains(start - 1) { start -= 1 }
+            while markers.contains(end) { end += 1 }
+            guard start >= span.width, end + span.width <= source.length else { continue }
+            let opening = start - span.width
+            let marker = source.character(at: opening)
+            guard (marker == 42 || marker == 95),
+                  (opening..<start).allSatisfy({ source.character(at: $0) == marker }),
+                  (end..<end + span.width).allSatisfy({ source.character(at: $0) == marker }) else { continue }
+            markers.insert(integersIn: opening..<start)
+            markers.insert(integersIn: end..<end + span.width)
+        }
+        for range in markers.rangeView {
+            markdownMarkers.insert(integersIn: offset + range.lowerBound..<offset + range.upperBound)
+        }
+    }
+
+    func updateMarkerVisibility(editing: Bool? = nil) {
+        guard markdownPresentationEnabled, !hasMarkedText(), let layoutManager else { return }
         let selection = selectedRange()
-        var hidden = headingMarkers
+        var hidden = markdownMarkers
         if (editing ?? (window?.firstResponder === self)), selection.length == 0,
-           let editing = headingMarkers.rangeView.first(where: { $0.contains(selection.location) }) {
+           let editing = markdownMarkers.rangeView.first(where: {
+               $0.lowerBound < selection.location && selection.location < $0.upperBound
+           }) {
             hidden.remove(integersIn: editing)
         }
-        let changed = hiddenHeadingMarkers.symmetricDifference(hidden)
-        hiddenHeadingMarkers = hidden
+        let changed = hiddenMarkdownMarkers.symmetricDifference(hidden)
+        hiddenMarkdownMarkers = hidden
         let length = (string as NSString).length
         for range in changed.rangeView where range.lowerBound < length {
-            let characters = NSRange(location: range.lowerBound, length: min(range.upperBound, length) - range.lowerBound)
+            let marker = NSRange(location: range.lowerBound, length: min(range.upperBound, length) - range.lowerBound)
+            // A delimiter can share a glyph run with adjacent text.
+            let characters = (string as NSString).lineRange(for: marker)
             layoutManager.invalidateGlyphs(forCharacterRange: characters, changeInLength: 0, actualCharacterRange: nil)
         }
     }
@@ -314,10 +453,10 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
     func layoutManager(_ layoutManager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
                        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
                        font: NSFont, forGlyphRange glyphRange: NSRange) -> Int {
-        guard !hiddenHeadingMarkers.isEmpty else { return 0 }
+        guard !hiddenMarkdownMarkers.isEmpty else { return 0 }
         var visibleProperties = Array(UnsafeBufferPointer(start: properties, count: glyphRange.length))
         var changed = false
-        for index in visibleProperties.indices where hiddenHeadingMarkers.contains(characterIndexes[index]) {
+        for index in visibleProperties.indices where hiddenMarkdownMarkers.contains(characterIndexes[index]) {
             visibleProperties[index].insert(.null)
             changed = true
         }
