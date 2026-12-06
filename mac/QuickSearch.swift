@@ -377,7 +377,8 @@ private struct QuickSearchView: View {
             }
             .frame(width: 760, height: 540)
             .background {
-                Color.black.opacity(0.22).background(.regularMaterial)
+                (colorScheme == .dark ? Color.black.opacity(0.22) : Color.white.opacity(0.94))
+                    .background(.regularMaterial)
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay {

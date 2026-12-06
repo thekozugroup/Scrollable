@@ -222,3 +222,7 @@ At the sampled light-appearance point, idle RGB changed from 145 to 143, against
 ### Quick Search backdrop in Preview 245
 
 The retained Build 144 window captures have zero alpha at the outer corners and a local shadow next to the panel. Preview 244 still fills the surrounding window with 40% black. Preview 245 uses a clear click target outside the panel and gives the panel its own shadow. With a disposable note, the foreground candidate showed a clear surround, retained search-field focus during Down selection, and dismissed on a coordinate click outside the panel. The foreground light captures still differ in the panel's material. In the reference overlay, Open and Copy stayed on the first card when Right moved keyboard selection to the second. Pointer position was uncontrolled during this observation. Full pointer entry and exit and dark appearance remain open.
+
+### Quick Search light material in Preview 246
+
+The paired foreground comparison used the same unmatched query, display scale, and window capture path. At three empty 8 × 8 pixel sample blocks, Build 144 and Preview 246 measured 254/255 JPEG luminance. Preview 245 measured 185/255 at all three points. The light panel uses a near-white tint over macOS material. The foreground candidate retained search-field focus, displayed the no-matches state, and closed on an outside click. At two exterior sample blocks, Preview 246 measured 237 and 255, compared with 227 and 251 in Build 144. The shadow falloff, dark foreground, varied backgrounds, and full hover states need separate comparisons.
