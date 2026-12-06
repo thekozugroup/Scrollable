@@ -36,7 +36,8 @@ enum ImageStyleRelevance {
             }
         }
 
-        func report(_ name: String, anchors: [Card], gallery: [Card], distance: (Card, Card) throws -> Double) throws {
+        func report(_ name: String, anchors: [Card], gallery: [Card], distance: (Card, Card) throws -> Double) throws
+            -> (sameStyleFirst: Int, oppositePaletteFirst: Int) {
             var first = 0, hits = 0, subjectFirst = 0, oppositePaletteFirst = 0
             var ndcg = 0.0
             for anchor in anchors {
@@ -63,16 +64,26 @@ enum ImageStyleRelevance {
                 }
             }
             print("\(name): same style first \(first)/\(anchors.count), same subject first \(subjectFirst)/\(anchors.count), top 3 style hits \(hits), opposite palette style first \(oppositePaletteFirst)/\(anchors.count), nDCG@3 \(String(format: "%.3f", ndcg / Double(anchors.count)))")
+            return (first, oppositePaletteFirst)
         }
         let development = cards.filter { $0.subject < 2 }
         let heldOut = cards.filter { $0.subject >= 2 }
         for (split, anchors, gallery) in [("Development", development, development), ("Held-out", heldOut, cards)] {
             if split == "Held-out", CommandLine.arguments.contains("--development-only") { continue }
-            try report("\(split) Vision", anchors: anchors, gallery: gallery) {
+            _ = try report("\(split) Vision", anchors: anchors, gallery: gallery) {
                 try VisualFeaturePrint.distance($0.observation, $1.observation)
             }
-            try report("\(split) palette", anchors: anchors, gallery: gallery) { difference($0.palette, $1.palette) }
-            try report("\(split) composition", anchors: anchors, gallery: gallery) { ImageComposition.distance($0.composition, $1.composition) }
+            _ = try report("\(split) palette", anchors: anchors, gallery: gallery) { difference($0.palette, $1.palette) }
+            let geometry = try report("\(split) composition", anchors: anchors, gallery: gallery) {
+                ImageComposition.distance($0.composition, $1.composition)
+            }
+            if split == "Held-out" {
+                precondition(geometry.sameStyleFirst == anchors.count, "Composition lost a held-out layout match")
+                if !stress {
+                    precondition(geometry.oppositePaletteFirst == anchors.count,
+                                 "Composition lost a held-out match across palettes")
+                }
+            }
         }
     }
 

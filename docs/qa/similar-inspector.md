@@ -423,3 +423,9 @@ The scored files are the original JPEGs served on the collection pages. IDs H01â
 ### Preview 228 layout relevance replay
 
 The current image feature code reran the two 12-card synthetic layout fixtures. In the held-out alternating-palette comparison, Composition put a same-layout card first on 6/6 queries and achieved nDCG@3 of 1.000. Vision hit 2/6 with nDCG@3 of 0.412. In the held-out fixed-palette stress set, Composition hit 6/6 and Vision hit 1/6. These tests measure generated layout families. Real-design style labels and a new Build 144 ranking comparison remain open.
+
+### Preview 247 native and agent layout replay
+
+Each of the 12 cards in both layout fixtures became an anchor in a separate disposable vault. The native ranking actor and the released CLI and MCP returned the same ordered capture IDs for all 144 combinations of anchor, Visual or Composition, and all, like-only or dislike-only preferences. CLI and MCP item payloads also agreed. Every filtered result carried the requested preference, and every list excluded the anchor.
+
+On the six held-out alternating-palette queries, Composition ranked an opposite-palette card with the same layout first in 6/6 cases. Vision did so in 0/6. Composition ranked the same layout first in 6/6 held-out fixed-palette queries. Regression assertions now enforce the Composition results on both fixtures. This checks synthetic layout separation and consistency across entry points. Real-design ranking under palette and publisher changes, and the Build 144 Similar comparison, remain open. [Regression fixture](../../tests/image_style_relevance.swift)
