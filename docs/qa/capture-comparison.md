@@ -166,3 +166,11 @@ Reading returned a link with saved reader sidecars and excluded a plain bookmark
 Preview 228 lacked both confirmed suggestions. The Rust store now applies Screenshot via the existing image kind and Reading via a saved reader row whose source matches the capture URL. The targeted regression verifies both image controls, excludes PDF and bare bookmarks, and confirms that changing a link's URL clears its eligibility.
 
 The universal Preview 229 candidate passed native click and Tab application, capture inclusion and exclusion, and chip removal. The suggestion row starts at the same position in the two window-scoped renders. The candidate symbols, label weight, and Tab cue placement retain visible differences.
+
+### Quick Search header in Preview 230
+
+Paired 1120 × 840-point overlays matched the Screenshot and Reading suggestion button bounds exactly. Screenshot measured 102.5 × 36 points and Reading 84 × 36. Preview 229's targets were 28 points high. The Close button's target grew from 18 × 18 to 32 × 32 points. It now aligns horizontally with Build 144 and sits two points higher with suggestions shown. After applying Screenshot, the chip title and search field's left edge matched. The field itself remains wider.
+
+Window-scoped renders show a compact Tab badge and the revised glyphs, text weight and swatches. The Red suggestion remains two points wider and the Reddit mark differs. The native checks passed Tab, pointer application, removing a chip while retaining typed text, and focus throughout. A separate long-name fixture passed completion, chip clipping, live typing and replacement of the active sort. Live input-method composition remains open.
+
+An independent functional probe found additional differences. Build 144 kept both Note and Image results when both suggestions were selected. Reading plus Image excluded both controls. Reading plus Screenshot returned the union in either tested selection order. Scrollable currently intersects those chips. These probes do not establish the complete grouping or visual-order rule. The temporary control was returned to recoverable Trash.

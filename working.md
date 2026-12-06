@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 229 | Next verification |
+| Area | Preview 230 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2303,3 +2303,9 @@ Commit `164f2df` adds both confirmed Build 144 Quick Search filters. The referen
 All 54 targeted Rust tests, strict Clippy, and packaged MCP and local replica checks passed. These checks fall outside the fixed sample, which remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.229)
 
 The full Rust suite passed 278 tests with three ignored. The downloaded 16,931,155-byte archive matched the uploaded ZIP and the production updater download. SHA-256 `3263779f1d1d6338899d76b4a3c31f2fcef3147993f3cfa55caadc04779c5f92`. All seven universal executables passed strict verification. The archive passed the same native filter checks, packaged MCP and local replica smoke tests. The canonical ad-hoc signed build occupies 61,640 KiB at `dist/Scrollable.app` with all three extensions registered. CleanOS verified removal of this checkpoint's builds, comparison captures, scratch scripts, vault copies, releases and superseded app. The cleanup preview measured 2,784,571,392 allocated bytes. Three new synthetic records remain in the reference's recoverable Trash.
+
+## Preview 230 Quick Search header
+
+Commit `a7a44d8` aligns suggestion and applied-chip spacing, sizes the Tab cue to its text, and enlarges Close to the observed 32 × 32-point target. Build 144 and the universal candidate matched Screenshot and Reading suggestion bounds and the field start after applying Screenshot. Side-by-side renders still show differences in the field width, source icons, and small offsets. The foreground checks passed click, Tab, retained typed text, chip removal and a long combined query. Packaged MCP and local replica checks passed. The fixed one-Mac sample remains 39/47 (83%). [Paired QA](docs/qa/capture-comparison.md#quick-search-header-in-preview-230)
+
+A separate Build 144 probe found that Note plus Image can return both types, whereas Reading plus Image intersected. Reading plus Screenshot returned both matching groups. The Rust query currently intersects these combinations. Further grouped-filter and chip-order probes remain open. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.230)
