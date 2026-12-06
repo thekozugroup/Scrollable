@@ -78,6 +78,10 @@ Structured Find and List match Build 144's missing-tag suggestion and missing-Sp
 
 Grouped Find and List and their short aliases accept repeated copies of either pin filter. Supplying both filters returns exit 2 and `invalid_usage` in JSON. Text formats put the diagnostic on stderr. A paired disposable-vault run matched 72 Build 144 cases across flag order, output format, and command spelling. The comparison checked status, JSON error payloads, and text diagnostics after normalizing the program name. Other conflicting filters still need separate comparison.
 
+### Repeated and conflicting lifecycle filters
+
+Find and List accept repeated copies of the same lifecycle flag. Distinct lifecycle flags return exit 2 and name both flags in order. Explicit `--json` emits an `invalid_usage` error. The default, Markdown, path and `--format json` invocations send this parser error to stderr. The paired replay matched 144 cases across grouped commands and aliases, including the active and deleted capture IDs returned by repeated flags. Diagnostics use the invoked program name.
+
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).
 
 ## Reproducible Build 144 JSON read comparison

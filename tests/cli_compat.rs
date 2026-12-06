@@ -158,6 +158,34 @@ fn find_and_list_accept_repeated_pin_filter_and_reject_opposite_filters() {
 }
 
 #[test]
+fn find_and_list_accept_repeated_lifecycle_flags_and_reject_different_states() {
+    let vault = tempfile::tempdir().unwrap();
+    let flags = ["--not-deleted", "--deleted", "--all-states"];
+    for command in ["find", "list"] {
+        for first in flags {
+            success(vault.path(), &["capture", command, first, first, "--json"]);
+            for second in flags.into_iter().filter(|flag| *flag != first) {
+                let output = run(vault.path(), &["capture", command, first, second, "--json"]);
+                assert_eq!(output.status.code(), Some(2));
+                assert!(output.stderr.is_empty());
+                let error = &json_output(&output)["error"];
+                assert_eq!(error["code"], "invalid_usage");
+                let message = error["message"].as_str().unwrap();
+                assert!(message.starts_with(&format!(
+                    "Error: Value to be set with flag '{second}' had already been set with flag '{first}'\n"
+                )));
+                let output = run(vault.path(), &[command, first, second, "--format", "json"]);
+                assert_eq!(output.status.code(), Some(2));
+                assert!(output.stdout.is_empty());
+                let stderr = String::from_utf8(output.stderr).unwrap();
+                assert!(stderr.starts_with("Error:"));
+                assert!(stderr.contains(&format!("Usage: scrollable {command} ")));
+            }
+        }
+    }
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 

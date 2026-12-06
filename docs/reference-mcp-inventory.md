@@ -149,6 +149,8 @@ A native Build 144 CLI note was imported into a disposable Scrollable library. B
 
 Build 144 and the Preview 144 source each advertised the same four Get input names, required fields, types and bounds. Find advertises all 15 reference input names and adds color, offset, preference, scope, and the `archive` alias for `archived`. Find and Get advertise the same four action hints. Read advertises the same input names and numeric bounds. Build 144 additionally advertises action hints, a nonempty URI constraint and a 2048 size default on Read. Neither Read tool advertises an output schema. This recheck covers discovery under read-only settings on synthetic vaults.
 
+A later read-only `tools/list` comparison with the Preview 276 source verified the same Read input types, required URI, URI minimum length, size bounds and default, and all four action hints in both helpers. Both leave the output schema unset. The tool names and descriptions differ. This closes those discovery discrepancies. Successful native selection links remain a separate check.
+
 ## Discrepancies for a Rust implementer
 
 This comparison uses `tools/list` from the available pass5 Scrollable binary with all three local permissions enabled; it may not reflect later working-tree edits. Local `scrollable_*` names and `scrollable.cli/v1` identity are intentional differences. Retain existing security boundaries: reference support for server-side arbitrary `file_path` is not a reason to expose unrestricted local file access.

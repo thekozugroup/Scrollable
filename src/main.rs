@@ -401,7 +401,8 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
         && flags
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "pretty");
-    let structured = flags.iter().any(|arg| arg == "--json")
+    let json_flag = flags.iter().any(|arg| arg == "--json");
+    let structured = json_flag
         || flags
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
@@ -426,6 +427,21 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
         return run_compat_inner(command, skip, argv);
     }
     if let Err(err) = run_compat_inner(command, skip, argv) {
+        if let Some(conflict) = err.downcast_ref::<LifecycleFlagConflict>() {
+            if json_flag {
+                println!(
+                    "{}",
+                    cli_capabilities::envelope(
+                        command,
+                        Value::Null,
+                        Some(json!({"code":"invalid_usage","message":conflict.0,"retryable":false}))
+                    )
+                );
+            } else {
+                eprintln!("{}", conflict.0);
+            }
+            std::process::exit(2);
+        }
         let usage = err.downcast_ref::<cli_find::InputError>();
         if !structured && !markdown && filter_command && usage.is_none() {
             return Err(err);
@@ -453,6 +469,17 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug)]
+struct LifecycleFlagConflict(String);
+
+impl std::fmt::Display for LifecycleFlagConflict {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for LifecycleFlagConflict {}
+
 fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let public_update = command == "capture.update" && skip == 2;
     let pin_alias = matches!(command, "capture.pin" | "capture.unpin");
@@ -469,6 +496,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     let mut explicit_json = false;
     let mut markdown = false;
     let mut pretty_search = false;
+    let mut lifecycle_flag = None;
     let mut args = argv[skip..].iter();
     while let Some(arg) = args.next() {
         let value = |args: &mut std::slice::Iter<'_, String>| {
@@ -600,6 +628,22 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--not-deleted" | "--deleted" | "--all-states" if groups => {
+                if let Some(previous) = lifecycle_flag {
+                    if previous == arg {
+                        continue;
+                    }
+                    let invocation = argv[..skip].join(" ");
+                    let arguments = if command == "capture.find" {
+                        "[<options>] [<query>]"
+                    } else {
+                        "<options>"
+                    };
+                    return Err(LifecycleFlagConflict(format!(
+                        "Error: Value to be set with flag '{arg}' had already been set with flag '{previous}'\nUsage: scrollable {invocation} {arguments}\n  See 'scrollable {invocation} --help' for more information."
+                    ))
+                    .into());
+                }
+                lifecycle_flag = Some(arg);
                 set(
                     &mut options,
                     "scope",
