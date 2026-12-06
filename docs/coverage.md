@@ -1,6 +1,6 @@
 # macOS coverage
 
-The supplied reference is Resurf 2.16.0 (144). This ledger groups the publisher's guides into test areas. The scope of a passing check is the behavior named in that row. The release focuses on the native library, capture, retrieval, CLI and MCP. In-app agent chat, notch extensions, and Dynamic Island-style behavior are outside scope. Agent conversations take place in external clients. For the measured UI sequence, see [native QA](qa/native.md). For the reference protocol, see [agent QA](agent-qa.md).
+The supplied reference is Resurf 2.16.0 (144). This ledger groups the publisher's guides into test areas. A passing check covers the named behavior. The active milestone covers native capture and organization, shared notes and preferences, semantic and visual retrieval, the CLI, and direct MCP queries from external clients. Browser extensions, the in-app agent chat and handoff composer, notch features, per-placement notes, and paid-account screens are deferred. Automatic AI enrichment and voice capture entries record earlier previews. The [working log](../working.md#current-parity-checkpoints) lists current evidence and gaps. [Native QA](qa/native.md) · [Agent QA](agent-qa.md)
 
 | Area | Implemented and checked | Remaining comparison |
 | --- | --- | --- |

@@ -1,5 +1,16 @@
 # Paired performance checkpoints
 
+## Preview 315 single-result lexical Find
+
+On the same Apple silicon Mac, both packaged helpers queried disposable copies of the retained synthetic fixture and returned the same one capture ID for `Synthetic`. Each path ran five warm-ups and 30 alternating measured requests per helper. CLI timing includes a fresh process and JSON parsing. MCP timing uses persistent stdio sessions and includes request serialization and reply parsing. CLI used words-only mode. MCP used words-only for Build 144 and the default lexical mode for Scrollable.
+
+| Path | Build 144 median | Build 144 p95 | Preview 315 median | Preview 315 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| CLI Find | 16.61 ms | 18.59 ms | 7.07 ms | 7.95 ms |
+| Persistent MCP Find | 3.21 ms | 3.74 ms | 0.47 ms | 0.61 ms |
+
+This measures a warm, single-result lexical workload. Large mixed-media libraries, visual ranking and native rendering need separate paired measurements.
+
 ## CLI baseline on December 4, 2026
 
 Development Mac with Apple silicon and macOS 27.2. Resurf 2.16.0 build 144 and Scrollable Preview 58 each used a disposable local vault containing one identical synthetic note and one identical text attachment. Each row ran 5 warm-ups and 30 measured fresh CLI processes per helper. The harness alternated which helper ran first and timed subprocess launch, output capture and Python JSON parsing. Each operation returned the expected item count during warm-up. Times are milliseconds. The 95th percentile uses the 29th ordered sample out of 30.

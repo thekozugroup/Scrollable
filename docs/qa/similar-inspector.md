@@ -14,6 +14,12 @@ The native inspector exposes Info and Similar for one selected capture. Settings
 
 Reference and candidate models, ranking for broader media and larger libraries, link cover comparison, result score calibration, persistent smart views from **Like this**, and native screen measurements remain open. [Resurf release notes](https://resurf.so/changelogs)
 
+### Library history in Preview 315
+
+In a disposable vault, the foreground replay entered a Space, returned to Library, selected an image, and opened its Similar results in Library. Preview 314's Back jumped to the earlier Space. Preview 315's Back restored the unfiltered Library and its three captures, including the anchor. Forward reopened the two ranked results with the original mode and **Best Match**. Clearing the filter restored the three captures. The universal candidate passed for Visual and Composition. One Composition attempt stayed in Visual after the scripted control press. A fresh run verified the Composition filter label and Forward behavior.
+
+The retained Build 144 evidence above verifies **Show all in library**, **Like this**, and **Best match**. It does not record the Back/Forward sequence. The installed reference offers no isolated native vault selector and the populated reference Library has previously exited with a duplicate capture ID. This check establishes the Scrollable regression fix. [Reference Library evidence](library-organization.md)
+
 ## Packaged Preview 71 results
 
 Scrollable returned only the other hiker note in the text fixture. The related row opened its saved text in the reader. **Show all in library** displayed one capture, with **Best Match** and a removable **Like this** filter. Clearing it restored six captures. In the three-image fixture, the identical image ranked first and the differently colored image ranked second. The source image stayed out of the results. **Select** selected both image matches in Library and exposed the existing **Send to Agent** action. Turning the setting off kept Info visible and disabled the Similar shortcut. Turning it back on restored Similar.

@@ -6,15 +6,15 @@ The release milestone covers the core inspiration workflow. Save and organize im
 
 ## Current parity checkpoints
 
-The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
+The fixed acceptance sample counts paired Build 144 behavior checks. The historical 47-check one-Mac sample excludes four physical iCloud checks and the trial and license screen. It still includes workflows deferred from the current core milestone. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. The native sample covers first launch, navigation, capture, organization, presentation, and readers, including former voice checks. These counts measure tested behaviors. Full screen coverage, CLI response details, and MCP schema equivalence remain open. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 314, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
-| One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
-| Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
+| Core inspiration workflow | Preview 315, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
+| Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
+| Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
-| App interface and native workflows | Preview 310, 24/27 · 89% | Compare the retained screens under the reduced scope |
+| App interface and native workflows | Historical paired sample, 24/27 · 89% | Compare the retained screens under the reduced scope |
 | MCP | 4/4 · 100%. Actual Codex resolved a copied Space ID on Preview 313 | Replay project queries in Claude Desktop and Antigravity and check remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% paired. Preview 314 also passed 72 Space-scoped image rank comparisons between CLI and MCP | Resolve the meaning-search mismatch and repeat the paired native style comparison |
@@ -2933,3 +2933,13 @@ The packaged Visual and Composition rankers replayed 18 hash-verified posters fr
 The 16,342,936-byte archive matched independent GitHub and native updater downloads by SHA-256 `f671d01289664c1b45cdc46a8400d71021fbc88bb2694a7b514d6624b54bc2a8`. The downloaded build passed the packaged MCP and same-Mac replica tests. Six universal executables verified, and Share and WidgetKit registered from `dist/Scrollable.app`, which occupies 59,852 KiB.
 
 CleanOS verified removal of build files, downloaded posters, disposable vaults, caches and orchestration files. Available space increased by 1,554,548 KiB during cleanup. The early packaged smoke test's separate 40 KiB feature cache was also removed. The two earlier 8 KiB Chrome scratch directories remain held by Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.314)
+
+## Preview 315 Similar results navigation and scoped QA
+
+Release commit `dba5827` records the preceding Library view when **Show all in library** opens Similar results. The universal build passed Back, Forward and filter clearing checks for Visual and Composition. The Build 144 result screen has retained evidence. Its Back and Forward sequence remains open. Browser extensions and the native handoff UI stay outside the current scope. The historical one-Mac sample remains 39/47 (83%). [Native Similar QA](docs/qa/similar-inspector.md#library-history-in-preview-315)
+
+The downloaded build passed the 50-image project replay, shared notes and preferences, same-Mac replicas, and verification of six universal executables. Rust Anything 5.1.1 matched all four expanded Find, List and Get projections against installed Build 144. Complete JSON matched in zero of four cases. The one-result lexical median was 7.07 ms for Scrollable and 16.61 ms for Build 144 over CLI, and 0.47 ms and 3.21 ms over persistent MCP. Antigravity 1.5.14 required sign-in in the disposable profile. Its project tool call and the Claude Desktop project tool call remain open. [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison) · [Paired timings](docs/qa/performance.md#preview-315-single-result-lexical-find)
+
+Independent GitHub and production updater downloads both matched the published 16,346,946-byte ZIP. SHA-256 `8e39d3624d5ac427a8cb7d6f56cd74775e770f85f2b83ec7c72a8a3e07741afc`. The canonical ad-hoc-signed app occupies 59,852 KiB at `dist/Scrollable.app`. Share and WidgetKit are registered from that bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.315)
+
+CleanOS removed the Preview 315 build, temporary registrations, test vaults, downloads, caches and run files. Available space increased by 1,092,552 KiB during cleanup. The 27,996 KiB `qa-private` directory retains reference QA evidence. macOS Notification Center still holds resources associated with the earlier 8 KiB `scrollable-browser-and-menu-1796595449614918000-67738-0` and `chrome-testing-1796359471427216000-16191-0` scratch directories under `/private/tmp/ai-development`.

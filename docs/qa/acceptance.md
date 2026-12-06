@@ -2,7 +2,7 @@
 
 These 52 checks sample four behaviors in each of the 13 areas in the [coverage ledger](../coverage.md). They provide a repeatable checkpoint percentage while the full feature inventory remains open. A check passes only after the observable behavior has been exercised in both apps. Passing one check gives no credit for the other three checks in its area. All checks have equal weight. The sample percentage is not an estimate of total engineering effort, screen similarity, or complete product parity.
 
-The current one-Mac scope uses 47 checks. Trial, signup, billing, subscription, license activation and other paid-account screens are outside visual scope. The four physical iCloud comparisons and the trial and license check remain in the historical 52-check sample. The earlier one-Mac series used 48 checks, including that final screen. Scrollable's shared-folder sync has separate local replica evidence. Scrollable's local-library opening and folder validation remain in scope.
+The historical one-Mac sample uses 47 checks. It excludes four physical iCloud comparisons and the trial and license check from the original 52. The earlier one-Mac series used 48 checks, including that final screen. The table preserves earlier results for voice capture, AI enrichment, and other workflows outside the current core milestone. The [working log](../../working.md#current-parity-checkpoints) tracks the current milestone separately. Scrollable's shared-folder sync has separate local replica evidence. Local-library opening and folder validation remain in scope.
 
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
