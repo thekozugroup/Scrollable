@@ -61,7 +61,7 @@ enum AgentSelectionFixtures {
         precondition(destination.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL)
         precondition(destination.lastPathComponent.hasPrefix("Scrollable context "))
         let folderEntries = try FileManager.default.contentsOfDirectory(atPath: destination.path)
-        precondition(Set(folderEntries) == ["context.md", "sources.json", "handoff.json", "files"])
+        precondition(Set(folderEntries) == ["context.md", "sources.json", "handoff.json", "attachments"])
         let exportedMarkdown = try String(contentsOf: destination.appendingPathComponent("context.md"), encoding: .utf8)
         precondition(!exportedMarkdown.contains(question) && exportedMarkdown.contains("Note body 🧪"))
         precondition(exportedMarkdown.components(separatedBy: "\n").filter { $0.hasPrefix("Saved: ") } == dates.map { "Saved: " + $0 })
@@ -81,7 +81,9 @@ enum AgentSelectionFixtures {
         precondition(manifest.map(\.preference) == ["like", "dislike"])
         precondition(manifest[0].tags == post.tags && manifest[0].spaces == post.spaces)
         let paths = manifest[0].attachments.map(\.path)
-        precondition(paths == ["files/1/1-same.txt", "files/1/2-same.txt"])
+        precondition(paths == ["attachments/1-1-same.txt", "attachments/1-2-same.txt"])
+        precondition(manifest[0].attachments.map(\.mimeType) == ["text/plain", "text/plain"])
+        precondition(paths.allSatisfy { exportedMarkdown.contains($0) })
         let copies = try paths.map { try Data(contentsOf: destination.appendingPathComponent($0)) }
         let originals = try [first, second].map { try Data(contentsOf: $0) }
         precondition(copies == bytes && originals == bytes)
@@ -165,6 +167,7 @@ enum AgentSelectionFixtures {
         let manifest = try JSONDecoder().decode([Record].self, from: Data(contentsOf: destination.appendingPathComponent("sources.json")))
         let paths = manifest.flatMap(\.attachments).map(\.path)
         precondition(paths.count == 1 && paths[0].hasSuffix(".pdf"))
+        precondition(manifest[0].attachments.map(\.mimeType) == ["application/pdf"])
         let exported = try Data(contentsOf: destination.appendingPathComponent(paths[0]))
         let original = try Data(contentsOf: URL(fileURLWithPath: capture.file!))
         precondition(exported == original)
@@ -226,7 +229,10 @@ enum AgentSelectionFixtures {
     }
 
     private struct Record: Decodable {
-        struct Attachment: Decodable { let path: String }
+        struct Attachment: Decodable {
+            let path: String
+            let mimeType: String
+        }
         let id: String
         let open_uri: String
         let created_at: Int

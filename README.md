@@ -90,7 +90,7 @@ For layout references, choose **Composition** in the Library's Similar inspector
 
 Select captures and choose **Send to Agent…**. Choose capture text or a vault-scoped MCP link, then choose **Open In…**. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT in Browser copy the selection for pasting. Browser mode opens the ChatGPT home page with an empty URL query. The optional question follows the selected captures in Markdown. [Native comparison](docs/qa/reference-handoff.md)
 
-**Export Files…** creates a new context folder inside the folder you choose. It includes `context.md` for capture text, `sources.json` for ordered source records, and `handoff.json` for the receipt and optional question. Managed originals go under `files/`. [Export QA](docs/qa/agent-handoffs.md#export-folder-in-preview-269)
+**Export Files…** creates a new context folder inside the folder you choose. It includes `context.md` for capture text, `sources.json` for ordered source records, and `handoff.json` for the receipt and optional question. Managed originals go under `attachments/`. Their relative paths and MIME types appear in `sources.json`. [Export QA](docs/qa/agent-handoffs.md#export-folder-in-preview-269)
 
 ## Test
 

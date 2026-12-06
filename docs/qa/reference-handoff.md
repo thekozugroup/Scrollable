@@ -57,6 +57,14 @@ Build 144 and packaged Preview 288 each saved and starred a synthetic note and t
 
 Build 144 exported the note before the image and wrote the image as `attachments/2-1-cedar-layout.png` with `mimeType: image/png`. Scrollable used visible display order and wrote `files/1/1-cedar-layout.png` with its original filename and kind. It carried both explicitly saved preferences and rationales. The native composer and source metadata formats still differ. A second selection order is needed to determine how Build 144 chooses its order. The private paired composer crop has SHA-256 `fcf6cbd1c6783a5bb5b50b36ca8b90fdad5f61bc6323b379ac82b540492a37a0`. The reference fixtures moved to recoverable Trash. No external client opened and the test generated no reference MCP link.
 
+### Attachment metadata and connected composer in Preview 290
+
+Build 144 exported a second synthetic pair twice, after Select All and after removing and re-adding the note. Both exports placed its image first. The earlier pair exported its note first after Select All, although both grids showed the image first. The two pairs leave Build 144's ordering rule open. Scrollable keeps display order for selected Library items and retains explicit capture ID order for supplied selections.
+
+New Scrollable exports put managed originals under `attachments/` as `<capture index>-<attachment index>-<filename>` and include `mimeType` in their source records. The package retains the generated paths in Markdown and keeps the optional question in the receipt. MIME comes from the local file extension with an octet-stream fallback. Relative paths emitted by existing export folders still resolve within those folders.
+
+A temporary read-only Claude Desktop stdio handshake against the native reference vault exposed Find, Get, and Read. The connected Claude recipient changed to **Full context** and gained a green connection indicator. Its menu still offered **Copy as Markdown** and **Export files…**. The main action was **Open in Claude** and stayed unopened. The temporary registration was removed and the previous connection records were hash-verified. The reference synthetic fixtures moved to recoverable Trash, restoring the active and starred counts. The private connected composer crop has SHA-256 `b58d5cf4bb4313553795efc207991c0daa79d35b8bea5aaa9440935b276ffd54`. A native link generated without opening a client remains unverified.
+
 
 ### Preview 89 isolation follow-up
 

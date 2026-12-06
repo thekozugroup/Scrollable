@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 struct AgentSelection: Identifiable {
     let id = UUID()
@@ -96,12 +97,15 @@ struct AgentSelection: Identifiable {
                         throw LibraryFailure("A managed attachment for \(capture.title) is unavailable.")
                     }
                     let name = Self.safeName(attachment.original_filename ?? source.lastPathComponent)
-                    let folder = "files/\(captureIndex + 1)"
-                    let relative = "\(folder)/\(offset + 1)-\(name)"
+                    let relative = "attachments/\(captureIndex + 1)-\(offset + 1)-\(name)"
                     let target = stage.appendingPathComponent(relative)
                     try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try files.copyItem(at: source, to: target)
-                    exported.append(.init(path: relative, kind: attachment.kind, original_filename: attachment.original_filename))
+                    let mimeType = UTType(filenameExtension: source.pathExtension)?.preferredMIMEType
+                        ?? UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType
+                        ?? "application/octet-stream"
+                    exported.append(.init(path: relative, mimeType: mimeType, kind: attachment.kind,
+                                          original_filename: attachment.original_filename))
                 }
                 try writer.write(contentsOf: Data(("\n" + Self.markdown(capture, exported: exported) + "\n\n---\n").utf8))
                 let record = ExportedCapture(id: capture.id, title: capture.title, kind: capture.kind, url: capture.url,
@@ -224,6 +228,7 @@ struct AgentSelection: Identifiable {
 
     private struct ExportedAttachment: Encodable {
         let path: String
+        let mimeType: String
         let kind: String
         let original_filename: String?
     }
