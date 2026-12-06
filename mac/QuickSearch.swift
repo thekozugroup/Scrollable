@@ -627,6 +627,7 @@ private struct QuickSearchTile: View {
     @AppStorage(LinkCoverSource.preference) private var preferredCover = LinkCoverSource.page
     @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
+    @State private var copied = false
     @State private var preview: CGImage?
 
     private var artworkPath: String? {
@@ -642,29 +643,58 @@ private struct QuickSearchTile: View {
     }
 
     var body: some View {
-        Button(action: open) {
-            VStack(spacing: 10) {
-                artwork
-                    .frame(width: 106, height: 106)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .accessibilityHidden(true)
-                Text(verbatim: capture.displayTitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 192)
+        ZStack {
+            Button(action: open) {
+                VStack(spacing: 10) {
+                    artwork
+                        .frame(width: 106, height: 106)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityHidden(true)
+                    Text(verbatim: capture.displayTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 192)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 182)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 182)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(capture.displayTitle)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAction(named: Text("Copy"), copy)
+            .contextMenu { Button("Copy", action: copy) }
+
+            if hovering {
+                VStack(spacing: 6) {
+                    Button(action: open) {
+                        Text("Open")
+                            .foregroundStyle(.white)
+                            .frame(width: 100, height: 28)
+                            .background(Color.accentColor, in: Capsule())
+                    }
+                    Button(action: copy) {
+                        Text(copied ? "Copied" : "Copy")
+                            .foregroundStyle(.primary)
+                            .frame(width: 100, height: 28)
+                            .background(Color(white: colorScheme == .dark ? 0.22 : 0.87), in: Capsule())
+                    }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(capture.displayTitle)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityAction(named: Text("Copy"), copy)
-        .contextMenu { Button("Copy", action: copy) }
-        .background(.primary.opacity(selected || hovering ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 9))
-        .onHover { hovering = $0 }
+        .background(.primary.opacity(selected && !hovering ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 9))
+        .onHover {
+            hovering = $0
+            if !$0 { copied = false }
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !Task.isCancelled { copied = false }
+        }
         .task(id: artworkPath) {
             preview = nil
             guard let artworkPath else { return }
@@ -713,11 +743,29 @@ private struct QuickSearchTile: View {
 
     private func copy() {
         let clipboard = NSPasteboard.general
-        clipboard.clearContents()
+        let fileURL: URL
         if let file = capture.file {
-            clipboard.writeObjects([URL(fileURLWithPath: file) as NSURL])
+            fileURL = URL(fileURLWithPath: file)
+        } else if capture.kind == "note" {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ScrollablePasteboard", isDirectory: true)
+            fileURL = directory.appendingPathComponent("note.md")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                // The pasteboard stores a URL, so the file must outlive the search panel.
+                try Data(capture.body.utf8).write(to: fileURL, options: .atomic)
+            } catch {
+                NSSound.beep()
+                return
+            }
         } else {
-            clipboard.setString(capture.url ?? (capture.body.isEmpty ? capture.displayTitle : capture.body), forType: .string)
+            clipboard.clearContents()
+            copied = clipboard.setString(capture.url ?? (capture.body.isEmpty ? capture.displayTitle : capture.body),
+                                         forType: .string)
+            return
         }
+        clipboard.clearContents()
+        copied = clipboard.writeObjects([fileURL as NSURL])
     }
 }
