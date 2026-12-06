@@ -10,14 +10,14 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The current
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 313, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
+| Core inspiration workflow | Preview 314, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
 | App interface and native workflows | Preview 310, 24/27 · 89% | Compare the retained screens under the reduced scope |
 | MCP | 4/4 · 100%. Actual Codex resolved a copied Space ID on Preview 313 | Replay project queries in Claude Desktop and Antigravity and check remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
-| Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
+| Retrieval | 3/4 · 75% paired. Preview 314 also passed 72 Space-scoped image rank comparisons between CLI and MCP | Resolve the meaning-search mismatch and repeat the paired native style comparison |
 | Optional AI enrichment | Preview 310, 3/4 · 75% | Historical comparison. AI enrichment was removed from the Preview 311 app |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
@@ -2923,3 +2923,13 @@ Release commit `d217c84` replaces the native handoff composer with **Copy Space 
 Safari and Chromium extension surfaces are deferred. Settings retains Copy Hint and MCP setup. The final candidate saved a direct native link with its exact URL. The old Chrome extension URL opened no draft. The browser probe stopped when the scope changed. The native media fixture passed file capture, screenshot review, and ordinary clipboard context. The historical paired sample stays at 39/47 (83%). [Browser QA](browser/QA.md)
 
 The 16,341,184-byte archive matched independent GitHub and native updater downloads by SHA-256 `7bc0dc3a468d94500a8c178f2803467703b77c17a0745f3c9d2cc740fd9b74ba`. Six universal executables, packaged MCP, and same-Mac replicas passed. Share and WidgetKit registered from `dist/Scrollable.app`, which occupies 59,836 KiB. Task-owned builds, profiles, caches, fixtures, and processes were removed. macOS Notification Center holds one 96-byte localization in the new Chrome scratch tree at `/private/tmp/ai-development/scrollable-browser-and-menu-1796595449614918000-67738-0`, which now occupies 8 KiB including its ownership manifest. The older 8 KiB Chrome scratch tree is also still held. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.313)
+
+## Preview 314 project-scoped visual retrieval
+
+Release commit `cd4b761` lets MCP and the CLI rank images from a specific Space using its name or stable ID. The Space and preference filters run before the result limit. An anchor can be anywhere in the library. Results are checked against current membership after ranking. Tests cover a Space rename, an out-of-Space exact duplicate, and a concurrent membership change. The three targeted Rust test suites passed 70 tests.
+
+The packaged Visual and Composition rankers replayed 18 hash-verified posters from the Library of Congress. CLI and MCP agreed on all 72 ordered lists, and all 360 results belonged to the requested Space. Visual had higher nDCG@5 for the two existing reviewers on six-image project pools. The implementation keeps both models. No native Build 144 Space-scoped results were observed. The historical paired score remains 39/47 (83%). [Visual retrieval QA](docs/qa/similar-inspector.md#space-scoped-image-search-in-preview-314)
+
+The 16,342,936-byte archive matched independent GitHub and native updater downloads by SHA-256 `f671d01289664c1b45cdc46a8400d71021fbc88bb2694a7b514d6624b54bc2a8`. The downloaded build passed the packaged MCP and same-Mac replica tests. Six universal executables verified, and Share and WidgetKit registered from `dist/Scrollable.app`, which occupies 59,852 KiB.
+
+CleanOS verified removal of build files, downloaded posters, disposable vaults, caches and orchestration files. Available space increased by 1,554,548 KiB during cleanup. The early packaged smoke test's separate 40 KiB feature cache was also removed. The two earlier 8 KiB Chrome scratch directories remain held by Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.314)
