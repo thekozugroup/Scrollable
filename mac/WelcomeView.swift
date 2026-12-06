@@ -171,7 +171,7 @@ struct WelcomeView: View {
             .frame(width: 291)
             .background(railSurface)
         }
-        .frame(width: 820, height: step == .community ? 580 : nil)
+        .frame(width: 820, height: 580)
         .disabled(opening)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if step == .screenCapture { updateScreenAccess(screenAccess.preflight()) }
