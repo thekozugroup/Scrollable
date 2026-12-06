@@ -10,6 +10,12 @@ Scrollable includes a configurable Shortcut trigger and a recorder in the Captur
 
 Build 144's Capture settings showed Copy hint On, Notch placement, Double-tap, and Option. Copying a synthetic sentence from an unsaved TextEdit document did not expose a hint window to Accessibility. The UI controller rejected modifier-only key events, so it did not deliver the double-Option gesture. The test verified the settings and left them unchanged. It added no capture.
 
+## Capture settings in Preview 258
+
+Build 144 shows a Copy hint switch and subtitle, two placement choices, separate Double-tap and Shortcut controls, and five modifier buttons. Selecting Shortcut without a chord showed that double-tap Option continued to work. The reference was returned to Double-tap after inspection.
+
+Scrollable shows the same Copy controls and remains opt-in. Choosing Shortcut reveals a recorder. The candidate opened the recorder, cancelled with Escape, and registered a disposable Control–Option–Command–9 chord. Successful registration replaced the fallback message with a ready status. The isolated fixture sends two Option taps directly to the controller with Shortcut selected and no registered chord. The resulting Inbox capture retains the exact synthetic file bytes. The physical gesture against both production apps, exact card colors, and the browser extension controls remain open.
+
 ## Preview 83 placement and Inbox routing
 
 The installed Build 144 Capture pane exposed **Show as**, **Notch**, and **Floating popup**. Copying eligible synthetic text from a temporary foreground app produced a 419 by 32 point window at the top center of the built-in display with Notch selected. After the copy and simulated double-Option gesture, the immediate check still showed zero captures. A later Library check showed one new Inbox note with the expected title. A disposable backup confirmed capture `cap_825818AE70DA474A9EBE`, type `note`, the full synthetic text and no Space membership. The Floating popup was selectable, but the window probe did not isolate its bounds. The test restored Notch and the prior clipboard data, then moved the synthetic note to recoverable Trash. The Library returned to zero active items and Trash increased from 90 to 91.

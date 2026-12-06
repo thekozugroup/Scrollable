@@ -87,7 +87,9 @@ final class CopyHintController: NSObject, ObservableObject {
     static let placementKey = "copyHintPlacement"
     static let shortcutCodeKey = "copyHintShortcutCode"
     static let shortcutModifiersKey = "copyHintShortcutModifiers"
-    @Published var shortcutStatus = ""
+    static let keys = [("option", "Option", "⌥"), ("command", "Command", "⌘"),
+                       ("control", "Control", "⌃"), ("shift", "Shift", "⇧"), ("function", "Fn", "fn")]
+    @Published private(set) var shortcutStatus = ""
     private var shortcut: (ref: EventHotKeyRef, id: UInt32, code: UInt32, modifiers: UInt32)?
     private var nextShortcutID: UInt32 = 0
     private var shortcutHandler: EventHandlerRef?
@@ -104,6 +106,7 @@ final class CopyHintController: NSObject, ObservableObject {
     private let preferences: UserDefaults
     private let now: () -> Date
     private let external: () -> Bool
+    var hasRegisteredShortcut: Bool { shortcut != nil }
 
     init(board: NSPasteboard = .general, preferences: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          external: @escaping () -> Bool = {
@@ -119,6 +122,7 @@ final class CopyHintController: NSObject, ObservableObject {
     }
     func configure() {
         stop()
+        shortcutStatus = ""
         guard preferences.bool(forKey: Self.enabledKey) else { return }
         changeCount = board.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in Task { @MainActor in self?.poll() } }
@@ -130,8 +134,6 @@ final class CopyHintController: NSObject, ObservableObject {
                let code = UInt32(exactly: preferences.integer(forKey: Self.shortcutCodeKey)),
                let modifiers = UInt32(exactly: preferences.integer(forKey: Self.shortcutModifiersKey)) {
                 replaceShortcut(code: code, modifiers: modifiers)
-            } else {
-                shortcutStatus = "Record a shortcut to use this trigger."
             }
         }
         if CGPreflightListenEventAccess() {
@@ -149,12 +151,14 @@ final class CopyHintController: NSObject, ObservableObject {
         if let workspaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver); self.workspaceObserver = nil }
         gesture = CopyHintGesture()
     }
-    func recordShortcut(code: UInt32, modifiers: UInt32) {
+    func recordShortcut(code: UInt32, modifiers: UInt32) -> Bool {
         guard preferences.bool(forKey: Self.enabledKey),
               preferences.string(forKey: Self.triggerKey) == "shortcut",
-              replaceShortcut(code: code, modifiers: modifiers) else { return }
+              replaceShortcut(code: code, modifiers: modifiers) else { return false }
+        gesture = CopyHintGesture()
         preferences.set(Int(code), forKey: Self.shortcutCodeKey)
         preferences.set(Int(modifiers), forKey: Self.shortcutModifiersKey)
+        return true
     }
     @discardableResult
     private func replaceShortcut(code: UInt32, modifiers: UInt32) -> Bool {
@@ -221,14 +225,14 @@ final class CopyHintController: NSObject, ObservableObject {
         pending = item; expiry = now().addingTimeInterval(5)
         show(item)
     }
-    private func handle(_ event: NSEvent) {
+    func handle(_ event: NSEvent) {
         guard pending != nil else { return }
         if event.type == .keyDown {
             gesture.keyDown()
             if event.keyCode == 53 { dismiss() }
             return
         }
-        guard event.type == .flagsChanged, preferences.string(forKey: Self.triggerKey) != "shortcut" else { return }
+        guard event.type == .flagsChanged, !hasRegisteredShortcut else { return }
         let name = preferences.string(forKey: Self.keyKey) ?? "option"
         let flag: NSEvent.ModifierFlags
         switch name {
@@ -324,43 +328,112 @@ struct CopyHintSettings: View {
     @AppStorage(CopyHintController.triggerKey) private var trigger = "doubleTap"
     @AppStorage(CopyHintController.placementKey) private var placement = CopyHintPlacement.floating.rawValue
     @ObservedObject private var controller = CopyHintController.shared
+
     var body: some View {
-        Section("Copy hint") {
-            Toggle("Show copy hint", isOn: $enabled).onChange(of: enabled) { _, _ in CopyHintController.shared.configure() }
-            Picker("Show as", selection: $placement) {
-                ForEach(CopyHintPlacement.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
-            }.pickerStyle(.segmented).disabled(!enabled)
-            Picker("Trigger", selection: $trigger) {
-                Text("Double-tap").tag("doubleTap"); Text("Shortcut").tag("shortcut")
-            }.disabled(!enabled).onChange(of: trigger) { _, _ in controller.configure() }
+        Section {
+            Toggle(isOn: $enabled) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Copy hint")
+                    Text("Offer to save what you copy").foregroundStyle(.secondary)
+                }
+            }.toggleStyle(.switch)
+                .accessibilityLabel("Copy hint")
+                .accessibilityHint("Offer to save what you copy")
+                .onChange(of: enabled) { _, _ in controller.configure() }
+            choices("Show as", selection: $placement, options: CopyHintPlacement.allCases.map { ($0.rawValue, $0.label, $0.label) })
+            choices("Trigger", selection: $trigger, options: [("doubleTap", "Double-tap", "Double-tap"), ("shortcut", "Shortcut", "Shortcut")])
+                .onChange(of: trigger) { _, _ in controller.configure() }
             if trigger == "shortcut" {
-                CopyHintShortcutRecorder { code, modifiers in
-                    controller.recordShortcut(code: code, modifiers: modifiers)
-                }.frame(height: 28).disabled(!enabled)
-                if !controller.shortcutStatus.isEmpty { Text(controller.shortcutStatus).foregroundStyle(.secondary) }
+                HStack {
+                    Text("Shortcut")
+                    Spacer()
+                    CopyHintShortcutRecorder(hasShortcut: controller.hasRegisteredShortcut) { code, modifiers in
+                        controller.recordShortcut(code: code, modifiers: modifiers)
+                    }.frame(width: 155, height: 32).disabled(!enabled)
+                }
             } else {
-            Picker("Double-tap key", selection: $key) {
-                Text("Option").tag("option"); Text("Command").tag("command"); Text("Control").tag("control"); Text("Shift").tag("shift"); Text("Fn").tag("function")
+                choices("Key", selection: $key, options: CopyHintController.keys)
+            }
+        } header: {
+            Text("Copy")
+        } footer: {
+            if enabled {
+                VStack(alignment: .leading, spacing: 4) {
+                    if trigger == "shortcut" {
+                        if !controller.shortcutStatus.isEmpty { Text(controller.shortcutStatus) }
+                        if !controller.hasRegisteredShortcut {
+                            let label = CopyHintController.keys.first { $0.0 == key }?.1 ?? "Option"
+                            Text("Double-tap \(label) keeps working until you set a shortcut.")
+                        }
+                    }
+                    Text("Double-tap and Escape require Input Monitoring access. Clicking Capture works without it.")
+                }.foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func choices(_ title: String, selection: Binding<String>, options: [(String, String, String)]) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            HStack(spacing: 8) {
+                ForEach(options, id: \.0) { value, label, text in
+                    let selected = selection.wrappedValue == value
+                    Button { selection.wrappedValue = value } label: {
+                        Text(text).font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .frame(minWidth: 38, minHeight: 34)
+                            .foregroundStyle(selected ? Color.white : Color.primary)
+                            .background(selected ? Color.accentColor : Color.primary.opacity(0.05),
+                                        in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(label)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
             }
             .disabled(!enabled)
-            Text("Double-tap and Escape require Input Monitoring access. Clicking Capture works without it.")
-                .foregroundStyle(.secondary)
-            }
+            .opacity(enabled ? 1 : 0.5)
         }
     }
 }
 
 private struct CopyHintShortcutRecorder: NSViewRepresentable {
-    let record: (UInt32, UInt32) -> Void
-    func makeNSView(context: Context) -> Recorder { let view = Recorder(); view.record = record; return view }
-    func updateNSView(_ view: Recorder, context: Context) { view.record = record }
+    let hasShortcut: Bool
+    let record: (UInt32, UInt32) -> Bool
+    func makeNSView(context: Context) -> Recorder { Recorder() }
+    func updateNSView(_ view: Recorder, context: Context) {
+        view.record = record
+        view.updateTitle(hasShortcut: hasShortcut)
+    }
     final class Recorder: NSButton {
-        var record: ((UInt32, UInt32) -> Void)?
+        var record: ((UInt32, UInt32) -> Bool)?
+        private var editing = false
+        private var idleTitle = "Record Shortcut…"
         override init(frame: NSRect) { super.init(frame: frame); title = "Record Shortcut…"; target = self; action = #selector(begin) }
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-        @objc private func begin() { title = "Press a shortcut…"; window?.makeFirstResponder(self) }
+        func updateTitle(hasShortcut: Bool) {
+            idleTitle = hasShortcut ? "Change Shortcut…" : "Record Shortcut…"
+            if !editing { title = idleTitle }
+        }
+        @objc private func begin() {
+            guard window?.makeFirstResponder(self) == true else { return }
+            editing = true
+            title = "Press a shortcut…"
+        }
         override var acceptsFirstResponder: Bool { true }
+        override func resignFirstResponder() -> Bool {
+            editing = false
+            title = idleTitle
+            return super.resignFirstResponder()
+        }
         override func keyDown(with event: NSEvent) {
+            guard editing else { super.keyDown(with: event); return }
+            if event.keyCode == 53 {
+                editing = false
+                title = idleTitle
+                return
+            }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             var modifiers: UInt32 = 0
             if flags.contains(.command) { modifiers |= UInt32(cmdKey) }
@@ -368,8 +441,9 @@ private struct CopyHintShortcutRecorder: NSViewRepresentable {
             if flags.contains(.control) { modifiers |= UInt32(controlKey) }
             if flags.contains(.shift) { modifiers |= UInt32(shiftKey) }
             guard modifiers != 0 else { title = "Use a modifier key"; return }
-            record?(UInt32(event.keyCode), modifiers)
-            title = "Change Shortcut…"
+            guard record?(UInt32(event.keyCode), modifiers) == true else { title = "Try another shortcut…"; return }
+            editing = false
+            updateTitle(hasShortcut: true)
         }
     }
 }

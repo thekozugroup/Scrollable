@@ -158,7 +158,7 @@ struct ScrollableSettings: View {
                         Section("Media") {
                             Toggle("Group multiple files as one post by default", isOn: $groupFiles)
                         }
-                    }.formStyle(.grouped)
+                    }.formStyle(.grouped).scrollContentBackground(.hidden)
                 case "voice":
                     Form {
                         Toggle("Automatically transcribe new voice recordings", isOn: $autoVoiceTranscription)

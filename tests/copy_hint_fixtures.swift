@@ -70,9 +70,12 @@ struct CopyHintFixtures {
         defer { preferences.removePersistentDomain(forName: suite) }
         preferences.set(true, forKey: CopyHintController.enabledKey)
         preferences.set(CopyHintPlacement.notch.rawValue, forKey: CopyHintController.placementKey)
-        let controller = CopyHintController(board: board, preferences: preferences, external: { true })
+        preferences.set("shortcut", forKey: CopyHintController.triggerKey)
+        var clock = base
+        let controller = CopyHintController(board: board, preferences: preferences, now: { clock }, external: { true })
         controller.attach(model: model)
         defer { controller.stop() }
+        precondition(!controller.hasRegisteredShortcut)
         let receipt = await withCheckedContinuation { continuation in
             model.presentCaptureReceipt = { receipt in
                 guard let receipt else { return }
@@ -85,7 +88,17 @@ struct CopyHintFixtures {
             let hint = NSApp.windows.first { $0.title == "Copied" }
             precondition(hint?.styleMask.contains(.titled) == false)
             if let screen = hint?.screen { precondition(hint?.frame.maxY == screen.frame.maxY) }
-            controller.accept()
+            for offset in 0..<4 {
+                clock = base.addingTimeInterval(Double(offset) / 10)
+                let flags: NSEvent.ModifierFlags = offset.isMultiple(of: 2) ? .option : []
+                let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags,
+                                             timestamp: clock.timeIntervalSince1970, windowNumber: 0, context: nil,
+                                             characters: "", charactersIgnoringModifiers: "", isARepeat: false,
+                                             keyCode: 58)!
+                controller.handle(event)
+            }
+            precondition(!NSApp.windows.contains { $0.title == "Copied" && $0.isVisible },
+                         "Double-tap did not accept the copy while Shortcut was unconfigured")
         }
         let result = try await VaultRPC.call("read", ["id": receipt.captureID], vault: vault)
         let capture = try JSONDecoder().decode(Capture.self, from: result)
@@ -93,6 +106,6 @@ struct CopyHintFixtures {
         let original = try Data(contentsOf: URL(fileURLWithPath: capture.file!))
         let source = try Data(contentsOf: file)
         precondition(original == source && model.space == "Selected Space")
-        print("Copy Hint placement, pasteboard, gesture, and Inbox routing passed.")
+        print("Copy Hint placement, pasteboard, unset Shortcut fallback, and Inbox routing passed.")
     }
 }
