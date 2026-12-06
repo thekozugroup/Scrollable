@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 230 | Next verification |
+| Area | Preview 231 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2311,3 +2311,9 @@ Commit `a7a44d8` aligns suggestion and applied-chip spacing, sizes the Tab cue t
 A separate Build 144 probe found that Note plus Image can return both types, whereas Reading plus Image intersected. Reading plus Screenshot returned both matching groups. The Rust query currently intersects these combinations. Further grouped-filter and chip-order probes remain open. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.230)
 
 The 16,934,914-byte archive matched the independent GitHub download and the production updater download. SHA-256 `6e1eae25e778bab721cbe07733df422c9a5ba5319de50307ce42a8c719aebcfc`. The downloaded app passed foreground geometry rechecks, packaged MCP and local replicas. Seven universal binaries passed strict verification. The canonical ad-hoc signed app occupies 61,688 KiB with all three extensions registered. The private paired header render occupies 208 KiB. CleanOS verified removal of this checkpoint's scratch, build outputs, test vaults, archive copies and superseded app. The cleanup preview measured 1,122,754,560 allocated bytes.
+
+## Preview 231 Quick Search filter groups
+
+Commit `e8c197e` implements the observed Quick Search type and facet groups in Rust before ranking and pagination. Image, Note, and other tested types are alternatives. Screenshot, Reading and source facets form a second group. The groups intersect each other and the other filters. An applied suggestion no longer appears a second time. Preview 230 reproduced two empty-result errors. The universal candidate matched all 17 paired result projections and the duplicate-suggestion state. Exact chip order and complete category and source classification remain open. [Paired QA](docs/qa/capture-comparison.md#quick-search-groups-in-preview-231)
+
+All 279 Rust tests passed, with three ignored. Strict Clippy, packaged MCP and local replica checks passed. Rust Anything 5.1.1 matched 4/4 expanded CLI projections on the synthetic read corpus and 0/4 full candidate envelopes. Build 144's raw self-replay matched 3/4. The fixed one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.231)
