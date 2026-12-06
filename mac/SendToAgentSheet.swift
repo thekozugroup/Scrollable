@@ -151,24 +151,21 @@ struct SendToAgentSheet: View {
                     }
                 }
             } label: {
-                Label {
-                    Text(recipient.composerName)
-                } icon: {
-                    Image(systemName: recipient.composerIcon)
-                        .overlay(alignment: .bottomTrailing) {
-                            if connectionStatus.contains(recipient) {
-                                Circle().fill(.green).frame(width: 6, height: 6)
-                                    .offset(x: 2, y: 2).accessibilityHidden(true)
-                            }
-                        }
-                }
-                .font(.system(size: 13, weight: .medium))
+                Label(recipient.composerName, systemImage: recipient.composerIcon)
+                    .font(.system(size: 13, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .padding(.horizontal, 8)
             .frame(height: 28)
             .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(alignment: .bottomLeading) {
+                if connectionStatus.contains(recipient) {
+                    Circle().fill(.green).frame(width: 6, height: 6)
+                        .padding(.leading, 17).padding(.bottom, 5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .accessibilityLabel("Recipient, \(recipient.composerName), \(contextLabel(for: recipient))")
             .disabled(busy)
             Spacer()
