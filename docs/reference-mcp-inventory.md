@@ -135,6 +135,12 @@ The seven tools other than `resurf_read` advertise the same output schema: objec
 
 The reference listed `resurf://skill` as a Markdown resource and advertised templates `resurf://handoff/{id}`, `resurf://open/{id}`, and `resurf://file/{captureId}/{fileId}`. Prior synthetic resource observations, including Markdown open and registered-file reads, are in [agent handoffs QA](qa/agent-handoffs.md). Successful reference handoff creation, expiry, and contents remain unmeasured.
 
+### Imported capture link discovery in Preview 266
+
+The installed Build 144 helper advertised `resurf://open/{id}` as a Markdown resource template. Preview 265 could resolve the URI with both `resources/read` and `scrollable_read` but omitted it from discovery. Preview 266 advertises the same URI pattern and MIME type with a label for imported captures.
+
+A native Build 144 CLI note was imported into a disposable Scrollable library. Both servers discovered the template, returned the same synthetic note body from both MCP read routes, and agreed on the missing and malformed resource error codes. Each server's tool and resource Markdown matched within that server. The full Markdown differs between servers in metadata and file-link formatting. This comparison covers capture-link discovery and resolution. Native selection-handoff creation remains open.
+
 ### Read-only discovery recheck
 
 Build 144 and the Preview 144 source each advertised the same four Get input names, required fields, types and bounds. Find advertises all 15 reference input names and adds color, offset, preference, scope, and the `archive` alias for `archived`. Find and Get advertise the same four action hints. Read advertises the same input names and numeric bounds. Build 144 additionally advertises action hints, a nonempty URI constraint and a 2048 size default on Read. Neither Read tool advertises an output schema. This recheck covers discovery under read-only settings on synthetic vaults.

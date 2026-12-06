@@ -182,9 +182,23 @@ fn imported_note_link_reads_original_markdown_with_both_mcp_routes() -> Result<(
     )?;
     let markdown = &native["result"]["contents"][0]["text"];
     assert!(markdown.as_str().unwrap().contains(body.trim_end()));
+    let discovery = mcp(&vault, "resources/templates/list", json!({}))?;
+    let template = discovery["result"]["resourceTemplates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|resource| resource["uriTemplate"] == "resurf://open/{id}")
+        .expect("the imported capture link is discoverable");
+    assert_eq!(template["mimeType"], "text/markdown");
     for uri in ["resurf://open/cap_A", "https://resurf.so/open#cap_A"] {
         let result = mcp(&vault, "resources/read", json!({"uri":uri}))?;
         assert_eq!(result["result"]["contents"][0]["text"], *markdown);
+        let tool = mcp(
+            &vault,
+            "tools/call",
+            json!({"name":"scrollable_read","arguments":{"uri":uri}}),
+        )?;
+        assert_eq!(tool["result"]["content"][0]["text"], *markdown);
     }
     assert_eq!(
         mcp(

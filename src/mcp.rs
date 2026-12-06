@@ -1657,7 +1657,14 @@ fn handle(
             json!({"resources":[{"uri":"scrollable://skill","name":"skill","title":"How to use Scrollable","mimeType":"text/markdown","description":"Usage guidance for this local MCP server."}]})
         }
         "resources/templates/list" => {
-            json!({"resourceTemplates":[{"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},{"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},{"uriTemplate":"scrollable://file/{id}/note","name":"note_original","title":"Saved Markdown note","mimeType":"text/markdown","description":"The current saved note body, up to 1 MiB."},{"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."},{"uriTemplate":"resurf://file/{captureId}/{fileId}","name":"imported_attachment","title":"Imported Resurf file","description":"An original file verified against its import receipt."}]})
+            json!({"resourceTemplates":[
+                {"uriTemplate":"scrollable://handoff/{id}","name":"handoff","title":"Selected Scrollable captures","mimeType":"text/markdown","description":"A vault-local handoff valid for 30 days."},
+                {"uriTemplate":"scrollable://open/{id}","name":"capture","title":"Scrollable capture","mimeType":"text/markdown","description":"One capture from the selected local vault."},
+                {"uriTemplate":"scrollable://file/{id}/note","name":"note_original","title":"Saved Markdown note","mimeType":"text/markdown","description":"The current saved note body, up to 1 MiB."},
+                {"uriTemplate":"scrollable://file/{id}/attachment/{index}","name":"capture_attachment","title":"Scrollable attachment","description":"Managed capture attachment at a zero-based index, up to 1 MiB."},
+                {"uriTemplate":"resurf://open/{id}","name":"imported_capture","title":"Imported Resurf capture","mimeType":"text/markdown","description":"Read a Resurf capture link using the selected local vault."},
+                {"uriTemplate":"resurf://file/{captureId}/{fileId}","name":"imported_attachment","title":"Imported Resurf file","description":"An original file verified against its import receipt."}
+            ]})
         }
         "resources/read" => {
             let Some(uri) = params.get("uri").and_then(Value::as_str) else {
