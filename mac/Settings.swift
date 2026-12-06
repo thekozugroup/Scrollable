@@ -434,7 +434,7 @@ struct ScrollableSettings: View {
                             }
                         })) { mode in
                             Image(systemName: mode == .onDevice ? "laptopcomputer" : "cloud")
-                                .font(.system(size: mode == .onDevice ? 10 : 16, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                         }
                         if showCloudHelp && !hasCloudProvider {
                             Label {
@@ -576,12 +576,12 @@ struct ScrollableSettings: View {
                     .accessibilityLabel("Remove \(local.title)")
             } else if local != .appleSpeech {
                 Button { voiceModels.install(local) } label: {
-                    let shape = RoundedRectangle(cornerRadius: 10)
+                    let shape = RoundedRectangle(cornerRadius: 11)
                     Text("Download")
-                        .fontWeight(.semibold)
+                        .font(.system(size: 12, weight: .semibold))
                         .frame(minWidth: 86, minHeight: 30)
                         .background(Color(white: colorScheme == .dark ? 0.30 : 0.98), in: shape)
-                        .overlay { shape.strokeBorder(Color.primary.opacity(0.15)).allowsHitTesting(false) }
+                        .overlay { shape.strokeBorder(Color.primary.opacity(0.10)).allowsHitTesting(false) }
                         .contentShape(shape)
                 }
                     .buttonStyle(.plain)

@@ -4353,7 +4353,7 @@ struct LibraryView: View {
                     HStack {
                         Text("Type").foregroundStyle(.secondary)
                         Spacer()
-                        Text(item.kind.capitalized)
+                        Text(LibraryCaptureTypes.title(for: item.kind))
                     }
                     .padding(.vertical, 10)
                     Divider()

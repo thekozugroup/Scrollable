@@ -15,7 +15,7 @@ enum LibraryCommand: Equatable {
 
     static let settingsSections = [
         ("", [("general", "General", "gearshape"), ("appearance", "Appearance", "circle.lefthalf.filled")]),
-        ("CAPTURE", [("capture", "Capture", "square.and.arrow.down"), ("shortcuts", "Shortcuts", "command"), ("voice", "Voice", "mic")]),
+        ("CAPTURE", [("capture", "Capture", "square.and.arrow.down"), ("shortcuts", "Shortcuts", "command"), ("voice", "Voice", "record.circle")]),
         ("AI", [("ai", "AI", "sparkles"), ("providers", "Providers", "sparkles"), ("agents", "MCP", "point.3.connected.trianglepath.dotted"), ("experiments", "Experiments", "flask")]),
         ("DATA", [("sync", "Sync", "arrow.triangle.2.circlepath"), ("backup", "Backup", "clock.arrow.circlepath"), ("data", "Data", "externaldrive")])
     ]
