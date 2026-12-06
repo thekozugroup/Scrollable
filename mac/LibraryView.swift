@@ -1101,6 +1101,7 @@ struct LibraryView: View {
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeTagBrowser)
                     .accessibilityHidden(true)
                 tagBrowser(dividerColor: colorScheme == .dark ? Color(white: 60.0 / 255) : Color.primary.opacity(0.05))
+                    .padding(.bottom, 2)
                     .background(Color(white: (colorScheme == .light ? 254.0 : 50.0) / 255),
                                 in: RoundedRectangle(cornerRadius: 18))
                     .overlay {
@@ -1116,6 +1117,7 @@ struct LibraryView: View {
                             ], startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
                         }
                     }
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.20), radius: 16, y: 9)
                     .fixedSize()
                     .offset(x: min(button.maxX + 16, geometry.size.width - TagBrowser.width - 8),
