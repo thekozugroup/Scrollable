@@ -244,7 +244,7 @@ private struct QuickSearchView: View {
             QuickSearchField(query: $query, composing: $composing, suggestion: completion?.name,
                              focusRevision: focusRevision, move: moveSelection, submit: submit,
                              complete: complete, focusClose: { closeFocused = true })
-                .frame(height: 30)
+                .frame(height: QuickSearchField.height)
                 .overlay(alignment: .leading) {
                     if completion != nil || showsTextCue {
                         GeometryReader { geometry in
@@ -484,7 +484,6 @@ private struct QuickSearchHeaderLayout: Layout {
     let spacing: CGFloat
     private let rowHeight: CGFloat = 48
     private let rowStep: CGFloat = 40
-    private let fieldMinimumWidth: CGFloat = 260
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 736
@@ -517,11 +516,12 @@ private struct QuickSearchHeaderLayout: Layout {
                                  width: size.width, height: size.height))
             x += size.width + spacing
         }
-        if x > 0 && trailing - x < fieldMinimumWidth {
+        if x > 0 && trailing - x < QuickSearchField.width {
             x = 0
             y += rowStep
         }
-        frames.append(CGRect(x: x, y: y + (rowHeight - 30) / 2, width: max(0, trailing - x), height: 30))
+        frames.append(CGRect(x: x, y: y + (rowHeight - QuickSearchField.height) / 2,
+                             width: max(0, min(QuickSearchField.width, trailing - x)), height: QuickSearchField.height))
         frames.append(CGRect(x: width - closeSize.width, y: (rowHeight + y - closeSize.height) / 2,
                              width: closeSize.width, height: closeSize.height))
         return frames
@@ -529,11 +529,11 @@ private struct QuickSearchHeaderLayout: Layout {
 }
 
 private struct QuickSearchField: NSViewRepresentable {
+    static let width: CGFloat = 260
+    static let height: CGFloat = 36
     static let font = NSFont.systemFont(ofSize: 18, weight: .semibold)
     static let badgeWidth: CGFloat = 30
     static let cueSpacing: CGFloat = 5
-    // The reference field spans 260 points, with four points of trailing cue overhang.
-    private static let maximumCueWidth: CGFloat = 264
     @Binding var query: String
     @Binding var composing: Bool
     let suggestion: String?
@@ -548,7 +548,8 @@ private struct QuickSearchField: NSViewRepresentable {
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
         let offset = (query as NSString).size(withAttributes: attributes).width + 5
         let badge = suggestion == nil ? 0 : badgeWidth + cueSpacing
-        let available = min(maximumCueWidth, width) - offset - badge
+        // The inline cue extends four points past the editable field.
+        let available = min(Self.width, width) + 4 - offset - badge
         guard available >= (suggestion == nil ? 18 : 32) else { return nil }
         let label = "— \(suggestion ?? "Enter to add")"
         let labelWidth = ceil((label as NSString).size(withAttributes: attributes).width)
@@ -557,8 +558,16 @@ private struct QuickSearchField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? Self.width, height: Self.height)
+    }
+
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(string: query)
+        let cell = CenteredCell(textCell: query)
+        cell.isEditable = true
+        cell.isSelectable = true
+        field.cell = cell
         field.placeholderString = "Search captures…"
         field.setAccessibilityLabel("Search")
         field.isBordered = false
@@ -574,6 +583,26 @@ private struct QuickSearchField: NSViewRepresentable {
             window.makeFirstResponder(field)
         }
         return field
+    }
+
+    private final class CenteredCell: NSTextFieldCell {
+        private func centered(_ rect: NSRect) -> NSRect {
+            let height = min(rect.height, cellSize(forBounds: rect).height)
+            return NSRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height)
+        }
+
+        override func drawingRect(forBounds rect: NSRect) -> NSRect {
+            super.drawingRect(forBounds: centered(rect))
+        }
+
+        override func edit(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+            super.edit(withFrame: centered(rect), in: view, editor: editor, delegate: delegate, event: event)
+        }
+
+        override func select(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?,
+                             start: Int, length: Int) {
+            super.select(withFrame: centered(rect), in: view, editor: editor, delegate: delegate, start: start, length: length)
+        }
     }
 
     func updateNSView(_ field: NSTextField, context: Context) {

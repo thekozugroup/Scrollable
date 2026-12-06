@@ -206,3 +206,9 @@ Build 144's inline Copy on an existing synthetic attributed quote placed `public
 Build 144 showed an inline **Enter to add** cue next to an unmatched two-character query and a query with a matching image. The cue truncated on longer terms, including after a collection chip, and was absent for empty, one-character and overflowing queries. A collection suggestion used the shortened suggestion label and Tab badge in that same space. The reference search field's measured width was 260 points. Preview 234 lacked the text cue and used the full field width for the suggestion label.
 
 On the reference, Return committed the unmatched literal with and without an existing chip. Tab applied a collection suggestion and retained field focus. With a matching capture, Return closed Quick Search. The existing reference QA vault hit its duplicate capture ID while opening the Library, so this pass could not confirm display of the opened result. Scrollable retains its existing Return actions and uses the measured width for the cue. The underlying text field remains wider.
+
+### Quick Search field in Preview 241
+
+In the 1120 × 840-point overlays, Build 144 measured a 260 × 36-point editable field. Its window-relative origin was (228, 126) with no chips and (318.5, 126) after applying Screenshot. Preview 240 exposed an accessibility field 658 × 21 points with no chips and 571.5 × 21 with Screenshot. Preview 241 matches both measured bounds. The AppKit field keeps a single centered line while focused or resting so the query and completion cue share a baseline. The cue can extend four points beyond the field.
+
+The wrapping threshold keeps 260 points available for the search field. Close keeps its trailing alignment, and a long query scrolls within the field. This comparison covers field geometry and the exercised keyboard states. Full result-card styling and live input method composition remain open.
