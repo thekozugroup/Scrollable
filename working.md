@@ -8,17 +8,17 @@ The release milestone covers the core inspiration workflow. Save and organize im
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 310 | Next verification |
+| Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | 5/5 · 100% | Retain the packaged capture, retrieval, and agent replay as a release check |
+| Core inspiration workflow | Preview 311, 5/5 · 100% | Keep the 50-image, shared-note, retrieval and agent replay in release verification |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
-| App interface and native workflows | 24/27 · 89% | Compare the remaining noncommercial setup states and controlled microphone workflows |
+| App interface and native workflows | Preview 310, 24/27 · 89% | Compare the retained screens under the reduced scope |
 | MCP | 4/4 · 100% | Verify a successful Build 144 selection link and close remaining response and discovery differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
-| AI | 3/4 · 75% | Live configuration of all five providers |
+| Optional AI enrichment | Preview 310, 3/4 · 75% | Historical comparison. AI enrichment was removed from the Preview 311 app |
 | Transfer and backup | 3/4 · 75% | Compare a genuine Resurf 1.x vault |
 | Distribution | 2/4 · 50% | Live WidgetKit and signed updater restart |
 | Physical iCloud sync | Outside current run | Shared-folder replication has local test coverage. Physical iCloud delivery remains unverified |
@@ -2895,3 +2895,13 @@ Release commit `e2fbf7e` removes in-app agent chat, its shortcut, and its setup 
 The native **More ways to send** menu matches the two observed Build 144 actions in connected and disconnected states. Scrollable retains link copy and the draft-format switch in the recipient menu. The local UI test opened and canceled file export, copied Markdown, toggled the draft format, and resolved a copied selection link through CLI and MCP with its personal note and Like. The retained side-by-side crop occupies 80 KiB and has SHA-256 `ccd8d520b7a2eff2780480153b9c3b3d5997b6ae0b13477e0d7954bfdf198d3f`. Popover treatment and sheet geometry still differ. The one-Mac acceptance sample stays at 39/47 (83%). [Handoff QA](docs/qa/reference-handoff.md#two-action-send-menu-in-preview-310)
 
 The 19,438,949-byte archive matched independent GitHub and production updater downloads by SHA-256 `9ab5b9456f5a6eef4f40a045068604f3be215fcded6cb20fe3d74bb3ab4771aa`. All seven universal executables, packaged MCP, and same-Mac replicas passed. The canonical ad-hoc-signed `dist/Scrollable.app` occupies 71,744 KiB. CleanOS verified removal of owned builds, test vaults, scripts, archives and completed run files. Available space increased by 628,160 KiB during removal. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.310)
+
+## Preview 311 shared image notes and external agents
+
+Release commit `6b27cc6` focuses the build on the shared inspiration library and external agents. The native Info editor uses the existing capture note with version checks. An image keeps the same note and Like or Dislike preference in every project Space. No placement-note schema was needed. The release removes automatic AI enrichment, voice recording and transcription, standalone color capture, social-photo extraction, and in-app playback. Existing captures, transcripts and original files remain readable. Safari, Chromium, Share, the desktop widget, import, backup, shared-folder sync, and updates remain available.
+
+The downloaded build saved 50 synthetic images, filed one image in two Spaces, retrieved its general note with CLI and MCP, found the note by meaning in both Spaces, and returned the image in a liked Composition search. The same note appeared in the agent handoff. The native media fixture exercised editing and stale-write protection. Settings navigation, the bundled MCP connection test, browser capture routes, and same-Mac replicas passed. This checkpoint covers the core workflow. The historical paired sample remains 39/47 (83%) for Preview 310. Side-by-side screen verification and Build 144 benchmarks were outside this release check. [Packaged agent replay](scripts/test-packaged-agent.py) · [Style-ranking evidence](docs/qa/similar-inspector.md)
+
+The 16,707,518-byte archive matched the independent GitHub and production updater downloads by SHA-256 `7bf6b0f3fd960429baba93aad5d1b443e68dffdf50549fa296714b7ec98e10a7`. All seven universal executables passed strict verification. All three extensions registered from the canonical ad-hoc-signed `dist/Scrollable.app`, which occupies 61,752 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.311)
+
+CleanOS verified removal of the Preview 311 builds, test data, compiler caches, archives, and orchestration files. Available space increased by 1,582,800 KiB during cleanup. A previous browser fixture still has an 8 KiB directory held open by macOS Notification Center. [Browser test cleanup](browser/QA.md#headed-chrome-for-testing-toolbar-check)

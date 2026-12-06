@@ -79,6 +79,7 @@ enum SettingsMCPFixtures {
 
         // Crop past the sidebar symbols so OCR tests the actual rendered labels.
         let sidebar = try recognize(mcp, region: CGRect(x: 0.052, y: 0, width: 0.20, height: 1))
+            .map { $0.trimmingCharacters(in: CharacterSet.alphanumerics.inverted) }
         for pair in zip(rows, rows.dropFirst()) {
             let first = sidebar.firstIndex(of: pair.0)
             let second = sidebar.firstIndex(of: pair.1)
