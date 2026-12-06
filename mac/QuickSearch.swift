@@ -214,26 +214,26 @@ private struct QuickSearchView: View {
             VStack(spacing: 0) {
                 searchRow
                 if loaded == request && !destinations.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(destinations) { destination in
-                                Button {
-                                    addChip(Chip(title: destination.name, destination: destination))
-                                } label: {
-                                    Label(destination.name, systemImage: destination.symbol)
-                                        .padding(.horizontal, 8)
-                                        .frame(height: 28)
-                                        .background(.primary.opacity(0.08), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
-                                .disabled(chips.count >= 24)
+                    TagChipLayout(spacing: 4, rowSpacing: 12) {
+                        ForEach(destinations) { destination in
+                            Button {
+                                addChip(Chip(title: destination.name, destination: destination))
+                            } label: {
+                                Label(destination.name, systemImage: destination.icon ?? "folder.fill")
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 28)
+                                    .background(.primary.opacity(0.08), in: Capsule())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(destination.name)
+                            .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
+                            .disabled(chips.count >= 24)
                         }
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 12)
                     }
-                    .scrollIndicators(.hidden)
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 2)
                     .padding(.bottom, 18)
                 } else {
                     Spacer(minLength: 0).frame(height: 4)

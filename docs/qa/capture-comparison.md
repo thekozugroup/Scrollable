@@ -113,3 +113,9 @@ Scrollable now keeps the artwork and title visible during selection and hover. S
 Quick Search now applies a saved similarity or meaning order before limiting the result list. Additional filters intersect with that order. If several active chips specify an order, the earliest such chip controls it. An explicit saved sort, including a seeded shuffle, takes precedence over its ranked IDs. Word queries without an ordered chip retain their existing ranking.
 
 In the native fixture, the saved Like This Smart Space returned an exact image twin first and a newer contrast image second. The source image stayed excluded. Typing the contrast image's title left that result alone. Rust fixtures covered both ranked filter types and the 24-result limit, alongside empty ranks, additional query filtering, multiple saved orders, and explicit sort. The fixture verifies Scrollable's ranking preservation. A populated paired Build 144 comparison remains open.
+
+## Wrapped collection suggestions in Preview 224
+
+Build 144 displayed four matching collections in the first row and a fifth in the second for the broad `QA` query. The accessibility positions differed by 40 points between rows. Scrollable now wraps suggestions with the same row step. Its result grid starts below the last suggestion row, so all buttons have room to operate.
+
+The isolated native fixture reused the five synthetic reference names and added three long names to force a third row. The last button appeared above the grid and could be selected. Selection created a chip and kept the expected capture visible. Build 144 also returned four synthetic image results for `QA Date` in the order Contrast, Near A, Near B, Anchor. This records one observed order. Identical populated input and broader ranking comparisons remain open.
