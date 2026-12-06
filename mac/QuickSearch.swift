@@ -689,12 +689,13 @@ private struct QuickSearchTile: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .accessibilityHidden(true)
                     Text(verbatim: capture.displayTitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .frame(maxWidth: 192)
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
                 .frame(height: 182)
                 .contentShape(Rectangle())
             }
@@ -723,7 +724,11 @@ private struct QuickSearchTile: View {
                 .buttonStyle(.plain)
             }
         }
-        .background(.primary.opacity(selected && !hovering ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 9))
+        .background {
+            let tint = colorScheme == .dark ? Color.white : Color.black
+            RoundedRectangle(cornerRadius: 8)
+                .fill(tint.opacity(selected && !hovering ? 0.13 : 0.055))
+        }
         .onHover {
             hovering = $0
             if !$0 { copied = false }
@@ -764,6 +769,7 @@ private struct QuickSearchTile: View {
             Text(verbatim: excerpt)
                 .font(.system(size: 8, design: capture.kind == "quote" ? .serif : .default))
                 .lineLimit(3)
+                .lineSpacing(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 5)
