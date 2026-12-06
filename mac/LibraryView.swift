@@ -567,7 +567,10 @@ struct LibraryView: View {
             LibraryCommandBar(scopeTitle: title, run: deferCommand, cancel: { showingCommandBar = false })
         }
         .sheet(item: $agentSelection) { selection in
-            SendToAgentSheet(selection: selection)
+            SendToAgentSheet(selection: selection) {
+                UserDefaults.standard.set("agents", forKey: "settingsPane")
+                model.openSettings?()
+            }
         }
         .sheet(isPresented: Binding(get: { peekID != nil }, set: { if !$0 { selectPeek(nil) } }),
                onDismiss: finishPeek) {
@@ -4523,7 +4526,7 @@ private struct CaptureDateControl: View {
     }
 }
 
-private struct CaptureThumbnail: View {
+struct CaptureThumbnail: View {
     let path: String
     let version: LibraryImages.Version?
     @State private var thumbnail: CGImage?

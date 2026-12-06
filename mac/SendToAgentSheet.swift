@@ -3,74 +3,181 @@ import SwiftUI
 
 struct SendToAgentSheet: View {
     let selection: AgentSelection
+    let connect: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var questionFocused: Bool
     @State private var ids: [String]?
+    @State private var covers: [Capture] = []
     @State private var question = ""
     @State private var useHandoff = false
     @State private var installedRecipients: [AgentDraftRecipient] = []
+    @State private var recipient: AgentDraftRecipient = .chatGPTBrowser
+    @State private var showingActions = false
     @State private var busy = false
     @State private var message: String?
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Send to Agent").font(.title2.weight(.semibold))
-            if let ids {
-                Text("\(ids.count) \(ids.count == 1 ? "capture" : "captures")\((selection.spaceLabel ?? selection.space).map { " in \($0)" } ?? "")")
-                    .foregroundStyle(.secondary)
-            } else if failure == nil {
-                ProgressView("Loading selection…").controlSize(.small)
-            }
-            TextField("Question (optional)", text: $question, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...5)
-            Picker("Include in draft", selection: $useHandoff) {
-                Text("Capture text").tag(false)
-                Text("MCP link").tag(true).disabled((ids?.count ?? 0) > 1000)
-            }
-            .pickerStyle(.segmented)
-            Text(useHandoff ? "The recipient needs an MCP connection to this library." : "Include the selected captures as Markdown.")
-                .font(.callout).foregroundStyle(.secondary)
-            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
-            if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Group {
-                    Button("Copy as Markdown") { compose(.copy) }
-                    if !installedRecipients.isEmpty {
-                        Menu("Open In…") {
-                            ForEach(installedRecipients, id: \.self) { recipient in
-                                Button(recipient.rawValue) { compose(.open(recipient)) }
-                            }
-                        }
-                        .fixedSize()
+                if let ids {
+                    HStack(spacing: 6) {
+                        if !covers.isEmpty { captureCovers }
+                        Text("\(ids.count) \(ids.count == 1 ? "capture" : "captures")\((selection.spaceLabel ?? selection.space).map { " in \($0)" } ?? "")")
+                            .lineLimit(1)
                     }
-                    Button("Copy MCP Link") {
-                        let question = question
-                        perform { ids in
-                            try copy(try await selection.handoffPrompt(ids, question: question))
-                            return "Link copied. It works with this library’s MCP connection for 30 days."
-                        }
-                    }
-                    .disabled((ids?.count ?? 0) > 1000)
-                    Button("Export Files…", action: export)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .frame(height: 24)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityElement(children: .combine)
+                } else if failure == nil {
+                    ProgressView("Loading selection…").controlSize(.small)
                 }
-                .disabled(ids?.isEmpty != false || busy)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close", systemImage: "xmark.circle.fill") { dismiss() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
+                    .keyboardShortcut(.cancelAction)
                     .disabled(busy)
             }
+            TextField("Question (optional)", text: $question,
+                      prompt: Text("Ask \(recipient.composerName) about these, or leave it blank"), axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .lineLimit(3...6)
+                .focused($questionFocused)
+                .padding(.horizontal, 4)
+            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+            else if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
+            else {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Label(useHandoff ? "The recipient needs MCP access to this library." : "The draft includes a copy of the capture text.",
+                          systemImage: "info.circle.fill")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Connect") { dismiss(); connect() }
+                        .buttonStyle(.link)
+                        .disabled(busy)
+                        .accessibilityLabel("Connect to MCP")
+                }
+                .font(.system(size: 11))
+                .padding(.horizontal, 4)
+            }
+            footer
         }
-        .padding(22)
-        .frame(width: 565)
+        .padding(12)
+        .frame(width: 520)
         .interactiveDismissDisabled(busy)
         .task {
+            questionFocused = true
             installedRecipients = AgentDraftRecipient.allCases.filter { $0 == .chatGPTBrowser || applicationURL(for: $0) != nil }
+            recipient = installedRecipients.contains(.codex) ? .codex : installedRecipients.first ?? .chatGPTBrowser
             do {
-                ids = try await selection.captureIDs()
-                if ids?.isEmpty == true { message = "This selection contains no captures." }
+                let selectionIDs = try await selection.captureIDs()
+                ids = selectionIDs
+                if selectionIDs.isEmpty { message = "This selection contains no captures." }
+                else { covers = (try? await selection.captures(Array(selectionIDs.prefix(3)))) ?? [] }
             } catch is CancellationError {
             } catch { failure = error.localizedDescription }
         }
+    }
+
+    private var captureCovers: some View {
+        HStack(spacing: -5) {
+            ForEach(covers) { capture in
+                Group {
+                    if capture.kind == "image", let file = capture.file {
+                        CaptureThumbnail(path: file, version: nil)
+                    } else {
+                        Image(systemName: capture.kind == "note" ? "doc.text" : "tray")
+                            .font(.system(size: 9))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .frame(width: 17, height: 18)
+                .background(.background, in: RoundedRectangle(cornerRadius: 4))
+                .clipShape(.rect(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.background, lineWidth: 1))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 7) {
+            Menu {
+                Picker("Recipient", selection: $recipient) {
+                    ForEach(installedRecipients, id: \.self) { choice in
+                        Label(choice.composerName, systemImage: choice.composerIcon).tag(choice)
+                    }
+                }
+            } label: {
+                Label(recipient.composerName, systemImage: recipient.composerIcon)
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+            .accessibilityLabel("Recipient, \(recipient.composerName)")
+            Spacer()
+            Button("More ways to send", systemImage: "ellipsis") { showingActions = true }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .frame(width: 28, height: 28)
+                .background(.quaternary.opacity(0.45), in: Circle())
+                .disabled(ids?.isEmpty != false || busy)
+                .popover(isPresented: $showingActions, arrowEdge: .bottom) {
+                    actions
+                }
+            Button {
+                compose(.open(recipient))
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Open in \(recipient.composerName)")
+                    Image(systemName: "return")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 29)
+                .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                .background(Color(nsColor: .labelColor), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+            .help("Prepare a draft in \(recipient.composerName)")
+            .disabled(ids?.isEmpty != false || busy)
+        }
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Button("Copy as Markdown") { showingActions = false; compose(.copy) }
+            Button("Copy MCP Link") {
+                showingActions = false
+                let question = question
+                perform { ids in
+                    try copy(try await selection.handoffPrompt(ids, question: question))
+                    return "Link copied. It works with this library’s MCP connection for 30 days."
+                }
+            }
+            .disabled((ids?.count ?? 0) > 1000)
+            Button("Export Files…") {
+                showingActions = false
+                DispatchQueue.main.async { export() }
+            }
+            Divider().padding(.vertical, 3)
+            Toggle("Use MCP link in draft", isOn: $useHandoff)
+                .disabled((ids?.count ?? 0) > 1000)
+        }
+        .padding(10)
+        .frame(width: 210)
+        .buttonStyle(.borderless)
     }
 
     private func perform(_ operation: @escaping @MainActor ([String]) async throws -> String) {
@@ -148,6 +255,26 @@ struct SendToAgentSheet: View {
             let folder = try await selection.exportFolder(ids, question: question, in: parent)
             NSWorkspace.shared.activateFileViewerSelecting([folder])
             return "Files exported."
+        }
+    }
+}
+
+private extension AgentDraftRecipient {
+    var composerName: String {
+        switch self {
+        case .claude: "Claude"
+        case .chatGPTBrowser: "ChatGPT"
+        default: rawValue
+        }
+    }
+
+    var composerIcon: String {
+        switch self {
+        case .claude: "sparkle"
+        case .codex: "chevron.left.forwardslash.chevron.right"
+        case .cursor: "cursorarrow"
+        case .vsCode: "terminal"
+        case .chatGPTBrowser: "globe"
         }
     }
 }

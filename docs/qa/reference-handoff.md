@@ -66,6 +66,12 @@ New Scrollable exports put managed originals under `attachments/` as `<capture i
 A temporary read-only Claude Desktop stdio handshake against the native reference vault exposed Find, Get, and Read. The connected Claude recipient changed to **Full context** and gained a green connection indicator. Its menu still offered **Copy as Markdown** and **Export files…**. The main action was **Open in Claude** and stayed unopened. The temporary registration was removed and the previous connection records were hash-verified. The reference synthetic fixtures moved to recoverable Trash, restoring the active and starred counts. The private connected composer crop has SHA-256 `b58d5cf4bb4313553795efc207991c0daa79d35b8bea5aaa9440935b276ffd54`. A native link generated without opening a client remains unverified.
 
 
+### Compact composer in Preview 291
+
+The Library and semantic search share a composer with a capture count and preview, optional question, recipient menu, and **Open in** action. **Connect** opens MCP settings. **More ways to send** keeps Markdown and file export together with Scrollable's local handoff options. Build 144's connected recipient shows a status dot and offers just Markdown and file export in this menu. Recipient discovery, status, and menu contents still differ.
+
+On this Mac, a foreground Scrollable run selected a synthetic image and note. Markdown included both sources and the question. **Copy MCP Link** put the question and a vault-scoped link on the clipboard. CLI Read and MCP `resources/read` resolved the same two source records in selection order. The clipboard was restored after each copy. File export preserved the question in the receipt, the PNG MIME type, and the exact original bytes. The Connect action opened the MCP pane. No draft was submitted to an external recipient.
+
 ### Preview 89 isolation follow-up
 
 The Build 144 File menu offered **Open Vault in Finder** and backup. Settings → Data exposed CSV transfer, legacy import, and reset. Neither offered a way to select a disposable native vault. MCP Settings still showed the configured native path. The public helper returned `vault_invalid` from `vault stats` for that path. The reference Library stayed at zero active captures and 93 Trash entries. The paired test still needs an isolated native session with a configured local client. [Resurf vault guide](https://resurf.so/guides/vault)

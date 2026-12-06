@@ -77,7 +77,12 @@ struct SemanticSearchView: View {
         .frame(minWidth: 420, minHeight: 320)
         .task(id: request) { await search(request) }
         .onDisappear { openTask?.cancel() }
-        .sheet(item: $agentSelection) { selection in SendToAgentSheet(selection: selection) }
+        .sheet(item: $agentSelection) { selection in
+            SendToAgentSheet(selection: selection) {
+                UserDefaults.standard.set("agents", forKey: "settingsPane")
+                model.openSettings?()
+            }
+        }
         .sheet(item: $selected) { item in
             VStack(alignment: .trailing) {
                 Button("Done") { selected = nil }.keyboardShortcut(.cancelAction)
