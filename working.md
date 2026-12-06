@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 225 | Next verification |
+| Area | Preview 226 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2267,3 +2267,9 @@ Build 144 and Preview 225 returned the same four synthetic images for `QA Date`,
 ### Quick Search keyboard focus
 
 The native comparison verified that the ranked accessibility cards follow their screen positions. It also exposed a separate URL focus failure in Preview 225 when a Library window was open. The local Swift build focused the overlay on both empty and prefilled URLs and passed typing, Down, Right, second-row navigation, and Escape. The fixed one-Mac acceptance sample remains 39/47 (83%). [Focus QA](docs/qa/capture-comparison.md#keyboard-focus-when-opening-by-url)
+
+## Preview 226 release
+
+Preview 226 includes the focus fix from `faaeef2` and tags `f471cfd`. The downloaded app focused the overlay from an empty URL and a prefilled URL with Library open. A four-note fixture verified typing, reopening, arrow navigation, Escape, and Return without a click. Packaged MCP and local replica checks passed. The one-Mac sample remains 39/47 (83%). The native ranking comparison and live input method verification remain open. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.226)
+
+The 16,892,729-byte archive matched the independent GitHub and production updater downloads. SHA-256 `8bcdf4d53e0addbdc547ac85a88ecdec60a04cd036986e0cebe9167a40ae380f`. All seven universal executables passed strict signature and architecture checks. The canonical ad-hoc signed app occupies 61,452 KiB and has all three extensions registered. CleanOS verified removal of the build, worktree, temporary vaults, downloads, and superseded local package. The cleanup plan measured an estimated 964,820,992 allocated bytes.
