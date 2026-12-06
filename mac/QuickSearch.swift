@@ -412,8 +412,9 @@ private struct QuickSearchView: View {
                     .strokeBorder(panelEdge)
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.28),
-                    radius: colorScheme == .dark ? 25 : 31, y: 12)
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 50, y: 26)
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.23),
+                    radius: colorScheme == .dark ? 25 : 14, y: colorScheme == .dark ? 12 : 6)
             .offset(y: -30)
         }
         .frame(width: 1120, height: 840)

@@ -247,6 +247,12 @@ Build 144 restored a committed literal filter and a second uncommitted query aft
 
 The native candidate reproduced the filter, draft, and focused search field after reopening. Opening a URL with an explicit query started a fresh search. Escape cleared that query and closed on a second press. A second disposable Library opened through the workspace chooser had an empty Quick Search field after the switch. Restoration across a full app quit and reference behavior for an explicit launcher query remain unverified.
 
+### Light Quick Search shadow in Preview 293
+
+The retained Build 144 empty-result and filled-grid captures have the same exterior alpha profile. The comparison used 2240 × 1680 window PNGs captured without a compositor border and sampled the exterior every four pixels. Scrollable's two light shadow layers reduced exterior alpha root-mean-square error from 2.427 to 1.147 on the 0–255 scale. Four centerline edge profiles improved from 2.622 to 1.188. At the bottom center, the five sample values were 54, 39, 25, 17 and 8 in the candidate, compared with 54, 40, 26, 17 and 6 in Build 144. The outer corners remained transparent.
+
+A foreground run opened the panel with a synthetic unmatched query and confirmed field focus. The first Escape cleared the query and kept the panel open. The second dismissed it. Dark centerline alpha matched Preview 292 at every sampled point. The light alpha comparison leaves small differences in the shadow tail. It does not cover new foreground states in Build 144 or the remaining search icon and text differences.
+
 ### Dark Quick Search in Preview 254
 
 The retained 2× Build 144 window capture shows an opaque RGB 30/30/30 panel at two empty locations, a badge fill near 45/45/45, and a brighter edge at the top than at mid-side. The background outside the panel and local shadow is transparent. Preview 253 used dark material with a translucent black tint and rendered noticeably lighter over the bright comparison background. Preview 254 gives the dark panel a fixed charcoal surface, a subtler badge fill, and brighter top and bottom edges. The surround still uses the existing transparent click target.
