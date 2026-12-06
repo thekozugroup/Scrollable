@@ -20,6 +20,14 @@ Scrollable's native editor filters the same ten block actions. The AppKit fixtur
 
 In packaged Preview 51, slash exposed all ten actions. Typing `heading` narrowed the list to three. Down and Return inserted `## `, and a pointer selection inserted `- [ ] ` for a second line. An unmatched `/literal` remained in the draft. Saving and reading from a fresh Rust helper returned the exact stored Markdown. With the title left blank, the capture card displayed the leading Markdown heading markers. Reference-style title derivation and rich editing remain open.
 
+### Live heading presentation in Preview 277
+
+The note capture editor presents ATX headings in a larger bold font and hides the opening markers. Positioning the text cursor inside a marker reveals it for direct editing. Fenced examples retain literal heading syntax. The editor retains the Markdown string and its existing selection offsets, so saving and sharing use the original text.
+
+Foreground tests followed the same Heading 3 slash action in Preview 276 and 277. The older editor visibly showed `### Synthetic heading`. Vision read `Synthetic heading` from the new editor, and a fresh Rust process returned the exact stored `### Synthetic heading`. The AppKit fixture also verified marker glyphs, revealing a marker, typing and undo with a decomposed accent and emoji, and existing image paste, undo and highlight persistence. The private before-and-after crop has SHA-256 `52a8de50dac5af1dac9123be52836d550c4f578548528d35084fce7655a81073`.
+
+This matches the recorded Build 144 Heading 3 behavior. Exact heading geometry, inline formatting during editing, and other rich blocks remain open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

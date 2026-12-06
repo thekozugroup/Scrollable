@@ -25,6 +25,7 @@ struct TextHighlightFixture {
         let noteEditor = InlineMarkdownTextView()
         noteEditor.allowsUndo = true
         editorWindow.contentView = noteEditor
+        noteEditor.enableHeadingPresentation()
         let input = "Café 🌊\n/heading 3"
         let caret = NSRange(location: input.utf16.count, length: 0)
         let commandQuery = NoteSlashQuery(source: input, selection: caret)!
@@ -36,6 +37,40 @@ struct TextHighlightFixture {
         noteEditor.format(commandQuery.range, prefix: command.prefix, suffix: command.suffix, keepSelection: false)
         precondition(noteEditor.string == "Café 🌊\n### ")
         precondition(noteEditor.selectedRange().location == noteEditor.string.utf16.count)
+        let headingContent = "Cafe\u{301} 🌊 with two spaces  "
+        let beforeTyping = noteEditor.string
+        let typingRange = noteEditor.selectedRange()
+        let typingUndo = noteEditor.undoManager!
+        typingUndo.removeAllActions()
+        typingUndo.beginUndoGrouping()
+        noteEditor.insertText(headingContent, replacementRange: typingRange)
+        typingUndo.endUndoGrouping()
+        let expectedHeading = beforeTyping + headingContent
+        precondition(noteEditor.string.utf8.elementsEqual(expectedHeading.utf8))
+        let headingFont = noteEditor.textStorage!.attribute(.font, at: typingRange.location, effectiveRange: nil) as! NSFont
+        precondition(headingFont.pointSize > 14)
+        let marker = (expectedHeading as NSString).range(of: "### ")
+        let layoutManager = noteEditor.layoutManager!
+        _ = layoutManager.numberOfGlyphs
+        let markerGlyph = layoutManager.glyphIndexForCharacter(at: marker.location)
+        precondition(layoutManager.propertyForGlyph(at: markerGlyph).contains(.null))
+        noteEditor.setSelectedRange(NSRange(location: marker.location + 1, length: 0))
+        noteEditor.updateHeadingMarkerVisibility(editing: true)
+        _ = layoutManager.numberOfGlyphs
+        precondition(!layoutManager.propertyForGlyph(at: markerGlyph).contains(.null))
+        noteEditor.setSelectedRange(NSRange(location: noteEditor.string.utf16.count, length: 0))
+        noteEditor.updateHeadingMarkerVisibility(editing: true)
+        typingUndo.undo()
+        precondition(noteEditor.string.utf8.elementsEqual(beforeTyping.utf8))
+        typingUndo.redo()
+        precondition(noteEditor.string.utf8.elementsEqual(expectedHeading.utf8))
+        let codeExample = "````md\n```\n### literal\n````\n## Heading"
+        noteEditor.string = codeExample
+        noteEditor.updateHeadingPresentation()
+        let literal = (codeExample as NSString).range(of: "### literal")
+        let literalFont = noteEditor.textStorage!.attribute(.font, at: literal.location, effectiveRange: nil) as! NSFont
+        precondition(literalFont.pointSize == 14)
+        precondition(noteEditor.string.utf8.elementsEqual(codeExample.utf8))
         noteEditor.undoManager?.removeAllActions()
         noteEditor.string = "Café 🌊\nAfter image"
         var pasted: Data?

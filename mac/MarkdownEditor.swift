@@ -173,6 +173,7 @@ private struct MarkdownField: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             if let view = notification.object as? NSTextView { updateSlash(view) }
+            (notification.object as? InlineMarkdownTextView)?.updateHeadingMarkerVisibility()
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -197,6 +198,7 @@ private struct MarkdownField: NSViewRepresentable {
         view.allowsUndo = true
         view.setAccessibilityLabel("Body")
         view.string = text
+        if slashChanged != nil { view.enableHeadingPresentation() }
         view.delegate = context.coordinator
         view.imagePaste = onImage
         view.pendingImage = pendingImage
@@ -211,15 +213,121 @@ private struct MarkdownField: NSViewRepresentable {
             view.imagePaste = onImage
             view.pendingImage = pendingImage
             view.imageRejected = imageRejected
-            if view.string != text { view.string = text }
+            if !view.string.utf8.elementsEqual(text.utf8) {
+                view.string = text
+                view.updateHeadingPresentation()
+            }
         }
     }
 }
 
-final class InlineMarkdownTextView: NSTextView {
+final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
     var imagePaste: ((Data?) -> Void)?
     var imageRejected: ((String) -> Void)?
     var pendingImage: Data?
+    private var headingPresentationEnabled = false
+    private var headingMarkers = IndexSet()
+    private var hiddenHeadingMarkers = IndexSet()
+
+    func enableHeadingPresentation() {
+        headingPresentationEnabled = true
+        // Suppress marker glyphs while keeping the storage offsets used by edits and undo.
+        layoutManager?.delegate = self
+        updateHeadingPresentation()
+    }
+
+    override func didChangeText() {
+        updateHeadingPresentation()
+        super.didChangeText()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let focused = super.becomeFirstResponder()
+        if focused { updateHeadingMarkerVisibility(editing: true) }
+        return focused
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { updateHeadingMarkerVisibility(editing: false) }
+        return resigned
+    }
+
+    func updateHeadingPresentation() {
+        guard headingPresentationEnabled, !hasMarkedText(), let storage = textStorage else { return }
+        let source = string as NSString
+        let fullRange = NSRange(location: 0, length: source.length)
+        let bodyFont = NSFont.systemFont(ofSize: 14)
+        headingMarkers.removeAll()
+        storage.beginEditing()
+        storage.addAttribute(.font, value: bodyFont, range: fullRange)
+        var fence: (marker: Character, width: Int)?
+        source.enumerateSubstrings(in: fullRange, options: .byLines) { line, range, _, _ in
+            guard let line else { return }
+            let indent = line.prefix(while: { $0 == " " }).count
+            guard indent <= 3 else { return }
+            let trimmed = line.dropFirst(indent)
+            if let marker = trimmed.first, marker == "`" || marker == "~" {
+                let width = trimmed.prefix(while: { $0 == marker }).count
+                if width >= 3 {
+                    let trailer = trimmed.dropFirst(width)
+                    if let open = fence {
+                        if marker == open.marker, width >= open.width, trailer.allSatisfy(\.isWhitespace) {
+                            fence = nil
+                        }
+                    } else if marker == "~" || !trailer.contains("`") {
+                        fence = (marker, width)
+                    }
+                    return
+                }
+            }
+            guard fence == nil else { return }
+            let level = trimmed.prefix(while: { $0 == "#" }).count
+            guard (1...6).contains(level),
+                  let separator = trimmed.dropFirst(level).first, separator == " " || separator == "\t" else { return }
+            let markerStart = range.location + indent
+            self.headingMarkers.insert(integersIn: markerStart..<markerStart + level + 1)
+            storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: bodyFont.pointSize + (level == 1 ? 5 : 2)),
+                                 range: range)
+        }
+        storage.endEditing()
+        updateHeadingMarkerVisibility()
+    }
+
+    func updateHeadingMarkerVisibility(editing: Bool? = nil) {
+        guard headingPresentationEnabled, !hasMarkedText(), let layoutManager else { return }
+        let selection = selectedRange()
+        var hidden = headingMarkers
+        if (editing ?? (window?.firstResponder === self)), selection.length == 0,
+           let editing = headingMarkers.rangeView.first(where: { $0.contains(selection.location) }) {
+            hidden.remove(integersIn: editing)
+        }
+        let changed = hiddenHeadingMarkers.symmetricDifference(hidden)
+        hiddenHeadingMarkers = hidden
+        let length = (string as NSString).length
+        for range in changed.rangeView where range.lowerBound < length {
+            let characters = NSRange(location: range.lowerBound, length: min(range.upperBound, length) - range.lowerBound)
+            layoutManager.invalidateGlyphs(forCharacterRange: characters, changeInLength: 0, actualCharacterRange: nil)
+        }
+    }
+
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+                       properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
+                       font: NSFont, forGlyphRange glyphRange: NSRange) -> Int {
+        guard !hiddenHeadingMarkers.isEmpty else { return 0 }
+        var visibleProperties = Array(UnsafeBufferPointer(start: properties, count: glyphRange.length))
+        var changed = false
+        for index in visibleProperties.indices where hiddenHeadingMarkers.contains(characterIndexes[index]) {
+            visibleProperties[index].insert(.null)
+            changed = true
+        }
+        guard changed else { return 0 }
+        visibleProperties.withUnsafeBufferPointer { buffer in
+            layoutManager.setGlyphs(glyphs, properties: buffer.baseAddress!, characterIndexes: characterIndexes,
+                                    font: font, forGlyphRange: glyphRange)
+        }
+        return glyphRange.length
+    }
 
     func format(_ range: NSRange, prefix: String, suffix: String, keepSelection: Bool = true) {
         let source = string as NSString
