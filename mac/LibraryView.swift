@@ -2218,6 +2218,7 @@ struct LibraryView: View {
             if showingAuthorChoices {
                 AuthorFilterPicker(vault: model.vault, selected: model.author, close: closeAddFilters) { model.author = $0 }
                     .id(model.vault)
+                    .textFieldStyle(.plain)
                     .modifier(AddFilterPanelStyle())
             }
             if showingSourceChoices {

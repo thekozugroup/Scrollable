@@ -181,21 +181,30 @@ struct AuthorFilterPicker: View {
                 if matches.isEmpty {
                     Text(query.isEmpty ? "No authors" : "No matching authors").foregroundStyle(.secondary)
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(matches) { author in
-                                Button(author.name) { apply(author.name) }
+                    ScrollViewReader { scroll in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(matches) { author in
+                                    Button { apply(author.name) } label: {
+                                        Text(author.name).lineLimit(1)
+                                            .padding(.horizontal, 8)
+                                            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                            .background(highlighted == author.name ? Color.primary.opacity(0.08) : .clear,
+                                                        in: Capsule())
+                                            .contentShape(Capsule())
+                                    }
                                     .buttonStyle(.plain)
-                                    .padding(.horizontal, 8)
-                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                                    .background(highlighted == author.name ? Color.primary.opacity(0.08) : .clear,
-                                                in: RoundedRectangle(cornerRadius: 8))
                                     .accessibilityAddTraits(author.name == selected ? .isSelected : [])
+                                    .id(author.id)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxHeight: 200)
+                        .onChange(of: highlighted, initial: true) { _, name in
+                            if let name { scroll.scrollTo(name) }
+                        }
                     }
-                    .frame(maxHeight: 200)
                 }
             } else {
                 ProgressView().controlSize(.small)

@@ -82,6 +82,14 @@ private struct ShortcutRow: View {
                     .foregroundStyle(binding == nil ? .secondary : .primary)
                     .frame(width: 150, height: 32)
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        if isEditing {
+                            RoundedRectangle(cornerRadius: 11)
+                                .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                                .padding(-3)
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(action.title) shortcut")

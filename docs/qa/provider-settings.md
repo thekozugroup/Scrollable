@@ -89,6 +89,10 @@ Build 144 and Scrollable show 23 shortcuts under Navigation, Toolbar, Panels and
 
 Session keyboard events in both apps changed Library from Command–1 to Control–Option–Command–9. Both rejected Command–2 as **Already used by Inbox**, dismissed with Escape, and cleared the existing chord. The reference's Library shortcut was restored afterward. Scrollable also reopened with the changed chord, restored its app defaults with Reset, identified an assigned global chord in the recorder, and opened a new Note draft from Finder with a newly assigned global shortcut. The fixture verifies saved and cleared values, reserved commands and reset conflict handling. Layout switching, Copy Hint re-recording with the current chord, and the other optional global capture routes need live checks.
 
+### Recording outline in Preview 275
+
+The shortcut button displays the outline while its recorder is open. In a paired light Settings crop at 2×, the central horizontal border spans matched the retained Build 144 footprint. The upper border was two pixels lower and the lower border aligned. The blue border was absent before opening and after Escape. The foreground test confirmed that Escape dismissed the recorder and preserved Command–1. Dark appearance and exact popover colors remain open. The private paired crop has SHA-256 `0220af941873098f82751fd58238a02942fe538ac737fb2dff8fedbcad5d87d6`.
+
 ## General Settings in Preview 216
 
 Build 144 and Scrollable expose Dock, Menu bar, and Background choices. With Settings open, both showed a Dock and menu bar item in Dock and Menu bar modes, and neither item in Background. After all windows closed, Build 144 retained both items in Dock mode. Both apps hid the Dock icon and kept the menu bar item in Menu bar mode. Scrollable's native test displayed a count of one in the menu bar, hid it with Show Inbox count, then restored it. The Settings and MCP fixture verified the mode-to-activation-policy mapping, General navigation, and eight tools from the packaged helper.
