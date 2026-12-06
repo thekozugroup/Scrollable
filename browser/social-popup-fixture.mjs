@@ -22,9 +22,9 @@ for (const name of ['draft.js','social-preview.js','capture.js']) vm.runInContex
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(calls,0);
 assert.equal(elements['inspect-social'].hidden,false);
-assert.match(elements.send.href,/^scrollable:\/\/capture/);
+assert.equal(new URL(elements.send.href).pathname, '/chrome');
 await elements['inspect-social'].listeners.click();
 assert.equal(calls,1);
 assert.equal(elements['send-social'].hidden,false);
-assert.match(elements['send-social'].href,/^scrollable:\/\/social/);
+assert.equal(new URL(elements['send-social'].href).pathname, '/chrome');
 console.log('Social inspection requires popup gesture and retains normal capture');

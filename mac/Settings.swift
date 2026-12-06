@@ -67,6 +67,7 @@ struct ScrollableSettings: View {
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @AppStorage("capture.groupFiles") private var groupFiles = false
+    @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @AppStorage(SocialLinkPreference.key) private var socialLinks = SocialLinkPreference.ask
     @AppStorage("voice.locale") private var voiceLocale = ""
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
@@ -74,6 +75,7 @@ struct ScrollableSettings: View {
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
+    @State private var safariSetupUnavailable = false
 
 
 
@@ -155,10 +157,28 @@ struct ScrollableSettings: View {
                 case "capture":
                     Form {
                         CopyHintSettings()
+                        Section("Extension") {
+                            Toggle(isOn: $acceptChromeCapture) { Label("Chrome", systemImage: "globe") }
+                                .toggleStyle(.switch)
+                                .help("Accept capture requests from the Scrollable Chromium extension.")
+                            Button {
+                                CaptureService.openSafariExtensionSettings { safariSetupUnavailable = true }
+                            } label: {
+                                HStack {
+                                    Label("Safari", systemImage: "safari")
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityHint("Open Safari extension settings")
+                        }
                         Section("Media") {
                             Toggle("Group multiple files as one post by default", isOn: $groupFiles)
                         }
                     }.formStyle(.grouped).scrollContentBackground(.hidden)
+                        .alert("Safari Extension Settings", isPresented: $safariSetupUnavailable) {
+                            Button("OK", role: .cancel) {}
+                        } message: { Text(CaptureService.safariSettingsHelp) }
                 case "voice":
                     Form {
                         Toggle("Automatically transcribe new voice recordings", isOn: $autoVoiceTranscription)

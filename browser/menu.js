@@ -22,7 +22,7 @@ captureBrowser.contextMenus.onClicked.addListener((info, tab) => {
       });
     }
   } else {
-    const draft = captureURL(raw, title, note);
+    const draft = captureURL(raw, title, note, true);
     if (draft) captureBrowser.tabs.create({ url: draft });
   }
 });

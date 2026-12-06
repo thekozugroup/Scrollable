@@ -10,6 +10,7 @@ const route = context.socialPreviewURL(result);
 const parsed = new URL(route);
 assert.equal(parsed.protocol, 'scrollable:');
 assert.equal(parsed.host, 'social');
+assert.equal(parsed.pathname, '/chrome');
 assert.deepEqual([...parsed.searchParams.keys()], ['url', 'image']);
 assert.equal(parsed.searchParams.get('url'), url);
 assert.equal(parsed.searchParams.get('image'), image);

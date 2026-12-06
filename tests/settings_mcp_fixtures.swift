@@ -42,6 +42,17 @@ enum SettingsMCPFixtures {
         }
         precondition(!has(syncText, "Sync Now"))
 
+        let capture = try render(pane: "capture", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+        let captureText = try recognize(capture)
+        precondition(["Extension", "Chrome", "Safari"].allSatisfy { has(captureText, $0) }, "\(captureText)")
+        for host in ["capture", "social"] {
+            let chrome = URL(string: "scrollable://\(host)/chrome")!
+            let generic = URL(string: "scrollable://\(host)")!
+            precondition(CaptureService.allowsBrowserCapture(chrome, chromeEnabled: true))
+            precondition(!CaptureService.allowsBrowserCapture(chrome, chromeEnabled: false))
+            precondition(CaptureService.allowsBrowserCapture(generic, chromeEnabled: false))
+        }
+
         let mcp = try render(pane: "agents", model: model, defaults: defaults)
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))

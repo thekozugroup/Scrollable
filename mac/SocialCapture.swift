@@ -12,7 +12,7 @@ struct SocialCapture: Identifiable {
     init?(route: URL) {
         guard route.absoluteString.utf8.count <= 16_384,
               let route = URLComponents(url: route, resolvingAgainstBaseURL: false),
-              route.scheme == "scrollable", route.host == "social", route.path.isEmpty,
+              route.scheme == "scrollable", route.host == "social", route.path.isEmpty || route.path == "/chrome",
               route.user == nil, route.password == nil, route.port == nil, route.fragment == nil,
               let fields = route.queryItems, fields.allSatisfy({ ["url", "image"].contains($0.name) }),
               fields.filter({ $0.name == "url" }).count == 1,

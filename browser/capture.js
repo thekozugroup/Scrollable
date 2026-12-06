@@ -35,7 +35,7 @@
   title.value = supplied.get("title") ?? tab?.title ?? "";
   note.value = supplied.get("body") ?? "";
   function update() {
-    const draft = captureURL(source, title.value, note.value);
+    const draft = captureURL(source, title.value, note.value, !safari);
     if (draft) {
       send.href = draft;
       document.querySelector("#source").textContent = new URL(source).hostname;

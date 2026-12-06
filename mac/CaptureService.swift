@@ -1,13 +1,27 @@
 import AppKit
+import SafariServices
 
 @MainActor
 final class CaptureService: NSObject {
+    static let chromeCapturePreference = "capture.acceptChromeExtension"
+    static let safariSettingsHelp = "Open Safari Settings → Extensions to check whether Save to Scrollable is available."
     private let model: LibraryModel
     private let openLibrary: () -> Void
 
     init(model: LibraryModel, openLibrary: @escaping () -> Void) {
         self.model = model
         self.openLibrary = openLibrary
+    }
+
+    static func allowsBrowserCapture(_ url: URL, chromeEnabled: Bool) -> Bool {
+        url.path != "/chrome" || chromeEnabled
+    }
+
+    static func openSafariExtensionSettings(onFailure: @escaping @MainActor () -> Void) {
+        SFSafariApplication.showPreferencesForExtension(withIdentifier: "org.thekozugroup.Scrollable.Safari") { error in
+            guard error != nil else { return }
+            Task { @MainActor in onFailure() }
+        }
     }
 
     static func immediateDraft(from url: URL) -> [String: Any]? {

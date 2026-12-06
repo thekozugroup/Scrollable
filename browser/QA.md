@@ -1,5 +1,11 @@
 # Safari host availability
 
+## Capture extension controls in Preview 259
+
+Build 144 showed a Chrome switch and Safari button in Capture settings. The reference switch moved from On to Off and back without changing Safari. Scrollable exposes those controls in the same pane. The Chrome switch controls drafts and social reviews from the updated Chromium extension's app links. The Safari action opens the existing extension-preferences flow and provides instructions if Safari cannot open it. Previously loaded unpacked copies need to be reloaded. Generic app links and Safari's own native and fallback routes continue to work independently. The app-link path identifies the route and carries no browser authentication. Build 144 describes a local port, while Scrollable uses its macOS app URL handler.
+
+In a disposable native app, with Chrome off, both a tagged link and a tagged social URL returned to Capture settings. After re-enabling Chrome, the tagged link opened a draft with its exact title, URL and note. Cancelling left the library empty. Safari produced the fallback instructions in this test build. Browser fixtures verified Chromium popup and context-menu route generation, social validation, and Safari native messaging and fallback construction. The paired live browser-to-app delivery and Safari enablement remain open.
+
 Preview 14 contained the ad-hoc-signed `org.thekozugroup.Scrollable.Safari` Web Extension. The bundle passed strict signature verification and PluginKit accepted the embedded extension. Safari’s actual **Settings → Extensions** pane on macOS 27.2 listed other extensions and did not offer **Save to Scrollable**. No Safari developer setting or extension election was changed. No test page was opened because there was no toolbar action to invoke.
 
 Normal Safari enablement and the toolbar-to-draft-to-save path remain unverified. This result applies to the Preview 14 ad-hoc build on this Mac. See the [browser capture instructions](../README.md#browser-capture) for usage.

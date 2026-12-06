@@ -1,5 +1,4 @@
 import AppKit
-import SafariServices
 import SwiftUI
 
 @main
@@ -10,6 +9,7 @@ struct ScrollableApp: App {
     @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
     @State private var appVisibility = UserDefaults.standard.string(forKey: AppVisibility.preference)
         .flatMap(AppVisibility.init(rawValue:)) ?? .dock
@@ -113,6 +113,11 @@ struct ScrollableApp: App {
             }
             .onOpenURL { url in
                 guard url.scheme?.lowercased() == "scrollable" else { return }
+                if url.host == "capture" || url.host == "social",
+                   !CaptureService.allowsBrowserCapture(url, chromeEnabled: acceptChromeCapture) {
+                    showSettingsFromLink(pane: "capture")
+                    return
+                }
                 if url.host == "capture-reader" {
                     openCLIReader(url)
                 } else if url.host == "open" {
@@ -230,12 +235,9 @@ struct ScrollableApp: App {
                 Button("Settings…", action: showSettings)
                     .keyboardShortcut(",")
                 Button("Safari Extension Settings…") {
-                    SFSafariApplication.showPreferencesForExtension(withIdentifier: "org.thekozugroup.Scrollable.Safari") { error in
-                        guard error != nil else { return }
-                        Task { @MainActor in
-                            openWindow(id: "library")
-                            model.error = "Open Safari Settings → Extensions to check whether Save to Scrollable is available."
-                        }
+                    CaptureService.openSafariExtensionSettings {
+                        openWindow(id: "library")
+                        model.error = CaptureService.safariSettingsHelp
                     }
                 }
                 Button("Connect AI Agents…") {

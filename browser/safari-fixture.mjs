@@ -9,20 +9,25 @@ assert.equal(manifest.host_permissions, undefined);
 assert.equal(manifest.content_scripts, undefined);
 
 const sent = [];
+const opened = [];
 const callbacks = {};
 let registration;
+let activeManifest = manifest;
+let nativeAvailable = true;
 const context = vm.createContext({
   URL, URLSearchParams,
   browser: {
     runtime: {
-      getManifest: () => manifest,
+      getManifest: () => activeManifest,
+      getURL: name => `https://extension.invalid/${name}`,
       onInstalled: { addListener: fn => { callbacks.install = fn; } },
       sendNativeMessage: async (app, draft) => {
         assert.equal(app, "org.thekozugroup.Scrollable");
         sent.push(JSON.parse(JSON.stringify(draft)));
-        return { ok: true };
+        return { ok: nativeAvailable };
       }
     },
+    tabs: { create: async ({ url }) => { opened.push(new URL(url)); } },
     contextMenus: {
       create: spec => { registration = spec; },
       onClicked: { addListener: fn => { callbacks.click = fn; } }
@@ -40,6 +45,18 @@ assert.deepEqual(sent, [
   { action: "openDraft", url: "https://example.invalid/", title: "Page title", body: "Selected" },
   { action: "openDraft", url: "https://example.invalid/target", title: "", body: "" }
 ]);
-const chromeURL = vm.runInContext('captureURL("https://example.invalid", "A + B", "selected text")', context);
-assert.match(chromeURL, /title=A%20%2B%20B&body=selected%20text$/);
-console.log("Safari menu routing and permission scope passed");
+nativeAvailable = false;
+callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", selectionText: "Safari fallback" });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(opened[0].pathname, "/capture.html");
+assert.equal(opened[0].searchParams.get("body"), "Safari fallback");
+const safariLink = vm.runInContext('captureURL("https://example.invalid", "A + B", "selected text")', context);
+assert.equal(new URL(safariLink).pathname, "");
+assert.match(safariLink, /title=A%20%2B%20B&body=selected%20text$/);
+
+activeManifest = JSON.parse(read("manifest.json"));
+callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", selectionText: "Chrome draft" });
+assert.equal(opened[1].host, "capture");
+assert.equal(opened[1].pathname, "/chrome");
+assert.equal(opened[1].searchParams.get("body"), "Chrome draft");
+console.log("Safari native/fallback and Chrome menu routing passed");

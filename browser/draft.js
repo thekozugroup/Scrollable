@@ -7,10 +7,11 @@ function captureDraft(raw, title = "", note = "") {
   return { action: "openDraft", url: url.href, title: title.slice(0, 512), body: note.slice(0, 8000) };
 }
 
-function captureURL(raw, title = "", note = "") {
+function captureURL(raw, title = "", note = "", chromeExtension = false) {
   const draft = captureDraft(raw, title, note);
   if (!draft) return null;
   const target = new URL("scrollable://capture");
+  if (chromeExtension) target.pathname = "/chrome";
   for (const field of ["url", "title", "body"]) {
     if (draft[field]) target.searchParams.set(field, draft[field]);
   }
@@ -25,7 +26,7 @@ function socialPreviewURL(result) {
   try { source = new URL(preview.url); } catch { return null; }
   if (source.protocol !== "https:" || source.hostname !== "x.com" || source.port || source.username || source.password ||
       source.search || source.hash || !/^\/[A-Za-z0-9_]{1,15}\/status\/\d{1,30}$/.test(source.pathname)) return null;
-  const target = new URL("scrollable://social");
+  const target = new URL("scrollable://social/chrome");
   target.searchParams.append("url", source.href);
   for (const item of preview.media) {
     if (item.kind !== "image" || typeof item.url !== "string") return null;

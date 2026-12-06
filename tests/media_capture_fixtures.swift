@@ -158,10 +158,11 @@ struct MediaCaptureFixtures {
         let source = "https://x.com/qa/status/144"
         let first = "https://pbs.twimg.com/media/first.jpg"
         let second = "https://pbs.twimg.com/media/second?format=png&name=orig"
-        func draft(_ fields: [URLQueryItem]) -> SocialCapture? {
+        func draft(_ fields: [URLQueryItem], path: String = "") -> SocialCapture? {
             var parts = URLComponents()
             parts.scheme = "scrollable"
             parts.host = "social"
+            parts.path = path
             parts.queryItems = fields
             return SocialCapture(route: parts.url!)
         }
@@ -170,6 +171,8 @@ struct MediaCaptureFixtures {
         let valid = try requireSocialDraft(draft([post, image, .init(name: "image", value: second)]))
         precondition(valid.url.absoluteString == source && valid.handle == "@qa")
         precondition(valid.photos.map(\.absoluteString) == [first, second])
+        precondition(draft([post, image], path: "/chrome")?.url == valid.url)
+        precondition(draft([post, image], path: "/unknown") == nil)
         for invalid in [
             "https://elsewhere.invalid/media/test.jpg", "file:///tmp/example.png",
             "https://pbs.twimg.com:444/media/test.jpg", "https://pbs.twimg.com/media/%2e%2e/test.jpg",

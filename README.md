@@ -96,8 +96,8 @@ Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. T
 
 ## Browser capture
 
-**Safari on macOS:** Open Scrollable and choose **Scrollable → Safari Extension Settings…**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
+**Safari on macOS:** Choose **Scrollable → Settings → Capture → Safari**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
 
-**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to review an ordinary link. On a supported X permalink, choose **Check post images** and **Review post images in Scrollable** to choose between photos and the link. [Browser QA](browser/QA.md)
+**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to review an ordinary link. On a supported X permalink, choose **Check post images** and **Review post images in Scrollable** to choose between photos and the link. Scrollable's **Settings → Capture → Chrome** switch controls these requests. Reload any previously loaded unpacked copy to apply the new route. [Browser QA](browser/QA.md)
 
 See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.
