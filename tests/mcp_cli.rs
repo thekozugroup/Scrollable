@@ -1103,12 +1103,55 @@ fn bulk_comments_filters_and_managed_attachment_boundaries() {
         )["result"]["structuredContent"]["error"]["code"],
         "scope_denied"
     );
-    assert!(call(
+    let comment = call(
         "scrollable_comment",
         json!({"id":id,"text":"synthetic comment"}),
-        true
-    )["result"]["isError"]
-        .is_null());
+        true,
+    );
+    let result = &comment["result"];
+    let legacy: Value =
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(result["isError"].is_null());
+    assert_eq!(result["structuredContent"]["command"], "comment.add");
+    assert_eq!(result["structuredContent"]["data"]["comment"], legacy);
+    assert_eq!(result["structuredContent"]["data"]["capture"]["id"], id);
+    assert_eq!(
+        result["structuredContent"]["data"]["capture"]["commentCount"],
+        1
+    );
+    assert!(result["structuredContent"]["data"]["capture"]
+        .get("body")
+        .is_none());
+    let unicode = "é".repeat(10_000);
+    let accepted = call("scrollable_comment", json!({"id":id,"text":unicode}), true);
+    assert_eq!(
+        accepted["result"]["structuredContent"]["data"]["comment"]["text"],
+        unicode
+    );
+    assert_eq!(
+        accepted["result"]["structuredContent"]["data"]["capture"]["commentCount"],
+        2
+    );
+    for text in [
+        "   ".to_owned(),
+        "null\0character".to_owned(),
+        format!("{unicode}é"),
+    ] {
+        let rejected = call("scrollable_comment", json!({"id":id,"text":text}), true);
+        assert_eq!(
+            rejected["result"]["structuredContent"]["error"]["code"],
+            "invalid_input"
+        );
+    }
+    let missing = call(
+        "scrollable_comment",
+        json!({"id":"missing","text":"comment"}),
+        true,
+    );
+    assert_eq!(
+        missing["result"]["structuredContent"]["error"]["code"],
+        "not_found"
+    );
     let annotations = run(
         &["rpc", "--vault", path],
         &json!({"op":"annotations","args":{"id":id}}).to_string(),

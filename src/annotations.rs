@@ -1,8 +1,8 @@
 use super::{optional, optional_integer, required, string, Store};
 use anyhow::{ensure, Result};
-use rusqlite::{params, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 const FIELDS: &str = "key, capture_id, kind, text, page, start, length, quote, created_at";
 
@@ -39,7 +39,7 @@ impl Store {
     pub(super) fn annotations(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
         let id = required(args, "id")?;
         match op {
-            "add_annotation" => {
+            "add_annotation" | "add_annotation_receipt" => {
                 let kind = required(args, "kind")?;
                 ensure!(
                     matches!(kind, "highlight" | "comment"),
@@ -63,13 +63,28 @@ impl Store {
                         if start >= 0 && length > 0 && start.checked_add(length).is_some() => {}
                     _ => anyhow::bail!("start and length must form a valid range"),
                 }
-                let annotation = self.db.query_row(
-                    &format!("INSERT INTO annotations(capture_id, kind, text, page, start, length, quote)
-                        SELECT id, ?, ?, ?, ?, ?, ? FROM captures WHERE id = ? RETURNING {FIELDS}"),
-                    params![kind, text, page, start, length, quote, id],
-                    Annotation::from_row,
+                let insert = |db: &Connection| {
+                    db.query_row(
+                        &format!("INSERT INTO annotations(capture_id, kind, text, page, start, length, quote)
+                            SELECT id, ?, ?, ?, ?, ?, ? FROM captures WHERE id = ? RETURNING {FIELDS}"),
+                        params![kind, text, page, start, length, quote, id],
+                        Annotation::from_row,
+                    )
+                };
+                if op == "add_annotation" {
+                    return Ok(serde_json::to_value(insert(&self.db)?)?);
+                }
+                let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+                let annotation = insert(&tx)?;
+                let mut capture = serde_json::to_value(self.read(&tx, id)?)?;
+                let count: i64 = tx.query_row(
+                    "SELECT count(*) FROM annotations WHERE capture_id = ? AND kind = 'comment'",
+                    [id],
+                    |row| row.get(0),
                 )?;
-                Ok(serde_json::to_value(annotation)?)
+                capture["commentCount"] = json!(count);
+                tx.commit()?;
+                Ok(json!({"capture":capture,"comment":annotation}))
             }
             "delete_annotation" => {
                 let count = self.db.execute(

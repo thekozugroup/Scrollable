@@ -609,7 +609,9 @@ impl Store {
             "spaces" | "space_details" | "add_space" | "update_space" | "rename_space"
             | "delete_space" => self.spaces(op, args),
             "areas" | "list_areas" | "add_area" | "delete_area" => self.areas(op, args),
-            "annotations" | "add_annotation" | "delete_annotation" => self.annotations(op, args),
+            "annotations" | "add_annotation" | "add_annotation_receipt" | "delete_annotation" => {
+                self.annotations(op, args)
+            }
             "resurf_preview" | "resurf_import" => {
                 self.resurf_transfer(op, Path::new(required(args, "path")?))
             }

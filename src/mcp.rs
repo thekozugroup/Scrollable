@@ -110,7 +110,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         list.push(tool(
             "scrollable_comment",
             "Add a comment to a capture.",
-            json!({"id":{"type":"string"},"text":{"type":"string"}}),
+            json!({"id":{"type":"string"},"text":{"type":"string","minLength":1,"maxLength":10000}}),
             &["id", "text"],
         ));
         list.push(tool(
@@ -183,7 +183,7 @@ fn tools(p: Permissions) -> Vec<Value> {
         if matches!(
             definition["name"].as_str(),
             Some("scrollable_find" | "scrollable_get" | "scrollable_trash" | "scrollable_create"
-                | "scrollable_organize" | "scrollable_update")
+                | "scrollable_organize" | "scrollable_update" | "scrollable_comment")
         ) {
             definition["outputSchema"] = json!({"type":"object","properties":{"schemaVersion":{"type":"string"},"command":{"type":"string"},"ok":{"type":"boolean"},"data":{"type":"object"},"error":{"type":"object"},"page":{"anyOf":[{"type":"object"},{"type":"null"}]},"warnings":{"type":"array"},"meta":{"type":"object"},"requestId":{"type":"string"}},"required":["schemaVersion","command","ok","warnings","meta"],"additionalProperties":false});
         }
@@ -1776,6 +1776,14 @@ fn handle(
             let empty = json!({});
             let arguments = params.get("arguments").unwrap_or(&empty);
             let Some(object) = arguments.as_object() else {
+                if name == "scrollable_comment" {
+                    return Some(structured_error(
+                        id,
+                        "comment.add",
+                        "invalid_input",
+                        "Arguments must be an object",
+                    ));
+                }
                 if name == "scrollable_read" {
                     return Some(error(id, -32603, "Arguments must be an object"));
                 }
@@ -1789,6 +1797,8 @@ fn handle(
                     structured_error(id.clone(), "capture.find", "invalid_input", message)
                 } else if name == "scrollable_submit" {
                     structured_error(id.clone(), "capture.submit", "invalid_input", message)
+                } else if name == "scrollable_comment" {
+                    structured_error(id.clone(), "comment.add", "invalid_input", message)
                 } else if let Some(command) = write_contract::command(name) {
                     structured_error(id.clone(), command, "invalid_input", message)
                 } else {
@@ -2320,11 +2330,55 @@ fn handle(
                 }
                 "scrollable_comment" => {
                     let text = arguments["text"].as_str().unwrap();
-                    if text.trim().is_empty() || text.len() > 10_000 {
-                        return Some(error(id, -32602, "Comment must contain 1 to 10000 bytes"));
+                    if text.trim().is_empty()
+                        || text.contains('\0')
+                        || text.chars().count() > 10_000
+                    {
+                        return Some(invalid_argument(
+                            "Comment must contain 1 to 10000 characters without a NUL.",
+                        ));
                     }
-                    mapped = json!({"id":arguments["id"],"kind":"comment","text":text});
-                    "add_annotation"
+                    let capture_id = &arguments["id"];
+                    let comment = store.call(
+                        "add_annotation_receipt",
+                        &json!({"id":capture_id,"kind":"comment","text":text}),
+                    );
+                    return Some(match comment {
+                        Ok(mut receipt) => {
+                            let capture = super::capture_output(receipt["capture"].take(), false);
+                            let annotation = receipt["comment"].take();
+                            let value = envelope(
+                                "comment.add",
+                                json!({"capture":capture,"comment":annotation}),
+                                Value::Null,
+                            );
+                            json!({"jsonrpc":"2.0","id":id,"result":{
+                                "content":[{"type":"text","text":annotation.to_string()}],
+                                "structuredContent":value}})
+                        }
+                        Err(err)
+                            if matches!(
+                                err.downcast_ref::<rusqlite::Error>(),
+                                Some(rusqlite::Error::QueryReturnedNoRows)
+                            ) =>
+                        {
+                            structured_error(
+                                id,
+                                "comment.add",
+                                "not_found",
+                                &format!(
+                                    "No capture {} in this Scrollable library.",
+                                    capture_id.as_str().unwrap()
+                                ),
+                            )
+                        }
+                        Err(err) => structured_error(
+                            id,
+                            "comment.add",
+                            "invalid_input",
+                            &format!("{err:#}"),
+                        ),
+                    });
                 }
                 "scrollable_submit" => {
                     let request = &arguments["request"];
@@ -2481,21 +2535,6 @@ fn handle(
             };
             match store.call(op, &mapped) {
                 Ok(value) => json!({"content":[{"type":"text","text":value.to_string()}]}),
-                Err(err)
-                    if name == "scrollable_comment"
-                        && matches!(
-                            err.downcast_ref::<rusqlite::Error>(),
-                            Some(rusqlite::Error::QueryReturnedNoRows)
-                        ) =>
-                {
-                    let capture_id = arguments["id"].as_str().unwrap();
-                    return Some(structured_error(
-                        id,
-                        "comment.add",
-                        "not_found",
-                        &format!("No capture {capture_id} in this Scrollable library."),
-                    ));
-                }
                 Err(e) => {
                     json!({"content":[{"type":"text","text":format!("{e:#}")}],"isError":true})
                 }
