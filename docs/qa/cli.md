@@ -92,6 +92,12 @@ Build 144 accepts both `--flag value` and `--flag=value` for the type, tag, Spac
 
 The replay created three synthetic notes, two tags, and two Spaces in an empty Build 144 vault, then imported the same capture IDs into Scrollable. It ran 1,568 invocations across the grouped commands and short aliases, explicit JSON, `--format json`, Markdown, and default output. It compared ordered capture IDs in successful structured results and exit status in successful text modes. Failures compared status, channel, message, details, and suggestions, with program names normalized. Preview 286 matched 343 projections. The Preview 287 candidate matched 1,538, including all grouped and explicit-format cases. The remaining 30 cases use the older bare `find` path, where valid raw JSON remains available for existing scripts and some invalid filters differ from Build 144.
 
+### Bare Find filters in Preview 289
+
+The bare `find` path now uses the shared type, tag, Space, sort, and order validation. Repeated type and Space values match any, and repeated tags match all. Sort and order options validate each occurrence and use the last supplied value. Missing selectors and invalid values follow the grouped command's error text and exit codes. Successful bare queries still return Scrollable's raw capture array, including with `--preference` and a text query in `--scope trash`.
+
+Repeating the 1,568-case filter replay with new synthetic records reproduced the prior 1,538 matches in Preview 288. The Preview 289 source build matched all 1,568 projections. Bare successes were checked for successful execution. The dedicated Rust regression verifies result membership and the raw capture shape. Complete output equivalence and text relevance scores remain outside this replay.
+
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).
 
 ## Reproducible Build 144 JSON read comparison

@@ -340,6 +340,45 @@ fn find_and_list_match_inline_filter_arguments_and_validation() {
 }
 
 #[test]
+fn bare_find_keeps_raw_filtered_captures_and_reports_invalid_selectors() {
+    use serde_json::json;
+
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    let saved = store
+        .call("save", &json!({
+            "title":"Copper card","kind":"note","tags":["Copper","Grid"],
+            "spaces":["Style shelf"],"preference":"like"
+        }))
+        .unwrap();
+    store
+        .call("save", &json!({"title":"Grid card","kind":"note","tags":["Grid"]}))
+        .unwrap();
+
+    let raw = success(vault.path(), &[
+        "find", "--tag", "copper", "--tag", "Grid", "--space", "Style shelf",
+        "--type", "note", "--type", "image", "--sort", "opened", "--sort", "created",
+        "--order", "asc", "--preference", "like",
+    ]);
+    assert_eq!(raw.as_array().unwrap().len(), 1);
+    assert_eq!(raw[0]["id"], saved["id"]);
+
+    for (args, status, message) in [
+        (&["find", "--sort", "INVALID", "--sort", "created"][..], 2, "The value 'INVALID' is invalid"),
+        (&["find", "--type"][..], 2, "Missing value for '--type <type>'"),
+        (&["find", "--type", "NOTE"][..], 2, "Unknown capture type: NOTE."),
+        (&["find", "--space", "Style missing"][..], 3, "No Space named “Style missing”"),
+        (&["find", "--tag", "#Copper"][..], 3, "candidates: Copper"),
+    ] {
+        let output = run(vault.path(), args);
+        assert_eq!(output.status.code(), Some(status), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains(message), "{stderr}");
+    }
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 

@@ -51,6 +51,12 @@ The active reference Library started empty with 91 previous test items in Trash.
 
 Two synthetic notes and an optional question were entered in the native composer. **Export files…** asked for a parent directory. Build 144 created a uniquely named context folder inside the selected local scratch directory and revealed it in Finder. The folder contained `context.md`, `sources.json`, and `handoff.json`. The Markdown included both note bodies in selection order and a `Saved: YYYY-MM-DD` line on each. The source records kept the same two ordered IDs, timestamps, open URIs and exact note text. Both attachment lists were empty. The receipt contained the same ordered IDs, `version` 1, `preparedAt`, a vault ID, the question under `task`, and relative paths to the Markdown and source records. The question did not appear in the Markdown file. The two test notes moved to recoverable Trash, returning Library to 0 active captures and increasing Trash from 91 to 93. No draft opened in a client. [Preview 86 export](agent-handoffs.md#file-handoff-in-preview-86)
 
+### Mixed media file handoff in Preview 289
+
+Build 144 and packaged Preview 288 each saved and starred a synthetic note and the same 320 × 200 PNG. Selecting all in Starred showed the image before the note in both apps. Each native composer exported `context.md`, `sources.json`, `handoff.json`, and the unchanged original PNG, SHA-256 `0c0424d03e49dd3b58be7256440882dc59b42e3552481396ec96ab4440200ba9`. Both receipts stored the question under `task`, and both Markdown files contained the source note with the question omitted.
+
+Build 144 exported the note before the image and wrote the image as `attachments/2-1-cedar-layout.png` with `mimeType: image/png`. Scrollable used visible display order and wrote `files/1/1-cedar-layout.png` with its original filename and kind. It carried both explicitly saved preferences and rationales. The native composer and source metadata formats still differ. A second selection order is needed to determine how Build 144 chooses its order. The private paired composer crop has SHA-256 `fcf6cbd1c6783a5bb5b50b36ca8b90fdad5f61bc6323b379ac82b540492a37a0`. The reference fixtures moved to recoverable Trash. No external client opened and the test generated no reference MCP link.
+
 
 ### Preview 89 isolation follow-up
 

@@ -22,6 +22,10 @@ use std::{
 const HELP: &str = "Usage: scrollable <command> --vault PATH [options]\n\nCommands:\n  find [QUERY] [--type KIND] [--space NAME] [--tag TAG] [--sort updated|opened] [--order asc|desc] [--limit N] [--offset N]\n  read ID | read LINK [--json | --md]\n  mcp skill [--body]\n  capabilities --json\n  note [--title TITLE] (--body TEXT | --stdin) [--space NAME] [--tag TAG]\n  link URL [--title TITLE] [--space NAME] [--tag TAG]\n  file PATH [--title TITLE] [--tag TAG] [--space NAME] [--create-spaces]\n  capture create (--body TEXT | --stdin) [--title TITLE]\n  capture list | get ID... | update ID | pin ID | unpin ID | search QUERY | submit --request PATH\n  capture open ID | reveal ID [--file primary]\n  capture similar ID [--preference like|dislike|neutral] [--limit N] [--mode visual|composition]\n  comment add ID --text TEXT | list ID\n  space list | create NAME\n  tag list\n  vault current | stats | list\n  index status | rebuild\n  install cli | completions\n  Aliases: list, get, edit, search, spaces, tags, stats, vaults\n  mcp serve [--allow-write] [--allow-add] [--allow-organize] [--allow-trash]\n  rpc\n\nHuman commands return JSON. MCP writes require --allow-write and enabled vault permissions.";
 fn main() {
     if let Err(error) = run() {
+        if let Some(error) = error.downcast_ref::<FilterParseError>() {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
         eprintln!("{error:#}");
         std::process::exit(1);
     }
@@ -65,8 +69,11 @@ fn run() -> Result<()> {
     if argv.first().is_some_and(|arg| arg == "find") {
         let mut flags = argv[1..].iter().take_while(|arg| arg.as_str() != "--");
         let standalone_order = flags.clone().any(|arg| arg == "--order")
-            && !flags.clone().any(|arg| arg == "--sort" || arg == "--scope" || arg == "--preference");
-        if standalone_order || flags.any(|arg| {
+            && !flags
+                .clone()
+                .any(|arg| arg == "--sort" || arg == "--scope" || arg == "--preference");
+        if standalone_order
+            || flags.any(|arg| {
                 matches!(
                     arg.as_str(),
                     "--json"
@@ -82,10 +89,20 @@ fn run() -> Result<()> {
                         | "--tag-match"
                         | "--space-match"
                 ) || arg.split_once('=').is_some_and(|(flag, _)| {
-                    matches!(flag, "--type" | "--tag" | "--space" | "--triage" |
-                        "--tag-match" | "--space-match" | "--sort" | "--order")
+                    matches!(
+                        flag,
+                        "--type"
+                            | "--tag"
+                            | "--space"
+                            | "--triage"
+                            | "--tag-match"
+                            | "--space-match"
+                            | "--sort"
+                            | "--order"
+                    )
                 })
-            }) {
+            })
+        {
             return run_compat(("capture.find", 1), &argv);
         }
     }
@@ -110,7 +127,7 @@ fn run() -> Result<()> {
     let mut fields = serde_json::Map::new();
     let mut tags = Vec::new();
     let mut stdin = false;
-    let mut args = argv.into_iter();
+    let mut args = argv.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--vault" => {
@@ -126,27 +143,43 @@ fn run() -> Result<()> {
             "--no-connection-status" if command == "mcp" => track_connection = false,
             "--json" if command != "rpc" && command != "mcp" => {}
             "--stdin" if command == "note" => stdin = true,
-            "--non-interactive" if command == "note" => {},
-            "--title" | "--body" | "--space" | "--tag" | "--type" | "--limit" | "--offset"
-            | "--preference" | "--scope" | "--sort" | "--order" => {
+            "--non-interactive" if command == "note" => {}
+            "--type" | "--tag" | "--space" | "--sort" | "--order" if command == "find" => {
+                let value = read_filter_value(
+                    "capture.find",
+                    std::slice::from_ref(&command),
+                    arg,
+                    None,
+                    &mut args,
+                )?;
+                let key = match arg.as_str() {
+                    "--type" => "kinds",
+                    "--tag" => "tags",
+                    "--space" => "spaces",
+                    _ => {
+                        fields.insert(arg[2..].into(), json!(value));
+                        continue;
+                    }
+                };
+                push(&mut fields, key, value);
+            }
+            "--title" | "--body" | "--space" | "--tag" | "--limit" | "--offset"
+            | "--preference" | "--scope" => {
                 let value = args
                     .next()
                     .with_context(|| format!("{arg} requires a value"))?;
                 let allowed = match arg.as_str() {
                     "--title" => command == "note" || command == "link",
                     "--body" => command == "note",
-                    "--space" | "--tag" => ["find", "note", "link"].contains(&command.as_str()),
+                    "--space" | "--tag" => matches!(command.as_str(), "note" | "link"),
                     _ => command == "find",
                 };
                 if !allowed {
                     bail!("unknown argument: {arg}");
                 }
-                let key = match arg.as_str() {
-                    "--type" => "kind",
-                    _ => &arg[2..],
-                };
-                if key == "tag" && command != "find" {
-                    tags.push(Value::String(value));
+                let key = &arg[2..];
+                if key == "tag" {
+                    tags.push(Value::String(value.to_owned()));
                     continue;
                 }
                 let value = if key == "limit" || key == "offset" {
@@ -161,7 +194,7 @@ fn run() -> Result<()> {
                 }
             }
             _ if arg.starts_with('-') => bail!("unknown argument: {arg}"),
-            _ => positional.push(arg),
+            _ => positional.push(arg.clone()),
         }
     }
     let vault = vault.context("--vault is required")?;
@@ -235,14 +268,27 @@ fn run() -> Result<()> {
             if let Some(q) = positional.first() {
                 fields.insert("query".into(), json!(q));
             }
-            if let Some(sort) = fields.remove("sort") {
-                let order = fields.remove("order");
-                let ascending = ascending_order(order.as_ref().and_then(Value::as_str))?;
-                let sort = history_sort(sort.as_str(), ascending, true)
-                    .context("--sort expects updated or opened")?;
-                fields.insert("sort".into(), json!(sort));
-            } else {
-                ensure!(!fields.contains_key("order"), "--order requires --sort");
+            if let Some(error) = cli_find::resolve_filters(&store, &mut fields)? {
+                exit_filter_error(&error);
+            }
+            let sort = fields.remove("sort");
+            let order = fields.remove("order");
+            let ascending = ascending_order(order.as_ref().and_then(Value::as_str))?;
+            let has_query = positional
+                .first()
+                .is_some_and(|query| !query.trim().is_empty());
+            let sort = sort.as_ref().and_then(Value::as_str);
+            let order_by = history_sort(sort, ascending, true).or(match sort {
+                Some(sort) if sort == "created" || !has_query => Some(if ascending {
+                    "cli_created_asc"
+                } else {
+                    "cli_created"
+                }),
+                _ if ascending => Some("oldest"),
+                _ => None,
+            });
+            if let Some(order_by) = order_by {
+                fields.insert("sort".into(), json!(order_by));
             }
             "list"
         }
@@ -522,20 +568,17 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     while let Some(arg) = args.next() {
         let (flag, inline) = arg
             .split_once('=')
-            .filter(|(flag, _)| groups && (*flag == "--triage" || filter_option(command, flag).is_some()))
+            .filter(|(flag, _)| {
+                groups && (*flag == "--triage" || filter_option(command, flag).is_some())
+            })
             .map_or((arg.as_str(), None), |(flag, value)| (flag, Some(value)));
         let value = |args: &mut std::slice::Iter<'_, String>| -> Result<String> {
-            let definition = groups.then(|| filter_option(command, flag)).flatten();
-            if let Some((_, _, help)) = definition {
-                if inline == Some("") || inline.is_none() && args.as_slice().first()
-                    .is_none_or(|next| next.starts_with("--"))
-                {
-                    let name = &flag[2..];
-                    let message = format!("Error: Missing value for '{flag} <{name}>'\nHelp:  {flag} <{name}>  {help}");
-                    return Err(FilterParseError::new(&message, command, &argv[..skip]).into());
-                }
+            if groups && filter_option(command, flag).is_some() {
+                return read_filter_value(command, &argv[..skip], flag, inline, args);
             }
-            inline.map(str::to_owned).or_else(|| args.next().cloned())
+            inline
+                .map(str::to_owned)
+                .or_else(|| args.next().cloned())
                 .with_context(|| format!("{arg} requires a value"))
         };
         let key = match flag {
@@ -726,11 +769,6 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         };
         if groups && matches!(key, "tag-match" | "space-match" | "sort" | "order") {
             let value = value(&mut args)?;
-            let (allowed, choices, help) = filter_option(command, flag).unwrap();
-            if !allowed.contains(&value.as_str()) {
-                let message = format!("Error: The value '{value}' is invalid for '{flag} <{key}>'. Please provide one of {choices}.\nHelp:  {flag} <{key}>  {help}");
-                return Err(FilterParseError::new(&message, command, &argv[..skip]).into());
-            }
             options.insert(key.replace('-', "_"), json!(value));
             continue;
         }
@@ -908,34 +946,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
         if let Some(error) = error.as_ref().filter(|error| {
             error["details"].get("selector").is_some() || error["details"].get("received").is_some()
         }) {
-            eprintln!(
-                "scrollable: {}",
-                error["message"].as_str().unwrap_or_default()
-            );
-            if let Some(details) = error["details"].as_object() {
-                for (key, value) in details {
-                    let text = if let Some(values) = value.as_array() {
-                        values
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    } else {
-                        value.as_str().unwrap_or_default().to_owned()
-                    };
-                    eprintln!("  {key}: {text}");
-                }
-            }
-            if let Some(hints) = error["suggestions"].as_array() {
-                for hint in hints.iter().filter_map(Value::as_str) {
-                    eprintln!("  hint: {hint}");
-                }
-            }
-            std::process::exit(if error["code"] == "invalid_input" {
-                2
-            } else {
-                3
-            });
+            exit_filter_error(error);
         }
     }
     if markdown || pretty_search || find_usage_error {
@@ -1104,7 +1115,71 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn filter_option(command: &str, flag: &str) -> Option<(&'static [&'static str], &'static str, &'static str)> {
+fn read_filter_value(
+    command: &str,
+    invocation: &[String],
+    flag: &str,
+    inline: Option<&str>,
+    args: &mut std::slice::Iter<'_, String>,
+) -> Result<String> {
+    let (allowed, choices, help) = filter_option(command, flag).context("unknown filter")?;
+    let label = format!("{flag} <{}>", &flag[2..]);
+    let parsed = match inline {
+        Some("") => None,
+        Some(value) => Some(value),
+        None => args
+            .next()
+            .map(String::as_str)
+            .filter(|value| !value.starts_with("--")),
+    };
+    let problem = match parsed {
+        Some(value) if allowed.is_empty() || allowed.contains(&value) => {
+            return Ok(value.to_owned())
+        }
+        Some(value) => format!(
+            "The value '{value}' is invalid for '{label}'. Please provide one of {choices}."
+        ),
+        None => format!("Missing value for '{label}'"),
+    };
+    let message = format!("Error: {problem}\nHelp:  {label}  {help}");
+    Err(FilterParseError::new(&message, command, invocation).into())
+}
+
+fn exit_filter_error(error: &Value) -> ! {
+    eprintln!(
+        "scrollable: {}",
+        error["message"].as_str().unwrap_or_default()
+    );
+    if let Some(details) = error["details"].as_object() {
+        for (key, value) in details {
+            let text = if let Some(values) = value.as_array() {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            } else {
+                value.as_str().unwrap_or_default().to_owned()
+            };
+            eprintln!("  {key}: {text}");
+        }
+    }
+    if let Some(hints) = error["suggestions"].as_array() {
+        for hint in hints.iter().filter_map(Value::as_str) {
+            eprintln!("  hint: {hint}");
+        }
+    }
+    std::process::exit(if error["code"] == "invalid_input" {
+        2
+    } else {
+        3
+    });
+}
+
+fn filter_option(
+    command: &str,
+    flag: &str,
+) -> Option<(&'static [&'static str], &'static str, &'static str)> {
     let find = command == "capture.find";
     Some(match flag {
         "--type" if find => (&[], "", "Filter by capture type. Repeatable; any may match."),
