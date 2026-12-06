@@ -25,6 +25,12 @@ On 3 December 2026, starting with an empty active Library and 11 items in Trash,
 
 Capture returned “2 saved to Inbox Images.” The Inbox showed two selected captures, QA-amber.png then QA-blue.png, and Library and Inbox counts were 2. This is evidence that this local two-file path creates two separate captures; it does not establish grouped social-post behavior. Both newly created captures were moved to recoverable Trash using the selected-items action. Inbox returned to 0 and Trash increased from 11 to 13. No existing capture or setting was changed.
 
+### Media review receipt in Preview 319
+
+The packaged Preview 318 file picker accepted one PNG and one PDF. The review showed the two basenames in order. Saving created exactly two captures and closed the review without a batch confirmation. Preview 319 labels the action **Capture** and shows **2 saved to Inbox**. **Show 2 in Inbox** opens Inbox and selects both new captures. A fresh MCP process reported each original basename and returned the original PNG and PDF bytes. The source fixture also verified that a retry aggregates successful capture IDs without re-saving a file from the earlier attempt.
+
+The retained Build 144 test used two PNGs and displayed **2 saved to Inbox Images**. The Scrollable replay used a PNG and a PDF. The product-specific receipt wording, the remaining panel styling, and a controlled single Finder drop remain open. A private capture of Scrollable's review and receipt occupies 80 KiB. SHA-256 `d2e9ffd55f2a3b21c26e998dcc0c53a077c8c2828cc933c15ed1c0c5ca0091a7`.
+
 ### File source in CLI and MCP
 
 Build 144's helper read the previously captured `Amber.png` from a disposable copy of a synthetic backup. CLI List, Find and Get and MCP Find summary and Get all returned `source.kind` as `file` and `source.fileName` as `Amber.png`. The reference also reported `inApp` in its source metadata.

@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 318, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Isolate capture counts for a single Finder drop and verify the Media review route |
+| Core inspiration workflow | Preview 319, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Isolate capture counts for a single Finder drop |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2969,3 +2969,9 @@ The 16,360,406-byte ZIP matched independent GitHub and production updater downlo
 The packaged foreground app saved one standalone note and one loopback link through the native editors. Capture Info saved a separate personal note on the link. Finder drags into the native Library saved a synthetic PNG and PDF across several attempts. After Command–Q, an independent process reopened the same vault and displayed all four formats. Fresh MCP Get calls recovered the exact note body, source URL, and separate personal note. MCP Read with `size: 0` returned the byte-identical 698-byte PNG and 3,669-byte PDF. The source SHA-256 digests were `b1234c5a03d564698ded20e8f31a7cbd915d798a34058efccf4a45f9eb8ce7c1` and `2c27bfae69700b49e79cda02babafb66cd50ac4e7885666b08a58cb629ea29ea`.
 
 The test vault contained four PNG captures and three PDF captures after the drag attempts, alongside the note and link. Controlled single-file Finder replays into fresh vaults produced zero captures. The test establishes persistence and readback for the four formats. Single-drop multiplicity and the Media review file-picker path need separate verification. No product code or acceptance denominator changed. CleanOS removed the disposable vaults, loopback server files, app copy, automation tools, and temporary registrations. Available space increased by 281,584 KiB during cleanup.
+
+## Preview 319 native Media review receipt
+
+Release commit `84cb775` gives Media review a batch receipt when multiple files are captured. Preview 318's native picker saved exactly one PNG and one PDF without a batch receipt. The independently downloaded Preview 319 selected the same two fixture files, saved exactly two captures and displayed **2 saved to Inbox**. **Show 2 in Inbox** selected both items. MCP verified original basenames and exact bytes. The native source fixture passed ordered IDs and retry checks. The retained Build 144 run used two PNGs and displayed **2 saved to Inbox Images**. The exact receipt wording, panel styling and single-drop Finder replay remain open. [Media QA](docs/qa/posts.md#media-review-receipt-in-preview-319)
+
+The 16,359,035-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `2fd47db96a50da93aae2707aae2082916f8691b4d2760f17bc68b34a232a980c`. Six universal executables, the packaged 50-image MCP replay and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,888 KiB. The private Media review and receipt image occupies 80 KiB at `qa-private/comparison/preview319-media-review-and-receipt.png`. CleanOS verified removal of temporary builds, app registrations, fixtures, caches, archives, and run files. Available space increased by 1,150,736 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.319)
