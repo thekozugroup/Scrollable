@@ -29,14 +29,17 @@ struct CaptureAuthorsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Authors").font(.headline)
+                Text("Authors").font(.caption.weight(.medium)).textCase(.uppercase)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Add", systemImage: "plus") { showingPicker.toggle() }
                     .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
                     .help("Add author")
                     .disabled(working || details == nil)
                     .popover(isPresented: $showingPicker) { picker }
             }
+            .frame(minHeight: 24)
             ForEach(details?.authors ?? []) { author in
                 HStack {
                     Text(author.name)

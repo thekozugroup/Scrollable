@@ -27,3 +27,9 @@ The same Build 144 quote was restored for a second comparison. Expanding its dra
 Scrollable keeps the source reader mounted while the Note pane changes to Info or closes. These exits share the existing version-checked save. The source reader has no capture traversal controls while the note is active. Back to Library returns to the existing selection. The surrounding reader and inspector styling remain open.
 
 The foreground quote fixture exercised all three exits, reopened Info after Close, and returned to Starred with the capture still selected. MCP Get returned the unchanged source quote, the distinct rationale, and its explicit Like. The comparison covered a quote. Other reader types and full pixel parity remain open.
+
+## Capture Info layout in Preview 296
+
+The Info inspector now places the centered quote cover, editable title, and personal note above the Space, Tags, Authors, and Details sections. Its footer exposes Copy, bookmark, Trash, and the existing preference actions. Finder is available when the capture has a local file. The Info and Similar tabs use text labels and a separate Close control. Reader, Edit, AI, and Send to Agent remain available through Capture Actions.
+
+For the quote fixture, the note card began at row 230 in the 660-pixel scaled candidate crop. The retained Build 144 crop begins at row 231. At the sampled vertical line, the fill averaged 227.0 in Scrollable and 227.1 in Build 144. The candidate had an assigned Space and tag. The retained reference showed those sections empty. Field contents, metadata rows, and footer controls still differ. The native candidate verified title editing, Like and Dislike, Details collapse and reopen, and Close. MCP Get preserved the original quote and separate rationale after the title and preference edits.

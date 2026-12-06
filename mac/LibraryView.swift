@@ -156,6 +156,7 @@ struct LibraryView: View {
     @State private var assistantVisible = false
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
+    @State private var captureDetailsExpanded = true
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
     @AppStorage("libraryInspectorWidth") private var inspectorWidth = 250.0
@@ -4174,7 +4175,7 @@ struct LibraryView: View {
             captureInspectorTabs(item, note: note)
         }
         .id(model.vault.appendingPathComponent(item.id))
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .background(sidebarSurface)
     }
 
     private func captureInspectorTabs(_ item: Capture, note: CaptureNoteEditor) -> some View {
@@ -4182,14 +4183,10 @@ struct LibraryView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if showSimilarInspector {
-                    Picker("Inspector tab", selection: $similarInspectorSelected) {
-                        Text("Info").tag(false)
-                        Text("Similar").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    inspectorTab("Info", similar: false)
+                    inspectorTab("Similar", similar: true)
                 } else {
-                    Text("Details").font(.headline)
+                    Text("Info").font(.subheadline.weight(.semibold))
                 }
                 Spacer()
                 Menu { itemActions(item) } label: {
@@ -4198,9 +4195,14 @@ struct LibraryView: View {
                 .labelStyle(.iconOnly)
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                Button("Close Info", systemImage: "xmark") { inspectorVisible = false }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(width: 28, height: 28)
+                    .background(.background.opacity(0.6), in: Circle())
             }
-            .padding(14)
-            Divider()
+            .padding(.horizontal, 12)
+            .frame(height: 44)
             if showsSimilar {
                 SimilarCaptureInspector(
                     item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
@@ -4220,99 +4222,224 @@ struct LibraryView: View {
         }
     }
 
+    private func inspectorTab(_ label: String, similar: Bool) -> some View {
+        Button { similarInspectorSelected = similar } label: {
+            HStack(spacing: 4) {
+                Text(label)
+                    .font(.subheadline.weight(similarInspectorSelected == similar ? .semibold : .regular))
+                    .foregroundStyle(similarInspectorSelected == similar ? .primary : .secondary)
+                if similar {
+                    Text("Beta").font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(.purple.opacity(0.12), in: Capsule())
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(similarInspectorSelected == similar ? .isSelected : [])
+    }
+
     private func captureInfo(_ item: Capture, note: CaptureNoteEditor) -> some View {
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    if let source = activeLinkSource(item) {
-                        Menu {
-                            linkCoverActions(item, source: source)
-                        } label: {
-                            ZStack {
-                                preview(item).accessibilityHidden(true)
-                                Text("Change cover").hidden().accessibilityHidden(false)
-                            }
-                            .frame(height: 140).clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .accessibilityLabel("Change cover")
-                    } else {
-                        preview(item).frame(height: 140).clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 16) {
+                    inspectorCover(item)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 16)
+                    Button {
+                        captureTitle = item.title
+                        captureToRename = item
+                    } label: {
+                        Text(item.displayTitle).font(.headline).multilineTextAlignment(.leading)
                     }
-                    Text(item.displayTitle).font(.title3.weight(.semibold)).textSelection(.enabled)
-                    HStack {
-                        Button { reader = item } label: { Label("Open", systemImage: "book") }
-                        Button { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) } label: { Label("Edit", systemImage: "pencil") }
-                        if !item.trashed {
-                            Button { aiCapture = item } label: {
-                                Label("AI Actions", systemImage: "bolt").labelStyle(.iconOnly)
-                            }
-                            .help("AI Actions")
-                        }
-                    }
-                    if item.trashed {
-                        Button("Restore from Trash") { model.update(item.id, ["trashed": false]) }
-                    }
-                    if let due = item.due_at, item.triage == "later" {
-                        LabeledContent("Due", value: Date(timeIntervalSince1970: Double(due)).formatted(date: .abbreviated, time: .shortened))
-                    }
-                    HStack(spacing: 14) {
-                        preferenceButton("like", symbol: "hand.thumbsup", item: item)
-                        preferenceButton("dislike", symbol: "hand.thumbsdown", item: item)
-                        Button {
-                            model.update(item.id, ["favorite": !item.favorite])
-                        } label: {
-                            Label("Favorite", systemImage: item.favorite ? "star.fill" : "star")
-                                .foregroundStyle(item.favorite ? Color.accentColor : Color.primary)
-                        }
-                        .help(item.favorite ? "Remove Favorite" : "Add Favorite")
-                        .accessibilityAddTraits(item.favorite ? .isSelected : [])
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                    .disabled(item.trashed)
+                    .accessibilityLabel("Edit title")
+                    .accessibilityValue(item.displayTitle)
                     Divider()
                     note
-                    CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
-                        .id(model.vault.appendingPathComponent(item.id))
-                    LabeledContent("Kind", value: item.kind.capitalized)
-                    CaptureDateControl(item: item) { model.setCaptureDate(item, to: $0) }
-                        .id(model.vault.appendingPathComponent(item.id))
-                    if !item.spaces.isEmpty {
-                        Text("Spaces").font(.headline)
-                        ForEach(Array((item.space_ids ?? item.spaces).enumerated()), id: \.offset) { _, space in
-                            Button(model.spaceLabel(space)) { navigate("all", space: space) }.buttonStyle(.link)
-                        }
-                    }
-                    if let url = webURL(item) {
-                        Link(destination: url) {
-                            Label(url.host ?? url.absoluteString, systemImage: "arrow.up.right")
-                                .lineLimit(1)
-                        }
-                    }
-                    if !item.tags.isEmpty {
-                        Text("Tags").font(.headline)
-                        ForEach(item.tags, id: \.self) { tag in
-                            Button { navigate("all", tags: [tag]) } label: { Label(tag, systemImage: "tag") }
-                                .buttonStyle(.link)
-                        }
-                    }
-                    if !item.trashed {
-                        InspectorAISuggestions(item: item, model: model) { aiCapture = item }
-                            .id(model.vault.appendingPathComponent(item.id))
-                    }
-                    if !item.body.isEmpty {
-                        Text(item.body).font(.callout).textSelection(.enabled)
-                    }
-                    if item.kind == "image", let path = item.file {
-                        ReaderImageInsights(itemID: item.id, file: URL(fileURLWithPath: path), vault: model.vault)
-                            .id(item.id)
-                    }
+                    inspectorMetadata(item)
                 }
-                .padding(14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Divider()
+            inspectorFooter(item)
+        }
+    }
+
+    @ViewBuilder
+    private func inspectorCover(_ item: Capture) -> some View {
+        if let source = activeLinkSource(item) {
+            Menu { linkCoverActions(item, source: source) } label: {
+                inspectorArtwork(item).accessibilityHidden(true)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Change cover")
+        } else {
+            Button { reader = item } label: { inspectorArtwork(item) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open in Reader")
+        }
+    }
+
+    @ViewBuilder
+    private func inspectorArtwork(_ item: Capture) -> some View {
+        if item.kind == "quote" || item.kind == "note" {
+            Text(verbatim: String(item.body.prefix(240)))
+                .font(.system(size: 10, design: item.kind == "quote" ? .serif : .default).weight(.regular))
+                .lineLimit(4)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(.background.opacity(0.9), in: RoundedRectangle(cornerRadius: 5))
+                .padding(.horizontal, 10)
+                .frame(width: 158, height: 118)
+                .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 6))
+        } else {
+            preview(item).frame(height: 118).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private func inspectorMetadata(_ item: Capture) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            inspectorSection("Space") {
+                if !item.trashed {
+                    Button("Add to Space", systemImage: "plus") {
+                        if model.spaceRows.isEmpty { editName(.space) }
+                        else { organization = OrganizationAction(item: item, later: false) }
+                    }
+                    .labelStyle(.iconOnly)
+                }
+            }
+            ForEach(Array((item.space_ids ?? item.spaces).enumerated()), id: \.offset) { _, space in
+                Button(model.spaceLabel(space)) { navigate("all", space: space) }.buttonStyle(.link)
+            }
+            Divider()
+            inspectorSection("Tags") {
+                if !item.trashed {
+                    Button("Add Tags", systemImage: "plus") {
+                        newTag = ""
+                        newTagIDs = [item.id]
+                    }
+                    .labelStyle(.iconOnly)
+                }
+            }
+            ForEach(item.tags, id: \.self) { tag in
+                Button { navigate("all", tags: [tag]) } label: { Label(tag, systemImage: "tag") }
+                    .buttonStyle(.link)
+            }
+            Divider()
+            CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
+                .disabled(item.trashed)
+            Divider()
+            Button {
+                captureDetailsExpanded.toggle()
+            } label: {
+                HStack {
+                    Text("Details").font(.caption.weight(.medium)).textCase(.uppercase)
+                    Spacer()
+                    Image(systemName: captureDetailsExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(captureDetailsExpanded ? "Expanded" : "Collapsed")
+            if captureDetailsExpanded {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Type").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(item.kind.capitalized)
+                    }
+                    .padding(.vertical, 10)
+                    Divider()
+                    CaptureDateControl(item: item, inspector: true) { model.setCaptureDate(item, to: $0) }
+                        .padding(.vertical, 10)
+                    if let due = item.due_at, item.triage == "later" {
+                        Divider()
+                        LabeledContent("Due", value: Date(timeIntervalSince1970: Double(due)).formatted(date: .abbreviated, time: .shortened))
+                            .padding(.vertical, 10)
+                    }
+                    if let url = webURL(item) {
+                        Divider()
+                        LabeledContent("URL") {
+                            Link(destination: url) {
+                                Label(url.host ?? url.absoluteString, systemImage: "arrow.up.right").lineLimit(1)
+                            }
+                        }
+                        .padding(.vertical, 10)
+                    }
+                }
+                .font(.callout)
+            }
+            if !item.trashed {
+                InspectorAISuggestions(item: item, model: model) { aiCapture = item }
+            }
+            if item.kind == "image", let path = item.file {
+                ReaderImageInsights(itemID: item.id, file: URL(fileURLWithPath: path), vault: model.vault)
+            }
+        }
+    }
+
+    private func inspectorSection<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(title).font(.caption.weight(.medium)).textCase(.uppercase).foregroundStyle(.secondary)
+            Spacer()
+            control().buttonStyle(.borderless)
+        }
+        .frame(minHeight: 24)
+    }
+
+    private func inspectorFooter(_ item: Capture) -> some View {
+        HStack(spacing: 9) {
+            let copyText = item.url ?? (item.body.isEmpty ? item.displayTitle : item.body)
+            Button(item.file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
+                let clipboard = NSPasteboard.general
+                clipboard.clearContents()
+                if let file = item.file, FileManager.default.isReadableFile(atPath: file) {
+                    clipboard.writeObjects([URL(fileURLWithPath: file) as NSURL])
+                } else {
+                    clipboard.setString(copyText, forType: .string)
+                }
+            }
+            if let file = item.file {
+                Button("Show in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
+                }
+                .disabled(!FileManager.default.fileExists(atPath: file))
+            }
+            Spacer(minLength: 2)
+            if item.trashed {
+                Button("Restore from Trash", systemImage: "arrow.uturn.backward") {
+                    model.update(item.id, ["trashed": false])
+                }
+            } else {
+                preferenceButton("like", symbol: "hand.thumbsup", item: item)
+                preferenceButton("dislike", symbol: "hand.thumbsdown", item: item)
+                Button {
+                    model.update(item.id, ["favorite": !item.favorite])
+                } label: {
+                    Label("Favorite", systemImage: item.favorite ? "bookmark.fill" : "bookmark")
+                        .foregroundStyle(item.favorite ? Color.accentColor : Color.primary)
+                }
+                .help(item.favorite ? "Remove Favorite" : "Add Favorite")
+                .accessibilityAddTraits(item.favorite ? .isSelected : [])
+                Button("Move to Trash", systemImage: "trash") { trash(item) }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .frame(height: 42)
     }
 
     private func preferenceButton(_ value: String, symbol: String, item: Capture) -> some View {
@@ -4534,6 +4661,7 @@ struct LibraryView: View {
 
 private struct CaptureDateControl: View {
     let item: Capture
+    var inspector = false
     let onChange: (Date) -> Void
     @Environment(\.calendar) private var calendar
     @State private var editing = false
@@ -4542,16 +4670,24 @@ private struct CaptureDateControl: View {
     private var saved: Date { Date(timeIntervalSince1970: Double(item.created_at)) }
 
     var body: some View {
-        LabeledContent("Created") {
+        HStack {
+            Text("Created").foregroundStyle(.secondary)
+            if inspector { Spacer() }
             let label = saved.formatted(date: .abbreviated, time: .omitted)
             if item.trashed {
                 Text(label)
             } else {
-                Button(label) {
+                Button {
                     day = saved
                     editing = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(label)
+                        if inspector { Image(systemName: "chevron.down").font(.caption) }
+                    }
                 }
                 .buttonStyle(.link)
+                .tint(inspector ? .primary : .accentColor)
                 .accessibilityLabel("Created, \(label)")
                 .help("Change creation date")
                 .popover(isPresented: $editing) {
