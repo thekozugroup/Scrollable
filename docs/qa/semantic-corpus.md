@@ -211,3 +211,17 @@ The single-word Apple path scores the best matching word in any indexed passage.
 ### Preview 228 corpus replay
 
 The current Swift meaning helper ran with its feature cache isolated to scratch. All 12 fixture bodies passed SHA-256 verification. The helper reproduced the stored Scrollable hit identities for all 17 queries. It matched 11/11 Build 144 counts on the complete notes and 5/6 on the recovered notes. The single difference remains the extra Careful repair result for bike on the recovered notes. This compares against the recorded Build 144 results. No scoring change was made.
+
+### Preview 244 synonym controls
+
+Three sets of synthetic notes varied Markdown formatting and a second subject independently. Each heading and sentence stayed constant within its set. The four variants were plain, a break inserted between the two sentence fragments, an unrelated paragraph appended, and both edits. The inserted break was `\n\n<br />\n\n`. The appended paragraph was `A gardener waters basil and mint in a clay pot.` Each note had an empty title, a blank line after the heading, and a trailing newline.
+
+| Heading | Synonym / literal term | Sentence fragments | Apple word cosine |
+| --- | --- | --- | ---: |
+| Reading nook | `sofa` / `couch` | A wool blanket covers the couch / beside the window. | 0.4361 |
+| Street repair | `automobile` / `car` | A mechanic checks the car / before the morning drive. | 0.1266 |
+| Archive print | `photograph` / `picture` | A curator mounts the picture / on a sheet of grey board. | 0.1214 |
+
+The packaged helper admitted all four variants for each synonym and literal at 0.74 and 0.75. `quasar` returned zero at both settings. With the same 12 bodies in a disposable Scrollable vault, CLI Find, CLI Search and MCP Find agreed on all four ordered comparisons at the default threshold. The three synonyms each returned four meaning hits and `quasar` returned zero. The packaged helper also reproduced all 17 earlier Scrollable result lists after verifying the saved body hashes. The agreement with Build 144 remains 11/11 complete-note queries and 5/6 recovered-note queries.
+
+Installed Build 144 opened through Launch Services. The File menu exposed **Open Vault in Finder** and **Open Local State in Finder**. The **Vault** item was disabled and had no submenu in Accessibility. The public helper's version, disposable vault stats, index status, and query probes each exceeded a nine-second timeout. The publisher's guide describes an app-selected vault location. This run did not import notes into the existing GUI library or change search settings. The new controls establish Scrollable's behavior. Testing a paired rule still requires the same bodies in an isolated, indexed Build 144 GUI library. [Resurf vault guide](https://resurf.so/guides/vault)
