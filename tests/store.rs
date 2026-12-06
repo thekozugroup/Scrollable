@@ -633,6 +633,37 @@ fn quick_search_uses_ranked_chip_order_before_limiting_results() -> Result<()> {
 }
 
 #[test]
+fn quick_search_orders_matching_titles_by_update_time_before_limiting() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let mut captures = Vec::new();
+    for index in 0..26 {
+        captures.push(store.call("save", &json!({"title":format!("Chromatic {index:02}"),"body":"Sample"}))?);
+    }
+    let db = rusqlite::Connection::open(vault.path().join("scrollable.sqlite3"))?;
+    for (index, capture) in captures.iter().enumerate() {
+        let id = capture["id"].as_str().unwrap();
+        db.execute("UPDATE captures SET created_at = ? WHERE id = ?", rusqlite::params![100 + index as i64, id])?;
+        db.execute("UPDATE capture_history SET updated_at = ? WHERE capture_id = ?", rusqlite::params![200_000 + index as i64, id])?;
+    }
+    db.execute(
+        "UPDATE capture_history SET updated_at = 300000 WHERE capture_id = ?",
+        [captures[0]["id"].as_str().unwrap()],
+    )?;
+    let results = store.call("quick_search", &json!({"query":"chromatic"}))?;
+    let matched = results["captures"].as_array().unwrap();
+    assert_eq!(matched.len(), 24);
+    assert_eq!(matched[0]["id"], captures[0]["id"]);
+    assert_eq!(matched[1]["id"], captures[25]["id"]);
+    assert_eq!(matched[23]["id"], captures[3]["id"]);
+    let recent = store.call("quick_search", &json!({}))?;
+    assert_eq!(recent["captures"][0]["id"], captures[25]["id"]);
+    let oldest = store.call("quick_search", &json!({"query":"chromatic","chips":[{"sort":"oldest"}]}))?;
+    assert_eq!(oldest["captures"][1]["id"], captures[1]["id"]);
+    Ok(())
+}
+
+#[test]
 fn literal_search_matches_punctuation_phrases_and_terms_across_sources() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

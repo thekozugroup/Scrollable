@@ -1009,6 +1009,9 @@ impl Store {
                         }
                     }
                 }
+                if args.get("quick_search_updated_order") == Some(&Value::Bool(true)) {
+                    order.push_str("(SELECT updated_at FROM capture_history WHERE capture_id = c.id) DESC, ");
+                }
                 order.push_str("c.created_at DESC, ");
                 if args.get("find_sample") == Some(&Value::Bool(true)) {
                     order.push_str(IMPORTED_CREATION);

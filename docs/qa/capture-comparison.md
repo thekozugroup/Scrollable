@@ -140,3 +140,11 @@ The accessibility positions followed the visible card order from left to right a
 With the Library already open, Preview 225 could leave the Library focused after opening `scrollable://search`. The overlay showed results, but the first arrow keys and Escape did not act on the overlay. Clicking the search field allowed Down to select the first card.
 
 The local native build now restores focus to Quick Search after the window-opening action. A disposable four-image library verified both an empty URL and a prefilled URL. Both focused the search field without a click. Reopening the visible overlay kept the query. Typing, moving with Down, Right and Down, and dismissing with Escape all passed. Return opened the selected capture and closed the overlay. The ranking comparison above remains open.
+
+### Modification-time ordering for text queries
+
+On the existing synthetic library, 16 distinct populated Build 144 queries returned at least two of the seven measured captures. In each result subset, the returned order agreed with descending capture modification time. The empty-query subset agreed with descending creation time. The test used the complete records when an image had duplicate metadata. Those records explain the earlier four-image order. The comparison did not establish the relative priority of a title match and a body match.
+
+Scrollable now uses modification time within the existing literal relevance groups in Quick Search. This ordering applies before the 24-result limit. Empty searches still use creation time. Explicit collection sorts and saved meaning and similarity ordering retain their precedence.
+
+The native app with the rebuilt Rust helper matched the Build 144 four-image order in all 16 overlay observations. The run covered recents, short substrings, a partial file extension, reversed term order, narrow queries, and repeated queries. All 62 focused Rust tests passed, including a regression that brings an older modified capture onto the first page. The seven-capture field-priority matrix and the reference's exact tie-break rule remain open.

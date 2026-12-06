@@ -43,6 +43,7 @@ impl Store {
         }
         filters.insert("limit".into(), 24.into());
         filters.insert("quick_search_space_names".into(), true.into());
+        filters.insert("quick_search_updated_order".into(), true.into());
 
         let tx = self.db.unchecked_transaction()?;
         let captures = self.list(&filters)?;
