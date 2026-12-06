@@ -336,7 +336,7 @@ private struct QuickSearchView: View {
                     ContentUnavailableView("Could not search", systemImage: "exclamationmark.circle", description: Text(failure))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if loaded == request && hits.isEmpty {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 24))
                             .foregroundStyle(.secondary)
@@ -347,6 +347,7 @@ private struct QuickSearchView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
+                    .offset(y: -2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if loaded == request {
                     ScrollViewReader { scroll in
@@ -373,7 +374,10 @@ private struct QuickSearchView: View {
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 18, height: 18)
                         .frame(width: 34, height: 34)
-                        .background(.white.opacity(colorScheme == .dark ? 0.08 : 0.12), in: Circle())
+                        .background(
+                            colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.40),
+                            in: Circle()
+                        )
                         .overlay { Circle().strokeBorder(.white.opacity(0.20)) }
                 }
                 .accessibilityLabel("Open Scrollable")
@@ -388,10 +392,11 @@ private struct QuickSearchView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay {
                 RoundedRectangle(cornerRadius: 24)
-                    .strokeBorder(.white.opacity(colorScheme == .dark ? 0.14 : 0.64))
+                    .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.16))
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.20), radius: 25, y: 12)
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.28),
+                    radius: colorScheme == .dark ? 25 : 31, y: 12)
             .offset(y: -30)
         }
         .frame(width: 1120, height: 840)
