@@ -7,6 +7,7 @@ mod cli_submit;
 mod cli_ui;
 mod image_similarity;
 mod mcp;
+mod mcp_connections;
 use anyhow::{bail, ensure, Context, Result};
 use scrollable::Store;
 use serde_json::{json, Map, Value};
@@ -88,6 +89,7 @@ fn run() -> Result<()> {
     let mut add = false;
     let mut organize = false;
     let mut trash = false;
+    let mut track_connection = true;
     let mut positional = Vec::new();
     let mut fields = serde_json::Map::new();
     let mut tags = Vec::new();
@@ -105,6 +107,7 @@ fn run() -> Result<()> {
             "--allow-add" if command == "mcp" => add = true,
             "--allow-organize" if command == "mcp" => organize = true,
             "--allow-trash" if command == "mcp" => trash = true,
+            "--no-connection-status" if command == "mcp" => track_connection = false,
             "--json" if command != "rpc" && command != "mcp" => {}
             "--stdin" if command == "note" => stdin = true,
             "--non-interactive" if command == "note" => {},
@@ -157,7 +160,6 @@ fn run() -> Result<()> {
     if !tags.is_empty() {
         fields.insert("tags".into(), json!(tags));
     }
-    let store = Store::open(&vault)?;
     if command == "rpc" {
         if !positional.is_empty() {
             bail!("unexpected argument");
@@ -173,6 +175,11 @@ fn run() -> Result<()> {
             .get("args")
             .filter(|v| v.is_object())
             .context("args must be an object")?;
+        if op == "mcp_connection_status" {
+            println!("{}", json!({"active":mcp_connections::count(&vault)?}));
+            return Ok(());
+        }
+        let store = Store::open(&vault)?;
         let result = match op {
             "library_meaning_ids" => mcp::meaning::library_ids(&store, &vault, args)?,
             "vault_identity" => json!({"id":vault_current(&vault)?["id"]}),
@@ -181,6 +188,7 @@ fn run() -> Result<()> {
         println!("{result}");
         return Ok(());
     }
+    let store = Store::open(&vault)?;
     if command == "mcp" {
         if !positional.is_empty() {
             bail!("unexpected argument");
@@ -194,6 +202,7 @@ fn run() -> Result<()> {
                 organize: write && (!scoped || organize),
                 trash: write && (!scoped || trash),
             },
+            track_connection,
         );
     }
     if let Some(selector) = fields.get("space").and_then(Value::as_str) {

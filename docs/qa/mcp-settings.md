@@ -27,3 +27,9 @@ The offscreen settings fixture also runs the diagnostic when `SCROLLABLE_MCP_TES
 In the paired macOS check, Build 144's **Advanced → Test** reported that the library was readable with server 2.0.0 and read-only access. The accessibility tree also reported a completion time of 30 ms. No provider connection or permission change was needed.
 
 The independently downloaded Preview 170 opened with an empty disposable library. **Settings → MCP → Test connection** returned **Server 0.1.0 · 8 tools · Read-only** in the accessibility tree. Both apps quit after the test. Scrollable keeps its existing test placement and reports tool count in the result. The native selection link still requires a connected reference client.
+
+## Preview 238 library connection status
+
+Build 144 displayed **Connected** and **In use now** during a live local helper session with the selected vault. Scrollable's MCP pane displayed **Not connected**, **Connected** after a synthetic external client initialized, and **Not connected** after the client exited. A second vault reported zero sessions throughout. The built-in **Test connection** still reported eight read-only tools and left external session status unchanged. No installed client configuration or provider credentials were used. [Build 144 observation](reference-handoff.md#preview-237-native-vault-connection-probe)
+
+The Rust process test covers a server before initialization, repeated initialization, simultaneous sessions, diagnostic exclusion, graceful exit, and SIGKILL. The next status read removes unlocked session files left by a crash. A status query leaves an unused vault empty. The pane reports a single library-wide status. Build 144's assistant-specific setup and recent-use display remain separate parity gaps.

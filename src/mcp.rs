@@ -2513,12 +2513,18 @@ pub(crate) fn saved_permissions(vault: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-pub fn serve(store: &Store, vault: &Path, ceiling: Permissions) -> Result<()> {
+pub fn serve(
+    store: &Store,
+    vault: &Path,
+    ceiling: Permissions,
+    track_connection: bool,
+) -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
+    let mut session = None;
     for line in stdin.lock().lines() {
         let line = line?;
-        let response = match serde_json::from_str(&line) {
+        let response = match serde_json::from_str::<Value>(&line) {
             Ok(request) => {
                 let saved = saved_permissions(vault);
                 let permissions = Permissions {
@@ -2526,7 +2532,19 @@ pub fn serve(store: &Store, vault: &Path, ceiling: Permissions) -> Result<()> {
                     organize: ceiling.organize && saved["organize"] == true,
                     trash: ceiling.trash && saved["trash"] == true,
                 };
-                handle(store, vault, permissions, saved["meaning"] == true, request)
+                let initializes = request["method"] == "initialize";
+                let response = handle(store, vault, permissions, saved["meaning"] == true, request);
+                if track_connection
+                    && session.is_none()
+                    && initializes
+                    && response
+                        .as_ref()
+                        .is_some_and(|reply| reply.get("result").is_some())
+                {
+                    // Connection status is informational and must not interrupt a working client.
+                    session = super::mcp_connections::register(vault).ok();
+                }
+                response
             }
             Err(_) => Some(error(Value::Null, -32700, "Parse error")),
         };

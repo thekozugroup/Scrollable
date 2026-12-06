@@ -8,6 +8,7 @@ struct AgentSettings: View {
     @State private var client = "Codex"
     @State private var testing = false
     @State private var testVault: URL?
+    @State private var connectionCount: Int?
 
     private struct Permissions: Codable {
         var add = false
@@ -76,6 +77,9 @@ struct AgentSettings: View {
                 }
                 Text("Connect your assistant to this library using the setup below.")
                     .foregroundStyle(.secondary)
+                if let connectionCount {
+                    LabeledContent("Library connection", value: connectionCount > 0 ? "Connected" : "Not connected")
+                }
                 LabeledContent("Try asking", value: "Find notes I saved about a project.")
                 Button("Copy sample prompt") {
                     NSPasteboard.general.clearContents()
@@ -133,7 +137,20 @@ struct AgentSettings: View {
         .onAppear(perform: load)
         .onChange(of: model.vault) { _, _ in
             testVault = nil
+            connectionCount = nil
             load()
+        }
+        .task(id: model.vault) { await observeConnection(model.vault) }
+    }
+
+    private func observeConnection(_ vault: URL) async {
+        struct Status: Decodable { let active: Int }
+        connectionCount = nil
+        while !Task.isCancelled {
+            let data = try? await VaultRPC.call("mcp_connection_status", [:], vault: vault)
+            guard !Task.isCancelled, model.vault == vault else { return }
+            connectionCount = data.flatMap { try? JSONDecoder().decode(Status.self, from: $0).active }
+            try? await Task.sleep(for: .seconds(2))
         }
     }
 
@@ -147,7 +164,7 @@ struct AgentSettings: View {
         let process = Process()
         let input = Pipe(), output = Pipe()
         process.executableURL = helper
-        process.arguments = ["mcp", "serve", "--vault", vault.path]
+        process.arguments = ["mcp", "serve", "--no-connection-status", "--vault", vault.path]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

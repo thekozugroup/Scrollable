@@ -20,6 +20,73 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn mcp_status_tracks_initialized_processes_in_each_vault() -> anyhow::Result<()> {
+    use std::io::{BufRead, BufReader};
+    let vault = tempfile::tempdir()?;
+    let other = tempfile::tempdir()?;
+    let path = vault.path().to_str().unwrap();
+    let other_path = other.path().to_str().unwrap();
+    let active = |vault: &str| -> usize {
+        let reply = run(
+            &["rpc", "--vault", vault],
+            r#"{"op":"mcp_connection_status","args":{}}"#,
+        );
+        assert!(reply.status.success());
+        serde_json::from_slice::<Value>(&reply.stdout).unwrap()["active"]
+            .as_u64()
+            .unwrap() as usize
+    };
+    let start = |vault, diagnostic| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_scrollable"));
+        command.args(["mcp", "serve", "--vault", vault]);
+        if diagnostic {
+            command.arg("--no-connection-status");
+        }
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+    };
+    let initialize = |server: &mut std::process::Child| -> anyhow::Result<()> {
+        let mut out = BufReader::new(server.stdout.as_mut().unwrap());
+        writeln!(
+            server.stdin.as_mut().unwrap(),
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18"}}}}"#
+        )?;
+        let mut line = String::new();
+        out.read_line(&mut line)?;
+        assert_eq!(
+            serde_json::from_str::<Value>(&line)?["result"]["protocolVersion"],
+            "2025-06-18"
+        );
+        Ok(())
+    };
+
+    let mut first = start(path, false)?;
+    assert_eq!(active(path), 0);
+    initialize(&mut first)?;
+    initialize(&mut first)?;
+    assert_eq!(active(path), 1);
+    assert_eq!(active(other_path), 0);
+    assert!(other.path().read_dir()?.next().is_none());
+    let mut second = start(path, false)?;
+    initialize(&mut second)?;
+    assert_eq!(active(path), 2);
+    let mut diagnostic = start(path, true)?;
+    initialize(&mut diagnostic)?;
+    assert_eq!(active(path), 2);
+    drop(diagnostic.stdin.take());
+    assert!(diagnostic.wait()?.success());
+    drop(first.stdin.take());
+    assert!(first.wait()?.success());
+    assert_eq!(active(path), 1);
+    second.kill()?;
+    second.wait()?;
+    assert_eq!(active(path), 0);
+    for entry in vault.path().join(".mcp-sessions").read_dir()? {
+        assert_eq!(entry?.file_name(), "registry.lock");
+    }
+    Ok(())
+}
+
+#[test]
 fn expiry_is_enforced_in_a_long_running_mcp_session_and_cli() -> anyhow::Result<()> {
     use std::io::{BufRead, BufReader};
     let root = tempfile::tempdir()?;
