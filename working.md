@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 243 | Next verification |
+| Area | Preview 244 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2415,3 +2415,5 @@ The public archive at source commit `c933102` matched the independent GitHub and
 ## Preview 244 CR quote separators and fences
 
 The shared Rust renderer preserves CRLF and bare-CR quote separators and parses unlabelled fenced blocks in bare-CR notes. CLI Find, CLI Search and MCP Find matched 27/27 retained Build 144 field and excerpt pairs on each route. The prior build matched 24/27. Regression fixtures cover the three repaired cases and original Markdown readback. Broader mixed-ending Markdown and native Quick Search hover still need paired evidence. The fixed one-Mac acceptance sample remains 39/47 (83%). [Excerpt QA](docs/qa/find-excerpts.md#cr-quote-separators-and-fences-in-preview-244)
+
+The public archive at source commit `06225bd` matched the independent GitHub and production updater downloads. It contains 17,040,275 bytes with SHA-256 `b50ca8508cd5884ffd727f599980216bef228deead876519dd61a9ba5af4095a`. The downloaded helper reproduced 27/27 on all three routes and passed packaged MCP and local replica checks. Seven universal executables passed architecture and strict signature verification. Runtime checks ran on Apple silicon. This Mac rejected an attempt to launch the Intel slice. Rust passed 280 tests, with three ignored, and strict Clippy passed. The canonical bundle at `dist/Scrollable.app` occupies 61,976 KiB and registers all three extensions. CleanOS verified removal of the compiler outputs, scripts, test vaults, archives, superseded app and orchestration journal, estimated at 2,780,938,240 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.244)
