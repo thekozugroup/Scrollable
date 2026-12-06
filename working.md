@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 315, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
+| Core inspiration workflow | Preview 316, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2943,3 +2943,11 @@ The downloaded build passed the 50-image project replay, shared notes and prefer
 Independent GitHub and production updater downloads both matched the published 16,346,946-byte ZIP. SHA-256 `8e39d3624d5ac427a8cb7d6f56cd74775e770f85f2b83ec7c72a8a3e07741afc`. The canonical ad-hoc-signed app occupies 59,852 KiB at `dist/Scrollable.app`. Share and WidgetKit are registered from that bundle. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.315)
 
 CleanOS removed the Preview 315 build, temporary registrations, test vaults, downloads, caches and run files. Available space increased by 1,092,552 KiB during cleanup. The 27,996 KiB `qa-private` directory retains reference QA evidence. macOS Notification Center still holds resources associated with the earlier 8 KiB `scrollable-browser-and-menu-1796595449614918000-67738-0` and `chrome-testing-1796359471427216000-16191-0` scratch directories under `/private/tmp/ai-development`.
+
+## Preview 316 Library history hit areas
+
+Release commit `a2d7017` matches Build 144's measured 28 × 28 pt Back and Forward controls. Preview 315 reported 6.5 × 11.5 pt accessibility bounds. The downloaded Preview 316 verified both 28-point targets and navigated between Library and a Space using mouse clicks three points inside each button's top-left corner. The control positions still differ by up to three points. The historical behavior sample stays at 39/47 (83%). [Native comparison](docs/qa/visual-comparison.md#library-history-controls-in-preview-316)
+
+The downloaded app passed the 50-image MCP project replay and same-Mac replicas. Six executables passed universal architecture and strict ad-hoc signature verification. The 16,351,832-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `ff6a2bdd7588281b9ceb65ae92c7b8e10b458da252f437f9e7eb762f0e304426`. The canonical app at `dist/Scrollable.app` occupies 59,864 KiB. Craft Anything's live MCP session reported 0.6.1, matching the publisher's latest release. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.316) · [Craft Anything release](https://github.com/storytold/craft-anything/releases/tag/v0.6.1)
+
+CleanOS removed and verified the task-owned builds, registrations, test vaults, temporary tools, downloads and run files. Available space increased by 1,053,660 KiB during cleanup. The two earlier Chrome scratch paths listed above remain held by Notification Center.

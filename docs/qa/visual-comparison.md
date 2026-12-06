@@ -1,5 +1,9 @@
 # Native visual comparison
 
+## Library history controls in Preview 316
+
+The retained Build 144 accessibility tree shows 28 × 28 pt Back and Forward controls in a 1280 × 800 pt Library window. Preview 315 reported 6.5 × 11.5 pt bounds for each control. Preview 316 reports 28 × 28 pt for both. A disposable foreground run navigated from Library into a Space, clicked inside the top-left corner of Back to return to Library, and clicked inside the corresponding corner of Forward to reopen the Space. Accessibility presses and centered clicks also navigated successfully. The control origins still differ from Build 144 by at most 3 points on either axis in the captured windows.
+
 ## Evidence and limits
 
 Compared window-scoped screenshots of Resurf 2.16.0 build 144 and Scrollable, both showing an empty Starred view. The reference window is 2560 × 1600 pixels (1280 × 800 points at 2×); Scrollable is 1640 × 1224 pixels (820 × 612 points at 2×). Measurements below are approximate screenshot coordinates in points, not pixel-match targets. Window sizes, sidebar contents, and library counts differ. Neither image establishes behavior during resizing or interaction. The reference screenshots remain outside the repository.
