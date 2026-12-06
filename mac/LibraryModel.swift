@@ -105,6 +105,30 @@ struct LibraryFailure: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
+enum MCPConnectionStatus {
+    case checking, connected, disconnected, unavailable
+
+    var label: String {
+        switch self {
+        case .checking: "Checking connection…"
+        case .connected: "Connected"
+        case .disconnected: "Not connected"
+        case .unavailable: "Connection status unavailable"
+        }
+    }
+
+    static func read(vault: URL) async -> Self {
+        struct Status: Decodable { let active: UInt }
+        do {
+            let data = try await VaultRPC.call("mcp_connection_status", [:], vault: vault)
+            let status = try JSONDecoder().decode(Status.self, from: data)
+            return status.active > 0 ? .connected : .disconnected
+        } catch {
+            return .unavailable
+        }
+    }
+}
+
 enum VaultRPC {
     static var helper: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable")
@@ -140,7 +164,7 @@ enum VaultRPC {
 
     static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
         let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
-        let cancellation = ["library_meaning_ids", "image_candidates"].contains(operation) ? ProcessCancellation() : nil
+        let cancellation = ["library_meaning_ids", "image_candidates", "mcp_connection_status"].contains(operation) ? ProcessCancellation() : nil
         let task = Task.detached(priority: .userInitiated) {
             let process = Process()
             let stdin = Pipe(), stdout = Pipe()

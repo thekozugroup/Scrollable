@@ -10,6 +10,7 @@ struct SendToAgentSheet: View {
     @State private var covers: [Capture] = []
     @State private var question = ""
     @State private var useHandoff = false
+    @State private var connectionStatus: MCPConnectionStatus = .checking
     @State private var installedRecipients: [AgentDraftRecipient] = []
     @State private var recipient: AgentDraftRecipient = .chatGPTBrowser
     @State private var showingActions = false
@@ -67,11 +68,21 @@ struct SendToAgentSheet: View {
                 .font(.system(size: 11))
                 .padding(.horizontal, 4)
             }
+            connectionInfo
             footer
         }
         .padding(12)
         .frame(width: 520)
         .interactiveDismissDisabled(busy)
+        .task(id: selection.vault) {
+            connectionStatus = .checking
+            while !Task.isCancelled {
+                let status = await MCPConnectionStatus.read(vault: selection.vault)
+                guard !Task.isCancelled else { return }
+                connectionStatus = status
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
         .task {
             questionFocused = true
             installedRecipients = AgentDraftRecipient.allCases.filter { $0 == .chatGPTBrowser || applicationURL(for: $0) != nil }
@@ -84,6 +95,23 @@ struct SendToAgentSheet: View {
             } catch is CancellationError {
             } catch { failure = error.localizedDescription }
         }
+    }
+
+    private var connectionInfo: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(connectionStatus == .connected ? Color.green : Color.secondary)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text("Library MCP: \(connectionStatus.label)")
+            }
+            Text("A connected client can differ from the selected recipient.")
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
     }
 
     private var captureCovers: some View {

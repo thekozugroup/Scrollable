@@ -8,7 +8,7 @@ struct AgentSettings: View {
     @State private var client = "Codex"
     @State private var testing = false
     @State private var testVault: URL?
-    @State private var connectionCount: Int?
+    @State private var connectionStatus: MCPConnectionStatus = .checking
     @State private var showManualSetup = false
     @State private var showAdvanced = false
     @Environment(\.colorScheme) private var colorScheme
@@ -93,13 +93,11 @@ struct AgentSettings: View {
                     .padding(.horizontal, 16).frame(minHeight: 58)
                     Divider()
                     HStack(spacing: 10) {
-                        if let connectionCount {
-                            Text(connectionCount > 0 ? "Connected" : "Not connected")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(.primary.opacity(0.07), in: Capsule())
-                                .accessibilityLabel("Library connection, \(connectionCount > 0 ? "Connected" : "Not connected")")
-                        }
+                        Text(connectionStatus.label)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(.primary.opacity(0.07), in: Capsule())
+                            .accessibilityLabel("Library MCP, \(connectionStatus.label)")
                         Text("Connect this library in your assistant.")
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 4)
@@ -161,7 +159,6 @@ struct AgentSettings: View {
         .onAppear(perform: load)
         .onChange(of: model.vault) { _, _ in
             testVault = nil
-            connectionCount = nil
             load()
         }
         .task(id: model.vault) { await observeConnection(model.vault) }
@@ -236,12 +233,11 @@ struct AgentSettings: View {
     }
 
     private func observeConnection(_ vault: URL) async {
-        struct Status: Decodable { let active: Int }
-        connectionCount = nil
+        connectionStatus = .checking
         while !Task.isCancelled {
-            let data = try? await VaultRPC.call("mcp_connection_status", [:], vault: vault)
+            let status = await MCPConnectionStatus.read(vault: vault)
             guard !Task.isCancelled, model.vault == vault else { return }
-            connectionCount = data.flatMap { try? JSONDecoder().decode(Status.self, from: $0).active }
+            connectionStatus = status
             try? await Task.sleep(for: .seconds(2))
         }
     }
