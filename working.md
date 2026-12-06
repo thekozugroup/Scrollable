@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 275 | Next verification |
+| Area | Preview 276 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2641,3 +2641,9 @@ The 18,607,360-byte archive matched independent GitHub and production updater do
 ### CLI source checkpoint after Preview 275
 
 Commit `a78d35f` matches repeated and conflicting pin filters in CLI Find and List. The source helper matched 72 Build 144 cases. All 32 CLI regression tests passed. The fix is on public main for the next release. CleanOS verified removal of its build, probes, and synthetic vaults, estimated at 1,196,494,848 allocated bytes. Both publisher legacy installer endpoints returned HTTP 429 without redirect on December 6. The local keychain still has zero valid code-signing identities. [CLI QA](docs/qa/cli.md#repeated-and-conflicting-pin-filters) · [Publisher migration guide](https://resurf.so/blog/migrate-from-resurf-1)
+
+## Preview 276 Find and List filter diagnostics
+
+Commit `b697daa` ships the pin-filter change and adds equivalent lifecycle flag handling. The downloaded helper matched Build 144 on 72 pin and 144 lifecycle comparisons. The lifecycle cases verified repeated flags, output channels, ordered diagnostics, and the expected active and deleted IDs. The source CLI and MCP suites passed all 64 tests. A fresh MCP discovery check matched the Build 144 Read tool's argument shapes, required URI, default size, bounds, and action hints. The fixed one-Mac sample stays at 39/47 (83%). [CLI QA](docs/qa/cli.md#repeated-and-conflicting-lifecycle-filters) · [MCP discovery QA](docs/reference-mcp-inventory.md#read-only-discovery-recheck)
+
+The 18,610,065-byte archive matched the independent GitHub download and the production updater. SHA-256 `d06327494c67af52784fe60a2d3ff5883ee0cc650a4a05a46203f378da81b84b`. All seven universal executables, packaged agent checks, and local replicas passed. The canonical app occupies 66,936 KiB and registers all three extensions. CleanOS verified removal of the tool download, build cache, release copies, synthetic vaults, probes, and superseded preview, estimated at 2,394,718,208 allocated bytes. Free space increased by 2,081,196 KiB between measurements. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.276)
