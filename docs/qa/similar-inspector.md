@@ -330,6 +330,17 @@ Tested whether a single distance cutoff could reproduce which results appeared f
 
 These cutoffs do not reproduce reference membership. The production rankers retain their current behavior. The reference still has an observed empty-results case that Scrollable's nearest-image ranking does not reproduce.
 
+### Controlling the result count on the 12 paired posters
+
+The Preview 253 helper replayed the same 12 SHA-256-verified posters used for the native Build 144 test. The two Scrollable modes each returned all 11 eligible images from a disposable Library. CLI and MCP gave the same order in all 24 lists. For each anchor, the analysis then kept as many Scrollable ranks as Build 144 had displayed. The three reference empty lists therefore matched by construction. Production result limits and scoring stayed in place.
+
+| Mode | Exact order with reference count | Exact order for nonempty reference lists | Reference results recovered | Same first result among 9 anchors |
+| --- | ---: | ---: | ---: | ---: |
+| Visual | 5/12 | 2/9 | 9/20 | 2/9 |
+| Composition | 4/12 | 1/9 | 5/20 | 1/9 |
+
+For the existing different-theme style labels, nDCG@3 was 0.064 for Build 144, 0.201 for the shortened Visual lists, and 0.186 for the shortened Composition lists. The result count alone leaves substantial differences in which posters appear and where they rank. This compares against the prior live Build 144 results. A follow-up located the synthetic `QA Date Anchor.png` in Build 144 Quick Search but did not reach its populated inspector with the existing Library filter in place. The follow-up added no new reference ranks. [Paired poster corpus](#cross-theme-poster-relevance-in-preview-94)
+
 ## Independent print holdout and exact-copy ties in Preview 142
 
 This holdout used 12 different late nineteenth-century prints from the Library of Congress Artist Posters collection. The four images per designer came from three designers. All images retain their source colors. Designer identity is a style proxy. A single visual review placed each image in a warm or cool group before running the rankers. Creator, subject, publisher and palette can correlate in this small set. [Library of Congress Artist Posters](https://www.loc.gov/pictures/collection/pos/)
