@@ -746,7 +746,7 @@ private struct QuickSearchTile: View {
         let fileURL: URL
         if let file = capture.file {
             fileURL = URL(fileURLWithPath: file)
-        } else if capture.kind == "note" {
+        } else if capture.kind == "note" || capture.kind == "quote" {
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ScrollablePasteboard", isDirectory: true)
             fileURL = directory.appendingPathComponent("note.md")
