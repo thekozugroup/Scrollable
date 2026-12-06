@@ -23,7 +23,8 @@ final class QuickSearchController {
         panel.contentView = NSHostingView(rootView: QuickSearchView(
             model: model, query: query, close: { [weak panel] in panel?.close() },
             open: { [weak panel] id in panel?.close(); open(id) },
-            openLibrary: { [weak panel] in panel?.close(); openLibrary() }
+            openLibrary: { [weak panel] in panel?.close(); openLibrary() },
+            installEscapeHandler: { [weak panel] handler in panel?.clearQuery = handler }
         ))
         self.panel = panel
         panel.center()
@@ -32,6 +33,7 @@ final class QuickSearchController {
 }
 
 private final class QuickSearchPanel: NSPanel {
+    var clearQuery: (() -> Bool)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
@@ -50,6 +52,7 @@ private final class QuickSearchPanel: NSPanel {
     }
 
     override func close() {
+        clearQuery = nil
         makeFirstResponder(nil)
         super.close()
         contentView = nil
@@ -59,7 +62,7 @@ private final class QuickSearchPanel: NSPanel {
         if event.type == .keyDown, event.keyCode == 53,
            event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
            (firstResponder as? NSTextView)?.hasMarkedText() != true {
-            close()
+            if clearQuery?() != true { close() }
         } else {
             super.sendEvent(event)
         }
@@ -73,6 +76,7 @@ private struct QuickSearchView: View {
     let close: () -> Void
     let open: (String) -> Void
     let openLibrary: () -> Void
+    let installEscapeHandler: (@escaping () -> Bool) -> Void
     @State private var hits: [Capture] = []
     @State private var destinations: [Destination] = []
     @State private var chips: [Chip] = []
@@ -391,6 +395,14 @@ private struct QuickSearchView: View {
             .offset(y: -30)
         }
         .frame(width: 1120, height: 840)
+        .onAppear {
+            installEscapeHandler {
+                guard !query.isEmpty else { return false }
+                query = ""
+                focusRevision += 1
+                return true
+            }
+        }
         .task(id: request) { await search(request) }
         .onChange(of: model.vault) { _, _ in
             chips = []

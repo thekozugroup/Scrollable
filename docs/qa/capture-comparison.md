@@ -230,3 +230,9 @@ The paired foreground comparison used the same unmatched query, display scale, a
 ### Quick Search copied Markdown in Preview 247
 
 The native Accessibility Copy action published a Markdown file for a synthetic local note and an attributed quote. Preview 246 reused a single `note.md` URL, so the quote replaced the bytes at the earlier note URL. Preview 247 stores each distinct body in a temporary folder keyed by its SHA-256 digest. Both copied URLs had the `note.md` filename and contained the expected bytes after the second copy and panel dismissal. A repeated body reuses its path. The existing Build 144 pointer evidence establishes the file URL format. The reference behavior for sequential copies and the candidate's missing-file feedback remain unverified in this pass.
+
+### Quick Search Escape in Preview 251
+
+Both apps showed the same empty-result text for a synthetic unmatched query. At the same display scale in light appearance, the panel occupied the same bounds. The reference had a stronger shadow, a visible circular badge behind its logo, and a slightly higher empty-state heading. Dark appearance was observed in Scrollable only during this pass.
+
+Build 144 cleared typed text on the first Escape and kept the field focused. A second Escape closed the panel. With a committed literal chip and an empty field, the first Escape closed it. Preview 250 closed on the first press even with text present. Preview 251 clears the field first, keeps applied chips, and closes when the field is empty. The Close button and outside click continue to close the panel directly. Input-method composition has separate handling and was untested in this pass.
