@@ -53,6 +53,13 @@ enum SettingsMCPFixtures {
             precondition(CaptureService.allowsBrowserCapture(generic, chromeEnabled: false))
         }
 
+        let data = try render(pane: "data", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+        let dataText = try recognize(data)
+        for label in ["Import & export", "Import from CSV", "Export to CSV", "Import from Resurf"] {
+            precondition(has(dataText, label), "Missing \(label) in \(dataText)")
+        }
+        precondition(!has(dataText, "Duplicates"))
+
         let mcp = try render(pane: "agents", model: model, defaults: defaults)
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))

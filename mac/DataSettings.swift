@@ -41,6 +41,8 @@ private final class DataSettingsStatus: ObservableObject {
     var source: URL?
     var isResurf = false
     var previewVault: URL?
+    var previewLibrary: UUID?
+    var reviewedCSVOptions: [String: String]?
 }
 
 struct DataSettings: View {
@@ -51,6 +53,11 @@ struct DataSettings: View {
     @State private var preserveIDs = true
     @State private var createSpaces = true
     @State private var downloadHosted = false
+
+    private var csvOptions: [String: String] {
+        ["duplicates": duplicates, "preserve_ids": String(preserveIDs),
+         "create_spaces": String(createSpaces), "download_hosted": String(downloadHosted)]
+    }
 
     private func transferFields(_ url: URL, isResurf: Bool) -> [String: Any] {
         if isResurf { return ["path": url.path] }
@@ -64,81 +71,97 @@ struct DataSettings: View {
 
     var body: some View {
         Form {
-            Section("Backup") {
-                Text("Create a restorable copy of the library and its attachments.")
-                Button("Back Up Library…") { backup() }
-                    .disabled(status.working)
+            Section("Import & export") {
+                transferRow("Import from CSV…", button: "Import…", action: chooseCSV)
+                transferRow("Export to CSV…", button: "Export…", action: exportCSV)
+                transferRow("Import from Resurf…", subtitle: "Bring over captures from a Resurf vault",
+                            button: "Import…", action: chooseResurf)
             }
-            Section("CSV transfer") {
-                Text("Preview a CSV before importing, or export captures and their files to a new folder.")
-                HStack {
-                    Button("Choose CSV…") { chooseCSV() }
-                    Button("Export CSV…") { exportCSV() }
+            .disabled(status.working)
+            if status.isResurf {
+                if let preview = status.preview {
+                    Section("Resurf vault preview") {
+                        Text("Captures: \(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                        if let spaces = preview.spaces {
+                            Text("Spaces: \(spaces.valid) new · \(spaces.invalid) invalid · \(spaces.skipped) skipped")
+                        }
+                        ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
+                            Text(problem).textSelection(.enabled)
+                        }
+                        Button("Import Resurf Vault…") { confirmingResurf = true }
+                            .disabled(status.working || (preview.valid == 0 && (preview.spaces?.valid ?? 0) == 0)
+                                      || status.previewLibrary != model.spaceDragLibrary)
+                    }
                 }
-                .disabled(status.working)
-                Group {
-                    Picker("Duplicates", selection: $duplicates) {
-                        Text("Skip").tag("skip")
-                        Text("Update").tag("update")
-                        Text("Copy").tag("copy")
-                    }
-                    .disabled(!preserveIDs)
-                    Toggle("Create missing spaces", isOn: $createSpaces)
-                    Toggle("Preserve capture IDs", isOn: $preserveIDs)
-                    Toggle("Download hosted notes and files", isOn: $downloadHosted)
-                }
-                .disabled(status.working)
-                .onChange(of: duplicates) { _, _ in refreshCSVPreview() }
-                .onChange(of: createSpaces) { _, _ in refreshCSVPreview() }
-                .onChange(of: preserveIDs) { _, _ in refreshCSVPreview() }
-                .onChange(of: downloadHosted) { _, _ in refreshCSVPreview() }
-                if !status.isResurf, let preview = status.preview {
-                    Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
-                    ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
-                        Text(problem).textSelection(.enabled)
-                    }
-                    if let assets = preview.hosted_assets, !assets.isEmpty {
-                        let origins = Set(assets.compactMap(\.origin)).sorted()
-                        LabeledContent("Download origins", value: origins.joined(separator: ", "))
-                    }
-                    Button(preview.hosted_assets?.isEmpty == false ? "Download and Import" : "Import Valid Rows") {
-                        importTransfer()
-                    }
-                        .disabled(status.working || (preview.valid_rows ?? preview.valid) == 0 || status.previewVault != model.vault)
-                }
-            }
-            Section("Resurf 2.x vault") {
-                Text("Choose an unzipped Resurf vault folder to preview the captures and Spaces to import.")
-                Button("Choose Resurf Vault…") { chooseResurf() }
-                    .disabled(status.working)
-                if status.isResurf, let preview = status.preview {
-                    Text("Captures: \(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
-                    if let spaces = preview.spaces {
-                        Text("Spaces: \(spaces.valid) new · \(spaces.invalid) invalid · \(spaces.skipped) skipped")
-                    }
-                    ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
-                        Text(problem).textSelection(.enabled)
-                    }
-                    Button("Import Resurf Vault…") { confirmingResurf = true }
-                        .disabled(status.working || (preview.valid == 0 && (preview.spaces?.valid ?? 0) == 0)
-                                  || status.previewVault != model.vault)
-                }
+            } else if status.source != nil {
+                csvPreview(status.preview)
             }
             if status.working { ProgressView().controlSize(.small) }
             if let message = status.message { Text(message).textSelection(.enabled) }
         }
-        .padding()
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .confirmationDialog("Import Resurf Vault?", isPresented: $confirmingResurf) {
             Button("Import") { importTransfer() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Copy \(status.preview?.valid ?? 0) captures and create \(status.preview?.spaces?.valid ?? 0) Spaces. The original vault stays read-only.")
         }
-        .onChange(of: model.vault) { _, _ in
+        .onChange(of: model.spaceDragLibrary) { _, _ in
             status.preview = nil
             status.source = nil
             status.previewVault = nil
+            status.previewLibrary = nil
+            status.reviewedCSVOptions = nil
+            status.message = nil
+            confirmingResurf = false
         }
+    }
+
+    private func transferRow(_ title: String, subtitle: String? = nil, button: String,
+                             action: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Button(button, action: action).accessibilityLabel(title)
+        }
+    }
+
+    private func csvPreview(_ preview: CSVPreview?) -> some View {
+        Section("CSV preview") {
+            Picker("Duplicates", selection: $duplicates) {
+                Text("Skip").tag("skip")
+                Text("Update").tag("update")
+                Text("Copy").tag("copy")
+            }
+            .disabled(!preserveIDs)
+            Toggle("Create missing spaces", isOn: $createSpaces)
+            Toggle("Preserve capture IDs", isOn: $preserveIDs)
+            Toggle("Download hosted notes and files", isOn: $downloadHosted)
+            if let preview {
+                Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
+                    Text(problem).textSelection(.enabled)
+                }
+                if let assets = preview.hosted_assets, !assets.isEmpty {
+                    let origins = Set(assets.compactMap(\.origin)).sorted()
+                    LabeledContent("Download origins", value: origins.joined(separator: ", "))
+                }
+                Button(preview.hosted_assets?.isEmpty == false ? "Download and Import" : "Import Valid Rows", action: importTransfer)
+                    .disabled((preview.valid_rows ?? preview.valid) == 0 || status.previewLibrary != model.spaceDragLibrary
+                              || status.reviewedCSVOptions != csvOptions)
+            } else if !status.working {
+                Button("Retry Preview", action: refreshCSVPreview)
+            }
+        }
+        .disabled(status.working)
+        .onChange(of: duplicates) { _, _ in refreshCSVPreview() }
+        .onChange(of: createSpaces) { _, _ in refreshCSVPreview() }
+        .onChange(of: preserveIDs) { _, _ in refreshCSVPreview() }
+        .onChange(of: downloadHosted) { _, _ in refreshCSVPreview() }
     }
 
     private func chooseCSV() {
@@ -152,6 +175,7 @@ struct DataSettings: View {
     private func chooseResurf() {
         let panel = NSOpenPanel()
         panel.title = "Choose Unzipped Resurf Vault"
+        panel.message = "Select an unzipped Resurf 2 backup or locate a Resurf 1 library for migration guidance."
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -161,34 +185,41 @@ struct DataSettings: View {
 
     private func previewTransfer(_ url: URL, isResurf: Bool) {
         let vault = model.vault
+        let library = model.spaceDragLibrary
         status.isResurf = isResurf
         status.preview = nil
-        status.source = nil
+        status.source = url
         status.previewVault = nil
+        status.previewLibrary = nil
+        status.reviewedCSVOptions = nil
         status.message = nil
         status.working = true
         let fields = transferFields(url, isResurf: isResurf)
+        let options = csvOptions
         Task {
             defer { status.working = false }
             do {
                 let data = try await VaultRPC.call(isResurf ? "resurf_preview" : "csv_preview", fields, vault: vault)
                 let preview = try JSONDecoder().decode(CSVPreview.self, from: data)
-                guard model.vault == vault else { return }
+                guard model.vault == vault, model.spaceDragLibrary == library else { return }
                 status.preview = preview
-                status.source = url
                 status.previewVault = vault
+                status.previewLibrary = library
+                if !isResurf { status.reviewedCSVOptions = options }
                 status.message = "Preview: \(url.lastPathComponent)"
             } catch {
+                guard model.spaceDragLibrary == library else { return }
                 status.message = "Preview failed: \(error.localizedDescription)"
             }
         }
     }
 
     private func importTransfer() {
-        guard let url = status.source, let vault = status.previewVault, vault == model.vault else { return }
+        guard !status.working, let url = status.source, let vault = status.previewVault, vault == model.vault,
+              let library = status.previewLibrary, library == model.spaceDragLibrary,
+              status.isResurf || status.reviewedCSVOptions == csvOptions else { return }
         let assets = status.preview?.hosted_assets ?? []
         let operation = status.isResurf ? "resurf_import" : "csv_import"
-        let library = model.spaceDragLibrary
         let importFields = transferFields(url, isResurf: status.isResurf)
         status.working = true
         status.message = nil
@@ -211,9 +242,12 @@ struct DataSettings: View {
                 guard vault == model.vault && library == model.spaceDragLibrary else { return }
                 let data = try await VaultRPC.call(operation, fields, vault: vault)
                 let result = try JSONDecoder().decode(CSVImportResult.self, from: data)
+                guard model.spaceDragLibrary == library else { return }
                 status.preview = nil
                 status.source = nil
                 status.previewVault = nil
+                status.previewLibrary = nil
+                status.reviewedCSVOptions = nil
                 var messages = ["Imported \(result.imported) captures. Skipped \(result.skipped). Invalid \(result.invalid)."]
                 if let spaces = result.spaces {
                     messages.append("Imported \(spaces.imported) Spaces. Skipped \(spaces.skipped). Invalid \(spaces.invalid).")
@@ -221,22 +255,26 @@ struct DataSettings: View {
                 status.message = (messages + (result.problems ?? [])).joined(separator: "\n")
                 if model.vault == vault { model.refresh() }
             } catch {
+                guard model.spaceDragLibrary == library else { return }
                 status.message = "Import failed: \(error.localizedDescription). Preview the source again before retrying."
                 status.preview = nil
-                status.source = nil
+                if status.isResurf { status.source = nil }
                 status.previewVault = nil
+                status.previewLibrary = nil
+                status.reviewedCSVOptions = nil
             }
         }
     }
 
     private func exportCSV() {
+        let vault = model.vault
+        let library = model.spaceDragLibrary
         let panel = NSSavePanel()
         panel.title = "Export CSV"
         panel.message = "Choose a new folder for the export."
         panel.nameFieldStringValue = "Scrollable Export"
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        let vault = model.vault
+        guard panel.runModal() == .OK, let destination = panel.url, model.spaceDragLibrary == library else { return }
         status.working = true
         status.message = nil
         Task {
@@ -244,23 +282,11 @@ struct DataSettings: View {
             do {
                 let data = try await VaultRPC.call("csv_export", ["path": destination.path], vault: vault)
                 let result = try JSONDecoder().decode(CSVExportResult.self, from: data)
+                guard model.spaceDragLibrary == library else { return }
                 status.message = "Exported \(result.exported) captures to \(destination.path)."
             } catch {
+                guard model.spaceDragLibrary == library else { return }
                 status.message = "Export failed: \(error.localizedDescription)"
-            }
-        }
-    }
-
-    private func backup() {
-        status.working = true
-        Task {
-            defer { status.working = false }
-            do {
-                if let destination = try await BackupCoordinator.shared(for: model).manualBackup() {
-                    status.message = "Backup created at \(destination.path)."
-                }
-            } catch {
-                status.message = "Backup failed: \(error.localizedDescription)"
             }
         }
     }

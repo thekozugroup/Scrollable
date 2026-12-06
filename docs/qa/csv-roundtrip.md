@@ -1,5 +1,11 @@
 # Build 144 CSV round trip
 
+## Data settings in Preview 260
+
+Build 144 presents Import from CSV, Export to CSV, and Import from Resurf 1.0 as separate actions. The CSV action opened the file picker and Cancel returned to Data. Selecting the migration action returned to the main window in this session, with no usable migration window observed. No reset action was invoked.
+
+Scrollable now groups its three transfer actions in one card. CSV options and review appear after choosing a file. Changing an option refreshes the review. Import requires matching reviewed options and the same library identity. A disposable native run selected a synthetic CSV, changed Create missing spaces, imported one row, and exported one row with the same capture ID, title and exact Markdown bytes. A folder with synthetic Resurf 1 markers displayed the migration guidance. The fixture does not establish native 1.x ingestion. The Backup pane continues to provide manual backup and opening existing backups. The reference Reset actions remain open.
+
 In the native Resurf Data settings, **Export to CSV** exported six synthetic image captures, 18 assets and zero notes. Each capture had an original PNG and additional generated files. Scrollable previewed six valid rows, imported six, then skipped all six on retry. Its export had six rows and 42 columns.
 
 Compared by capture ID, both exports had the same six titles, kinds, original filenames and byte-identical original PNGs. In Resurf's native import sheet, selecting Scrollable’s CSV showed six valid rows, zero invalid and zero hosted assets. With default duplicate handling and preserved IDs, Import reported zero created, zero updated, six skipped and zero failed.
