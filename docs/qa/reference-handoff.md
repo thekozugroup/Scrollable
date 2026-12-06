@@ -84,6 +84,10 @@ The downloaded build selected Claude in the native composer for a synthetic Inbo
 
 The status registry stores only recognized client keys on its existing local session locks. Unrecognized sessions still count toward the library status. The client name comes from the MCP handshake and does not grant access. Build 144 directly showed **Full context** for a connected recipient, and its current guide describes the automatic link. Successful native link creation and the full recipient menu remain open for the installed reference. [Build 144 connected observation](#attachment-metadata-and-connected-composer-in-preview-290) · [Resurf send guide](https://resurf.so/guides/send-to-agent)
 
+### Connection indicator in Preview 309
+
+The downloaded native preview rendered the green dot beside Claude while a `claude-ai` session held the selected vault's MCP connection. Pixel inspection found 124 green pixels in the recipient-control crop. The retained Build 144 screenshot also shows a green dot and hides the disconnected notice. The independent candidate still differs in its recipient glyph, sheet proportions, and alternate menu. The compared screenshots use different synthetic selections. The copied selection link resolved through the packaged CLI and MCP, preserving the capture and Like. No client app opened. [Preview 309](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.309)
+
 ### Preview 89 isolation follow-up
 
 The Build 144 File menu offered **Open Vault in Finder** and backup. Settings → Data exposed CSV transfer, legacy import, and reset. Neither offered a way to select a disposable native vault. MCP Settings still showed the configured native path. The public helper returned `vault_invalid` from `vault stats` for that path. The reference Library stayed at zero active captures and 93 Trash entries. The paired test still needs an isolated native session with a configured local client. [Resurf vault guide](https://resurf.so/guides/vault)
