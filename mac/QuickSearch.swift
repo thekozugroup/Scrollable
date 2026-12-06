@@ -173,6 +173,10 @@ private struct QuickSearchView: View {
         return destinations.first
     }
 
+    private var showsTextCue: Bool {
+        !composing && loaded == request && request.query.count >= 2 && completion == nil && chips.count < 24
+    }
+
     private var displayChips: [Chip] {
         // Swift sort is stable, so free-text and color chips retain selection order.
         chips.sorted {
@@ -242,18 +246,20 @@ private struct QuickSearchView: View {
                              complete: complete, focusClose: { closeFocused = true })
                 .frame(height: 30)
                 .overlay(alignment: .leading) {
-                    if let completion {
+                    if completion != nil || showsTextCue {
                         GeometryReader { geometry in
-                            if let cue = QuickSearchField.completionLayout(query, suggestion: completion.name,
-                                                                            width: geometry.size.width) {
+                            if let cue = QuickSearchField.cueLayout(query, suggestion: completion?.name,
+                                                                     width: geometry.size.width) {
                                 HStack(spacing: QuickSearchField.cueSpacing) {
                                     Text(cue.label)
                                         .font(.system(size: 18, weight: .semibold))
                                         .lineLimit(1)
                                         .frame(width: cue.labelWidth, alignment: .leading)
-                                    Text("Tab").font(.system(size: 12))
-                                        .frame(width: QuickSearchField.badgeWidth, height: 18)
-                                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                                    if completion != nil {
+                                        Text("Tab").font(.system(size: 12))
+                                            .frame(width: QuickSearchField.badgeWidth, height: 18)
+                                            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                                    }
                                 }
                                 .foregroundStyle(.tertiary)
                                 .padding(.leading, cue.offset)
@@ -526,6 +532,8 @@ private struct QuickSearchField: NSViewRepresentable {
     static let font = NSFont.systemFont(ofSize: 18, weight: .semibold)
     static let badgeWidth: CGFloat = 30
     static let cueSpacing: CGFloat = 5
+    // The reference field spans 260 points, with four points of trailing cue overhang.
+    private static let maximumCueWidth: CGFloat = 264
     @Binding var query: String
     @Binding var composing: Bool
     let suggestion: String?
@@ -535,14 +543,14 @@ private struct QuickSearchField: NSViewRepresentable {
     let complete: () -> Bool
     let focusClose: () -> Void
 
-    static func completionLayout(_ query: String, suggestion: String?,
-                                 width: CGFloat) -> (offset: CGFloat, label: String, labelWidth: CGFloat)? {
-        guard let suggestion else { return nil }
+    static func cueLayout(_ query: String, suggestion: String?,
+                          width: CGFloat) -> (offset: CGFloat, label: String, labelWidth: CGFloat)? {
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        let offset = (query as NSString).size(withAttributes: attributes).width + 6
-        let available = width - offset - badgeWidth - cueSpacing
-        guard available >= 32 else { return nil }
-        let label = "— \(suggestion)"
+        let offset = (query as NSString).size(withAttributes: attributes).width + 5
+        let badge = suggestion == nil ? 0 : badgeWidth + cueSpacing
+        let available = min(maximumCueWidth, width) - offset - badge
+        guard available >= (suggestion == nil ? 18 : 32) else { return nil }
+        let label = "— \(suggestion ?? "Enter to add")"
         let labelWidth = ceil((label as NSString).size(withAttributes: attributes).width)
         return (offset, label, min(labelWidth, available))
     }
@@ -571,8 +579,9 @@ private struct QuickSearchField: NSViewRepresentable {
     func updateNSView(_ field: NSTextField, context: Context) {
         let previousRevision = context.coordinator.view.focusRevision
         context.coordinator.view = self
-        let help = Self.completionLayout(query, suggestion: suggestion, width: field.bounds.width)
-            .flatMap { _ in suggestion }
+        let help = suggestion.flatMap {
+            Self.cueLayout(query, suggestion: $0, width: field.bounds.width) == nil ? nil : $0
+        }
         field.setAccessibilityHelp(help.map { "Press Tab to complete \($0)" })
         guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
         if field.stringValue != query { field.stringValue = query }
@@ -608,8 +617,8 @@ private struct QuickSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveLeft(_:)): return view.move(-1)
             case #selector(NSResponder.moveRight(_:)): return view.move(1)
             case #selector(NSResponder.insertTab(_:)):
-                if QuickSearchField.completionLayout(view.query, suggestion: view.suggestion,
-                                                     width: control.bounds.width) == nil || !view.complete() {
+                if view.suggestion == nil || QuickSearchField.cueLayout(view.query, suggestion: view.suggestion,
+                                                                       width: control.bounds.width) == nil || !view.complete() {
                     view.focusClose()
                 }
                 return true

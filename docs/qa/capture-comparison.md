@@ -200,3 +200,9 @@ The Scrollable arm64 candidate matched both pointer payloads byte for byte and m
 ### Quick Search quote copy in Preview 234
 
 Build 144's inline Copy on an existing synthetic attributed quote placed `public.file-url` on the pasteboard. The URL opened `note.md` with exactly the 46 Markdown bytes returned by the public CLI. Preview 233 placed the same body on the pasteboard as `public.utf8-plain-text`. Preview 234 uses the note's file copy path for quotes. The pointer checks used an initially empty clipboard and cleared each synthetic payload after inspection.
+
+### Quick Search inline text cue in Preview 235
+
+Build 144 showed an inline **Enter to add** cue next to an unmatched two-character query and a query with a matching image. The cue truncated on longer terms, including after a collection chip, and was absent for empty, one-character and overflowing queries. A collection suggestion used the shortened suggestion label and Tab badge in that same space. The reference search field's measured width was 260 points. Preview 234 lacked the text cue and used the full field width for the suggestion label.
+
+On the reference, Return committed the unmatched literal with and without an existing chip. Tab applied a collection suggestion and retained field focus. With a matching capture, Return closed Quick Search. The existing reference QA vault hit its duplicate capture ID while opening the Library, so this pass could not confirm display of the opened result. Scrollable retains its existing Return actions and uses the measured width for the cue. The underlying text field remains wider.
