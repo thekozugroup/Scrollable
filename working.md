@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 264 | Next verification |
+| Area | Preview 265 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2565,3 +2565,9 @@ The 18,474,864-byte archive matched both the independent GitHub download and the
 Commit `6684484` brings the light Voice settings card within two comparison pixels of the retained Build 144 card edges and row dividers at a 480-pixel scale. Language and Model show trailing chevrons. The native render fixture exercised both transcription modes and the existing model checksum and legacy preference checks. Download button treatment, tile artwork, dark appearance, and the additional automatic-transcription switch remain open visual comparisons. The fixed sample stays at 39/47 (83%). [Voice QA](docs/qa/voice-capture.md#voice-card-layout-in-preview-264)
 
 The 18,519,101-byte archive matched independent GitHub and production updater downloads. SHA-256 `0d2fad5ba580f2a68ea6eb8355e26dbe3ff27cc3481a5a94eec021183a594eca`. Seven universal executables passed strict verification. Packaged agents and local replicas passed. The canonical app occupies 66,564 KiB. CleanOS removed the owned compiler tools, fixtures, builds, archives, previous app and journal, estimated at 1,758,973,952 allocated bytes. The private Voice comparison remains in `qa-private/comparison/`. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.264)
+
+## Preview 265 disconnected Cloud and dark Voice
+
+Commit `a8c1527` matches Build 144's disconnected Cloud interaction. The click kept On-device selected and showed an inline informational message. The downloaded Scrollable app repeated that interaction in a disposable dark window and cleared the message on an On-device click. The dark card and Download button use the measured reference styling as a guide. The reference System theme was restored. Live connected Cloud, detailed dark colors and live microphone remain open. The fixed sample stays at 39/47 (83%). [Voice QA](docs/qa/voice-capture.md#disconnected-cloud-and-dark-voice-in-preview-265)
+
+The 18,534,573-byte archive matched both GitHub and the production updater. SHA-256 `4a501f04b6eef4181025a1d3197018696bb0f76a7d75a7be2b42cd3b18ea6cd8`. Seven universal executables, packaged MCP and local replicas passed. The canonical local app occupies 66,724 KiB. CleanOS verified removal of the compiler tools, working builds, release copies, disposable vaults, test renders and journal, estimated at 1,758,826,496 allocated bytes. The private dark Voice render was retained. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.265)
