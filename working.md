@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 224 | Next verification |
+| Area | Preview 225 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2251,3 +2251,11 @@ The release tags `7bb328e`. The 16,887,390-byte archive matched GitHub and produ
 Preview 224 omitted Space-name-only captures from CLI and MCP word searches. The shared Rust Find path now searches current Space names. It ranks tag and Space matches after the title group for single unquoted terms and keeps Space-name hits classified as words when meaning search also finds them. Across two opposite save orders, the local build matched Build 144 on ordered titles, match mode, and match field for 14 CLI and 14 MCP cases. All 61 focused Rust tests passed. Native Quick Search ranking and exact title tie-breaking remain open. The released one-Mac checkpoint remains 39/47 (83%). [Ranking QA](docs/qa/search-ranking.md#space-names-in-cli-and-mcp-find)
 
 Four migration-fixture failures reproduced on the unchanged Preview 224 baseline. Each fixture lowers the schema version while retaining the newer `vault_intake_sequence` table, which migration 36 then tries to recreate.
+
+## Preview 225 release
+
+Preview 225 includes the Space-name Find change from `eb9e5d8` and tags `5e2fb3a`. The updated migration tests restore the correct historical schemas before opening their fixtures. All 275 default Rust tests passed, with three ignored. Strict Clippy passed.
+
+The 16,890,610-byte archive matched the independent GitHub and production updater downloads. SHA-256 `33e9f105db99380d21998803a61987e177d80b9337475b0f044a8f841f911e57`. The bundle passed signature and architecture checks for seven universal executables. Packaged MCP and local replica checks passed. The downloaded helper found a synthetic capture through its Space name. The release is ad-hoc signed. The one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.225)
+
+The canonical `dist/Scrollable.app` occupies 61,432 KiB and has all three extensions registered. CleanOS verified removal of the temporary worktree, compiler outputs, test vaults, archive copies, and superseded Preview 224 bundle. The cleanup plan measured an estimated 2,782,158,848 allocated bytes.
