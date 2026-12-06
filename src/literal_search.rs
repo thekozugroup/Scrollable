@@ -72,6 +72,23 @@ pub(super) fn register(db: &Connection) -> Result<()> {
 }
 
 pub(super) fn condition(query: &str, values: &mut Vec<SqlValue>, title_only: bool) -> String {
+    match_condition(query, values, title_only, false)
+}
+
+pub(super) fn capture_condition(
+    query: &str,
+    values: &mut Vec<SqlValue>,
+    space_names: bool,
+) -> String {
+    match_condition(query, values, false, space_names)
+}
+
+fn match_condition(
+    query: &str,
+    values: &mut Vec<SqlValue>,
+    title_only: bool,
+    space_names: bool,
+) -> String {
     let terms = query_terms(query);
     let mut subtotals = Vec::new();
     let mut indexed = Vec::new();
@@ -108,6 +125,16 @@ pub(super) fn condition(query: &str, values: &mut Vec<SqlValue>, title_only: boo
              )".to_owned());
             let needle = term.text.to_lowercase();
             values.extend((0..10).map(|_| SqlValue::from(needle.clone())));
+        }
+        if space_names {
+            if let Some(fields) = subtotals.last_mut() {
+                *fields = format!(
+                    "({fields} OR EXISTS (
+                     SELECT 1 FROM capture_spaces m JOIN spaces s ON s.sync_id = m.space
+                     WHERE m.capture = c.seq AND literal_contains(s.name, ?)))"
+                );
+            }
+            values.push(term.text.to_lowercase().into());
         }
     }
     if !indexed.is_empty() {

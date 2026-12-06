@@ -673,6 +673,36 @@ final class LibraryModel: ObservableObject {
         return ranked.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
+    func quickSearchFilters(_ saved: SmartSpace.Filters, vault: URL) async throws -> [String: Any] {
+        let data = try JSONEncoder().encode(saved)
+        var filters = try (JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        let calendar = Calendar.current
+        let now = Date()
+        if saved.created_since == nil {
+            let start = saved.created_today == true ? calendar.startOfDay(for: now)
+                : saved.created_days.flatMap { calendar.date(byAdding: .day, value: -$0, to: now) }
+            filters["created_since"] = start.map { Int($0.timeIntervalSince1970) }
+        }
+        if saved.created_before == nil, saved.created_today == true {
+            filters["created_before"] = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+                .map { Int($0.timeIntervalSince1970) }
+        }
+        if let related = saved.relatedCaptureFilter {
+            if let anchor = try await relatedCapture(related.id, vault: vault) {
+                filters["related_ids"] = try await SimilarCaptureSearch.matches(for: anchor, vault: vault,
+                    threshold: meaningThreshold, mode: related.mode, imageFilters: filters).items.map(\.id)
+            } else {
+                filters["related_ids"] = [String]()
+            }
+        }
+        if let meaning = saved.meaning {
+            var search = filters
+            search["query"] = meaning
+            filters["meaning_filter_ids"] = try await libraryMeaningIDs(search, vault: vault)
+        }
+        return filters
+    }
+
     private func relatedCapture(_ id: String, vault: URL) async throws -> Capture? {
         let data = try await VaultRPC.call("list", ["scope": "all", "related_ids": [id], "limit": 1], vault: vault)
         return try JSONDecoder().decode([Capture].self, from: data).first

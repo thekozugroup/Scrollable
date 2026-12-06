@@ -95,6 +95,7 @@ pub use link_cover::{
 use link_cover::{link_cover_position, LinkCover};
 mod note_inline_image;
 mod organization;
+mod quick_search;
 mod reader_articles;
 mod replica;
 mod resurf_import;
@@ -432,6 +433,7 @@ impl Store {
         if matches!(
             op,
             "library_page"
+                | "quick_search"
                 | "library_sources"
                 | "list"
                 | "list_ids"
@@ -450,6 +452,7 @@ impl Store {
         if matches!(
             op,
             "library_page"
+                | "quick_search"
                 | "library_sources"
                 | "library_file_bytes"
                 | "list"
@@ -482,6 +485,7 @@ impl Store {
             }
             "widget_candidates" => self.widget_candidates(),
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
+            "quick_search" => self.quick_search(args),
             "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
             "read_batch" => self.read_batch(args),
             "space_counts" => {
@@ -798,7 +802,11 @@ impl Store {
                 } else {
                     sql.push_str(" AND (");
                 }
-                sql.push_str(&literal_search::condition(query, &mut values, false));
+                sql.push_str(&literal_search::capture_condition(
+                    query,
+                    &mut values,
+                    args.get("quick_search_space_names").and_then(Value::as_bool) == Some(true),
+                ));
                 let ids = library_meaning_ids(args)?;
                 if meaning_only {
                     sql.push_str(") AND c.id IN (SELECT value FROM json_each(?)");

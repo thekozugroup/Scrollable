@@ -57,6 +57,9 @@ private struct QuickSearchView: View {
     let open: (String) -> Void
     let openLibrary: () -> Void
     @State private var hits: [Capture] = []
+    @State private var destinations: [Destination] = []
+    @State private var collection: Destination?
+    @State private var previousQuery = ""
     @State private var loaded: Request?
     @State private var selected: String?
     @State private var failure: String?
@@ -64,10 +67,25 @@ private struct QuickSearchView: View {
     private struct Request: Equatable {
         let vault: URL
         let query: String
+        let collection: Destination?
+    }
+
+    private struct Destination: Identifiable, Equatable, Decodable {
+        let id: String
+        let kind: String
+        let name: String
+        let color: String?
+        let icon: String?
+        let filters: SmartSpace.Filters?
+    }
+
+    private struct Response: Decodable {
+        let captures: [Capture]
+        let destinations: [Destination]
     }
 
     private var request: Request {
-        Request(vault: model.vault, query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        Request(vault: model.vault, query: query.trimmingCharacters(in: .whitespacesAndNewlines), collection: collection)
     }
 
     var body: some View {
@@ -76,10 +94,26 @@ private struct QuickSearchView: View {
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
+                if let collection {
+                    HStack {
+                        Image(systemName: collection.kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder")
+                            .accessibilityHidden(true)
+                        Text(collection.name).fontWeight(.medium)
+                        Button("Clear Space", systemImage: "xmark", action: leaveCollection).labelStyle(.iconOnly)
+                        Spacer()
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .frame(height: 30)
+                }
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").accessibilityHidden(true)
                     QuickSearchField(query: $query, move: moveSelection, submit: {
-                        if let hit = currentHit { open(hit.id) }
+                        if selected == nil, let destination = destinations.first, loaded == request {
+                            enterCollection(destination)
+                        } else if let hit = currentHit {
+                            open(hit.id)
+                        }
                     })
                     .frame(height: 30)
                     Button("Close", systemImage: "xmark.circle.fill", action: close)
@@ -89,11 +123,29 @@ private struct QuickSearchView: View {
                 .padding(.horizontal, 16)
                 .frame(height: 52)
                 Divider()
+                if loaded == request && !destinations.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(destinations) { destination in
+                                Button {
+                                    enterCollection(destination)
+                                } label: {
+                                    Label(destination.name, systemImage: destination.icon ??
+                                          (destination.kind == "smart" ? "line.3.horizontal.decrease.circle" : "folder"))
+                                }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
+                            }
+                        }.padding(.horizontal, 12).padding(.vertical, 6)
+                    }
+                    .scrollIndicators(.hidden)
+                }
                 if let failure {
                     ContentUnavailableView("Could not search", systemImage: "exclamationmark.circle", description: Text(failure))
                 } else if loaded == request && hits.isEmpty {
                     ContentUnavailableView(request.query.isEmpty ? "No captures yet" : "No matches", systemImage: "magnifyingglass",
-                                           description: request.query.isEmpty ? nil : Text("Try another title, tag, space, or URL."))
+                                           description: Text(request.query.isEmpty ? "Recent captures will appear here." : "Try another title, tag, space, or URL."))
                 } else if loaded == request {
                     ScrollViewReader { scroll in
                         ScrollView {
@@ -128,6 +180,21 @@ private struct QuickSearchView: View {
         }
         .frame(width: 1120, height: 840)
         .task(id: request) { await search(request) }
+        .onChange(of: model.vault) { _, _ in
+            collection = nil
+            previousQuery = ""
+        }
+    }
+
+    private func enterCollection(_ destination: Destination) {
+        previousQuery = query
+        collection = destination
+        query = ""
+    }
+
+    private func leaveCollection() {
+        collection = nil
+        query = previousQuery
     }
 
     private var currentHit: Capture? {
@@ -147,11 +214,20 @@ private struct QuickSearchView: View {
         selected = nil
         do {
             if !request.query.isEmpty { try await Task.sleep(for: .milliseconds(140)) }
-            let args: [String: Any] = request.query.isEmpty ? ["sort": "newest"] : ["query": request.query, "sort": "relevance"]
-            let results = try await LocalSearchPages.page(vault: request.vault, offset: 0, filters: args)
+            var args: [String: Any] = ["query": request.query]
+            if let collection = request.collection {
+                if let saved = collection.filters {
+                    args["filters"] = try await model.quickSearchFilters(saved, vault: request.vault)
+                } else {
+                    args["space"] = collection.id
+                }
+            }
+            let data = try await VaultRPC.call("quick_search", args, vault: request.vault)
+            let results = try JSONDecoder().decode(Response.self, from: data)
             try Task.checkCancellation()
             guard request == self.request else { return }
-            hits = results
+            hits = results.captures
+            destinations = results.destinations
             loaded = request
         } catch is CancellationError {
         } catch {

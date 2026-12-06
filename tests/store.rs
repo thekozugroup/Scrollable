@@ -542,6 +542,46 @@ fn search_relevance_is_stable_for_pages_and_select_all() -> Result<()> {
 }
 
 #[test]
+fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    store.call("add_space", &json!({"name":"Indigo Studio","color":"#385833"}))?;
+    store.call("add_space", &json!({"name":"Indigo Empty"}))?;
+    let spaces = store.call("space_details", &json!({}))?;
+    let space = &spaces[1]["id"];
+    let member = store.call("save", &json!({"title":"Paper","body":"folded sketch","spaces":[space]}))?;
+    store.call("save", &json!({"title":"Outside","body":"folded sketch"}))?;
+    let smart = store.call("add_smart_view", &json!({"name":"Indigo Study","filters":{"query":"folded","spaces":[space]}}))?;
+
+    let matches = store.call("quick_search", &json!({"query":"indigo"}))?;
+    let destinations = matches["destinations"].as_array().unwrap();
+    assert_eq!(destinations.len(), 3);
+    assert_eq!(destinations[0]["name"], "Indigo Empty");
+    assert_eq!(destinations[1]["id"], space.clone());
+    assert_eq!(destinations[1]["color"], "#385833");
+    assert_eq!(destinations[2]["id"], smart["id"]);
+    assert_eq!(destinations[2]["filters"]["query"], "folded");
+    assert_eq!(matches["captures"][0]["id"], member["id"]);
+    assert!(store.call("list", &json!({"query":"indigo"}))?.as_array().unwrap().is_empty());
+
+    for query in ["in", "indigo sketch"] {
+        let matched = store.call("quick_search", &json!({"query":query}))?;
+        assert_eq!(matched["captures"][0]["id"], member["id"]);
+    }
+    let scoped = store.call("quick_search", &json!({"query":"paper","filters":smart["filters"]}))?;
+    assert_eq!(scoped["captures"].as_array().unwrap().len(), 1);
+    assert_eq!(scoped["captures"][0]["id"], member["id"]);
+    assert_eq!(scoped["destinations"], json!([]));
+    assert_eq!(store.call("quick_search", &json!({"query":"outside","space":space}))?["captures"], json!([]));
+    store.call("rename_space", &json!({"name":space,"new_name":"Celadon Studio"}))?;
+    assert_eq!(store.call("quick_search", &json!({"query":"indigo sketch"}))?["captures"], json!([]));
+    assert_eq!(store.call("quick_search", &json!({"query":"celadon"}))?["captures"][0]["id"], member["id"]);
+    store.call("update", &json!({"id":member["id"],"spaces":[]}))?;
+    assert_eq!(store.call("quick_search", &json!({"query":"celadon"}))?["captures"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn literal_search_matches_punctuation_phrases_and_terms_across_sources() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;
