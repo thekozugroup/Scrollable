@@ -92,6 +92,8 @@ Preview 220's native Copy action on a synthetic PNG wrote `public.file-url`. The
 
 The Build 144 probe found the synthetic PNG in Quick Search. Hover and Down changed the tile's visual state, but the probe exposed no Copy control or tile context menu. Command-C did not change the clipboard. The reference's Copy route and payload formats remain unverified. The probe does not establish that the reference lacks a Copy action.
 
+A follow-up moved the pointer across four positions on the same card and queried the overlay's available accessibility actions. No Open or Copy buttons appeared in those states. With the result selected by Down and the search field still focused, Space and plain C appended to the query. Neither action produced a clipboard payload or opened a separate preview. This establishes the field-focused route for this fixture. Other focus states and pointer actions remain open. The publisher's card shortcut notes concern the Library. [Keyboard shortcuts](https://resurf.so/guides/keyboard-shortcuts)
+
 ### Saved meaning and Like This in Quick Search
 
 Build 144 found the previously saved synthetic Like This Smart Space by name. Tab applied it as a chip and cleared the field. Its missing anchor produced an empty result. Preview 220 reproduced the missing-anchor case with its own isolated library. A second saved Like This Smart Space returned an exact image twin, excluding the anchor and the fixture's notes. A saved `bike` meaning filter returned the bicycle repair note and excluded the astronomy control. The text in the repair note used `bicycle`. Build 144's populated Quick Search ranking and saved meaning results remain open.
