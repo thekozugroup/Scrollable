@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 244 | Next verification |
+| Area | Preview 245 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2425,3 +2425,5 @@ The packaged helper returned all four formatting and subject variants for each o
 ## Preview 245 Quick Search backdrop
 
 Measured a transparent surround and local shadow in the retained Build 144 window captures. Preview 244 applied 40% black across the surround. The candidate uses a transparent click target and a local panel shadow. A foreground check verified clear outside corners, Down selection with the field focused, and dismissal by clicking outside the panel. The foreground light material remains different. Further paired pointer and dark-mode checks remain open. The fixed acceptance sample remains 39/47 (83%). [Quick Search QA](docs/qa/capture-comparison.md#quick-search-backdrop-in-preview-245)
+
+The public archive at source commit `fef0c3e` matched the independent GitHub and production updater downloads. It contains 17,042,982 bytes with SHA-256 `07c14f14c942081cdc6814d6f6bf583b6b4c35275aa3b8e19f739bcba2c6f6f2`. All seven universal executables passed strict verification. The downloaded build repeated the native Down, focus, and outside-click checks and passed packaged MCP and local replicas. The canonical app at `dist/Scrollable.app` occupies 62,004 KiB and registers all three extensions. The reference and fixture processes exited. CleanOS verified removal of the build outputs, archives, probes, test vault, superseded app, and orchestration journal, estimated at 1,253,097,472 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.245)
