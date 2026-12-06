@@ -28,6 +28,12 @@ Scrollable keeps the source reader mounted while the Note pane changes to Info o
 
 The foreground quote fixture exercised all three exits, reopened Info after Close, and returned to Starred with the capture still selected. MCP Get returned the unchanged source quote, the distinct rationale, and its explicit Like. The comparison covered a quote. Other reader types and full pixel parity remain open.
 
+### Expanded quote presentation in Preview 318
+
+The retained Build 144 capture places the title in the toolbar and renders the quote in serif type beneath an opening mark. The Preview 317 replay displayed a second title and a small sans-serif quote. Preview 318 removes that repeated reader title and renders the original quote in a centered, leading-aligned column with a serif opening mark. The recorded foreground replay found one in-body text position, compared with two in Preview 317. Back restored Info with the quote visible and Back to Library restored the selected capture. A fresh MCP process returned the exact original quote, separate personal note, and Like.
+
+The three-row private crop shows Build 144, Preview 317, and Preview 318 at the same scale. The quote position is close, with differences in font metrics, toolbar controls, and Info layout. The crop occupies 36 KiB. SHA-256 `ac2215f673e3ace6ca60d563a348fcc232eda5215364d7e25ce658597ead6d7a`.
+
 ## Capture Info layout in Preview 296
 
 The Info inspector now places the centered quote cover, editable title, and personal note above the Space, Tags, Authors, and Details sections. Its footer exposes Copy, bookmark, Trash, and the existing preference actions. Finder is available when the capture has a local file. The Info and Similar tabs use text labels and a separate Close control. Reader, Edit, AI, and Send to Agent remain available through Capture Actions.

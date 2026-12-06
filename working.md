@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 317, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
+| Core inspiration workflow | Preview 318, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Verify native saves for four core media types across a restart and fresh MCP process |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2957,3 +2957,9 @@ CleanOS removed and verified the task-owned builds, registrations, test vaults, 
 Release commit `eea29c6` gives Create Capture, Hide Sidebar, Filter and Search the same 28 × 28 pt targets observed in Build 144. The downloaded app verified each action by clicking three points inside its top-left corner. Inspector toggling and sidebar reopening also passed. Matched-size Starred captures show residual border and right-group spacing differences. The private comparison crop is `qa-private/comparison/preview317-library-toolbar.png` (52 KiB). The historical one-Mac behavior sample stays 39/47 (83%). [Visual QA](docs/qa/visual-comparison.md#library-toolbar-actions-in-preview-317)
 
 Six universal executables, packaged 50-image MCP retrieval, and same-Mac replicas passed. The 16,353,395-byte archive matched independent GitHub and production updater downloads. SHA-256 `237a31655664cc41c43d52066a2a1b2914b79d5d23d06c9e73d6566e579a6e0c`. The canonical app at `dist/Scrollable.app` occupies 59,860 KiB. CleanOS verified removal of temporary builds, vaults, registrations, tools, archives and orchestration files. Available space increased by 1,054,192 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.317)
+
+## Preview 318 quote reader beside a personal note
+
+Release commit `cb928c5` removes the repeated quote title and renders the saved quote with a serif opening mark and an inset column when its personal note opens. The comparison uses the retained Build 144 quote and foreground replays in Preview 317 and Preview 318. The downloaded build restored Info and the selected Library card. A fresh MCP process returned the original quote, its separate personal note, and its Like. Font metrics, toolbar controls, and Info layout still differ. The private comparison crop occupies 36 KiB at `qa-private/comparison/preview318-expanded-quote-reader.png`. The historical behavior sample remains 39/47 (83%). [Quote reader QA](docs/qa/user-note.md#expanded-quote-presentation-in-preview-318)
+
+The 16,360,406-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `228b4461f446d5f12627a75484af2756c86674e7264d80659b86da54b5d41d9b`. Six universal executables, the packaged 50-image MCP project replay, and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,888 KiB. CleanOS removed and verified the temporary builds, profiles, vaults, scripts, archives and orchestration files. Available space increased by 1,054,288 KiB. The two older Chrome scratch paths remain held by Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.318)
