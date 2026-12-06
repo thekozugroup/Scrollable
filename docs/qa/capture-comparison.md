@@ -132,3 +132,11 @@ On one Mac, the installed Build 144 and Preview 225 opened their native search o
 | `QA Unmatched fixture` | No matches | No matches |
 
 Repeating `QA Date` after other queries reproduced each app's order. The four-image subset also retained each app's order for `date` and `date qa`. Build 144 quit when opening the populated Library and reported a duplicate capture ID. Its standalone search still returned the four images. The repeated result establishes the mismatch for these images. The duplicate records and prior date edits leave field priority and tie-breaking unresolved.
+
+The accessibility positions followed the visible card order from left to right and top to bottom in both apps. In Build 144, Down selected Contrast, Right selected Near A, and Down moved to Anchor on the next row. The filled query moved Contrast ahead of Near B compared with the reference overlay's empty-query results. Preview 225 retained the same order for those four captures in the empty and filled states.
+
+### Keyboard focus when opening by URL
+
+With the Library already open, Preview 225 could leave the Library focused after opening `scrollable://search`. The overlay showed results, but the first arrow keys and Escape did not act on the overlay. Clicking the search field allowed Down to select the first card.
+
+The local native build now restores focus to Quick Search after the window-opening action. A disposable four-image library verified both an empty URL and a prefilled URL. Both focused the search field without a click. Reopening the visible overlay kept the query. Typing, moving with Down, Right and Down, and dismissing with Escape all passed. Return opened the selected capture and closed the overlay. The ranking comparison above remains open.

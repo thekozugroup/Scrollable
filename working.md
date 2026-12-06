@@ -2263,3 +2263,7 @@ The canonical `dist/Scrollable.app` occupies 61,432 KiB and has all three extens
 ### Native Quick Search ranking follow-up
 
 Build 144 and Preview 225 returned the same four synthetic images for `QA Date`, in different orders. The narrower two-image query also differed in order. Both apps agreed on the one-image and no-match queries. The documented four-image result repeated after other queries. Build 144's populated Library quit on a duplicate capture ID, but the standalone overlay worked. The duplicate records leave the ranking rule unresolved. The one-Mac sample remains 39/47 (83%). [Native ranking comparison](docs/qa/capture-comparison.md#native-quick-search-image-ranking-in-preview-225)
+
+### Quick Search keyboard focus
+
+The native comparison verified that the ranked accessibility cards follow their screen positions. It also exposed a separate URL focus failure in Preview 225 when a Library window was open. The local Swift build focused the overlay on both empty and prefilled URLs and passed typing, Down, Right, second-row navigation, and Escape. The fixed one-Mac acceptance sample remains 39/47 (83%). [Focus QA](docs/qa/capture-comparison.md#keyboard-focus-when-opening-by-url)

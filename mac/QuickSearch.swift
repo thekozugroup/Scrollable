@@ -3,14 +3,12 @@ import SwiftUI
 
 @MainActor
 final class QuickSearchController {
-    private var panel: NSPanel?
+    private var panel: QuickSearchPanel?
 
     func show(model: LibraryModel, query: String = "", open: @escaping (String) -> Void,
               openLibrary: @escaping () -> Void) {
         if let panel, panel.isVisible, query.isEmpty {
-            NSApp.activate(ignoringOtherApps: true)
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(panel.initialFirstResponder)
+            panel.presentForTyping()
             return
         }
         panel?.close()
@@ -28,14 +26,27 @@ final class QuickSearchController {
         ))
         self.panel = panel
         panel.center()
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.presentForTyping()
     }
 }
 
 private final class QuickSearchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    func presentForTyping() {
+        NSApp.activate(ignoringOtherApps: true)
+        makeKeyAndOrderFront(nil)
+        // SwiftUI may finish handling the URL by making its Library window key.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, isVisible else { return }
+            if !isKeyWindow { makeKeyAndOrderFront(nil) }
+            if (firstResponder as? NSTextView)?.hasMarkedText() != true,
+               let initialFirstResponder {
+                makeFirstResponder(initialFirstResponder)
+            }
+        }
+    }
 
     override func close() {
         makeFirstResponder(nil)
