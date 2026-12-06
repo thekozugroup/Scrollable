@@ -72,6 +72,12 @@ The Library and semantic search share a composer with a capture count and previe
 
 On this Mac, a foreground Scrollable run selected a synthetic image and note. Markdown included both sources and the question. **Copy MCP Link** put the question and a vault-scoped link on the clipboard. CLI Read and MCP `resources/read` resolved the same two source records in selection order. The clipboard was restored after each copy. File export preserved the question in the receipt, the PNG MIME type, and the exact original bytes. The Connect action opened the MCP pane. No draft was submitted to an external recipient.
 
+### Library MCP status in Preview 307
+
+The downloaded preview opened the composer from a synthetic Inbox note. Its Accessibility tree exposed **Library MCP: Not connected** and explained that a connected client can differ from the selected recipient. A read-only stdio handshake to a separate test vault left the status unchanged. A handshake to the same test vault produced **Connected**, then returned to **Not connected** when its process exited. Replacing the disposable session registry directory with a test file produced **Connection status unavailable**. Restoring the directory returned the disconnected label. Markdown stayed the default throughout and Escape closed the sheet. No client app opened and no content was sent to an external recipient.
+
+Build 144's observed **Full context** status applies to its selected Claude recipient. Scrollable's indicator reports sessions for the selected library and leaves link transport to the explicit draft toggle. Successful generation and resolution of a native Build 144 selection link remain open. [Build 144 connected observation](#attachment-metadata-and-connected-composer-in-preview-290)
+
 ### Preview 89 isolation follow-up
 
 The Build 144 File menu offered **Open Vault in Finder** and backup. Settings → Data exposed CSV transfer, legacy import, and reset. Neither offered a way to select a disposable native vault. MCP Settings still showed the configured native path. The public helper returned `vault_invalid` from `vault stats` for that path. The reference Library stayed at zero active captures and 93 Trash entries. The paired test still needs an isolated native session with a configured local client. [Resurf vault guide](https://resurf.so/guides/vault)
