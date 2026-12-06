@@ -74,6 +74,7 @@ struct LibraryView: View {
     @State private var sortSettings = false
     @GestureState private var tileMagnification = 1.0
     @State private var showingSearch = false
+    @State private var showingReleaseNotes = false
     @State private var searchDraft = ""
     @State private var textCriteria: [String] = []
     @State private var draftColorOptions: [LibraryColorOption] = []
@@ -339,6 +340,7 @@ struct LibraryView: View {
 
     var body: some View {
         libraryContent
+            .sheet(isPresented: $showingReleaseNotes) { ReleaseNotesView() }
             .overlayPreferenceValue(SidebarTagsAnchor.self, sidebarTagsOverlay)
             .disabled(showingNoteShortcuts)
             .accessibilityHidden(showingNoteShortcuts)
@@ -974,6 +976,8 @@ struct LibraryView: View {
                     Button("Open Library Folder…", action: model.chooseVault)
                     Divider()
                     Button("Import Files…", action: model.importFiles)
+                    Divider()
+                    Button("What's new") { showingReleaseNotes = true }
                 } label: {
                     HStack(spacing: 8) {
                         Image(nsImage: Self.workspaceIcon)

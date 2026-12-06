@@ -72,8 +72,8 @@ struct UpdateWindow: View {
             } else if let release {
                 Text("Scrollable \(release.version.description) is available.").font(.headline)
                 Text(release.artifact == nil
-                     ? "This release has no macOS archive with a published SHA-256 digest."
-                     : "Download and verify the GitHub release archive. Install the preview manually when you’re ready.")
+                     ? "A verified macOS archive is unavailable for this release."
+                     : "Download and verify the GitHub release archive. Preview builds use ad-hoc signing, so macOS may block the new app.")
                 HStack {
                     Button("Release Notes") { openURL(release.notes) }
                     if let artifact = release.artifact {

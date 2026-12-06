@@ -21,19 +21,28 @@ struct UpdateFixtures {
         let asset: [String: Any] = [
             "name": name, "size": bytes.count, "digest": "sha256:\(hash)", "browser_download_url": assetURL.absoluteString
         ]
-        func parse(_ asset: [String: Any], installed version: UpdateVersion = installed) throws -> UpdateRelease? {
+        func feed(_ asset: [String: Any]) throws -> Data {
             let records: [[String: Any]] = [
                 ["tag_name": "v100.0.0", "draft": true, "assets": []],
                 ["tag_name": "v0.1.0-preview.9", "draft": false, "assets": []],
-                ["tag_name": tag, "draft": false, "assets": [asset]]
+                ["tag_name": tag, "draft": false, "assets": [asset], "name": "Scrollable Preview 10",
+                 "published_at": "2026-12-06T18:30:00Z", "body": "Fixed a capture issue.\n"]
             ]
-            return try UpdateRelease.newer(than: version, from: JSONSerialization.data(withJSONObject: records), releaseRoot: root)
+            return try JSONSerialization.data(withJSONObject: records)
+        }
+        func parse(_ asset: [String: Any], installed version: UpdateVersion = installed) throws -> UpdateRelease? {
+            try UpdateRelease.newer(than: version, from: feed(asset), releaseRoot: root)
         }
         let release = try parse(asset)
         precondition(release?.version.description == "0.1.0-preview.10")
         precondition(release?.artifact?.digest == hash && release?.artifact?.size == bytes.count)
         let equal = try parse(asset, installed: UpdateVersion(tag)!)
         precondition(equal == nil)
+        let notes = try UpdateRelease.latest(from: feed(asset), releaseRoot: root)
+        precondition(notes?.version == UpdateVersion(tag))
+        precondition(notes?.title == "Scrollable Preview 10" && notes?.body == "Fixed a capture issue.\n")
+        precondition(notes?.publishedAt == ISO8601DateFormatter().date(from: "2026-12-06T18:30:00Z"))
+        precondition(notes?.notes == root.appendingPathComponent("tag/\(tag)"))
         let badFields: [(String, Any)] = [
             ("digest", NSNull()), ("digest", "SHA256:\(hash)"), ("digest", "sha256:\(hash.uppercased())"),
             ("digest", "sha256:" + String(repeating: "g", count: 64)), ("digest", "sha256:\(hash.dropLast())"),

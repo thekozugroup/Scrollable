@@ -46,6 +46,9 @@ struct UpdateRelease {
     let version: UpdateVersion
     let notes: URL
     let artifact: Artifact?
+    let title: String?
+    let publishedAt: Date?
+    let body: String?
 
     struct Artifact {
         let url: URL
@@ -58,6 +61,9 @@ struct UpdateRelease {
         let tag_name: String
         let draft: Bool
         let assets: [Asset]
+        let name: String?
+        let published_at: Date?
+        let body: String?
     }
 
     private struct Asset: Decodable {
@@ -68,9 +74,15 @@ struct UpdateRelease {
     }
 
     static func newer(than installed: UpdateVersion, from data: Data, releaseRoot: URL) throws -> Self? {
-        let releases = try JSONDecoder().decode([Published].self, from: data)
+        try latest(from: data, releaseRoot: releaseRoot).flatMap { $0.version > installed ? $0 : nil }
+    }
+
+    static func latest(from data: Data, releaseRoot: URL) throws -> Self? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let releases = try decoder.decode([Published].self, from: data)
         return releases.compactMap { release -> Self? in
-            guard !release.draft, let version = UpdateVersion(release.tag_name), version > installed else { return nil }
+            guard !release.draft, let version = UpdateVersion(release.tag_name) else { return nil }
             let root = releaseRoot.appendingPathComponent("download").appendingPathComponent(release.tag_name)
             let artifact = release.assets.compactMap { asset -> Artifact? in
                 guard asset.name == "Scrollable-macOS-universal.zip"
@@ -84,7 +96,8 @@ struct UpdateRelease {
                 return Artifact(url: asset.browser_download_url, filename: asset.name, size: asset.size, digest: hash)
             }.first
             let notes = releaseRoot.appendingPathComponent("tag").appendingPathComponent(release.tag_name)
-            return Self(version: version, notes: notes, artifact: artifact)
+            return Self(version: version, notes: notes, artifact: artifact,
+                        title: release.name, publishedAt: release.published_at, body: release.body)
         }.max { $0.version < $1.version }
     }
 }
@@ -127,6 +140,10 @@ struct UpdateClient {
     }
 
     func check(installed: UpdateVersion) async throws -> UpdateRelease? {
+        try await latest(installed: installed).flatMap { $0.version > installed ? $0 : nil }
+    }
+
+    func latest(installed: UpdateVersion) async throws -> UpdateRelease? {
         let session = session(redirect: { _ in false })
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: apiURL)
@@ -138,7 +155,7 @@ struct UpdateClient {
             guard data.count < 2 * 1024 * 1024 else { throw UpdateFailure.response }
             data.append(byte)
         }
-        return try UpdateRelease.newer(than: installed, from: data, releaseRoot: releaseRoot)
+        return try UpdateRelease.latest(from: data, releaseRoot: releaseRoot)
     }
 
     /// Writes only to a fresh file in a caller-owned staging directory.
