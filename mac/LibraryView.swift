@@ -3953,7 +3953,7 @@ struct LibraryView: View {
                     }
                 }
             Divider()
-            CaptureReader(item: item, recordsOpen: false, navigationItems: [])
+            CaptureReader(item: item, recordsOpen: false, navigationItems: [], titleInToolbar: item.kind == "quote")
         }
         .background(librarySurface)
     }

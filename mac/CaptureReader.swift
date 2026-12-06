@@ -12,6 +12,7 @@ struct CaptureReader: View {
     var navigationItems: [Capture]? = nil
     var peeking = false
     var mainPane = false
+    var titleInToolbar = false
     var nextPage: (() -> Void)? = nil
 
     @State private var selectedID: Capture.ID?
@@ -22,7 +23,7 @@ struct CaptureReader: View {
         let neighbors = ReaderNeighbors(id: current.id, in: items)
         let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } } ?? nextPage,
                                       previous: neighbors.previous.map { id in { navigate(id) } })
-        CaptureReaderContent(item: current, actions: actions, peeking: peeking)
+        CaptureReaderContent(item: current, actions: actions, peeking: peeking, titleInToolbar: titleInToolbar)
             .id(ReaderIdentity(item: current.id, vault: model.vault))
             .task(id: ReaderIdentity(item: current.id, vault: model.vault)) {
                 guard recordsOpen, !Task.isCancelled else { return }
@@ -110,25 +111,30 @@ private struct CaptureReaderContent: View {
     let item: Capture
     let actions: ReaderGoActions
     let peeking: Bool
+    let titleInToolbar: Bool
     @State private var copied = false
     @State private var copiedColor = false
     @State private var showingVoiceNotes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(item.title.isEmpty ? "Untitled Capture" : item.title)
-                    .font(.title2.weight(.semibold))
-                    .textSelection(.enabled)
-                Spacer()
-                if actions.previous != nil || actions.next != nil {
-                    Button("Previous Capture", systemImage: "chevron.left") { actions.previous?() }
-                        .disabled(actions.previous == nil)
-                    Button("Next Capture", systemImage: "chevron.right") { actions.next?() }
-                        .disabled(actions.next == nil)
+            if !titleInToolbar || actions.previous != nil || actions.next != nil {
+                HStack {
+                    if !titleInToolbar {
+                        Text(item.title.isEmpty ? "Untitled Capture" : item.title)
+                            .font(.title2.weight(.semibold))
+                            .textSelection(.enabled)
+                    }
+                    Spacer()
+                    if actions.previous != nil || actions.next != nil {
+                        Button("Previous Capture", systemImage: "chevron.left") { actions.previous?() }
+                            .disabled(actions.previous == nil)
+                        Button("Next Capture", systemImage: "chevron.right") { actions.next?() }
+                            .disabled(actions.next == nil)
+                    }
                 }
+                .labelStyle(.iconOnly)
             }
-            .labelStyle(.iconOnly)
 
             if let source {
                 HStack {
@@ -229,6 +235,23 @@ private struct CaptureReaderContent: View {
             .id(model.vault)
         case "text", "code":
             savedText(for: file, monospaced: kind == "code")
+        case "quote" where titleInToolbar && !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("“")
+                        .font(.system(size: 44, design: .serif))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                    Text(verbatim: item.body)
+                        .font(.system(size: 24, design: .serif))
+                        .textSelection(.enabled)
+                }
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 104)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
+            }
         case "color":
             if let swatch = item.swatch {
                 VStack(alignment: .leading, spacing: 10) {
