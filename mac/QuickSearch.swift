@@ -289,7 +289,8 @@ private struct QuickSearchView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.40)
+            Color.clear
+                .contentShape(Rectangle())
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
@@ -384,6 +385,7 @@ private struct QuickSearchView: View {
                     .strokeBorder(.white.opacity(colorScheme == .dark ? 0.14 : 0.64))
                     .allowsHitTesting(false)
             }
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.20), radius: 25, y: 12)
             .offset(y: -30)
         }
         .frame(width: 1120, height: 840)
