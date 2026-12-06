@@ -64,9 +64,11 @@ private struct QuickSearchView: View {
     @State private var destinations: [Destination] = []
     @State private var chips: [Chip] = []
     @State private var focusRevision = 0
+    @State private var composing = false
     @State private var loaded: Request?
     @State private var selected: String?
     @State private var failure: String?
+    @FocusState private var closeFocused: Bool
 
     private struct Request: Equatable {
         let vault: URL
@@ -103,8 +105,100 @@ private struct QuickSearchView: View {
     }
 
     private var completion: Destination? {
-        guard loaded == request, !request.query.isEmpty, chips.count < 24 else { return nil }
+        guard !composing, loaded == request, !request.query.isEmpty, chips.count < 24 else { return nil }
         return destinations.first
+    }
+
+    private var chipWidth: CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]
+        return min(340, chips.enumerated().reduce(0) { width, item in
+            let (index, chip) = item
+            let title = (chip.title as NSString).size(withAttributes: attributes).width.rounded(.up)
+            return width + min(160, title) + 61 + (index == 0 ? 0 : 6)
+        })
+    }
+
+    private var chipRow: some View {
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(chips) { chip in
+                        HStack(spacing: 5) {
+                            Image(systemName: chip.destination?.symbol ?? "magnifyingglass")
+                                .font(.system(size: 15))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text(chip.title)
+                                .fontWeight(.medium)
+                                .lineLimit(1)
+                                .frame(maxWidth: 160, alignment: .leading)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Button("Remove \(chip.title)", systemImage: "xmark") {
+                                chips.removeAll { $0.id == chip.id }
+                                focusRevision += 1
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(.primary.opacity(0.08), in: Capsule())
+                        .id(chip.id)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: chips.last?.id, initial: true) { _, id in
+                if let id { scroll.scrollTo(id) }
+            }
+        }
+        .font(.system(size: 12))
+        .frame(width: chipWidth, height: 30)
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            if chips.isEmpty {
+                Image(systemName: "magnifyingglass").font(.system(size: 23)).accessibilityHidden(true)
+            } else {
+                chipRow
+            }
+            QuickSearchField(query: $query, composing: $composing, suggestion: completion?.name,
+                             focusRevision: focusRevision, move: moveSelection, submit: submit,
+                             complete: complete, focusClose: { closeFocused = true })
+                .frame(height: 30)
+                .overlay(alignment: .leading) {
+                    if let completion {
+                        GeometryReader { geometry in
+                            if let offset = QuickSearchField.suggestionOffset(query, in: geometry.size.width) {
+                                HStack(spacing: 5) {
+                                    Text(" — \(completion.name)")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .lineLimit(1)
+                                        .frame(maxWidth: min(140, geometry.size.width - offset - 36),
+                                               alignment: .leading)
+                                    Text("Tab").font(.caption)
+                                        .padding(.horizontal, 4).padding(.vertical, 2)
+                                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                                }
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, offset)
+                                .frame(height: geometry.size.height)
+                            }
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+            Button("Close", systemImage: "xmark.circle.fill", action: close)
+                .labelStyle(.iconOnly).buttonStyle(.plain)
+                .focusable()
+                .focused($closeFocused)
+        }
+        .font(.system(size: 18))
+        .padding(.horizontal, 12)
+        .frame(height: 48)
     }
 
     var body: some View {
@@ -113,60 +207,7 @@ private struct QuickSearchView: View {
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
-                if !chips.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(chips) { chip in
-                                HStack(spacing: 5) {
-                                    if let destination = chip.destination {
-                                        Image(systemName: destination.symbol).accessibilityHidden(true)
-                                    }
-                                    Text(chip.title).fontWeight(.medium)
-                                    Button("Remove \(chip.title)", systemImage: "xmark") {
-                                        chips.removeAll { $0.id == chip.id }
-                                        focusRevision += 1
-                                    }
-                                    .labelStyle(.iconOnly)
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(.primary.opacity(0.08), in: Capsule())
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    .scrollIndicators(.hidden)
-                    .frame(height: 30)
-                }
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                    QuickSearchField(query: $query, focusRevision: focusRevision, move: moveSelection, submit: submit,
-                                     complete: complete)
-                        .frame(height: 30)
-                    if let completion {
-                        Button {
-                            addChip(Chip(title: completion.name, destination: completion))
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(completion.name).lineLimit(1)
-                                Text("Tab").font(.caption)
-                                    .padding(.horizontal, 4).padding(.vertical, 2)
-                                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Complete \(completion.name)")
-                    }
-                    Button("Close", systemImage: "xmark.circle.fill", action: close)
-                        .labelStyle(.iconOnly).buttonStyle(.plain)
-                }
-                .font(.system(size: 20))
-                .padding(.horizontal, 16)
-                .frame(height: 52)
-                Divider()
+                searchRow
                 if loaded == request && !destinations.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
@@ -175,21 +216,40 @@ private struct QuickSearchView: View {
                                     addChip(Chip(title: destination.name, destination: destination))
                                 } label: {
                                     Label(destination.name, systemImage: destination.symbol)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 28)
+                                        .background(.primary.opacity(0.08), in: Capsule())
                                 }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
+                                .buttonStyle(.plain)
                                 .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
                                 .disabled(chips.count >= 24)
                             }
-                        }.padding(.horizontal, 12).padding(.vertical, 6)
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 12)
                     }
                     .scrollIndicators(.hidden)
+                    .padding(.bottom, 18)
+                } else {
+                    Spacer(minLength: 0).frame(height: 4)
                 }
+                Divider()
                 if let failure {
                     ContentUnavailableView("Could not search", systemImage: "exclamationmark.circle", description: Text(failure))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if loaded == request && hits.isEmpty {
-                    ContentUnavailableView(request.query.isEmpty ? "No captures yet" : "No matches", systemImage: "magnifyingglass",
-                                           description: Text(request.query.isEmpty ? "Recent captures will appear here." : "Try another title, tag, space, or URL."))
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 24))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(request.query.isEmpty ? "No captures yet" : "No matches")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(request.query.isEmpty ? "Recent captures will appear here." : "Try another title, tag, space, or URL.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if loaded == request {
                     ScrollViewReader { scroll in
                         ScrollView {
@@ -302,11 +362,20 @@ private struct QuickSearchView: View {
 }
 
 private struct QuickSearchField: NSViewRepresentable {
+    static let font = NSFont.systemFont(ofSize: 18, weight: .semibold)
     @Binding var query: String
+    @Binding var composing: Bool
+    let suggestion: String?
     let focusRevision: Int
     let move: (Int) -> Bool
     let submit: () -> Void
     let complete: () -> Bool
+    let focusClose: () -> Void
+
+    static func suggestionOffset(_ query: String, in width: CGFloat) -> CGFloat? {
+        let offset = (query as NSString).size(withAttributes: [.font: font]).width + 2
+        return width - offset >= 68 ? offset : nil
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -319,7 +388,7 @@ private struct QuickSearchField: NSViewRepresentable {
         field.drawsBackground = false
         field.cell?.wraps = false
         field.cell?.isScrollable = true
-        field.font = .systemFont(ofSize: 20)
+        field.font = Self.font
         field.delegate = context.coordinator
         DispatchQueue.main.async { [weak field] in
             guard let field, let window = field.window else { return }
@@ -332,6 +401,8 @@ private struct QuickSearchField: NSViewRepresentable {
     func updateNSView(_ field: NSTextField, context: Context) {
         let previousRevision = context.coordinator.view.focusRevision
         context.coordinator.view = self
+        let help = Self.suggestionOffset(query, in: field.bounds.width).flatMap { _ in suggestion }
+        field.setAccessibilityHelp(help.map { "Press Tab to complete \($0)" })
         guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
         if field.stringValue != query { field.stringValue = query }
         if focusRevision != previousRevision {
@@ -348,10 +419,14 @@ private struct QuickSearchField: NSViewRepresentable {
         init(_ view: QuickSearchField) { self.view = view }
 
         func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTextField,
-               (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
-                view.query = field.stringValue
-            }
+            guard let field = notification.object as? NSTextField else { return }
+            let marked = (field.currentEditor() as? NSTextView)?.hasMarkedText() == true
+            view.composing = marked
+            if !marked { view.query = field.stringValue }
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            view.composing = false
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
@@ -361,7 +436,11 @@ private struct QuickSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): return view.move(3)
             case #selector(NSResponder.moveLeft(_:)): return view.move(-1)
             case #selector(NSResponder.moveRight(_:)): return view.move(1)
-            case #selector(NSResponder.insertTab(_:)): return view.complete()
+            case #selector(NSResponder.insertTab(_:)):
+                if QuickSearchField.suggestionOffset(view.query, in: control.bounds.width) == nil || !view.complete() {
+                    view.focusClose()
+                }
+                return true
             case #selector(NSResponder.insertNewline(_:)): view.submit(); return true
             default: return false
             }
