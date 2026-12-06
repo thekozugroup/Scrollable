@@ -1,79 +1,151 @@
 import SwiftUI
 
-struct CaptureNoteEditor: View {
+struct CaptureInspector<Content: View>: View {
     let item: Capture
     let model: LibraryModel
-    @State private var isEditing = false
+    @ViewBuilder var content: (CaptureNoteEditor, Bool) -> Content
+    @StateObject private var session = CaptureNoteEditor.Session()
+    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let note = item.user_note, !note.isEmpty {
-                Text("Capture Note").font(.subheadline.weight(.semibold))
-                Text(note).font(.callout).textSelection(.enabled)
-            }
-            if !item.trashed {
-                Button(item.user_note == nil ? "Add a Note…" : "Edit Note…", systemImage: "square.and.pencil") {
-                    isEditing = true
-                }
-                .popover(isPresented: $isEditing, arrowEdge: .leading) {
-                    CaptureNoteForm(model: model, item: item)
-                }
-            }
-        }
+        content(CaptureNoteEditor(item: item, model: model, expansion: $expanded, session: session), expanded)
     }
 }
 
-private struct CaptureNoteForm: View {
-    @Environment(\.dismiss) private var dismiss
-    let model: LibraryModel
+struct CaptureNoteEditor: View {
     let item: Capture
-    @State private var draft: String
-    @State private var initial: String?
-    @State private var target: URL
-    @State private var library: UUID
-    @State private var busy = false
-    @State private var failure: String?
+    let model: LibraryModel
+    var expansion: Binding<Bool>? = nil
+    @FocusState private var focused: Bool
+    @StateObject var session = Session()
 
-    @MainActor init(model: LibraryModel, item: Capture) {
-        self.model = model
-        self.item = item
-        _draft = State(initialValue: item.user_note ?? "")
-        _initial = State(initialValue: item.user_note)
-        _target = State(initialValue: model.vault)
-        _library = State(initialValue: model.spaceDragLibrary)
+    struct Document {
+        let note: String?
+        let vault: URL
+        let library: UUID
     }
 
+    final class Session: ObservableObject {
+        @Published var document: Document?
+        @Published var draft = ""
+        @Published var busy = false
+        @Published var failure: String?
+    }
+
+    private var expanded: Bool { expansion?.wrappedValue == true }
+    private var card: Color { Color.primary.opacity(0.055) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Capture Note").font(.headline)
-            TextEditor(text: $draft)
-                .font(.body)
-                .frame(minHeight: 100)
-                .accessibilityLabel("Capture Note")
-            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save() }.keyboardShortcut(.return, modifiers: .command)
-                    .disabled(draft == (initial ?? ""))
+        Group {
+            if session.document != nil {
+                editor
+            } else if item.trashed {
+                if let note = item.user_note { notePreview(note).textSelection(.enabled) }
+            } else {
+                Button(action: start) { notePreview(item.user_note) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add a note")
+                    .accessibilityValue(item.user_note ?? "")
             }
         }
-        .padding(16)
-        .frame(width: 320)
-        .disabled(busy)
+    }
+
+    private func notePreview(_ note: String?) -> some View {
+        Group {
+            if let note, !note.isEmpty {
+                CaptureMarkdownView(text: note)
+            } else {
+                Text("Add a note").foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+        .background(card, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func start() {
+        session.draft = item.user_note ?? ""
+        session.document = Document(note: item.user_note, vault: model.vault, library: model.spaceDragLibrary)
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if expanded {
+                Text(item.displayTitle).font(.headline)
+                Divider()
+            }
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $session.draft)
+                    .font(.callout)
+                    .scrollContentBackground(.hidden)
+                    .focused($focused)
+                    .accessibilityLabel("Note")
+                if session.draft.isEmpty {
+                    Text("Write a note").font(.callout).foregroundStyle(.secondary)
+                        .padding(.leading, 5)
+                        .padding(.top, 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                if expansion != nil && !expanded {
+                    Button("Open note in a bigger page", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        expansion?.wrappedValue = true
+                        focused = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .padding(4)
+                    .background(.background, in: Circle())
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .frame(minHeight: 78, maxHeight: expanded ? .infinity : 90)
+            .padding(.trailing, expansion != nil && !expanded ? 10 : 0)
+            if let failure = session.failure {
+                Text(failure).font(.caption).foregroundStyle(.red)
+                Button("Discard Draft") { finish() }
+            }
+            HStack {
+                Text("⌘↩ done").foregroundStyle(.secondary)
+                Spacer()
+                if !expanded { Text("Markdown").foregroundStyle(.secondary) }
+                Button("Done", action: save)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+            .font(.caption)
+        }
+        .padding(12)
+        .background(expanded ? Color.clear : card, in: RoundedRectangle(cornerRadius: 12))
+        .disabled(session.busy)
+        .task { focused = true }
+        .onExitCommand(perform: save)
+    }
+
+    private func finish() {
+        expansion?.wrappedValue = false
+        session.document = nil
+        session.failure = nil
     }
 
     private func save() {
-        let value = draft
-        busy = true
-        failure = nil
+        guard let document = session.document, !session.busy else { return }
+        let value = session.draft
+        guard value != (document.note ?? "") else { finish(); return }
+        session.busy = true
+        session.failure = nil
         Task {
-            defer { busy = false }
+            defer { session.busy = false }
             do {
-                try await model.saveUserNote(value, prior: initial, id: item.id, in: target, library: library)
-                dismiss()
+                try await model.saveUserNote(value, prior: document.note, id: item.id,
+                                             in: document.vault, library: document.library)
+                finish()
             } catch {
-                failure = error.localizedDescription
+                session.failure = error.localizedDescription
+                focused = true
             }
         }
     }

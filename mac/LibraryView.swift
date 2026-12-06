@@ -4127,6 +4127,34 @@ struct LibraryView: View {
     }
 
     private func inspector(_ item: Capture) -> some View {
+        CaptureInspector(item: item, model: model) { note, expanded in
+            if expanded {
+                VStack(spacing: 0) {
+                    Text("Note")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .overlay(alignment: .leading) {
+                            Button("Back to Info", systemImage: "chevron.left") {
+                                note.expansion?.wrappedValue = false
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .frame(width: 28, height: 28)
+                            .background(.quaternary, in: Circle())
+                            .padding(.leading, 10)
+                        }
+                    Divider()
+                    note
+                }
+            } else {
+                captureInspectorTabs(item, note: note)
+            }
+        }
+        .id(model.vault.appendingPathComponent(item.id))
+        .background(Color(nsColor: .underPageBackgroundColor))
+    }
+
+    private func captureInspectorTabs(_ item: Capture, note: CaptureNoteEditor) -> some View {
         let showsSimilar = showSimilarInspector && similarInspectorSelected
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -4164,13 +4192,12 @@ struct LibraryView: View {
                 )
                 .id(model.vault.appendingPathComponent(item.id))
             } else {
-                captureInfo(item)
+                captureInfo(item, note: note)
             }
         }
-        .background(Color(nsColor: .underPageBackgroundColor))
     }
 
-    private func captureInfo(_ item: Capture) -> some View {
+    private func captureInfo(_ item: Capture, note: CaptureNoteEditor) -> some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     if let source = activeLinkSource(item) {
@@ -4223,8 +4250,7 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     Divider()
-                    CaptureNoteEditor(item: item, model: model)
-                        .id(model.vault.appendingPathComponent(item.id))
+                    note
                     CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
                         .id(model.vault.appendingPathComponent(item.id))
                     LabeledContent("Kind", value: item.kind.capitalized)

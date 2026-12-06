@@ -9,3 +9,13 @@ CSV exports use the public `user_note` column and keep body in the existing note
 The build 144 native backup and public Get response each place the receipt note in a top-level `userNote` string. The directory importer maps that field into `user_note`, and explicit CLI Get returns `userNote` separately from original `content.note`. A synthetic import verifies the original Markdown body, comment, description and dedicated note survive independently. [Build 144 export mapping](reference-receipt.md)
 
 Keyword and optional semantic search include the dedicated note. The schema 17 migration rebuilds the existing capture FTS index with its extra field. The fixture checks separate body and note hits and index removal after the note is cleared and replicated. Build 144 rejected text search in Trash. The active-vault follow-up verified lexical matching on the dedicated note through CLI and MCP. [Active rationale search](search-ranking.md#active-rationale-search-in-preview-292)
+
+## Build 144 Info note workflow
+
+A synthetic quote in Starred displayed an **Add a note** card beneath its title. Clicking the card opened the **Write a note** editor in place. Command–Return saved two lines, and the idle card rendered inline Markdown. Escape also committed edited text and left the card in Info. Command–Shift–Return moved the draft into the taller right-hand **Note** pane. The original quote stayed in the center. Done returned to Info. A click elsewhere in the reader left the draft available and the last saved value unchanged. Submitting an empty draft cleared the separate `userNote`; public Get returned the original quote unchanged. The synthetic quote was unpinned and moved to recoverable Trash.
+
+## Scrollable inspector in Preview 294
+
+The native Info card opens its editor in place. It shares the draft with the expanded Note pane. The idle card renders Markdown while the Rust vault preserves the source bytes. Command–Return and Escape commit the draft. A failed or stale save leaves the draft visible. The voice reader's Notes tab uses the inline editor as well.
+
+The native quote fixture exercised multiline entry, save using both keyboard commands, expansion with uncommitted text, a click elsewhere, and an empty save. The bundled MCP helper returned the original quote, the separate rationale, and the explicit Like. The packaged media fixture also exercised stale-edit rejection and handoff. The candidate retains its Library content when expanding, and the card starts lower in the inspector because the title actions and preference controls differ. Matching the surrounding Info pane and the reference reader transition remains open.
