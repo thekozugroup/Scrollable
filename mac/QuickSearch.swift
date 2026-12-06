@@ -133,6 +133,11 @@ private struct QuickSearchView: View {
         var suggestionSymbol: String {
             kind == "space" || kind == "smart" ? icon ?? "folder.fill" : symbol
         }
+
+        var filterGroup: String? {
+            if kind == "source" || id == "type:screenshot" || id == "filter:reading" { return "facet" }
+            return kind == "type" ? "type" : nil
+        }
     }
 
     private struct Response: Decodable {
@@ -377,6 +382,7 @@ private struct QuickSearchView: View {
 
     private func addChip(_ chip: Chip) {
         guard chips.count < 24 else { return }
+        if let id = chip.destination?.id, chips.contains(where: { $0.destination?.id == id }) { return }
         var chip = chip
         if chip.destination?.kind == "sort", chip.destination?.filters?.sort == "shuffle" {
             chip.destination?.filters?.seed = Int.random(in: 1...Int(Int32.max))
@@ -435,7 +441,9 @@ private struct QuickSearchView: View {
                         saved.created_since = saved.created_since ?? range.start
                         saved.created_before = saved.created_before ?? range.end
                     }
-                    filters.append(try await model.quickSearchFilters(saved, vault: request.vault))
+                    var filter = try await model.quickSearchFilters(saved, vault: request.vault)
+                    filter["quick_search_group"] = chip.destination?.filterGroup
+                    filters.append(filter)
                 } else if let destination = chip.destination {
                     filters.append(["space": destination.id])
                 } else {
@@ -443,6 +451,7 @@ private struct QuickSearchView: View {
                 }
             }
             args["chips"] = filters
+            args["selected_suggestions"] = request.chips.compactMap { $0.destination?.id }
             let data = try await VaultRPC.call("quick_search", args, vault: request.vault)
             let results = try JSONDecoder().decode(Response.self, from: data)
             try Task.checkCancellation()

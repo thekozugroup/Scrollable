@@ -671,6 +671,51 @@ fn quick_search_screenshot_and_reading_facets_use_existing_capture_data() -> Res
 }
 
 #[test]
+fn quick_search_groups_standalone_types_and_facets_before_limiting() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let image = store.call("save", &json!({"title":"Amber image","kind":"image","tags":["study"]}))?;
+    let note = store.call("save", &json!({"title":"Amber note","kind":"note","tags":["study"]}))?;
+    let reader = store.call("save", &json!({
+        "title":"Amber reader","kind":"link","url":"https://example.invalid/reader",
+        "reader_article":{"source_url":"https://example.invalid/reader",
+                          "final_url":"https://example.invalid/reader","text":"Saved text"},
+    }))?;
+    store.call("save", &json!({"title":"Amber bookmark","kind":"link","url":"https://example.invalid/"}))?;
+    let image_type = json!({"kind":"image","quick_search_group":"type"});
+    let note_type = json!({"kind":"note","quick_search_group":"type"});
+    let link_type = json!({"kind":"link","quick_search_group":"type"});
+    let screenshot = json!({"kind":"image","quick_search_group":"facet"});
+    let reading = json!({"has_reader":true,"quick_search_group":"facet"});
+    let youtube = json!({"source":"youtube","quick_search_group":"facet"});
+    let ids = |chips: &[&serde_json::Value], query: &str| -> Result<Vec<serde_json::Value>> {
+        let results = store.call("quick_search", &json!({"chips":chips,"query":query}))?;
+        Ok(results["captures"].as_array().unwrap().iter()
+            .map(|item| item["id"].clone()).collect())
+    };
+    assert_eq!(ids(&[&note_type,&image_type], "")?, [note["id"].clone(),image["id"].clone()]);
+    assert_eq!(ids(&[&screenshot,&reading], "")?, [reader["id"].clone(),image["id"].clone()]);
+    assert_eq!(ids(&[&reading,&link_type], "")?, [reader["id"].clone()]);
+    assert_eq!(ids(&[&reading,&youtube], "")?, [reader["id"].clone()]);
+    assert!(ids(&[&note_type,&youtube], "")?.is_empty());
+    assert!(ids(&[&image_type,&reading], "")?.is_empty());
+    assert_eq!(ids(&[&image_type,&reading,&screenshot], "image")?, [image["id"].clone()]);
+    assert!(ids(&[&reading,&json!({"kind":"image"}),&link_type], "")?.is_empty());
+    assert_eq!(ids(&[&reading,&screenshot,&json!({"tag":"study"})], "")?, [image["id"].clone()]);
+
+    let selected = store.call("quick_search", &json!({
+        "query":"image","chips":[image_type],"selected_suggestions":["type:image"],
+    }))?;
+    assert!(selected["destinations"].as_array().unwrap().iter().all(|item| item["id"] != "type:image"));
+    assert!(ids(&[&json!({"quick_search_group":"unknown"})], "").is_err());
+    for index in 0..26 {
+        store.call("save", &json!({"title":format!("Amber PDF {index}"),"kind":"pdf"}))?;
+    }
+    assert_eq!(ids(&[&screenshot,&reading], "")?, [reader["id"].clone(),image["id"].clone()]);
+    Ok(())
+}
+
+#[test]
 fn quick_search_uses_ranked_chip_order_before_limiting_results() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

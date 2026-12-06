@@ -891,14 +891,34 @@ impl Store {
         if let Some(filters) = args.get("quick_search_filters") {
             let filters = filters.as_array().context("Quick Search filters must be an array")?;
             ensure!(filters.len() <= 24, "too many Quick Search filters");
+            let mut type_filters = Vec::new();
+            let mut facet_filters = Vec::new();
             for filter in filters {
                 let filter = filter.as_object().context("each Quick Search filter must be an object")?;
                 ensure!(!filter.contains_key("quick_search_filters"), "nested Quick Search filters");
                 let (conditions, parameters) = self.capture_filter(filter)?;
+                let predicate = format!("({})", &conditions["WHERE ".len()..]);
+                match optional(filter, "quick_search_group")? {
+                    Some("type") => type_filters.push((predicate, parameters)),
+                    Some("facet") => facet_filters.push((predicate, parameters)),
+                    None => {
+                        sql.push_str(" AND ");
+                        sql.push_str(&predicate);
+                        values.extend(parameters);
+                    }
+                    Some(group) => bail!("unknown Quick Search filter group {group}"),
+                }
+            }
+            // Alternatives within a group are combined before intersecting with the rest of the query.
+            for filters in [type_filters, facet_filters] {
+                if filters.is_empty() {
+                    continue;
+                }
+                let (predicates, parameters): (Vec<_>, Vec<_>) = filters.into_iter().unzip();
                 sql.push_str(" AND (");
-                sql.push_str(&conditions["WHERE ".len()..]);
+                sql.push_str(&predicates.join(" OR "));
                 sql.push(')');
-                values.extend(parameters);
+                values.extend(parameters.into_iter().flatten());
             }
         }
         for (key, clause) in [

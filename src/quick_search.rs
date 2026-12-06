@@ -136,12 +136,19 @@ impl Store {
             _ => bail!("only one collection can be searched at a time"),
         };
         let legacy_collection = !filters.is_empty() || args.contains_key("filters");
+        let mut selected: &[Value] = &[];
         if let Some(chips) = args.get("chips") {
             ensure!(!legacy_collection, "use chips or a single collection");
             let chips = chips
                 .as_array()
                 .context("Quick Search filters must be an array")?;
             ensure!(chips.len() <= 24, "too many Quick Search filters");
+            if let Some(ids) = args.get("selected_suggestions") {
+                let ids = ids.as_array().context("selected suggestions must be an array")?;
+                ensure!(ids.len() <= chips.len(), "too many selected suggestions");
+                ensure!(ids.iter().all(Value::is_string), "selected suggestion IDs must be strings");
+                selected = ids;
+            }
             if let Some(ordered) = chips.iter().filter_map(Value::as_object).find(|chip| {
                 [
                     "sort",
@@ -247,8 +254,9 @@ impl Store {
                     let tag = tag?;
                     destinations.push(filter_suggestion("tag", &tag, &tag, json!({"tag":tag})));
                 }
-                destinations.truncate(12);
             }
+            destinations.retain(|destination| !selected.contains(&destination["id"]));
+            destinations.truncate(12);
         }
         tx.commit()?;
         Ok(json!({"captures": captures, "destinations": destinations}))
