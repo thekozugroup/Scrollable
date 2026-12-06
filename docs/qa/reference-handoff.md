@@ -78,6 +78,12 @@ The downloaded preview opened the composer from a synthetic Inbox note. Its Acce
 
 Build 144's observed **Full context** status applies to its selected Claude recipient. Scrollable's indicator reports sessions for the selected library and leaves link transport to the explicit draft toggle. Successful generation and resolution of a native Build 144 selection link remain open. [Build 144 connected observation](#attachment-metadata-and-connected-composer-in-preview-290)
 
+### Recipient-specific context in Preview 308
+
+The downloaded build selected Claude in the native composer for a synthetic Inbox note. **Text only** remained visible during a Claude Desktop handshake in a separate vault and a Claude Code handshake in the selected vault. A `claude-ai` handshake in the selected vault changed the accessible recipient label to **Full context**, removed the disconnected notice, and enabled the MCP link draft option by default. Turning the option off returned the draft to text. Forcing a link after disconnection labeled the route **MCP link** and surfaced the connection requirement. **Copy MCP Link** produced a selection URI whose CLI and MCP reads matched and included the original note and Like. No client app opened and no draft was sent.
+
+The status registry stores only recognized client keys on its existing local session locks. Unrecognized sessions still count toward the library status. The client name comes from the MCP handshake and does not grant access. Build 144 directly showed **Full context** for a connected recipient, and its current guide describes the automatic link. Successful native link creation and the full recipient menu remain open for the installed reference. [Build 144 connected observation](#attachment-metadata-and-connected-composer-in-preview-290) · [Resurf send guide](https://resurf.so/guides/send-to-agent)
+
 ### Preview 89 isolation follow-up
 
 The Build 144 File menu offered **Open Vault in Finder** and backup. Settings → Data exposed CSV transfer, legacy import, and reset. Neither offered a way to select a disposable native vault. MCP Settings still showed the configured native path. The public helper returned `vault_invalid` from `vault stats` for that path. The reference Library stayed at zero active captures and 93 Trash entries. The paired test still needs an isolated native session with a configured local client. [Resurf vault guide](https://resurf.so/guides/vault)
