@@ -107,3 +107,7 @@ The shared Rust renderer retains CR list and heading markers, nested item breaks
 Separate disposable Build 144 and Scrollable vaults held 27 synthetic notes covering nine Markdown structures with LF, CRLF and bare CR. Scrollable matched Build 144 on exact excerpt and `Content` field in 21 of 27 cases on each of CLI Find, CLI Search and MCP Find, up from 11 in Preview 201. All 11 previous matches held. The ten added matches cover consecutive, styled, lazy-continuation, nested and indented quote lines after CRLF and bare CR. LF quote markers still disappear. A separate check verifies that the marker on the first line of a note disappears in all three endings. The tests also read back the original Markdown byte for byte.
 
 Quoted lists, marker-only CR quote lines and a bare-CR fence account for the six remaining differences in this fixture.
+
+## Quoted lists in Preview 243
+
+CLI Find, CLI Search and MCP Find now preserve separate lines for nested items inside Markdown quotes. The body retains its original bytes. Excerpts with LF omit quote and list markers. The measured CRLF and bare-CR excerpts preserve both markers and flatten the nested indentation. All three surfaces matched the retained Build 144 fixture in 24 of 27 cases, up from 21 in Preview 242, with every previous match preserved. Two marker-only quote cases and one bare-CR fence remain open. The live Build 144 note seeding attempt stalled, so the comparison used the retained reference responses.

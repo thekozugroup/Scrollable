@@ -401,28 +401,42 @@ fn markdown_excerpt(markdown: &str) -> String {
                 event,
                 Event::Text(_)
                     | Event::Code(_)
-                    | Event::Start(Tag::Emphasis | Tag::Strong | Tag::Link { .. })
+                    | Event::Start(Tag::Emphasis | Tag::Strong | Tag::Link { .. } | Tag::Item)
             )
         {
             let start = markdown[..range.start]
                 .rfind(['\r', '\n'])
                 .map_or(0, |i| i + 1);
-            let prefix = &markdown[start..range.start];
-            if quote_line != Some(start)
-                && start > 0
-                && (markdown[..start].ends_with('\r') || markdown[..start].ends_with("\r\n"))
-                && prefix.trim_start_matches(' ').starts_with('>')
+            let line_prefix = &markdown[start..range.start];
+            let mut prefix = line_prefix.trim_start_matches(' ');
+            if let Some(ending) = LINE_ENDINGS
+                .into_iter()
+                .find(|ending| markdown[..start].ends_with(ending))
+                .filter(|_| prefix.starts_with('>') && quote_line != Some(start))
             {
-                let mut prefix = prefix.trim_start_matches(' ');
-                if markdown[start..range.start].starts_with(' ') {
-                    text.push(' ');
+                let item = matches!(event, Event::Start(Tag::Item));
+                if item && !text.is_empty() && !text.ends_with(['\r', '\n']) {
+                    text.push_str(ending);
                 }
-                while let Some(rest) = prefix.strip_prefix('>') {
-                    text.push('>');
-                    prefix = rest;
-                    if let Some(rest) = prefix.strip_prefix(' ') {
+                if ending.starts_with('\r') {
+                    if line_prefix.starts_with(' ') {
                         text.push(' ');
+                    }
+                    while let Some(rest) = prefix.strip_prefix('>') {
+                        text.push('>');
                         prefix = rest;
+                        if let Some(rest) = prefix.strip_prefix(' ') {
+                            text.push(' ');
+                            prefix = rest;
+                        }
+                    }
+                    if item {
+                        if !text.ends_with(' ') {
+                            text.push(' ');
+                        }
+                        let marker = source.split_ascii_whitespace().next().unwrap_or_default();
+                        text.push_str(marker);
+                        text.push(' ');
                     }
                 }
                 quote_line = Some(start);
@@ -506,6 +520,14 @@ fn markdown_excerpt(markdown: &str) -> String {
                 1
             }
             Event::SoftBreak | Event::End(TagEnd::Item) => 1,
+            Event::End(TagEnd::List(_))
+                if quote_depth > 0
+                    && LINE_ENDINGS
+                        .iter()
+                        .any(|ending| markdown[range.end..].starts_with(ending)) =>
+            {
+                2
+            }
             Event::End(TagEnd::CodeBlock) => {
                 in_code_block = false;
                 if crlf_fence {

@@ -263,6 +263,21 @@ fn word_excerpts_preserve_source_line_endings() {
             "Opal start\n\nQuoted\ntext\n\nLast",
         ),
         (
+            "Kyanite",
+            "Kyanite start\n\n> - Top\n>   - Nested\n> - Finish\n\nLast",
+            "Kyanite start\n\nTop\nNested\nFinish\n\nLast",
+        ),
+        (
+            "Sodalite",
+            "Sodalite start\r\n\r\n> - Top\r\n>   - Nested\r\n> - Finish\r\n\r\nLast",
+            "Sodalite start\r\n\r\n> - Top\r\n> - Nested\r\n> - Finish\r\n\r\nLast",
+        ),
+        (
+            "Iolite",
+            "Iolite start\r\r> - Top\r>   - Nested\r> - Finish\r\rLast",
+            "Iolite start\r\r> - Top\r> - Nested\r> - Finish\r\rLast",
+        ),
+        (
             "Intro",
             "Intro **paint** indigo.\r\nsecond\n\nThird\r\n \nLast",
             "Intro paint indigo.\r\nsecond\n\nThird\r\n\nLast",
