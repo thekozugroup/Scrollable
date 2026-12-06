@@ -4384,6 +4384,10 @@ struct LibraryView: View {
                         LabeledContent("Due", value: Date(timeIntervalSince1970: Double(due)).formatted(date: .abbreviated, time: .shortened))
                             .padding(.vertical, 10)
                     }
+                    if let file = inspectorOriginal(item) {
+                        Divider()
+                        CaptureInfoOriginal(file: file).padding(.vertical, 10)
+                    }
                     Divider()
                     CaptureInfoSource(item: item, vault: model.vault, save: model.saveCaptureSource)
                         .padding(.vertical, 10)
@@ -4400,12 +4404,16 @@ struct LibraryView: View {
         }
     }
 
+    private func inspectorOriginal(_ item: Capture) -> URL? {
+        item.file.flatMap { path in
+            FileManager.default.isReadableFile(atPath: path) ? URL(fileURLWithPath: path) : nil
+        }
+    }
+
     private func inspectorFooter(_ item: Capture) -> some View {
         HStack(spacing: 6) {
             let copyText = item.url ?? (item.body.isEmpty ? item.displayTitle : item.body)
-            let file = item.file.flatMap { path in
-                FileManager.default.isReadableFile(atPath: path) ? URL(fileURLWithPath: path) : nil
-            }
+            let file = inspectorOriginal(item)
             Button(file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
                 let clipboard = NSPasteboard.general
                 clipboard.clearContents()

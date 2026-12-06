@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct CaptureInfoSource: View {
@@ -24,10 +25,7 @@ struct CaptureInfoSource: View {
                         .onSubmit(submit)
                         .onExitCommand { if !busy { closeEditor() } }
                         .disabled(busy)
-                    Button("Save source URL", systemImage: "checkmark", action: submit)
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .disabled(busy)
+                        .accessibilityAction(named: Text("Save source URL"), submit)
                 } else if let raw = item.url, !raw.isEmpty {
                     let url = LibraryClipboard.webURL(raw)
                     Button(action: edit) {
@@ -89,6 +87,33 @@ struct CaptureInfoSource: View {
             } catch {
                 self.error = error.localizedDescription
             }
+        }
+    }
+}
+
+struct CaptureInfoOriginal: View {
+    let file: URL
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("On this Mac").foregroundStyle(.secondary)
+            Spacer(minLength: 2)
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(file.path, forType: .string)
+            } label: {
+                Text(file.path).lineLimit(1).truncationMode(.head)
+            }
+            .buttonStyle(.plain)
+            .help(file.path)
+            .accessibilityLabel("Copy path")
+            .accessibilityValue(file.path)
+            Button("Show in Finder", systemImage: "folder.fill") {
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
         }
     }
 }
