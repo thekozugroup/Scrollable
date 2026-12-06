@@ -101,3 +101,9 @@ Build 144 found the previously saved synthetic Like This Smart Space by name. Ta
 ## Quick Search panel appearance in Preview 221
 
 Paired-window captures used the same unmatched query, Mac, and 2× display. Both windows measured 1120 × 840 points and both search panels measured 760 × 540 points. At two unoccupied locations in the search surface, Build 144 measured RGB 150/150/150 in light and 30/30/30 in dark. Preview 221 sampled 150/151/151 and 151/151/151 in light, and 30/30/30 at both locations in dark. The panel keeps a native material and takes its border and controls from the active appearance. The lower control uses the Scrollable app mark. System appearance was restored after the reference captures. These samples cover the reference's unmatched state on this display. They leave exact card visuals, live input methods, and material behavior over other backgrounds open.
+
+## Quick Search cards in Preview 222
+
+Build 144 showed three columns, with square image art and compact inset text cards. Down marked the known PNG result selected and kept the search field focused. The selected card darkened and retained its artwork and title. A single pointer click on that synthetic result dismissed Quick Search.
+
+Scrollable now keeps the artwork and title visible during selection and hover. Separate light and dark native runs checked the selected trait and opened the synthetic image. A targeted pointer event dismissed Quick Search and opened the matching Library capture. The light-mode fixture showed an imported custom link cover, video poster, and PDF thumbnail. All artwork came from the local vault. A link without a saved cover used its host. Scrollable preserves Copy in the card menu. Copy payloads were previously verified in Preview 220. This pass did not replace the occupied system clipboard. The reference Copy route, broader result ordering, and matching reference link and media-card fixtures remain open.

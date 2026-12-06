@@ -469,48 +469,90 @@ private struct QuickSearchTile: View {
     let capture: Capture
     let selected: Bool
     let open: () -> Void
+    @AppStorage(LinkCoverSource.preference) private var preferredCover = LinkCoverSource.page
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
     @State private var preview: CGImage?
 
-    var body: some View {
-        ZStack {
-            Button(action: open) {
-                VStack(spacing: 10) {
-                    Group {
-                        if let preview {
-                            Image(decorative: preview, scale: 1).resizable().scaledToFit()
-                        } else if let swatch = capture.swatch {
-                            swatch.color
-                        } else if !capture.body.isEmpty {
-                            Text(capture.body).font(.caption).lineLimit(3)
-                                .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-                        } else {
-                            Image(systemName: LibraryCaptureTypes.icon(for: capture.kind)).font(.title)
-                        }
-                    }
-                    .frame(width: 106, height: 106)
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    Text(capture.displayTitle).lineLimit(1).font(.subheadline)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 182)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(capture.displayTitle)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            if hovering || selected {
-                VStack(spacing: 5) {
-                    Button("Open", action: open).buttonStyle(.borderedProminent)
-                    Button("Copy", action: copy).buttonStyle(.bordered)
-                }.buttonBorderShape(.capsule)
-            }
+    private var artworkPath: String? {
+        if LinkCoverSource.supported(capture) {
+            return LinkCoverSource.image(in: capture, preferred: preferredCover)
         }
-        .background(.primary.opacity(selected ? 0.11 : 0.05), in: RoundedRectangle(cornerRadius: 10))
+        let poster = capture.attachments?.first { ["pdf_thumbnail", "video_thumbnail"].contains($0.kind) }
+        return poster?.fileURL?.path ?? capture.file
+    }
+
+    private var excerpt: String {
+        String(capture.body.prefix(240)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        Button(action: open) {
+            VStack(spacing: 10) {
+                artwork
+                    .frame(width: 106, height: 106)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                Text(verbatim: capture.displayTitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 192)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 182)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(capture.displayTitle)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: Text("Copy"), copy)
+        .contextMenu { Button("Copy", action: copy) }
+        .background(.primary.opacity(selected || hovering ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 9))
         .onHover { hovering = $0 }
-        .task(id: capture.file) {
+        .task(id: artworkPath) {
             preview = nil
-            if let file = capture.file { preview = await LibraryImages.shared.thumbnail(for: file) }
+            guard let artworkPath else { return }
+            let image = await LibraryImages.shared.thumbnail(for: artworkPath)
+            if !Task.isCancelled { preview = image }
+        }
+    }
+
+    @ViewBuilder private var artwork: some View {
+        if let preview {
+            Image(decorative: preview, scale: 1)
+                .resizable()
+                .scaledToFit()
+        } else if let swatch = capture.swatch {
+            swatch.color
+        } else if LinkCoverSource.supported(capture), let url = capture.url.flatMap(LibraryClipboard.webURL) {
+            VStack(spacing: 6) {
+                Image(systemName: "link").font(.system(size: 16))
+                Text(verbatim: url.host ?? url.absoluteString)
+                    .font(.system(size: 8))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .foregroundStyle(.secondary)
+            .padding(8)
+            .frame(width: 92, height: 68)
+            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        } else if !excerpt.isEmpty {
+            Text(verbatim: excerpt)
+                .font(.system(size: 8, design: capture.kind == "quote" ? .serif : .default))
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .frame(width: 80)
+                .background(colorScheme == .dark ? Color(white: 0.22) : Color(white: 0.91),
+                            in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: 92, height: 68)
+                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        } else {
+            Image(systemName: LibraryCaptureTypes.icon(for: capture.kind))
+                .font(.title)
+                .foregroundStyle(.secondary)
         }
     }
 
