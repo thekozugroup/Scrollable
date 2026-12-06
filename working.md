@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 279 | Next verification |
+| Area | Preview 280 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2668,3 +2668,12 @@ Commit `637197c` opens new Library notes in a document composer with a destinati
 The 18,714,982-byte archive matched the independent GitHub download and the production updater. SHA-256 `e04a2bb3d88976c2595ce4a502c6c6c6b5047d802b598bfb32a18fbd8d989018`. Seven universal executables, packaged MCP, and local replicas passed. The canonical app occupies 67,352 KiB and registers three extensions. CleanOS removed and verified the owned tool download, compiler cache, archives, vaults, probes, and superseded preview, estimated at 2,010,705,920 allocated bytes. Available space increased by 1,847,104 KiB between measurements. The private comparison occupies 40 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.279)
 
 A fresh CLI replay confirmed the conditional write difference. Build 144 accepted two edits with expected revision 1 and returned the second title at revision 1. Preview 279 accepted the first edit and rejected the second with exit 5, retaining the first title at revision 2. Scrollable keeps optimistic concurrency protection. [CLI QA](docs/qa/cli.md#versioned-capture-updates)
+
+
+## Preview 280 Library note Markdown shortcuts
+
+Commit `8745b99` adds the centered, scrollable Markdown shortcuts panel observed in Build 144. Its measured light appearance footprint was 420 × 546 points in both apps. Section spacing and glyph widths differ. The source and downloaded builds passed Escape, focus restoration, Heading 2, Paragraph, Numbered list, and exact saved Markdown. The AppKit fixture verified Unicode selection, inline code wrapping, and prior highlight coverage. Its two nonfatal glyph-index diagnostics remain reproducible. Build 144's adjacent AI, Assistant, and Info controls were checked without saving the reference draft. Their composer placement remains open, as does the paired dark appearance. The fixed sample stays at 39/47 (83%). [Native QA](docs/qa/text-highlight.md#markdown-shortcuts-panel-in-preview-280)
+
+Rust Anything 5.1.1 replayed four synthetic CLI reads against Build 144 and Preview 279. All four expanded projections matched. Zero complete candidate envelopes matched. The installed Craft Anything CLI's fresh MCP handshake reported 0.6.1. The existing chat bridge reported 0.6.0. [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
+
+The 18,819,390-byte archive matched independent GitHub and production updater downloads. SHA-256 `504cb5e97574016bb56bef53a4a9151597719625e8dd320dc8c627339f5f00db`. Seven universal executables, packaged MCP, and local replicas passed. The canonical app occupies 68,364 KiB and contains all three registered extensions. CleanOS removed and verified the temporary tools, compiler cache, vaults, probes, archives, and superseded build, estimated at 1,968,914,432 allocated bytes. Available space increased by 1,812,244 KiB. The private side-by-side crop occupies 112 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.280)
