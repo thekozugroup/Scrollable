@@ -496,9 +496,26 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
     let old_path = fs::read_dir(&records)?.next().unwrap()?.path();
     let old: Value = serde_json::from_slice(&fs::read(old_path)?)?;
     assert!(old["payload"].get("source_metadata").is_none());
+    assert_eq!(old["payload"].get("device_name"), capture.get("device_name"));
     assert_eq!(sync(&target, &shared)?["invalid"], 0);
     assert_eq!(target.call("read", &json!({"id":id}))?, capture);
     assert_eq!(sync(&target, &shared)?["published"], 0);
+
+    let csv = root.path().join("origin.csv");
+    let expected_origin = capture["device_name"].as_str().unwrap_or("Fixture Mac");
+    let capture_id = id.as_str().unwrap();
+    for origin in ["Fixture Mac", "Other Mac"] {
+        fs::write(
+            &csv,
+            format!("capture_id,type,device_name\n{capture_id},link,{origin}\n"),
+        )?;
+        let update = json!({"path":csv,"duplicates":"update"});
+        assert_eq!(source.call("csv_import", &update)?["imported"], 1);
+        assert_eq!(
+            source.call("read", &json!({"id":id}))?["device_name"],
+            expected_origin
+        );
+    }
 
     source.call(
         "agent_update",
@@ -515,6 +532,7 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
     let imported = target.call("read", &json!({"id":id}))?;
     assert_eq!(imported["description"], "Summary");
     assert_eq!(imported["source_app"], "Synthetic browser");
+    assert_eq!(imported["device_name"], expected_origin);
     assert_eq!(imported["body"], "Personal note");
     assert_eq!(target.call("reader_article", &json!({"id":id}))?, article);
 
@@ -542,6 +560,13 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
         .as_object_mut()
         .unwrap()
         .remove("source_metadata");
+    assert_eq!(
+        legacy_edit["payload"]
+            .as_object_mut()
+            .unwrap()
+            .remove("device_name"),
+        Some(json!(expected_origin))
+    );
     legacy_edit["payload"]
         .as_object_mut()
         .unwrap()
@@ -557,6 +582,7 @@ fn sync_preserves_legacy_records_source_metadata_and_reader_article() -> Result<
         assert_eq!(received["title"], "Legacy edit");
         assert_eq!(received["description"], "Summary");
         assert_eq!(received["source_app"], "Synthetic browser");
+        assert_eq!(received["device_name"], expected_origin);
         assert_eq!(store.call("reader_article", &json!({"id":id}))?, article);
         assert_eq!(sync(store, &shared)?["published"], 0);
     }

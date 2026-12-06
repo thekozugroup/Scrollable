@@ -139,7 +139,10 @@ const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     (SELECT revision FROM replica_changes WHERE capture_id = c.id),
     (SELECT updated_at FROM capture_history WHERE capture_id = c.id),
     (SELECT opened_at FROM capture_history WHERE capture_id = c.id),
-    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover, c.source_file_name, c.trash_expires_at";
+    (SELECT json_group_array(space) FROM (SELECT space FROM capture_spaces WHERE capture=c.seq ORDER BY position)), c.user_note, c.link_cover, c.source_file_name, c.trash_expires_at,
+    coalesce(c.device_name, (SELECT json_extract(source_dates, '$.sourceSnapshot.deviceName')
+        FROM resurf_imports WHERE capture_id = c.id
+          AND json_type(source_dates, '$.sourceSnapshot.deviceName') = 'text'))";
 
 /// A vault directory contains the SQLite database and managed attachment files.
 pub struct Store {
@@ -191,6 +194,8 @@ struct Capture {
     source_app: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source_file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_name: Option<String>,
     title: String,
     kind: String,
     body: String,
@@ -301,7 +306,7 @@ impl Store {
         literal_search::register(&db)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
-        if version(&db)? < 36 {
+        if version(&db)? < 37 {
             let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if version(&tx)? == 0 {
                 tx.execute_batch(include_str!("store.sql"))?;
@@ -417,10 +422,13 @@ impl Store {
             if version(&tx)? == 35 {
                 tx.execute_batch(include_str!("store_v36.sql"))?;
             }
+            if version(&tx)? == 36 {
+                tx.execute_batch(include_str!("store_v37.sql"))?;
+            }
             tx.commit()?;
         }
         let version = version(&db)?;
-        ensure!(version == 36, "unsupported vault schema version {version}");
+        ensure!(version == 37, "unsupported vault schema version {version}");
         color_search::register(&db, files.clone())?;
         let store = Self { db, files };
         let _ = store.retry_deleted_files();
@@ -714,6 +722,7 @@ impl Store {
             description: row.get(19)?,
             source_app: row.get(20)?,
             source_file_name: row.get(27)?,
+            device_name: row.get(29)?,
             version: row.get(21)?,
             authors: {
                 let value: String = row.get(16)?;
@@ -1772,6 +1781,30 @@ impl Store {
         attachment: Option<&NamedTempFile>,
         imported: Option<(&str, Option<i64>)>,
     ) -> Result<Capture> {
+        let device_name = if op == "save" && imported.is_none() {
+            std::env::var("SCROLLABLE_CAPTURE_DEVICE").ok()
+        } else {
+            None
+        };
+        self.write_capture_with_device(
+            tx,
+            op,
+            args,
+            attachment,
+            imported,
+            device_name.as_deref(),
+        )
+    }
+
+    fn write_capture_with_device(
+        &self,
+        tx: &Transaction<'_>,
+        op: &str,
+        args: &Map<String, Value>,
+        attachment: Option<&NamedTempFile>,
+        imported: Option<(&str, Option<i64>)>,
+        device_name: Option<&str>,
+    ) -> Result<Capture> {
         let id = if op == "save" {
             let kind = if args
                 .get("attachments")
@@ -1960,7 +1993,8 @@ impl Store {
             .and_then(|name| name.to_str());
         tx.execute(
             "UPDATE captures SET title = ?, kind = ?, body = ?, url = ?, tags = ?,
-             preference = ?, favorite = ?, inbox = ?, trashed = ?, file = ?, triage = ?, due_at = ?, user_note = ? WHERE id = ?",
+             preference = ?, favorite = ?, inbox = ?, trashed = ?, file = ?, triage = ?, due_at = ?,
+             user_note = ?, device_name = coalesce(?, device_name) WHERE id = ?",
             params![
                 capture.title,
                 capture.kind,
@@ -1975,6 +2009,7 @@ impl Store {
                 capture.triage,
                 capture.due_at,
                 capture.user_note,
+                device_name.filter(|name| !name.trim().is_empty()),
                 id
             ],
         )?;

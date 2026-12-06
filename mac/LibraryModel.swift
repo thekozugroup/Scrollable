@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SystemConfiguration
 
 struct PostAttachment: Codable, Equatable {
     let path: String
@@ -33,6 +34,7 @@ struct Capture: Codable, Identifiable, Equatable {
     var user_note: String?
     var description: String?
     var source_app: String?
+    var device_name: String?
     var attribution: String?
     let url: String?
     let space: String?
@@ -107,6 +109,12 @@ enum VaultRPC {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable")
     }
 
+    static var captureEnvironment: [String: String] {
+        var environment = ProcessInfo.processInfo.environment
+        environment["SCROLLABLE_CAPTURE_DEVICE"] = SCDynamicStoreCopyComputerName(nil, nil) as String?
+        return environment
+    }
+
     // A cancelled UI task may terminate read-only commands. Active writes must finish.
     final class ProcessCancellation: @unchecked Sendable {
         private let lock = NSLock()
@@ -141,6 +149,9 @@ enum VaultRPC {
             process.standardError = stdout
             process.executableURL = helper
             process.arguments = ["rpc", "--vault", vault.path]
+            if ["save", "save_voice", "save_social_post", "save_or_organize_link", "save_sampled_color"].contains(operation) {
+                process.environment = captureEnvironment
+            }
             if let cancellation { try cancellation.launch(process) } else { try process.run() }
             let writer = Task.detached {
                 defer { try? stdin.fileHandleForWriting.close() }

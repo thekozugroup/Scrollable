@@ -47,6 +47,7 @@ extension SharedAttachment {
             process.executableURL = helper
             process.arguments = ["capture", "submit", "--vault", target, "--request", requestFile.path,
                                  "--attachment-paths", pathsFile.path, "--json"]
+            process.environment = VaultRPC.captureEnvironment
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
             try process.run()

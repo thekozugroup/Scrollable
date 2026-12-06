@@ -61,6 +61,8 @@ struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_file_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    device_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     reader_article: Option<super::reader_articles::ReaderArticle>,
 }
 
@@ -911,12 +913,13 @@ impl Store {
             args["attribution"] = serde_json::to_value(&payload.attribution)?;
         }
         let op = if exists { "update" } else { "save" };
-        self.write_capture(
+        self.write_capture_with_device(
             tx,
             op,
             args.as_object().unwrap(),
             attachment,
             Some((id, Some(payload.created_at))),
+            payload.device_name.as_deref(),
         )?;
         if let Some(deadline) = payload.trash_expires_at {
             tx.execute(
@@ -1300,6 +1303,7 @@ fn local_payload(tx: &Transaction<'_>, capture: &Capture) -> Result<Payload> {
             source_app: capture.source_app.clone(),
         }),
         source_file_name: capture.source_file_name.clone(),
+        device_name: capture.device_name.clone(),
         reader_article: super::reader_articles::stored_reader_article(tx, &capture.id)?,
     })
 }

@@ -842,8 +842,12 @@ pub(super) fn add_source_fields(fields: &mut Map<String, Value>, receipt: Option
     if !source.is_empty() {
         fields.insert("source".into(), Value::Object(source));
     }
-    if let Some(device) = snapshot["deviceName"].as_str() {
-        fields.insert("deviceName".into(), json!(device));
+    if let Some(device) = fields
+        .remove("device_name")
+        .filter(Value::is_string)
+        .or_else(|| snapshot["deviceName"].as_str().map(|value| json!(value)))
+    {
+        fields.insert("deviceName".into(), device);
     }
 }
 

@@ -45,6 +45,7 @@ struct ImportRow {
     id: Option<String>,
     created_at: Option<i64>,
     updated_at: Option<i64>,
+    device_name: Option<String>,
     fields: Map<String, Value>,
     space_ids: Option<Vec<String>>,
     attachment: Option<PathBuf>,
@@ -217,12 +218,17 @@ impl Store {
                 row.fields.remove(field);
             }
         }
-        self.write_capture(
+        let mut device_name = row.device_name.as_deref();
+        if updating && device_name.is_some() && self.read(&tx, &id)?.device_name.is_some() {
+            device_name = None;
+        }
+        self.write_capture_with_device(
             &tx,
             if updating { "update" } else { "save" },
             &row.fields,
             attachment.as_ref(),
             (!updating).then_some((&id, row.created_at)),
+            device_name,
         )?;
         if inline_image.is_some() {
             self.set_inline_image(&tx, &id, inline_image.as_ref())?;
@@ -352,6 +358,7 @@ impl Store {
                 "primary_space" => capture.space.as_deref().unwrap_or(""),
                 "created_at" => &created_at,
                 "updated_at" => &updated_at,
+                "device_name" => capture.device_name.as_deref().unwrap_or(""),
                 "pinned_at" => pinned_at,
                 "later_at" => &later_at,
                 "note_path" => &note_path,
@@ -656,6 +663,7 @@ fn parse_row(
         .collect(),
         created_at,
         updated_at,
+        device_name: (!field("device_name").is_empty()).then(|| cell("device_name").to_owned()),
         space_ids,
         fields: fields.as_object().unwrap().clone(),
         attachment,

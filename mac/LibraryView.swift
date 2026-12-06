@@ -4360,6 +4360,15 @@ struct LibraryView: View {
                     }
                     .padding(.vertical, 10)
                     Divider()
+                    if let device = item.device_name {
+                        HStack {
+                            Text("Device").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(device).lineLimit(1).truncationMode(.middle)
+                        }
+                        .padding(.vertical, 10)
+                        Divider()
+                    }
                     CaptureDateControl(item: item, inspector: true) { model.setCaptureDate(item, to: $0) }
                         .padding(.vertical, 10)
                     if let due = item.due_at, item.triage == "later" {
@@ -4398,22 +4407,22 @@ struct LibraryView: View {
     }
 
     private func inspectorFooter(_ item: Capture) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 6) {
             let copyText = item.url ?? (item.body.isEmpty ? item.displayTitle : item.body)
-            Button(item.file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
+            let file = item.file.flatMap { path in
+                FileManager.default.isReadableFile(atPath: path) ? URL(fileURLWithPath: path) : nil
+            }
+            Button(file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
                 let clipboard = NSPasteboard.general
                 clipboard.clearContents()
-                if let file = item.file, FileManager.default.isReadableFile(atPath: file) {
-                    clipboard.writeObjects([URL(fileURLWithPath: file) as NSURL])
+                if let file {
+                    clipboard.writeObjects([file as NSURL])
                 } else {
                     clipboard.setString(copyText, forType: .string)
                 }
             }
-            if let file = item.file {
-                Button("Show in Finder", systemImage: "folder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
-                }
-                .disabled(!FileManager.default.fileExists(atPath: file))
+            Button("Show in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([file ?? model.vault.appendingPathComponent("files")])
             }
             Spacer(minLength: 2)
             if item.trashed {
@@ -4426,7 +4435,7 @@ struct LibraryView: View {
                 Button {
                     model.update(item.id, ["favorite": !item.favorite])
                 } label: {
-                    Label("Favorite", systemImage: item.favorite ? "bookmark.fill" : "bookmark")
+                    Label("Favorite", systemImage: "bookmark")
                         .foregroundStyle(item.favorite ? Color.accentColor : Color.primary)
                 }
                 .help(item.favorite ? "Remove Favorite" : "Add Favorite")
@@ -4435,9 +4444,7 @@ struct LibraryView: View {
             }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .controlSize(.small)
+        .buttonStyle(InspectorFooterButtonStyle())
         .padding(.horizontal, 12)
         .frame(height: 42)
     }
@@ -4659,6 +4666,20 @@ struct LibraryView: View {
     }
 }
 
+private struct InspectorFooterButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .medium))
+            .frame(width: 34, height: 34)
+            .background(.background.opacity(configuration.isPressed ? 0.35 : 0.7), in: Circle())
+            .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
+            .contentShape(Circle())
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
 private struct CaptureDateControl: View {
     let item: Capture
     var inspector = false
@@ -4687,7 +4708,7 @@ private struct CaptureDateControl: View {
                     }
                 }
                 .buttonStyle(.link)
-                .tint(inspector ? .primary : .accentColor)
+                .foregroundStyle(inspector ? Color.primary : Color.accentColor)
                 .accessibilityLabel("Created, \(label)")
                 .help("Change creation date")
                 .popover(isPresented: $editing) {

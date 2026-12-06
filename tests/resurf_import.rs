@@ -730,10 +730,19 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     let receipt = rusqlite::Connection::open(destination.join("scrollable.sqlite3"))?;
     receipt.execute("UPDATE resurf_imports SET source_dates = json_remove(source_dates, '$.sourceSnapshot') WHERE capture_id = 'cap_A'", [])?;
     assert_eq!(store.call("resurf_preview", &args)?["skipped"], 1);
-    assert!(get(&destination)?["deviceName"].is_null());
+    let missing = get(&destination)?;
+    assert!(missing["deviceName"].is_null());
+    assert_eq!(
+        missing["version"].as_i64(),
+        cleared["version"].as_i64().map(|version| version + 1)
+    );
     assert_eq!(store.call("resurf_import", &args)?["skipped"], 1);
     let current = get(&destination)?;
-    assert_eq!(current["version"], cleared["version"]);
+    assert_eq!(
+        current["version"].as_i64(),
+        missing["version"].as_i64().map(|version| version + 1)
+    );
+    assert_eq!(current["updatedAt"], cleared["updatedAt"]);
     assert_eq!(current["source"]["kind"], "manual");
     assert!(current["source"]["url"].is_null());
     assert!(current["source"]["app"].is_null());
@@ -742,6 +751,7 @@ fn imports_supported_fields_and_rejects_changed_identities_and_paths() -> Result
     assert_eq!(current["deviceName"], "Fixture Mac");
     let backup = root.path().join("backup");
     store.call("backup", &json!({"path":backup}))?;
+    assert_eq!(get(&backup)?["deviceName"], "Fixture Mac");
     assert_eq!(get(&backup)?["source"], current["source"]);
     assert_eq!(get(&backup)?["comments"], current["comments"]);
     store.call("update", &json!({"id":"cap_A","favorite":false}))?;
