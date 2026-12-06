@@ -42,7 +42,7 @@ Launch at login reads the main app's macOS login-item status. Enabling it reques
 ## Manual checks
 
 - Step through all seven Scrollable pages. Verify the window stays 820 × 580 points and the progress dots follow the current page.
-- Switch between all seven Scrollable tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
+- Switch between all six Scrollable tutorial lessons. Press ⇧⌘C on the Shortcut lesson and check for confirmation.
 - Enter and leave the screen capture page without clicking Request screen access. Verify that macOS does not prompt. Request access explicitly and check the status when returning from System Settings.
 - Open the AI page and check the five providers and the model field. Choose **Continue without AI** to reach the community page without changing Assistant preferences.
 - On the community page, verify the project links and use **Skip** or Return to continue without opening a browser.

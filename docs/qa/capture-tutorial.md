@@ -1,10 +1,10 @@
 # Capture tutorial comparison
 
-The Build 144 screenshot shows a Shortcut card, part of a neighboring Copy card, six page indicators, and a Try it button. Scrollable gives each of its seven lessons a page control, including Color. The page controls expose the title, position and selected state to accessibility. The Shortcut card exposes Shift-Command-C as spoken text. The descriptions give instructions for Scrollable's controls.
+The Build 144 screenshot shows a Shortcut card, part of a neighboring Copy card, six page indicators, and a Try it button. The page controls expose the title, position and selected state to accessibility. The Shortcut card exposes Shift-Command-C as spoken text.
 
 Try it opens the same global capture picker as the existing shortcut. Saving from that picker uses the active library captured when the draft opens. The onboarding folder chooser occurs later; a capture saved before changing folders remains in the library where it was saved.
 
-The offscreen native fixture checks all seven page labels, ordered neighbors and both endpoints. It also renders the tutorial to check Shortcut, Try it, and the introduction. No screen-recording or login-item setting was changed in this check.
+The original offscreen native fixture checked the initial seven page labels, ordered neighbors and both endpoints. It rendered the tutorial to check Shortcut, Try it, and the introduction. No screen-recording or login-item setting changed in that check.
 
 ## Signed Preview 13 native Try it
 
@@ -25,3 +25,9 @@ The Preview 120 source gave the page buttons explicit keyboard focus. After Get 
 ## Preview 137 focused page navigation
 
 Both previews started with focus and selection on Shortcut. Tab moved focus to Copy and keep. In Preview 136, Right selected Copy and keep and Left returned to Shortcut. In Preview 137, Right selected Note and Left returned to Copy and keep. After each arrow key, focus and selection agreed. The test sent keyboard events to each foreground app and read the resulting accessibility state. Both runs used disposable preferences and vaults. Build 144 tutorial interaction remains open.
+
+## Six capture topics in Preview 239
+
+Scrollable shows Shortcut, Copy and keep, Drag and drop, Safari, Chrome, and iPhone and iPad in order. The retained Build 144 screen confirms six dots, the first two cards, and part of the **Show a hint** control. The installed reference contains the corresponding six capture topics. The browser instructions describe Scrollable's own extensions. The phone card describes an AirDrop workflow for the Mac app. The copy card reveals the instructions for turning on Scrollable's copy hint.
+
+The installed Build 144 menu preflight found no tutorial replay command. The complete reference illustrations, copy-hint transition, keyboard behavior, and first-run replay remain open. A passing Scrollable-only test does not close the paired acceptance check.

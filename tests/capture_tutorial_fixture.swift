@@ -7,9 +7,9 @@ enum CaptureTutorialFixture {
     @MainActor static func main() async throws {
         _ = NSApplication.shared.setActivationPolicy(.prohibited)
         let lessons = WelcomeView.CaptureLesson.allCases
-        precondition(lessons.map(\.rawValue) == ["Shortcut", "Copy and keep", "Note", "Link", "Screenshot", "Voice", "Color"])
+        precondition(lessons.map(\.rawValue) == ["Shortcut", "Copy and keep", "Drag and drop", "Safari", "Chrome", "iPhone and iPad"])
         for (index, lesson) in lessons.enumerated() {
-            precondition(lesson.accessibilityPageLabel == "\(lesson.rawValue), page \(index + 1) of 7")
+            precondition(lesson.accessibilityPageLabel == "\(lesson.rawValue), page \(index + 1) of 6")
             precondition(lesson.adjacent.previous == (index == 0 ? nil : lessons[index - 1]))
             precondition(lesson.adjacent.next == (index == lessons.count - 1 ? nil : lessons[index + 1]))
         }
@@ -112,6 +112,6 @@ enum CaptureTutorialFixture {
         OnboardingLibraryBackdrop.dismantleNSView(anchor, coordinator: ())
         precondition(anchor.backdrop == nil && library.parent == nil)
         precondition(!library.isVisible && (panel.childWindows?.isEmpty ?? true))
-        print("Seven capture lessons have consistent navigation and page labels. The tutorial renders its shortcut acknowledgment and manages one Library backdrop.")
+        print("Six capture lessons have consistent navigation and page labels. The tutorial renders its shortcut acknowledgment and manages one Library backdrop.")
     }
 }

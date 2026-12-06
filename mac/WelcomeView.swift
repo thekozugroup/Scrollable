@@ -42,8 +42,8 @@ struct WelcomeView: View {
     }
 
     enum CaptureLesson: String, CaseIterable {
-        case shortcut = "Shortcut", copy = "Copy and keep", note = "Note", link = "Link"
-        case screenshot = "Screenshot", voice = "Voice", color = "Color"
+        case shortcut = "Shortcut", copy = "Copy and keep", drop = "Drag and drop"
+        case safari = "Safari", chrome = "Chrome", phone = "iPhone and iPad"
 
         var adjacent: (previous: Self?, next: Self?) {
             let lessons = Self.allCases
@@ -61,23 +61,21 @@ struct WelcomeView: View {
             switch self {
             case .shortcut: return "keyboard"
             case .copy: return "doc.on.clipboard"
-            case .note: return "note.text"
-            case .link: return "link"
-            case .screenshot: return "viewfinder"
-            case .voice: return "waveform"
-            case .color: return "eyedropper"
+            case .drop: return "hand.draw"
+            case .safari: return "safari"
+            case .chrome: return "globe"
+            case .phone: return "iphone.and.ipad"
             }
         }
 
         var instructions: String {
             switch self {
             case .shortcut: return "Capture what's in front of you, from any app."
-            case .copy: return "Copy something"
-            case .note: return "Choose Note from the Scrollable menu bar icon to save a quick thought."
-            case .link: return "Choose Link from the menu bar to save a web address."
-            case .screenshot: return "Choose Screenshot from the menu bar and select an area of your screen."
-            case .voice: return "Choose Voice from the menu bar to record a note."
-            case .color: return "Choose Color from the menu bar to sample a color on your screen."
+            case .copy: return "Copy something in another app. Use the copy hint to keep it in your Inbox."
+            case .drop: return "Drag a file, link, or selection of text into your Library."
+            case .safari: return "Enable Save to Scrollable in Safari’s Extensions settings to capture the current page."
+            case .chrome: return "Load the Scrollable extension in Chrome to capture pages from its toolbar."
+            case .phone: return "AirDrop a file to this Mac, then drag it into your Library."
             }
         }
     }
@@ -100,6 +98,7 @@ struct WelcomeView: View {
     @ObservedObject private var shortcuts = ShortcutBindings.shared
     @FocusState private var focusedLesson: CaptureLesson?
     @State private var shortcutReceived = false
+    @State private var showingCopyLessonHint = false
     @State private var screenCaptureAllowed = false
     @State private var requestedScreenCapture = false
     @State private var selectedVault: URL?
@@ -565,6 +564,7 @@ struct WelcomeView: View {
     }
 
     private func showLesson(_ next: CaptureLesson) {
+        if lesson != next { showingCopyLessonHint = false }
         lesson = next
         focusedLesson = next
     }
@@ -596,7 +596,10 @@ struct WelcomeView: View {
             .background(Color.primary.opacity(0.10))
             VStack(alignment: .leading, spacing: 6) {
                 Text(option.rawValue).font(.headline)
-                Text(option.instructions).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(option == .copy && interactive && showingCopyLessonHint
+                     ? "Turn on Show copy hint in Settings → Capture."
+                     : option.instructions)
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if option == .shortcut && interactive && shortcutReceived {
                     Label("Shortcut received", systemImage: "checkmark.circle.fill")
@@ -605,6 +608,10 @@ struct WelcomeView: View {
                 Spacer(minLength: 4)
                 if option == .shortcut {
                     action("Try it", primary: true, height: 32, perform: openCapture)
+                        .disabled(!interactive)
+                } else if option == .copy {
+                    action(showingCopyLessonHint && interactive ? "Hide hint" : "Show a hint",
+                           primary: false, height: 36) { showingCopyLessonHint.toggle() }
                         .disabled(!interactive)
                 }
             }
