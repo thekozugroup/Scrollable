@@ -63,3 +63,9 @@ The existing synthetic quote in Build 144 opened through **Capture actions**, **
 ### Preview 169 same-Mac connection check
 
 The installed reference reported bundle build 144. Its Settings → MCP pane reported **Not set up** for Claude Desktop and Codex. Add and Organize were off, and Move to Trash was on. The test restored the Claude Desktop selection and closed Resurf. It made no changes to permissions or client configuration. The supported comparison requires a local client connected to the same native library. The successful helper handshake on a disposable vault verifies stdio transport for that vault. The app's native selection link remains unverified. [Connection guide](https://resurf.so/guides/connect-agents) · [Send guide](https://resurf.so/guides/send-to-agent)
+
+### Preview 237 native-vault connection probe
+
+The selected Build 144 vault manifest was readable from the shell. A temporary local stdio client identified itself as Claude Desktop to the installed public helper. It used the selected native vault, omitted `--allow-write`, and advertised Find, Get and Read. The native MCP pane then reported **Connected** and **In use now**. No Claude process, client configuration, or external delivery was involved.
+
+Opening the existing synthetic quote through its capture URL exited on a duplicate capture ID before the composer appeared. This pass verifies native-vault connection detection and leaves successful reference link creation and resolution open. The temporary registration was removed, and the pre-existing connection records matched their original hashes. [Send guide](https://resurf.so/guides/send-to-agent)
