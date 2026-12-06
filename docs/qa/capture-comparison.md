@@ -91,3 +91,7 @@ The native fixture tested two intersecting Spaces, a text chip, removing chips, 
 Preview 220's native Copy action on a synthetic PNG wrote `public.file-url`. The URL pointed into the disposable vault and the file's SHA-256 matched the imported PNG. The managed filename differed from the display title. Copy on a synthetic note wrote `public.utf8-plain-text` with the exact note body. Each test started with an empty clipboard and cleared the synthetic payload after checking it.
 
 The Build 144 probe found the synthetic PNG in Quick Search. Hover and Down changed the tile's visual state, but the probe exposed no Copy control or tile context menu. Command-C did not change the clipboard. The reference's Copy route and payload formats remain unverified. The probe does not establish that the reference lacks a Copy action.
+
+### Saved meaning and Like This in Quick Search
+
+Build 144 found the previously saved synthetic Like This Smart Space by name. Tab applied it as a chip and cleared the field. Its missing anchor produced an empty result. Preview 220 reproduced the missing-anchor case with its own isolated library. A second saved Like This Smart Space returned an exact image twin, excluding the anchor and the fixture's notes. A saved `bike` meaning filter returned the bicycle repair note and excluded the astronomy control. The text in the repair note used `bicycle`. Build 144's populated Quick Search ranking and saved meaning results remain open.
