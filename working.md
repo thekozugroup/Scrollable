@@ -2,11 +2,13 @@
 
 Build Scrollable in independent Swift and Rust. Compare screen design and workflow behavior against Resurf 2.16.0 (144) with the Scrollable logo. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Trial, signup, billing, subscription, license activation and paid-account screens are outside visual scope. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
+The release milestone covers the core inspiration workflow. Save and organize images, links, files and notes. Record an explicit preference and a separate rationale on each item. Search source content and personal notes by meaning. Rank similar images with a preference filter. Give an MCP client the matching sources, notes, and handoff. Continue exact visual comparisons and additional feature parity as follow-up.
+
 ## Current parity checkpoints
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 280 | Next verification |
+| Area | Preview 281 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -22,9 +24,9 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The current
 
 Prioritize feature implementation and paired acceptance checks until the bulk of the core Build 144 work is complete. Use short, targeted regression checks during implementation. Measure image retrieval relevance during development so model choices can follow the results. Run the broader performance comparison against Build 144 after the remaining major workflows are in place. [Performance evidence](docs/qa/performance.md)
 
-### After the core Build 144 parity milestone
+### Retrieval follow-up
 
-- [ ] Evaluate spherical e-means after core Build 144 parity is verified. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
+- [ ] Evaluate spherical e-means as a separate experiment after the core release. Normalize the existing visual embeddings and keep the encoder fixed for the first comparison. Learn multiple style prototypes from explicit likes and dislikes separately. Use them to rerank similar captures and select representative examples for MCP. Use direct cosine similarity when preference feedback is sparse. [Faiss spherical e-means](https://github.com/facebookresearch/faiss/blob/main/contrib/e_means/README.md#spherical-e-means)
 - Include the current Apple Vision feature-print distance as a baseline. Clustering groups the vectors produced by the encoder. Test whether the groups capture visual style across subjects before using them for ranking or examples. [E-Means paper](https://arxiv.org/abs/2611.09501)
 - Compare direct cosine similarity, one average per preference, and multiple prototypes on held-out examples. Include pairs that share a style across different subjects and pairs that share a subject across different styles. Measure nDCG@10, coverage of distinct liked styles, disliked examples in the top 10, warm p95 latency, and rebuild time on Apple silicon. Set thresholds against the baselines before running the comparison. Ship clustering if the results improve style ranking within the agreed latency budget. If the encoder primarily groups by subject, evaluate a style-focused encoder separately.
 
@@ -2677,3 +2679,20 @@ Commit `8745b99` adds the centered, scrollable Markdown shortcuts panel observed
 Rust Anything 5.1.1 replayed four synthetic CLI reads against Build 144 and Preview 279. All four expanded projections matched. Zero complete candidate envelopes matched. The installed Craft Anything CLI's fresh MCP handshake reported 0.6.1. The existing chat bridge reported 0.6.0. [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison)
 
 The 18,819,390-byte archive matched independent GitHub and production updater downloads. SHA-256 `504cb5e97574016bb56bef53a4a9151597719625e8dd320dc8c627339f5f00db`. Seven universal executables, packaged MCP, and local replicas passed. The canonical app occupies 68,364 KiB and contains all three registered extensions. CleanOS removed and verified the temporary tools, compiler cache, vaults, probes, archives, and superseded build, estimated at 1,968,914,432 allocated bytes. Available space increased by 1,812,244 KiB. The private side-by-side crop occupies 112 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.280)
+
+
+## Preview 281 core inspiration milestone
+
+The downloaded Preview 281 passed five workflow checks on this Mac:
+
+1. Save image originals, a source URL and standalone notes in a Rust-backed vault, and organize them in Spaces.
+2. Save a like, a dislike and a separate personal rationale on image captures. Recover both reasons through MCP Get.
+3. Run the packaged local semantic ranker with a Space and preference filter. Retrieve a note by subject and an image by a phrase found only in its personal rationale.
+4. Rank images with Vision and Composition. CLI and MCP returned identical results for both modes with both preference filters. Composition ranked the intended same-layout reference first on the synthetic liked slice. The separate held-out layout fixture scored 6/6 for Composition and 2/6 for Vision. Real-design style quality varies by corpus.
+5. Resolve an ordered agent handoff containing source material, preference labels and both personal notes. The packaged MCP client simulation verified protocol discovery, source images and originals, and selection transport through both resource and tool reads.
+
+This is **5/5** for the scoped core workflow. It uses separate semantic text and image similarity queries. Explicit preference labels filter retrieval, and the agent reads the user's notes when interpreting taste. A single blended score and learned taste profiles remain follow-up. The broader Build 144 checkpoint remains **39/47 (83%)**, including native workflows at **24/27 (89%)**, MCP at **4/4 sampled checks**, and CLI at **31/31 command leaves**. Exact screen and response parity, benchmark expansion, and the e-means evaluation are separate follow-up. [Agent workflow](docs/agent-guide.md) · [Style evidence](docs/qa/similar-inspector.md#preview-228-layout-relevance-replay) · [Acceptance sample](docs/qa/acceptance.md)
+
+Release commit `aa27390` adds the note composer’s AI, Assistant and Info controls. A foreground run of the downloaded app verified the setup sheet, both side panels, the draft's details and exact Rust save readback. Build 144’s toolbar was inspected separately. Complete control placement and styling remain open. [Native QA](docs/qa/text-highlight.md#library-note-toolbar-in-preview-281)
+
+The 18,868,730-byte archive matched independent GitHub and production updater downloads. SHA-256 `b7436bc76dbc795c48e76c3e4369216a2d6377c5d20c5d6873fecd98d1f282ed`. Seven universal executables passed strict verification. Packaged MCP and same-Mac replicas passed. The canonical bundle occupies 68,712 KiB and uses ad-hoc signing. The run kept a 12 KiB private toolbar crop with SHA-256 `609db04257ccbb82bd0d0e743b65047d118e273d0ad0eb2c0ec1ec5b19059353`. CleanOS verified removal of the builds, temporary tools, probes, vaults, archives, and superseded bundle, estimated at 1,976,119,296 allocated bytes. Available space increased by 1,843,524 KiB. The superseded parent orchestration journal was also removed. macOS Notification Center still holds one earlier browser localization resource in its 8 KiB task tree under `/private/tmp/ai-development/chrome-testing-1796359471427216000-16191-0`. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.281)
