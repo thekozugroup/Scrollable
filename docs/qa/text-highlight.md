@@ -54,6 +54,12 @@ Build 144 exposed AI actions, Assistant, and Info while a new note remained open
 
 Scrollable adds the equivalent toolbar controls. The AI button opens setup, and Assistant and Info open alongside the draft. Title, tags, and the optional formatting toolbar remain accessible from **Inbox → Note details…**. A native source build verified all three toolbar controls, editing a tag, and saving the draft. A fresh Rust helper recovered the exact body and tag. The complete paired toolbar styling and connected AI state remain follow-up.
 
+### Markdown shortcuts spacing in Preview 282
+
+With both apps at 1280 × 800 points in light appearance, the retained Build 144 crop and the current Scrollable crop show the same positions for the panel title, Text style, Headings, and Heading 3. Paragraph differs by half a point and Blocks by one point. The prior Headings and Blocks positions differed by six and eighteen points respectively. The update also adjusts the divider contrast, Markdown examples, and shortcut badge text. The private comparison has SHA-256 `4036ad249253d6195f0d20a97617b7926d709d013af4f0ad5ef0a5ae9aa4f83c`.
+
+The foreground replay opened the panel, dismissed it with Escape, entered a Heading 2, saved the draft, and read its exact Markdown through the packaged Rust helper. Individual glyphs and the scrolled dark state remain open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

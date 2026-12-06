@@ -324,11 +324,15 @@ struct NoteShortcutHelp: View {
             }
             .padding(.horizontal, 20)
             .frame(height: 46)
-            Divider()
+            sectionDivider
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(sections, id: \.0) { section in
-                        if section.0 != sections[0].0 { Divider().padding(.vertical, 16) }
+                    ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                        if index > 0 {
+                            sectionDivider
+                                .padding(.top, index == 2 ? 22 : 16)
+                                .padding(.bottom, 22)
+                        }
                         Text(section.0)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
@@ -338,9 +342,9 @@ struct NoteShortcutHelp: View {
                             HStack(spacing: 10) {
                                 Text(row.0).font(.system(size: 13)).foregroundStyle(.primary)
                                 Spacer()
-                                if !row.1.isEmpty { Text(row.1).font(.system(size: 11, design: .monospaced)) }
+                                if !row.1.isEmpty { Text(row.1).font(.system(size: 12)) }
                                 if !row.2.isEmpty {
-                                    Text(row.2).font(.system(size: 11, weight: .medium))
+                                    Text(row.2).font(.system(size: 12, weight: .medium))
                                         .padding(.horizontal, 5).padding(.vertical, 4)
                                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
                                 }
@@ -363,6 +367,11 @@ struct NoteShortcutHelp: View {
         .accessibilityElement(children: .contain)
         .onAppear { closeFocused = true }
         .onExitCommand(perform: close)
+    }
+
+    private var sectionDivider: some View {
+        Rectangle().fill(.primary.opacity(0.025)).frame(height: 1)
+            .accessibilityHidden(true)
     }
 }
 
