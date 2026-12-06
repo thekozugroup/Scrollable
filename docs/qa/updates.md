@@ -65,3 +65,9 @@ Preview 29's **Check for Updates…** window offered Preview 30. Its native save
 Opening that bundle from Finder started a translocated Scrollable process. The app exposed no observed Library window, two Apple Event requests timed out, and the sampled process had not progressed past the dynamic loader entry point. A separate Gatekeeper assessment rejected the extracted bundle. The task terminated only the test process. This establishes native download and extraction. The install, usable restart, and paired Resurf install cases remain open.
 
 The production client later discovered Preview 31 from Preview 30. Its verified download matched a separate GitHub download byte-for-byte. Checking at Preview 31 found no newer release. [Preview 31 release](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.31)
+
+## General settings update check in Preview 237
+
+Build 144 showed the installed version and an Automatic updates switch in **Settings → General → Updates**. Clicking **Check now** changed the label in the same row to **You're up to date**. There was no newer build to install. Preview 236 opened the standalone updates window from that row. Preview 237 checks the feed inline and shows the installed version, progress, result and retry control. When a newer release exists, **View update** opens the verified ZIP workflow. The app menu continues to open that window directly.
+
+The downloaded Preview 236 bundle had no signing team and failed Gatekeeper assessment with exit status 3. This Mac has no valid code-signing identities. A signed restart and automatic install-on-quit are still open. The preview retains manual verified downloads with quarantine metadata. [Resurf update guide](https://resurf.so/guides/updates) · [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)

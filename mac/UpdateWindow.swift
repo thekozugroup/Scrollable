@@ -4,6 +4,46 @@ import UniformTypeIdentifiers
 import SwiftUI
 
 @MainActor
+struct UpdateSettings: View {
+    let openUpdates: () -> Void
+    @State private var message = "Check for updates"
+    @State private var foundRelease = false
+    @State private var checking = false
+
+    var body: some View {
+        LabeledContent {
+            HStack {
+                if foundRelease {
+                    Button("View update", action: openUpdates)
+                }
+                Button("Check now") { checking = true }
+                    .disabled(checking)
+            }
+        } label: {
+            Text(message)
+            if let version = UpdateVersion.installed() {
+                Text("Version \(version.description)")
+            }
+        }
+        .task(id: checking) {
+            guard checking else { return }
+            defer { checking = false }
+            foundRelease = false
+            message = "Checking for updates…"
+            do {
+                guard let installed = UpdateVersion.installed() else { throw UpdateFailure.version }
+                let release = try await UpdateClient().check(installed: installed)
+                try Task.checkCancellation()
+                foundRelease = release != nil
+                message = release.map { "Scrollable \($0.version.description) is available" } ?? "You’re up to date"
+            } catch {
+                message = Task.isCancelled ? "Check for updates" : error.localizedDescription
+            }
+        }
+    }
+}
+
+@MainActor
 struct UpdateWindow: View {
     @Environment(\.openURL) private var openURL
     @State private var release: UpdateRelease?

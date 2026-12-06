@@ -326,9 +326,7 @@ struct ScrollableSettings: View {
                             LaunchAtLoginControl()
                         }
                         Section("Updates") {
-                            LabeledContent("Check for updates") {
-                                Button("Check now", action: openUpdates)
-                            }
+                            UpdateSettings(openUpdates: openUpdates)
                         }
                         Section("Library folder") {
                             LabeledContent("Location") {
