@@ -240,3 +240,9 @@ Build 144 cleared typed text on the first Escape and kept the field focused. A s
 ### Light Quick Search panel in Preview 252
 
 Build 144 and the candidate showed the same synthetic unmatched query at 2× scale. The revised candidate brings the heading and helper text closer to the reference's positions, adds the visible gray 34-point circle behind the Scrollable mark, and strengthens the panel edge and shadow. The button opened the disposable Library after closing Quick Search. Search-field focus remained on the query throughout the screen comparison. The reference still has a darker shadow just under the panel and small differences in the search icon and heading weight. The pass covered one light window background. Dark appearance and input-method composition remain open.
+
+### Quick Search state on reopen in Preview 253
+
+Build 144 restored a committed literal filter and a second uncommitted query after closing Quick Search with its Close button and reopening from the macOS URL handler. Preview 252 created a fresh search after closing. Preview 253 restores the draft and applied filters for the active Library during the same app session.
+
+The native candidate reproduced the filter, draft, and focused search field after reopening. Opening a URL with an explicit query started a fresh search. Escape cleared that query and closed on a second press. A second disposable Library opened through the workspace chooser had an empty Quick Search field after the switch. Restoration across a full app quit and reference behavior for an explicit launcher query remain unverified.

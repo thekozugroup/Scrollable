@@ -5,14 +5,21 @@ import SwiftUI
 @MainActor
 final class QuickSearchController {
     private var panel: QuickSearchPanel?
+    private var session = QuickSearchView.Session()
+    private var library: UUID?
 
     func show(model: LibraryModel, query: String = "", open: @escaping (String) -> Void,
               openLibrary: @escaping () -> Void) {
-        if let panel, panel.isVisible, query.isEmpty {
+        let currentLibrary = model.spaceDragLibrary
+        if let panel, panel.isVisible, query.isEmpty, library == currentLibrary {
             panel.presentForTyping()
             return
         }
         panel?.close()
+        if library != currentLibrary || !query.isEmpty {
+            session = QuickSearchView.Session(query: query)
+        }
+        library = currentLibrary
         let panel = QuickSearchPanel(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 840),
                                      styleMask: .borderless, backing: .buffered, defer: false)
         panel.level = .floating
@@ -21,7 +28,7 @@ final class QuickSearchController {
         panel.isReleasedWhenClosed = false
         panel.title = "Quick Search"
         panel.contentView = NSHostingView(rootView: QuickSearchView(
-            model: model, query: query, close: { [weak panel] in panel?.close() },
+            model: model, session: session, close: { [weak panel] in panel?.close() },
             open: { [weak panel] id in panel?.close(); open(id) },
             openLibrary: { [weak panel] in panel?.close(); openLibrary() },
             installEscapeHandler: { [weak panel] handler in panel?.clearQuery = handler }
@@ -70,16 +77,22 @@ private final class QuickSearchPanel: NSPanel {
 }
 
 private struct QuickSearchView: View {
+    final class Session: ObservableObject {
+        @Published var query: String
+        @Published var chips: [Chip] = []
+
+        init(query: String = "") { self.query = query }
+    }
+
     @ObservedObject var model: LibraryModel
     @Environment(\.colorScheme) private var colorScheme
-    @State var query: String
+    @ObservedObject var session: Session
     let close: () -> Void
     let open: (String) -> Void
     let openLibrary: () -> Void
     let installEscapeHandler: (@escaping () -> Bool) -> Void
     @State private var hits: [Capture] = []
     @State private var destinations: [Destination] = []
-    @State private var chips: [Chip] = []
     @State private var focusRevision = 0
     @State private var composing = false
     @State private var loaded: Request?
@@ -93,7 +106,7 @@ private struct QuickSearchView: View {
         let chips: [Chip]
     }
 
-    private struct Chip: Identifiable, Equatable {
+    struct Chip: Identifiable, Equatable {
         var id = UUID()
         let title: String
         var destination: Destination?
@@ -118,7 +131,7 @@ private struct QuickSearchView: View {
         }
     }
 
-    private struct Destination: Identifiable, Equatable, Decodable {
+    struct Destination: Identifiable, Equatable, Decodable {
         let id: String
         let kind: String
         let name: String
@@ -170,21 +183,22 @@ private struct QuickSearchView: View {
     }
 
     private var request: Request {
-        Request(vault: model.vault, query: query.trimmingCharacters(in: .whitespacesAndNewlines), chips: chips)
+        Request(vault: model.vault, query: session.query.trimmingCharacters(in: .whitespacesAndNewlines),
+                chips: session.chips)
     }
 
     private var completion: Destination? {
-        guard !composing, loaded == request, !request.query.isEmpty, chips.count < 24 else { return nil }
+        guard !composing, loaded == request, !request.query.isEmpty, session.chips.count < 24 else { return nil }
         return destinations.first
     }
 
     private var showsTextCue: Bool {
-        !composing && loaded == request && request.query.count >= 2 && completion == nil && chips.count < 24
+        !composing && loaded == request && request.query.count >= 2 && completion == nil && session.chips.count < 24
     }
 
     private var displayChips: [Chip] {
         // Swift sort is stable, so free-text and color chips retain selection order.
-        chips.sorted {
+        session.chips.sorted {
             let first = $0.displayOrder
             let second = $1.displayOrder
             if first.group != second.group { return first.group < second.group }
@@ -201,7 +215,7 @@ private struct QuickSearchView: View {
                 .frame(maxWidth: 160, alignment: .leading)
                 .clipped()
             Button {
-                chips.removeAll { $0.id == chip.id }
+                session.chips.removeAll { $0.id == chip.id }
                 focusRevision += 1
             } label: {
                 Image(systemName: "xmark")
@@ -234,8 +248,8 @@ private struct QuickSearchView: View {
     }
 
     private var searchRow: some View {
-        QuickSearchHeaderLayout(spacing: chips.isEmpty ? 10 : 6) {
-            if chips.isEmpty {
+        QuickSearchHeaderLayout(spacing: session.chips.isEmpty ? 10 : 6) {
+            if session.chips.isEmpty {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 23))
                     .foregroundStyle(.secondary)
@@ -246,14 +260,14 @@ private struct QuickSearchView: View {
                     appliedChip(chip)
                 }
             }
-            QuickSearchField(query: $query, composing: $composing, suggestion: completion?.name,
+            QuickSearchField(query: $session.query, composing: $composing, suggestion: completion?.name,
                              focusRevision: focusRevision, move: moveSelection, submit: submit,
                              complete: complete, focusClose: { closeFocused = true })
                 .frame(height: QuickSearchField.height)
                 .overlay(alignment: .leading) {
                     if completion != nil || showsTextCue {
                         GeometryReader { geometry in
-                            if let cue = QuickSearchField.cueLayout(query, suggestion: completion?.name,
+                            if let cue = QuickSearchField.cueLayout(session.query, suggestion: completion?.name,
                                                                      width: geometry.size.width) {
                                 HStack(spacing: QuickSearchField.cueSpacing) {
                                     Text(cue.label)
@@ -321,7 +335,7 @@ private struct QuickSearchView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(destination.name)
                             .tint(destination.color.flatMap { CaptureSwatch(hex: $0)?.color })
-                            .disabled(chips.count >= 24)
+                            .disabled(session.chips.count >= 24)
                         }
                     }
                     .font(.system(size: 12))
@@ -402,30 +416,31 @@ private struct QuickSearchView: View {
         .frame(width: 1120, height: 840)
         .onAppear {
             installEscapeHandler {
-                guard !query.isEmpty else { return false }
-                query = ""
+                guard !session.query.isEmpty else { return false }
+                session.query = ""
                 focusRevision += 1
                 return true
             }
         }
         .task(id: request) { await search(request) }
-        .onChange(of: model.vault) { _, _ in
-            chips = []
+        .onChange(of: model.spaceDragLibrary) { _, _ in
+            session.query = ""
+            session.chips = []
         }
     }
 
     private func addChip(_ chip: Chip) {
-        guard chips.count < 24 else { return }
-        if let id = chip.destination?.id, chips.contains(where: { $0.destination?.id == id }) { return }
+        guard session.chips.count < 24 else { return }
+        if let id = chip.destination?.id, session.chips.contains(where: { $0.destination?.id == id }) { return }
         var chip = chip
         if chip.destination?.kind == "sort", chip.destination?.filters?.sort == "shuffle" {
             chip.destination?.filters?.seed = Int.random(in: 1...Int(Int32.max))
         }
         if let kind = chip.destination?.kind, kind == "sort" || kind == "date" {
-            chips.removeAll { $0.destination?.kind == kind }
+            session.chips.removeAll { $0.destination?.kind == kind }
         }
-        chips.append(chip)
-        query = ""
+        session.chips.append(chip)
+        session.query = ""
         focusRevision += 1
     }
 
