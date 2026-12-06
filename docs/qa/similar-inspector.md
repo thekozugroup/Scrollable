@@ -20,6 +20,10 @@ Scrollable returned only the other hiker note in the text fixture. The related r
 
 The Rust fixture verifies that the related-ID filter preserves rank and pagination, skips trashed results, and rejects an invalid ID list. The Swift fixture checks source exclusion and reruns both meaning-search corpora. The paired text check compares one related result. Image comparison was exercised in Scrollable only.
 
+## First-use cancellation in Preview 273
+
+Build 144 returned to **Turn on** when the initial model download was canceled. The foreground replay used a disposable one-image library and a copy of each Scrollable bundle with a test-only delay before candidate lookup. Preview 272 showed **Compare captures** after canceling. Preview 273 returned to **Turn on**. Completing a comparison with zero candidates showed **No similar captures found.** The inspector reopened in the enabled state. The GitHub-downloaded application executable repeated this flow in a fresh fixture bundle. An existing opt-in still uses **Compare captures** when a later comparison is canceled. The test exercises Scrollable's on-demand setup state using the retained live Build 144 download observation. [Reference setup](#resurf-2160-build-144)
+
 ## Image ranks and saved Like This filters
 
 The shared fixture used three synthetic 240 × 170 PNG images. Two showed the same shapes with a three-pixel shift. The third used a blue checkerboard. After indexing the three images, Build 144 excluded the anchor, ranked the shifted image first, and included the checkerboard second. Both rows were labeled **Saved the same day**. This fixture verifies ordering and inclusion in this setup. The labels leave open how much the ranking relied on visual similarity versus recency.
@@ -329,6 +333,12 @@ Tested whether a single distance cutoff could reproduce which results appeared f
 | Composition | 18 | 91 | 2 | 1/12 | 0/3 |
 
 These cutoffs do not reproduce reference membership. The production rankers retain their current behavior. The reference still has an observed empty-results case that Scrollable's nearest-image ranking does not reproduce.
+
+### Synthetic admission controls in Preview 273
+
+Two generated 240 × 170 PNG families used an emblem layout and a block layout. Each had a three-pixel shift, an opposite-palette version with the same shapes, and a same-palette distractor with different shapes. The Preview 272 CLI and MCP produced identical orders and distances. Visual ranked the shifts first at distances 0.05531 and 0.14912. Composition ranked the opposite-palette variants first at 0.00002 and 0.00004. Both modes ranked the distractors last. With just the anchor and distractor, both modes still returned the distractor. With just the anchor, both returned zero results. This run used separate disposable libraries and did not open or index the installed reference library.
+
+These controls reproduce Scrollable's current admission behavior. They provide no new Build 144 cutoff or evidence that a global distance is suitable across styles. The paired evidence still consists of the retained poster and generated-image observations. Ranking stays unchanged.
 
 ### Controlling the result count on the 12 paired posters
 

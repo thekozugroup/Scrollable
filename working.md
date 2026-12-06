@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 272 | Next verification |
+| Area | Preview 273 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2617,3 +2617,11 @@ The 18,604,917-byte release matched independent GitHub and production updater do
 Commit `a07b243` aligns the lower edge and dark panel surface. In matched 1,280 × 800-point foreground windows, the Build 144 and Scrollable crops sampled at RGB 50 for the panel fill, 60 for the divider, and 65 for the first tag chip. The lower outline, caret, and shadow still differ. Focus, Return, and Escape passed in light and dark. A separate Preview 271 probe verified Down navigation and ruled out a reported Escape failure caused by the initial event injection. Live Build 144 arrow navigation remains open. The fixed one-Mac sample stays at 39/47 (83%). [Tags QA](docs/qa/visual-comparison.md#foreground-sidebar-tags-in-preview-272)
 
 The 18,605,954-byte release matched independent GitHub and production updater downloads. SHA-256 `36c115cfbaaf5d9696c39833ab416fe453adbd220e2e278e18d78011a563246b`. Seven universal executables, packaged MCP, and local replicas passed. The canonical app occupies 66,812 KiB and registers all three extensions. CleanOS verified removal of the builds, disposable vault, test probes, archives, superseded bundle and journal, estimated at 690,597,888 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.272)
+
+## Preview 273 Similar first-use cancellation
+
+Commit `9cb98a3` keeps the initial opt-in provisional until a comparison succeeds. Cancel returns to **Turn on**, matching the recorded Build 144 setup outcome. A disposable native replay compared Preview 272 and the downloaded Preview 273 executable with a test-only delay before image lookup. A successful empty comparison displayed the empty state and kept Similar enabled on reopen. The fixed one-Mac sample stays at 39/47 (83%). [Similar setup QA](docs/qa/similar-inspector.md#first-use-cancellation-in-preview-273)
+
+Two generated image controls agreed across CLI and MCP. Both rankers placed the unrelated candidate last in a mixed set and returned it when it was the only candidate. The tests did not establish an admission threshold for Build 144, so image scoring stays in place. [Synthetic controls](docs/qa/similar-inspector.md#synthetic-admission-controls-in-preview-273)
+
+The 18,606,678-byte release matched independent GitHub and production updater downloads. SHA-256 `0e40cbcac70eb06c331596d72e9059d90642d4ac1f40d78d11feaeb9e4472f61`. Seven universal executables, packaged MCP, and local replicas passed. The canonical app occupies 66,812 KiB. CleanOS verified removal of the builds, fixture preferences, test vaults, generated images, archives, superseded bundle, and run journal, estimated at 756,277,248 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.273)
