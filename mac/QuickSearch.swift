@@ -112,7 +112,7 @@ private struct QuickSearchView: View {
             case "type":
                 let captureKind = filters?.activeKinds.first ?? ""
                 if captureKind == "screenshot" || ["screenshot", "screenshots"].contains(name.lowercased()) {
-                    return "arrow.up.right.and.arrow.down.left"
+                    return "arrow.down.left.and.arrow.up.right"
                 }
                 return LibraryCaptureTypes.icon(for: captureKind)
             case "color": return "paintpalette"
@@ -121,7 +121,7 @@ private struct QuickSearchView: View {
             case "filter":
                 if filters?.pinned == true { return "pin" }
                 if filters?.created_today == true { return "calendar" }
-                if filters?.has_reader == true { return "doc.text" }
+                if filters?.has_reader == true { return "doc.plaintext" }
                 return "line.3.horizontal.decrease.circle"
             case "tag": return "tag"
             case "source": return "globe"
@@ -150,11 +150,11 @@ private struct QuickSearchView: View {
     }
 
     private var chipWidth: CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
         return min(340, chips.enumerated().reduce(0) { width, item in
             let (index, chip) = item
-            let title = (chip.title as NSString).size(withAttributes: attributes).width.rounded(.up)
-            return width + min(160, title) + 61 + (index == 0 ? 0 : 6)
+            let title = (chip.title as NSString).size(withAttributes: attributes).width
+            return width + min(160, title) + 56 + (index == 0 ? 0 : 6)
         })
     }
 
@@ -163,29 +163,28 @@ private struct QuickSearchView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(chips) { chip in
-                        HStack(spacing: 5) {
-                            if let color = chip.destination?.swatch {
-                                swatchIcon(color)
-                            } else {
-                                Image(systemName: chip.destination?.symbol ?? "magnifyingglass")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                            }
+                        HStack(spacing: 4) {
+                            chipIcon(chip.destination?.symbol ?? "magnifyingglass", color: chip.destination?.swatch)
                             Text(chip.title)
-                                .fontWeight(.medium)
                                 .lineLimit(1)
-                                .frame(maxWidth: 160, alignment: .leading)
                                 .fixedSize(horizontal: true, vertical: false)
-                            Button("Remove \(chip.title)", systemImage: "xmark") {
+                                .frame(maxWidth: 160, alignment: .leading)
+                                .clipped()
+                            Button {
                                 chips.removeAll { $0.id == chip.id }
                                 focusRevision += 1
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 15))
+                                    .frame(width: 18, height: 18)
+                                    .contentShape(Rectangle())
                             }
-                            .labelStyle(.iconOnly)
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel("Remove \(chip.title)")
                         }
-                        .padding(.horizontal, 8)
+                        .padding(.leading, 8)
+                        .padding(.trailing, 6)
                         .frame(height: 28)
                         .background(.primary.opacity(0.08), in: Capsule())
                         .id(chip.id)
@@ -201,20 +200,26 @@ private struct QuickSearchView: View {
         .frame(width: chipWidth, height: 30)
     }
 
-    private func swatchIcon(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(color)
-            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.primary.opacity(0.18)) }
-            .frame(width: 12, height: 12)
-            .accessibilityHidden(true)
+    private func chipIcon(_ symbol: String, color: Color?) -> some View {
+        Group {
+            if let color {
+                Circle().fill(color).frame(width: 14, height: 14)
+            } else {
+                Image(systemName: symbol).font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
     }
 
     private var searchRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: chips.isEmpty ? 10 : 6) {
             if chips.isEmpty {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 23))
                     .foregroundStyle(.secondary)
+                    .frame(width: 26)
                     .accessibilityHidden(true)
             } else {
                 chipRow
@@ -226,19 +231,19 @@ private struct QuickSearchView: View {
                 .overlay(alignment: .leading) {
                     if let completion {
                         GeometryReader { geometry in
-                            if let offset = QuickSearchField.suggestionOffset(query, in: geometry.size.width) {
-                                HStack(spacing: 5) {
-                                    Text(" — \(completion.name)")
+                            if let cue = QuickSearchField.completionLayout(query, suggestion: completion.name,
+                                                                            width: geometry.size.width) {
+                                HStack(spacing: QuickSearchField.cueSpacing) {
+                                    Text(cue.label)
                                         .font(.system(size: 18, weight: .semibold))
                                         .lineLimit(1)
-                                        .frame(maxWidth: min(140, geometry.size.width - offset - 36),
-                                               alignment: .leading)
-                                    Text("Tab").font(.caption)
-                                        .padding(.horizontal, 4).padding(.vertical, 2)
+                                        .frame(width: cue.labelWidth, alignment: .leading)
+                                    Text("Tab").font(.system(size: 12))
+                                        .frame(width: QuickSearchField.badgeWidth, height: 18)
                                         .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                                 }
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, offset)
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, cue.offset)
                                 .frame(height: geometry.size.height)
                             }
                         }
@@ -246,9 +251,16 @@ private struct QuickSearchView: View {
                         .accessibilityHidden(true)
                     }
                 }
-            Button("Close", systemImage: "xmark.circle.fill", action: close)
-                .labelStyle(.iconOnly).buttonStyle(.plain)
+            Button(action: close) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 20))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Close")
+                .accessibilityHint("Keyboard shortcut: Escape")
                 .focusable()
                 .focused($closeFocused)
         }
@@ -265,24 +277,22 @@ private struct QuickSearchView: View {
             VStack(spacing: 0) {
                 searchRow
                 if loaded == request && !destinations.isEmpty {
-                    TagChipLayout(spacing: 4, rowSpacing: 12) {
+                    TagChipLayout(spacing: 4, rowSpacing: 4) {
                         ForEach(destinations) { destination in
                             Button {
                                 addChip(Chip(title: destination.name, destination: destination))
                             } label: {
-                                Label {
+                                HStack(spacing: 4) {
+                                    chipIcon(destination.suggestionSymbol, color: destination.swatch)
                                     Text(destination.name)
-                                } icon: {
-                                    if let color = destination.swatch {
-                                        swatchIcon(color)
-                                    } else {
-                                        Image(systemName: destination.suggestionSymbol)
-                                    }
                                 }
                                 .lineLimit(1)
-                                .padding(.horizontal, 8)
+                                .padding(.leading, 8)
+                                .padding(.trailing, 10)
                                 .frame(height: 28)
                                 .background(.primary.opacity(0.08), in: Capsule())
+                                .frame(height: 36)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(destination.name)
@@ -290,10 +300,10 @@ private struct QuickSearchView: View {
                             .disabled(chips.count >= 24)
                         }
                     }
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12))
                     .padding(.horizontal, 12)
-                    .padding(.top, 2)
-                    .padding(.bottom, 18)
+                    .padding(.top, -2)
+                    .padding(.bottom, 14)
                 } else {
                     Spacer(minLength: 0).frame(height: 4)
                 }
@@ -450,6 +460,8 @@ private struct QuickSearchView: View {
 
 private struct QuickSearchField: NSViewRepresentable {
     static let font = NSFont.systemFont(ofSize: 18, weight: .semibold)
+    static let badgeWidth: CGFloat = 30
+    static let cueSpacing: CGFloat = 5
     @Binding var query: String
     @Binding var composing: Bool
     let suggestion: String?
@@ -459,9 +471,16 @@ private struct QuickSearchField: NSViewRepresentable {
     let complete: () -> Bool
     let focusClose: () -> Void
 
-    static func suggestionOffset(_ query: String, in width: CGFloat) -> CGFloat? {
-        let offset = (query as NSString).size(withAttributes: [.font: font]).width + 2
-        return width - offset >= 68 ? offset : nil
+    static func completionLayout(_ query: String, suggestion: String?,
+                                 width: CGFloat) -> (offset: CGFloat, label: String, labelWidth: CGFloat)? {
+        guard let suggestion else { return nil }
+        let attributes: [NSAttributedString.Key: Any] = [.font: font]
+        let offset = (query as NSString).size(withAttributes: attributes).width + 6
+        let available = width - offset - badgeWidth - cueSpacing
+        guard available >= 32 else { return nil }
+        let label = "— \(suggestion)"
+        let labelWidth = ceil((label as NSString).size(withAttributes: attributes).width)
+        return (offset, label, min(labelWidth, available))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -488,7 +507,8 @@ private struct QuickSearchField: NSViewRepresentable {
     func updateNSView(_ field: NSTextField, context: Context) {
         let previousRevision = context.coordinator.view.focusRevision
         context.coordinator.view = self
-        let help = Self.suggestionOffset(query, in: field.bounds.width).flatMap { _ in suggestion }
+        let help = Self.completionLayout(query, suggestion: suggestion, width: field.bounds.width)
+            .flatMap { _ in suggestion }
         field.setAccessibilityHelp(help.map { "Press Tab to complete \($0)" })
         guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
         if field.stringValue != query { field.stringValue = query }
@@ -524,7 +544,8 @@ private struct QuickSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveLeft(_:)): return view.move(-1)
             case #selector(NSResponder.moveRight(_:)): return view.move(1)
             case #selector(NSResponder.insertTab(_:)):
-                if QuickSearchField.suggestionOffset(view.query, in: control.bounds.width) == nil || !view.complete() {
+                if QuickSearchField.completionLayout(view.query, suggestion: view.suggestion,
+                                                     width: control.bounds.width) == nil || !view.complete() {
                     view.focusClose()
                 }
                 return true
