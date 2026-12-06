@@ -138,6 +138,9 @@ struct ScrollableApp: App {
                     guard url.pathComponents.count == 2 else { return }
                     let pane = url.lastPathComponent
                     showSettingsFromLink(pane: pane == "mcp" ? "agents" : pane)
+                } else if url.host == "new", finishedWelcome {
+                    guard let draft = CaptureService.immediateDraft(from: url) else { return }
+                    model.saveFromLink(draft)
                 } else if url.host == "share" {
                     guard let attachment = try? SharedAttachment.resolve(url) else { return }
                     if attachment.directPDF {

@@ -721,6 +721,26 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    func saveFromLink(_ fields: [String: Any]) {
+        let target = vault, library = spaceDragLibrary
+        Task {
+            do {
+                if fields["url"] != nil {
+                    struct Result: Decodable { let outcome: String; let capture: Capture }
+                    let data = try await VaultRPC.call("save_or_organize_link", fields, vault: target)
+                    let result = try JSONDecoder().decode(Result.self, from: data)
+                    didCapture(result.capture, in: target, library: library, persistent: false,
+                               reused: result.outcome == "reused")
+                } else {
+                    let data = try await VaultRPC.call("save", fields, vault: target)
+                    didCapture(data, in: target, library: library)
+                }
+            } catch {
+                if target == vault, library == spaceDragLibrary { self.error = error.localizedDescription }
+            }
+        }
+    }
+
     func saveSampledColor(_ color: String, in target: URL, library: UUID) async {
         guard target == vault, library == spaceDragLibrary else { return }
         do {

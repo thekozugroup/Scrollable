@@ -10,6 +10,38 @@ final class CaptureService: NSObject {
         self.openLibrary = openLibrary
     }
 
+    static func immediateDraft(from url: URL) -> [String: Any]? {
+        guard url.scheme?.lowercased() == "scrollable", url.host == "new", url.path.isEmpty,
+              url.fragment == nil, url.user == nil, url.password == nil, url.port == nil,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+
+        var parameters: [String: String] = [:]
+        for item in items where ["url", "content", "title", "tags"].contains(item.name) {
+            guard parameters[item.name] == nil, let value = item.value, value.utf8.count <= 16_384 else { return nil }
+            parameters[item.name] = value
+        }
+
+        var fields: [String: Any]
+        if let raw = parameters["url"], parameters["content"] == nil,
+           let source = LibraryClipboard.webURL(raw) {
+            fields = ["url": source.absoluteString]
+        } else if let body = parameters["content"], parameters["url"] == nil,
+                  !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            fields = ["kind": "note", "body": body]
+        } else {
+            return nil
+        }
+        if let title = parameters["title"], !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            fields["title"] = title
+        }
+        if let tags = parameters["tags"] {
+            fields["tags"] = tags.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        return fields
+    }
+
     @objc func saveInScrollable(_ pasteboard: NSPasteboard,
                                 userData: String?,
                                 error: AutoreleasingUnsafeMutablePointer<NSString?>) {
