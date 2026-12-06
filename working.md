@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 228 | Next verification |
+| Area | Preview 229 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2295,3 +2295,9 @@ The 16,932,774-byte archive matched the independent GitHub download and the prod
 ### Retrieval follow-up after Preview 228
 
 The isolated current meaning helper reproduced all 17 candidate results after validating the stored corpus hashes. Counts matched Build 144 on 11/11 complete-note queries and 5/6 recovered-note queries. The recovered Careful repair note is the extra match for bike. The controlled style fixtures also reproduced the held-out alternating-palette result: Composition 6/6 same-layout first and Vision 2/6. The one-Mac sample remains 39/47 (83%). [Text retrieval QA](docs/qa/semantic-corpus.md#preview-228-corpus-replay) · [Image retrieval QA](docs/qa/similar-inspector.md#preview-228-layout-relevance-replay)
+
+## Preview 229 Screenshot and Reading facets
+
+Commit `164f2df` adds both confirmed Build 144 Quick Search filters. The reference included imported PNGs, a saved region capture and a URL-backed JPG under Screenshot. Reading included links with a saved offline article and excluded a plain bookmark and PDF. The native candidate passed both filters, their exclusion controls, click, Tab and chip removal. The suggestion row aligned in the paired renders. Symbol, label and Tab cue styling still differ. Recipe remained empty for structured Recipe markup, its plain control and a tagged control. Recipe, Place and Person remain open. [Comparison](docs/qa/capture-comparison.md#screenshot-and-reading-facets)
+
+All 54 targeted Rust tests, strict Clippy, and packaged MCP and local replica checks passed. These checks fall outside the fixed sample, which remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.229)
