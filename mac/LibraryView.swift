@@ -2454,7 +2454,9 @@ struct LibraryView: View {
     }
 
     private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode) {
-        navigate("all")
+        backStack.append(historyEntry)
+        forwardStack.removeAll()
+        show(Destination())
         closeSearch()
         clearCaptureFilters()
         model.relatedCaptureFilter = .init(id: item.id, mode: mode)
