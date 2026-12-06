@@ -77,6 +77,8 @@ fn run() -> Result<()> {
                         | "--deleted"
                         | "--all-states"
                         | "--not-deleted"
+                        | "--pinned"
+                        | "--not-pinned"
                 )
             })
     {
@@ -404,7 +406,9 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
             .windows(2)
             .any(|pair| pair[0] == "--format" && pair[1] == "json");
     let public_update = command == "capture.update" && skip == 2;
+    let filter_command = matches!(command, "capture.find" | "capture.list");
     if !public_update
+        && !filter_command
         && !markdown
         && !pretty_search
         && !matches!(
@@ -422,6 +426,10 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
         return run_compat_inner(command, skip, argv);
     }
     if let Err(err) = run_compat_inner(command, skip, argv) {
+        let usage = err.downcast_ref::<cli_find::InputError>();
+        if !structured && !markdown && filter_command && usage.is_none() {
+            return Err(err);
+        }
         if structured {
             println!(
                 "{}",
@@ -429,10 +437,14 @@ fn run_compat((command, skip): (&str, usize), argv: &[String]) -> Result<()> {
                     command,
                     Value::Null,
                     Some(
-                        json!({"code":if public_update || matches!(command, "index.status" | "index.rebuild" | "vault.current" | "capture.open" | "capture.reveal") {"invalid_usage"} else {"invalid_input"},"message":format!("{err:#}"),"retryable":false})
+                        usage.map(|error| error.0.clone()).unwrap_or_else(|| {
+                            json!({"code":if public_update || matches!(command, "index.status" | "index.rebuild" | "vault.current" | "capture.open" | "capture.reveal") {"invalid_usage"} else {"invalid_input"},"message":format!("{err:#}"),"retryable":false})
+                        })
                     )
                 )
             );
+        } else if let Some(usage) = usage {
+            eprintln!("scrollable: {usage}");
         } else {
             eprintln!("{err:#}");
         }
@@ -568,7 +580,19 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
                 continue;
             }
             "--pinned" | "--not-pinned" if groups => {
-                set(&mut options, "favorite", json!(arg == "--pinned"))?;
+                let pinned = json!(arg == "--pinned");
+                if options
+                    .get("favorite")
+                    .is_some_and(|previous| *previous != pinned)
+                {
+                    return Err(cli_find::InputError(json!({
+                        "code":"invalid_usage",
+                        "message":"--pinned and --not-pinned are mutually exclusive.",
+                        "retryable":false
+                    }))
+                    .into());
+                }
+                options.insert("favorite".into(), pinned);
                 continue;
             }
             "--pin" | "--no-pin" if command == "capture.update" => {

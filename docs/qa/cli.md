@@ -74,6 +74,10 @@ Structured Find and List match Build 144's missing-tag suggestion and missing-Sp
 
 ## Verification
 
+### Repeated and conflicting pin filters
+
+Grouped Find and List and their short aliases accept repeated copies of either pin filter. Supplying both filters returns exit 2 and `invalid_usage` in JSON. Text formats put the diagnostic on stderr. A paired disposable-vault run matched 72 Build 144 cases across flag order, output format, and command spelling. The comparison checked status, JSON error payloads, and text diagnostics after normalizing the program name. Other conflicting filters still need separate comparison.
+
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).
 
 ## Reproducible Build 144 JSON read comparison

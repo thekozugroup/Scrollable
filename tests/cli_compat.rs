@@ -126,6 +126,38 @@ fn find_and_list_explain_missing_tag_and_space_filters() {
 }
 
 #[test]
+fn find_and_list_accept_repeated_pin_filter_and_reject_opposite_filters() {
+    let vault = tempfile::tempdir().unwrap();
+    for command in ["find", "list"] {
+        for (first, opposite) in [("--pinned", "--not-pinned"), ("--not-pinned", "--pinned")] {
+            success(vault.path(), &["capture", command, first, first, "--json"]);
+            let rejected = run(vault.path(), &["capture", command, first, opposite, "--json"]);
+            assert_eq!(rejected.status.code(), Some(2));
+            assert_eq!(
+                json_output(&rejected)["error"],
+                serde_json::json!({
+                    "code":"invalid_usage",
+                    "message":"--pinned and --not-pinned are mutually exclusive.",
+                    "retryable":false
+                })
+            );
+            assert!(rejected.stderr.is_empty());
+            for format in [None, Some("--md"), Some("--paths")] {
+                let mut args = vec![command, first, opposite];
+                args.extend(format);
+                let rejected = run(vault.path(), &args);
+                assert_eq!(rejected.status.code(), Some(2));
+                assert!(rejected.stdout.is_empty());
+                assert_eq!(
+                    String::from_utf8(rejected.stderr).unwrap(),
+                    "scrollable: --pinned and --not-pinned are mutually exclusive.\n"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 
