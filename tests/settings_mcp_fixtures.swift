@@ -66,6 +66,13 @@ enum SettingsMCPFixtures {
                       "Base English", "Not downloaded", "Download", "Audio stays on this Mac"] {
             precondition(has(voiceText, label), "Missing \(label) in \(voiceText)")
         }
+        let darkVoice = try render(pane: "voice", model: model, defaults: defaults,
+                                   size: CGSize(width: 660, height: 660), scheme: .dark, showCloudHint: true)
+        let darkVoiceText = try recognize(darkVoice)
+        for label in ["to use cloud transcription", "On-device", "Auto detect",
+                      "Base English", "Audio stays on this Mac"] {
+            precondition(has(darkVoiceText, label), "Missing \(label) in \(darkVoiceText)")
+        }
         defaults.set(true, forKey: VoiceTranscription.preference)
         precondition(LocalVoiceModel.selection(in: defaults) == .appleSpeech)
         defaults.set(LocalVoiceModel.baseMultilingual.rawValue, forKey: LocalVoiceModel.preference)
@@ -148,21 +155,23 @@ enum SettingsMCPFixtures {
         try mcp.write(to: output, options: .atomic)
         print("Voice render OCR (on-device): \(voiceText.joined(separator: " | "))")
         print("Voice render OCR (cloud): \(cloudText.joined(separator: " | "))")
+        print("Voice render OCR (dark, disconnected Cloud): \(darkVoiceText.joined(separator: " | "))")
         print("General → MCP → General routing passed. MCP render OCR:")
         print(strings.joined(separator: " | "))
     }
 
     @MainActor
     private static func render(pane: String, model: LibraryModel, defaults: UserDefaults,
-                               size: CGSize = CGSize(width: 820, height: 700)) throws -> Data {
+                               size: CGSize = CGSize(width: 820, height: 700), scheme: ColorScheme = .light,
+                               showCloudHint: Bool = false) throws -> Data {
         defaults.set(pane, forKey: "settingsPane")
         let rect = CGRect(origin: .zero, size: size)
-        let host = NSHostingView(rootView: ScrollableSettings(model: model)
-            .defaultAppStorage(defaults).environment(\.colorScheme, .light)
+        let host = NSHostingView(rootView: ScrollableSettings(model: model, startsWithDisconnectedVoiceCloudHint: showCloudHint)
+            .defaultAppStorage(defaults).environment(\.colorScheme, scheme)
             .background(Color(nsColor: .windowBackgroundColor)))
         host.frame = rect
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
         window.contentView = host
         // The window stays unordered. Run the local view lifecycle before drawing its backing view.
         for _ in 0..<5 {

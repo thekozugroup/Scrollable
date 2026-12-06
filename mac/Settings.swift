@@ -43,6 +43,9 @@ struct ScrollableSettings: View {
     var openMeaningSearch: () -> Void = {}
     var openUpdates: () -> Void = {}
     var generalSettingsChanged: () -> Void = {}
+    #if SCROLLABLE_FIXTURE
+    var startsWithDisconnectedVoiceCloudHint = false
+    #endif
     @AppStorage("settingsPane") private var pane = "general"
     @AppStorage(AppVisibility.preference) private var appVisibility = AppVisibility.dock
     @AppStorage(AppVisibility.menuCountPreference) private var showMenuInboxCount = true
@@ -406,6 +409,11 @@ struct ScrollableSettings: View {
         let hasCloudProvider = configurations?[AIProvider.openAI.rawValue] != nil
         let local = LocalVoiceModel(rawValue: voiceLocalModel)
             ?? LocalVoiceModel.selection()
+        #if SCROLLABLE_FIXTURE
+        let showCloudHelp = voiceCloudHelp || startsWithDisconnectedVoiceCloudHint
+        #else
+        let showCloudHelp = voiceCloudHelp
+        #endif
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Transcription")
@@ -414,25 +422,33 @@ struct ScrollableSettings: View {
                     .padding(.leading, 16)
                     .accessibilityAddTraits(.isHeader)
                 voiceCard {
-                    appearanceChoices("Transcribe with", choices: [
-                        (VoiceTranscriptionMode.onDevice, "On-device", "laptopcomputer"),
-                        (VoiceTranscriptionMode.cloud, "Cloud", "cloud")
-                    ], selection: Binding(get: { voiceMode }, set: { mode in
-                        if mode == .cloud && !hasCloudProvider {
-                            voiceCloudHelp = true
-                        } else if voiceMode != mode {
-                            autoVoiceTranscription = false
-                            voiceMode = mode
+                    VStack(alignment: .leading, spacing: 10) {
+                        appearanceChoices("Transcribe with", choices: [
+                            (VoiceTranscriptionMode.onDevice, "On-device"),
+                            (VoiceTranscriptionMode.cloud, "Cloud")
+                        ], selection: Binding(get: { voiceMode }, set: { mode in
+                            voiceCloudHelp = mode == .cloud && !hasCloudProvider
+                            if !voiceCloudHelp && voiceMode != mode {
+                                autoVoiceTranscription = false
+                                voiceMode = mode
+                            }
+                        })) { mode in
+                            Image(systemName: mode == .onDevice ? "laptopcomputer" : "cloud")
+                                .font(.system(size: mode == .onDevice ? 15 : 18, weight: .semibold))
                         }
-                    }))
+                        if showCloudHelp && !hasCloudProvider {
+                            Label {
+                                Text("Connect OpenAI to use cloud transcription")
+                            } icon: {
+                                Image(systemName: "info.circle.fill").accessibilityHidden(true)
+                            }
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        }
+                    }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    if voiceCloudHelp && !hasCloudProvider {
-                        Divider()
-                        Button("Connect OpenAI to use cloud transcription") { pane = "providers" }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                    }
                     Divider()
                     voiceLanguageRow(local).padding(.horizontal, 16).frame(minHeight: 60)
                     Divider()
@@ -475,6 +491,7 @@ struct ScrollableSettings: View {
                 }
             }.padding(16)
         }.font(.system(size: 13))
+            .onDisappear { voiceCloudHelp = false }
             .confirmationDialog("Send new recordings to OpenAI?", isPresented: $confirmVoiceUpload) {
                 Button("Enable Cloud Transcription") {
                     if voiceMode == .cloud && hasCloudProvider { autoVoiceTranscription = true }
@@ -497,8 +514,8 @@ struct ScrollableSettings: View {
         let shape = RoundedRectangle(cornerRadius: 16)
         return VStack(spacing: 0, content: content)
             .frame(maxWidth: .infinity)
-            .background(Color(white: colorScheme == .dark ? 0.17 : 0.97), in: shape)
-            .overlay { shape.strokeBorder(Color.primary.opacity(0.10)).allowsHitTesting(false) }
+            .background(Color(white: colorScheme == .dark ? 0.23 : 0.97), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.10)).allowsHitTesting(false) }
     }
 
     private func voiceLanguageRow(_ local: LocalVoiceModel) -> some View {
@@ -556,7 +573,16 @@ struct ScrollableSettings: View {
                 Button("Remove…") { confirmVoiceModelRemoval = local }
                     .accessibilityLabel("Remove \(local.title)")
             } else if local != .appleSpeech {
-                Button("Download") { voiceModels.install(local) }
+                Button { voiceModels.install(local) } label: {
+                    let shape = RoundedRectangle(cornerRadius: 10)
+                    Text("Download")
+                        .fontWeight(.semibold)
+                        .frame(minWidth: 86, minHeight: 30)
+                        .background(Color(white: colorScheme == .dark ? 0.30 : 0.98), in: shape)
+                        .overlay { shape.strokeBorder(Color.primary.opacity(0.15)).allowsHitTesting(false) }
+                        .contentShape(shape)
+                }
+                    .buttonStyle(.plain)
                     .disabled(voiceModels.active != nil)
                     .accessibilityLabel("Download \(local.title)")
             }

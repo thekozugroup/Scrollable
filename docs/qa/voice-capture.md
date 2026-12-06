@@ -73,3 +73,9 @@ A native fixture downloaded and verified Tiny English, converted a synthetic M4A
 ## Voice card layout in Preview 264
 
 Compared a 660-point light-appearance settings render with the retained Build 144 Voice pane. The card's left edge, top, bottom and two row dividers are visually within two pixels at the 480-pixel comparison scale. The Language and Model menus use trailing downward chevrons. Both Scrollable modes render the Language, Model, privacy text and automatic-transcription control. The compact Download button, tile artwork, dark appearance and extra automatic-transcription control remain differences or unchecked states.
+
+## Disconnected Cloud and dark Voice in Preview 265
+
+Build 144 listed Connect for OpenAI in Providers. Clicking Cloud kept On-device selected and inserted an informational line above the Language divider. Accessibility exposed the line as text. In dark appearance the Voice card and the Download button had lighter fills than the window background. The reference theme was restored to System after inspection.
+
+Scrollable shows the disconnected message in that position and clears it on an On-device selection or when leaving Voice settings. The existing automatic Cloud consent remains separate. The dark render checks the hint, the local model controls and the local privacy line. No provider connection was made, and no recording was opened. Live connected Cloud, exact dark color matching and the microphone acceptance checks remain open.
