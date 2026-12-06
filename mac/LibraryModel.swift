@@ -106,7 +106,7 @@ struct LibraryFailure: LocalizedError {
 }
 
 enum MCPConnectionStatus {
-    case checking, connected, disconnected, unavailable
+    case checking, connected(Set<String>), disconnected, unavailable
 
     var label: String {
         switch self {
@@ -117,12 +117,17 @@ enum MCPConnectionStatus {
         }
     }
 
+    func contains(_ recipient: AgentDraftRecipient) -> Bool {
+        guard case let .connected(recipients) = self, let key = recipient.connectionKey else { return false }
+        return recipients.contains(key)
+    }
+
     static func read(vault: URL) async -> Self {
-        struct Status: Decodable { let active: UInt }
+        struct Status: Decodable { let active: UInt; let recipients: Set<String>? }
         do {
             let data = try await VaultRPC.call("mcp_connection_status", [:], vault: vault)
             let status = try JSONDecoder().decode(Status.self, from: data)
-            return status.active > 0 ? .connected : .disconnected
+            return status.active > 0 ? .connected(status.recipients ?? []) : .disconnected
         } catch {
             return .unavailable
         }

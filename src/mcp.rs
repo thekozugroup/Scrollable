@@ -1581,7 +1581,7 @@ fn handle(
     vault: &Path,
     p: Permissions,
     meaning_enabled: bool,
-    request: Value,
+    request: &Value,
 ) -> Option<Value> {
     let id = request.get("id").cloned();
     if request.get("jsonrpc") != Some(&json!("2.0"))
@@ -2583,17 +2583,25 @@ pub fn serve(
                     organize: ceiling.organize && saved["organize"] == true,
                     trash: ceiling.trash && saved["trash"] == true,
                 };
-                let initializes = request["method"] == "initialize";
-                let response = handle(store, vault, permissions, saved["meaning"] == true, request);
+                let response = handle(
+                    store,
+                    vault,
+                    permissions,
+                    saved["meaning"] == true,
+                    &request,
+                );
                 if track_connection
                     && session.is_none()
-                    && initializes
+                    && request["method"] == "initialize"
                     && response
                         .as_ref()
                         .is_some_and(|reply| reply.get("result").is_some())
                 {
                     // Connection status is informational and must not interrupt a working client.
-                    session = super::mcp_connections::register(vault).ok();
+                    let recipient = request["params"]["clientInfo"]["name"]
+                        .as_str()
+                        .and_then(super::mcp_connections::recipient);
+                    session = super::mcp_connections::register(vault, recipient).ok();
                 }
                 response
             }

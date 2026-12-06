@@ -9,7 +9,7 @@ struct SendToAgentSheet: View {
     @State private var ids: [String]?
     @State private var covers: [Capture] = []
     @State private var question = ""
-    @State private var useHandoff = false
+    @State private var handoffOverride: Bool?
     @State private var connectionStatus: MCPConnectionStatus = .checking
     @State private var installedRecipients: [AgentDraftRecipient] = []
     @State private var recipient: AgentDraftRecipient = .chatGPTBrowser
@@ -54,26 +54,27 @@ struct SendToAgentSheet: View {
                 .padding(.horizontal, 4)
             if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
             else if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
-            else {
+            else if !useHandoff || !connectionStatus.contains(recipient) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Label(useHandoff ? "The recipient needs MCP access to this library." : "The draft includes a copy of the capture text.",
-                          systemImage: "info.circle.fill")
+                    Label(draftNotice, systemImage: "info.circle.fill")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Connect") { dismiss(); connect() }
-                        .buttonStyle(.link)
-                        .disabled(busy)
-                        .accessibilityLabel("Connect to MCP")
+                    if !connectionStatus.contains(recipient), recipient.connectionKey != nil {
+                        Button("Connect") { dismiss(); connect() }
+                            .buttonStyle(.link)
+                            .disabled(busy)
+                            .accessibilityLabel("Connect to MCP")
+                    }
                 }
                 .font(.system(size: 11))
                 .padding(.horizontal, 4)
             }
-            connectionInfo
             footer
         }
         .padding(12)
         .frame(width: 520)
         .interactiveDismissDisabled(busy)
+        .onChange(of: recipient) { _, _ in handoffOverride = nil }
         .task(id: selection.vault) {
             connectionStatus = .checking
             while !Task.isCancelled {
@@ -97,21 +98,27 @@ struct SendToAgentSheet: View {
         }
     }
 
-    private var connectionInfo: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(connectionStatus == .connected ? Color.green : Color.secondary)
-                    .frame(width: 6, height: 6)
-                    .accessibilityHidden(true)
-                Text("Library MCP: \(connectionStatus.label)")
-            }
-            Text("A connected client can differ from the selected recipient.")
+    private var supportsHandoff: Bool { (1...1000).contains(ids?.count ?? 0) }
+
+    private var useHandoff: Bool {
+        supportsHandoff && (handoffOverride ?? connectionStatus.contains(recipient))
+    }
+
+    private var draftNotice: String {
+        if useHandoff {
+            return "The recipient needs MCP access to this library."
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 4)
-        .accessibilityElement(children: .combine)
+        if case .unavailable = connectionStatus, recipient.connectionKey != nil {
+            return "Connection status unavailable. The draft includes a copy of the text."
+        }
+        return "The draft includes a copy of the capture text."
+    }
+
+    private func contextLabel(for choice: AgentDraftRecipient) -> String {
+        let connected = connectionStatus.contains(choice)
+        let isLink = choice == recipient ? useHandoff : supportsHandoff && connected
+        if isLink { return connected ? "Full context" : "MCP link" }
+        return "Text only"
     }
 
     private var captureCovers: some View {
@@ -140,19 +147,30 @@ struct SendToAgentSheet: View {
             Menu {
                 Picker("Recipient", selection: $recipient) {
                     ForEach(installedRecipients, id: \.self) { choice in
-                        Label(choice.composerName, systemImage: choice.composerIcon).tag(choice)
+                        Label("\(choice.composerName) · \(contextLabel(for: choice))", systemImage: choice.composerIcon).tag(choice)
                     }
                 }
             } label: {
-                Label(recipient.composerName, systemImage: recipient.composerIcon)
-                    .font(.system(size: 13, weight: .medium))
+                Label {
+                    Text(recipient.composerName)
+                } icon: {
+                    Image(systemName: recipient.composerIcon)
+                        .overlay(alignment: .bottomTrailing) {
+                            if connectionStatus.contains(recipient) {
+                                Circle().fill(.green).frame(width: 6, height: 6)
+                                    .offset(x: 2, y: 2).accessibilityHidden(true)
+                            }
+                        }
+                }
+                .font(.system(size: 13, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .padding(.horizontal, 8)
             .frame(height: 28)
             .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
-            .accessibilityLabel("Recipient, \(recipient.composerName)")
+            .accessibilityLabel("Recipient, \(recipient.composerName), \(contextLabel(for: recipient))")
+            .disabled(busy)
             Spacer()
             Button("More ways to send", systemImage: "ellipsis") { showingActions = true }
                 .labelStyle(.iconOnly)
@@ -200,7 +218,7 @@ struct SendToAgentSheet: View {
                 DispatchQueue.main.async { export() }
             }
             Divider().padding(.vertical, 3)
-            Toggle("Use MCP link in draft", isOn: $useHandoff)
+            Toggle("Use MCP link in draft", isOn: Binding(get: { useHandoff }, set: { handoffOverride = $0 }))
                 .disabled((ids?.count ?? 0) > 1000)
         }
         .padding(10)
@@ -222,9 +240,10 @@ struct SendToAgentSheet: View {
 
     private func compose(_ action: AgentDraftAction) {
         let question = question
+        let useLink = useHandoff
         perform { ids in
             let prompt: String
-            if case .open = action, useHandoff {
+            if case .open = action, useLink {
                 prompt = try await selection.handoffPrompt(ids, question: question)
             } else {
                 prompt = try await selection.markdown(ids, question: question)

@@ -26,15 +26,13 @@ fn mcp_status_tracks_initialized_processes_in_each_vault() -> anyhow::Result<()>
     let other = tempfile::tempdir()?;
     let path = vault.path().to_str().unwrap();
     let other_path = other.path().to_str().unwrap();
-    let active = |vault: &str| -> usize {
+    let status = |vault: &str| -> Value {
         let reply = run(
             &["rpc", "--vault", vault],
             r#"{"op":"mcp_connection_status","args":{}}"#,
         );
         assert!(reply.status.success());
-        serde_json::from_slice::<Value>(&reply.stdout).unwrap()["active"]
-            .as_u64()
-            .unwrap() as usize
+        serde_json::from_slice(&reply.stdout).unwrap()
     };
     let start = |vault, diagnostic| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_scrollable"));
@@ -44,11 +42,16 @@ fn mcp_status_tracks_initialized_processes_in_each_vault() -> anyhow::Result<()>
         }
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
     };
-    let initialize = |server: &mut std::process::Child| -> anyhow::Result<()> {
+    let initialize = |server: &mut std::process::Child, name: Option<&str>| -> anyhow::Result<()> {
         let mut out = BufReader::new(server.stdout.as_mut().unwrap());
+        let mut params = json!({"protocolVersion":"2025-06-18"});
+        if let Some(name) = name {
+            params["clientInfo"] = json!({"name":name,"version":"1"});
+        }
         writeln!(
             server.stdin.as_mut().unwrap(),
-            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18"}}}}"#
+            "{}",
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":params})
         )?;
         let mut line = String::new();
         out.read_line(&mut line)?;
@@ -60,26 +63,54 @@ fn mcp_status_tracks_initialized_processes_in_each_vault() -> anyhow::Result<()>
     };
 
     let mut first = start(path, false)?;
-    assert_eq!(active(path), 0);
-    initialize(&mut first)?;
-    initialize(&mut first)?;
-    assert_eq!(active(path), 1);
-    assert_eq!(active(other_path), 0);
+    assert_eq!(status(path), json!({"active":0,"recipients":[]}));
+    initialize(&mut first, Some("Codex"))?;
+    initialize(&mut first, Some("Cursor"))?;
+    assert_eq!(status(path), json!({"active":1,"recipients":["codex"]}));
+    assert_eq!(status(other_path), json!({"active":0,"recipients":[]}));
     assert!(other.path().read_dir()?.next().is_none());
     let mut second = start(path, false)?;
-    initialize(&mut second)?;
-    assert_eq!(active(path), 2);
+    initialize(&mut second, Some("CODEX-MCP-CLIENT"))?;
+    assert_eq!(status(path), json!({"active":2,"recipients":["codex"]}));
+    let mut claude = start(path, false)?;
+    initialize(&mut claude, Some("claude-ai"))?;
+    let mut anonymous = start(path, false)?;
+    initialize(&mut anonymous, None)?;
+    let mut unsupported = start(path, false)?;
+    initialize(&mut unsupported, Some("Claude Code"))?;
+    let mut other_server = start(other_path, false)?;
+    initialize(&mut other_server, Some("cursor-vscode"))?;
+    let mut vscode = start(other_path, false)?;
+    initialize(&mut vscode, Some("vscode"))?;
+    assert_eq!(
+        status(other_path),
+        json!({"active":2,"recipients":["cursor","vsCode"]})
+    );
+    assert_eq!(
+        status(path),
+        json!({"active":5,"recipients":["claude","codex"]})
+    );
     let mut diagnostic = start(path, true)?;
-    initialize(&mut diagnostic)?;
-    assert_eq!(active(path), 2);
+    initialize(&mut diagnostic, Some("Visual Studio Code"))?;
+    assert_eq!(
+        status(path),
+        json!({"active":5,"recipients":["claude","codex"]})
+    );
     drop(diagnostic.stdin.take());
     assert!(diagnostic.wait()?.success());
-    drop(first.stdin.take());
-    assert!(first.wait()?.success());
-    assert_eq!(active(path), 1);
+    for server in [&mut first, &mut claude, &mut other_server, &mut vscode] {
+        drop(server.stdin.take());
+        assert!(server.wait()?.success());
+    }
+    assert_eq!(status(path), json!({"active":3,"recipients":["codex"]}));
     second.kill()?;
     second.wait()?;
-    assert_eq!(active(path), 0);
+    assert_eq!(status(path), json!({"active":2,"recipients":[]}));
+    for server in [&mut anonymous, &mut unsupported] {
+        drop(server.stdin.take());
+        assert!(server.wait()?.success());
+    }
+    assert_eq!(status(path), json!({"active":0,"recipients":[]}));
     for entry in vault.path().join(".mcp-sessions").read_dir()? {
         assert_eq!(entry?.file_name(), "registry.lock");
     }

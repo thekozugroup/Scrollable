@@ -225,7 +225,8 @@ fn run() -> Result<()> {
             .filter(|v| v.is_object())
             .context("args must be an object")?;
         if op == "mcp_connection_status" {
-            println!("{}", json!({"active":mcp_connections::count(&vault)?}));
+            let (active, recipients) = mcp_connections::status(&vault)?;
+            println!("{}", json!({"active":active,"recipients":recipients}));
             return Ok(());
         }
         let store = Store::open(&vault)?;

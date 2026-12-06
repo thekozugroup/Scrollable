@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::{self, File, OpenOptions, TryLockError},
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
@@ -8,6 +9,12 @@ use tempfile::{Builder, NamedTempFile};
 
 const DIRECTORY: &str = ".mcp-sessions";
 const PREFIX: &str = "session-";
+const RECIPIENTS: [(&str, &[&str]); 4] = [
+    ("claude", &["claude-ai", "Claude Desktop", "claude-desktop"]),
+    ("codex", &["Codex", "codex-mcp-client"]),
+    ("cursor", &["Cursor", "cursor-vscode"]),
+    ("vsCode", &["vscode", "VS Code", "Visual Studio Code"]),
+];
 
 fn open_lock(path: &Path, create: bool) -> io::Result<File> {
     let file = OpenOptions::new()
@@ -41,8 +48,9 @@ fn check_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn count_locked(directory: &Path) -> io::Result<usize> {
+fn status_locked(directory: &Path) -> io::Result<(usize, BTreeSet<&'static str>)> {
     let mut active = 0;
+    let mut recipients = BTreeSet::new();
     for entry in directory.read_dir()? {
         let entry = entry?;
         if !entry
@@ -57,17 +65,36 @@ fn count_locked(directory: &Path) -> io::Result<usize> {
             continue;
         };
         match file.try_lock() {
-            Err(TryLockError::WouldBlock) => active += 1,
+            Err(TryLockError::WouldBlock) => {
+                active += 1;
+                if let Some(suffix) = path.extension().and_then(|suffix| suffix.to_str()) {
+                    recipients.extend(
+                        RECIPIENTS
+                            .iter()
+                            .map(|(key, _)| *key)
+                            .filter(|key| *key == suffix),
+                    );
+                }
+            }
             Ok(()) => {
                 let _ = fs::remove_file(path);
             }
             Err(TryLockError::Error(_)) => {}
         }
     }
-    Ok(active)
+    Ok((active, recipients))
 }
 
-pub(super) fn register(vault: &Path) -> io::Result<NamedTempFile> {
+pub(super) fn recipient(name: &str) -> Option<&'static str> {
+    RECIPIENTS.iter().find_map(|(key, aliases)| {
+        aliases
+            .iter()
+            .any(|alias| name.eq_ignore_ascii_case(alias))
+            .then_some(*key)
+    })
+}
+
+pub(super) fn register(vault: &Path, recipient: Option<&'static str>) -> io::Result<NamedTempFile> {
     let directory = vault.canonicalize()?.join(DIRECTORY);
     match fs::DirBuilder::new().mode(0o700).create(&directory) {
         Ok(()) => {}
@@ -78,20 +105,24 @@ pub(super) fn register(vault: &Path) -> io::Result<NamedTempFile> {
     // Hold the registry lock until the new session file is exclusively locked.
     let registry = open_lock(&directory.join("registry.lock"), true)?;
     registry.lock()?;
-    count_locked(&directory)?;
-    let session = Builder::new().prefix(PREFIX).tempfile_in(&directory)?;
+    status_locked(&directory)?;
+    let suffix = recipient.map_or_else(String::new, |key| format!(".{key}"));
+    let session = Builder::new()
+        .prefix(PREFIX)
+        .suffix(&suffix)
+        .tempfile_in(&directory)?;
     session.as_file().lock()?;
     Ok(session)
 }
 
-pub(super) fn count(vault: &Path) -> io::Result<usize> {
+pub(super) fn status(vault: &Path) -> io::Result<(usize, BTreeSet<&'static str>)> {
     let directory = vault.join(DIRECTORY);
     match check_directory(&directory) {
         Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((0, BTreeSet::new())),
         Err(error) => return Err(error),
     }
     let registry = open_lock(&directory.join("registry.lock"), true)?;
     registry.lock()?;
-    count_locked(&directory)
+    status_locked(&directory)
 }

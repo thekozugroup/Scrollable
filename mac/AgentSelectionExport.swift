@@ -254,6 +254,16 @@ enum AgentDraftRecipient: String, CaseIterable {
     case vsCode = "Visual Studio Code"
     case chatGPTBrowser = "ChatGPT in Browser"
 
+    var connectionKey: String? {
+        switch self {
+        case .claude: "claude"
+        case .codex: "codex"
+        case .cursor: "cursor"
+        case .vsCode: "vsCode"
+        case .chatGPTBrowser: nil
+        }
+    }
+
     var bundleIdentifier: String? {
         switch self {
         case .claude: return "com.anthropic.claudefordesktop"
