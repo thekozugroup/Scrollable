@@ -60,6 +60,24 @@ enum SettingsMCPFixtures {
         }
         precondition(!has(dataText, "Duplicates"))
 
+        let voice = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+        let voiceText = try recognize(voice)
+        for label in ["Transcription", "Transcribe with", "On-device", "Cloud", "Language", "System language",
+                      "macOS Speech Recognition", "Audio stays on this Mac"] {
+            precondition(has(voiceText, label), "Missing \(label) in \(voiceText)")
+        }
+        defaults.set(VoiceTranscriptionMode.cloud.rawValue, forKey: VoiceTranscriptionMode.preference)
+        defaults.set("fr", forKey: VoiceTranscriptionMode.cloudLanguagePreference)
+        defaults.set(try JSONEncoder().encode([AIProvider.openAI.rawValue: "fixture"]), forKey: "assistant.providerConfigurations")
+        let cloud = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+        let cloudText = try recognize(cloud)
+        for label in ["French", "gpt-transcribe", "sends new recordings"] {
+            precondition(has(cloudText, label), "Missing \(label) in \(cloudText)")
+        }
+        defaults.removeObject(forKey: VoiceTranscriptionMode.preference)
+        defaults.removeObject(forKey: VoiceTranscriptionMode.cloudLanguagePreference)
+        defaults.removeObject(forKey: "assistant.providerConfigurations")
+
         let mcp = try render(pane: "agents", model: model, defaults: defaults)
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
@@ -104,6 +122,8 @@ enum SettingsMCPFixtures {
             print("Read-only MCP server \(diagnostic.version) advertised \(diagnostic.tools) tools.")
         }
         try mcp.write(to: output, options: .atomic)
+        print("Voice render OCR (on-device): \(voiceText.joined(separator: " | "))")
+        print("Voice render OCR (cloud): \(cloudText.joined(separator: " | "))")
         print("General → MCP → General routing passed. MCP render OCR:")
         print(strings.joined(separator: " | "))
     }

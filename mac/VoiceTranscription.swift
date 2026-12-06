@@ -1,6 +1,24 @@
 import Foundation
 import Speech
 
+enum VoiceTranscriptionMode: String {
+    static let preference = "voice.transcriptionMode"
+    static let cloudLanguagePreference = "voice.cloudLanguage"
+    static let cloudLanguages = ["en", "es", "fr", "de", "hi"]
+    case onDevice, cloud
+
+    @MainActor func transcribe(_ url: URL, vault: URL, localeName: String,
+                               checkCloudConsent: @escaping @MainActor () throws -> Void) async throws -> String {
+        if self == .cloud {
+            let language = Self.cloudLanguages.contains(localeName) ? localeName : nil
+            return try await AIProvider.transcribeVoice(url, vault: vault, language: language,
+                                                       checkConsent: checkCloudConsent)
+        }
+        let locale = localeName.isEmpty ? Locale.current : Locale(identifier: localeName)
+        return try await OnDeviceVoiceTranscriber().transcribe(url, locale: locale)
+    }
+}
+
 @MainActor
 final class VoiceTranscription {
     static let preference = "voice.autoTranscribe"

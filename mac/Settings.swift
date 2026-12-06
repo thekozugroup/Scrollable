@@ -70,11 +70,16 @@ struct ScrollableSettings: View {
     @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @AppStorage(SocialLinkPreference.key) private var socialLinks = SocialLinkPreference.ask
     @AppStorage("voice.locale") private var voiceLocale = ""
+    @AppStorage(VoiceTranscriptionMode.cloudLanguagePreference) private var voiceCloudLanguage = ""
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
+    @AppStorage(VoiceTranscriptionMode.preference) private var voiceMode = VoiceTranscriptionMode.onDevice
+    @AppStorage("assistant.providerConfigurations") private var voiceProviderConfigurations = Data()
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
+    @State private var voiceCloudHelp = false
+    @State private var confirmVoiceUpload = false
     @State private var safariSetupUnavailable = false
 
 
@@ -180,18 +185,7 @@ struct ScrollableSettings: View {
                             Button("OK", role: .cancel) {}
                         } message: { Text(CaptureService.safariSettingsHelp) }
                 case "voice":
-                    Form {
-                        Toggle("Automatically transcribe new voice recordings", isOn: $autoVoiceTranscription)
-                        Text("After saving a voice recording, macOS asks for Speech Recognition permission on first use. Audio stays on this Mac. The recording is saved even if transcription fails.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        LabeledContent("Transcribe with", value: "On-device")
-                        Picker("Language", selection: $voiceLocale) {
-                            Text("System language").tag("")
-                            ForEach(SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted(), id: \.self) { id in
-                                Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
-                            }
-                        }
-                    }.formStyle(.grouped)
+                    voiceSettings
                 case "experiments":
                     Form {
                         Toggle("Search by meaning", isOn: $nativeMeaning)
@@ -402,6 +396,73 @@ struct ScrollableSettings: View {
         }
         .frame(minHeight: 32)
     }
+
+    private var voiceSettings: some View {
+        let configurations = try? JSONDecoder().decode([String: String].self, from: voiceProviderConfigurations)
+        let hasCloudProvider = configurations?[AIProvider.openAI.rawValue] != nil
+        return Form {
+            Section {
+                appearanceChoices("Transcribe with", choices: [
+                    (VoiceTranscriptionMode.onDevice, "On-device", "desktopcomputer"),
+                    (VoiceTranscriptionMode.cloud, "Cloud", "cloud")
+                ], selection: Binding(get: { voiceMode }, set: { mode in
+                    if mode == .cloud && !hasCloudProvider {
+                        voiceCloudHelp = true
+                    } else if voiceMode != mode {
+                        autoVoiceTranscription = false
+                        voiceMode = mode
+                    }
+                }))
+                if voiceCloudHelp && !hasCloudProvider {
+                    Button("Connect OpenAI to use cloud transcription") { pane = "providers" }
+                }
+                if voiceMode == .cloud {
+                    Picker("Language", selection: $voiceCloudLanguage) {
+                        Text("Auto detect").tag("")
+                        ForEach(VoiceTranscriptionMode.cloudLanguages, id: \.self) { code in
+                            Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+                        }
+                    }
+                } else {
+                    Picker("Language", selection: $voiceLocale) {
+                        Text("System language").tag("")
+                        ForEach(SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted(), id: \.self) { id in
+                            Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
+                        }
+                    }
+                }
+                LabeledContent("Model", value: voiceMode == .cloud ? "OpenAI · gpt-transcribe" : "macOS Speech Recognition")
+            } header: {
+                Text("Transcription")
+            } footer: {
+                Text(voiceMode == .cloud
+                     ? "Cloud transcription sends new recordings to OpenAI when enabled."
+                     : "Audio stays on this Mac.")
+            }
+            Section {
+                Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
+                    if enabled && voiceMode == .cloud {
+                        if hasCloudProvider { confirmVoiceUpload = true }
+                        else { voiceCloudHelp = true }
+                    } else {
+                        autoVoiceTranscription = enabled
+                    }
+                })).toggleStyle(.switch)
+            } footer: {
+                if voiceMode == .onDevice {
+                    Text("macOS may ask for Speech Recognition permission.")
+                }
+            }
+        }.formStyle(.grouped).scrollContentBackground(.hidden)
+            .confirmationDialog("Send new recordings to OpenAI?", isPresented: $confirmVoiceUpload) {
+                Button("Enable Cloud Transcription") {
+                    if voiceMode == .cloud && hasCloudProvider { autoVoiceTranscription = true }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Scrollable will send new saved voice recordings to api.openai.com for transcription using your connected OpenAI account.")
+            }
+    }
 }
 
 func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
@@ -493,6 +554,8 @@ struct ProviderSettings: View {
     @AppStorage("assistant.model") private var activeModel = ""
     @AppStorage("assistant.providerConfigurations") private var configurationData = Data()
     @AppStorage("assistant.providerModels") private var modelData = Data()
+    @AppStorage(VoiceTranscriptionMode.preference) private var voiceMode = VoiceTranscriptionMode.onDevice
+    @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @State private var selected: AIProvider?
     @State private var showActiveSettings = false
 
@@ -554,6 +617,7 @@ struct ProviderSettings: View {
                 initialModel: AIProviderModels(data: modelData).model(for: provider, active: active,
                                                                       activeModel: activeModel, verified: configurations),
                 connected: { model in
+                    if provider == .openAI && voiceMode == .cloud { autoVoiceTranscription = false }
                     var updated = configurations
                     updated[provider.rawValue] = model
                     configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData
@@ -562,6 +626,10 @@ struct ProviderSettings: View {
                     modelData = models.data
                     if provider == active { activeModel = model }
                 }, removed: {
+                    if provider == .openAI && voiceMode == .cloud {
+                        autoVoiceTranscription = false
+                        voiceMode = .onDevice
+                    }
                     var updated = configurations
                     updated.removeValue(forKey: provider.rawValue)
                     configurationData = (try? JSONEncoder().encode(updated)) ?? configurationData

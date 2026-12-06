@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Darwin
 
 struct AIProviderModels {
     var values: [String: String]
@@ -219,6 +220,79 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
             data.append(byte)
         }
         return data
+    }
+
+    private static let maximumVoiceBytes = 25_000_000
+
+    static func voiceRequest(audio: Data, language: String?, key: String) throws -> URLRequest {
+        guard !key.isEmpty, key.utf8.allSatisfy({ (33...126).contains($0) }) else {
+            throw AIError("Connect OpenAI in Settings to transcribe in the cloud.")
+        }
+        guard !audio.isEmpty, audio.count <= maximumVoiceBytes else {
+            throw AIError("Cloud transcription requires a recording of up to 25 MB.")
+        }
+        let boundary = "Scrollable-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ngpt-transcribe\r\n".utf8)
+        if let language, language.utf8.count == 2, language.utf8.allSatisfy({ (97...122).contains($0) }) {
+            body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n\(language)\r\n".utf8)
+        }
+        body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".utf8)
+        body.append(audio)
+        body.append(contentsOf: "\r\n--\(boundary)--\r\n".utf8)
+        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/transcriptions")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return request
+    }
+
+    static func transcribeVoice(_ url: URL, vault: URL, language: String?,
+                                checkConsent: @escaping @MainActor () throws -> Void) async throws -> String {
+        try Task.checkCancellation()
+        try await checkConsent()
+        guard let key = try Self.openAI.key() else {
+            throw AIError("Connect OpenAI in Settings to transcribe in the cloud.")
+        }
+        let request = try voiceRequest(audio: managedVoiceAudio(url, vault: vault), language: language, key: key)
+        try Task.checkCancellation()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForResource = 90
+        let session = URLSession(configuration: configuration, delegate: AIRequestDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        struct Transcript: Decodable { let text: String }
+        try await checkConsent()
+        let data = try await Self.openAI.fetch(request, via: session)
+        return try JSONDecoder().decode(Transcript.self, from: data).text
+    }
+
+    static func managedVoiceAudio(_ url: URL, vault: URL) throws -> Data {
+        let directory = vault.resolvingSymlinksInPath().appendingPathComponent("files", isDirectory: true)
+        let name = url.lastPathComponent
+        guard url.isFileURL, url.pathExtension.lowercased() == "m4a", !name.isEmpty, !name.contains("/"),
+              url.standardizedFileURL.deletingLastPathComponent().resolvingSymlinksInPath().path == directory.path else {
+            throw AIError("Cloud transcription requires a saved M4A recording.")
+        }
+        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { throw AIError("Could not open the saved recording.") }
+        defer { close(parent) }
+        let descriptor = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw AIError("Could not open the saved recording.") }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+            throw AIError("Could not open the saved recording.")
+        }
+        guard info.st_size > 0, info.st_size <= maximumVoiceBytes else {
+            throw AIError("Cloud transcription requires a recording of up to 25 MB.")
+        }
+        guard let audio = try file.read(upToCount: Int(info.st_size) + 1), audio.count == info.st_size else {
+            throw AIError("The saved recording changed during transcription.")
+        }
+        return audio
     }
 
     private struct OllamaModels: Decodable {

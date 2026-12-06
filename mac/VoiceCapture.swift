@@ -72,6 +72,10 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
                 return
             }
             let auto = UserDefaults.standard.bool(forKey: VoiceTranscription.preference)
+            let mode = UserDefaults.standard.string(forKey: VoiceTranscriptionMode.preference)
+                .flatMap(VoiceTranscriptionMode.init(rawValue:)) ?? .onDevice
+            let languagePreference = mode == .cloud ? VoiceTranscriptionMode.cloudLanguagePreference : "voice.locale"
+            let localeName = UserDefaults.standard.string(forKey: languagePreference) ?? ""
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let version = object?["version"] as? Int
             model.didCapture(data, in: vault, library: library, persistent: true, suggest: false)
@@ -82,17 +86,23 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
             }
             Task { @MainActor in
                 do {
-                    let localeName = UserDefaults.standard.string(forKey: "voice.locale") ?? ""
-                    let locale = localeName.isEmpty ? Locale.current : Locale(identifier: localeName)
-                    let transcriber = OnDeviceVoiceTranscriber()
                     try await VoiceTranscription().run(id: saved.id, vault: vault, audio: URL(fileURLWithPath: file), version: version,
-                        transcribe: { try await transcriber.transcribe($0, locale: locale) },
+                        transcribe: { audio in
+                            try await mode.transcribe(audio, vault: vault, localeName: localeName) {
+                                guard model.spaceDragLibrary == library,
+                                      UserDefaults.standard.bool(forKey: VoiceTranscription.preference),
+                                      UserDefaults.standard.string(forKey: VoiceTranscriptionMode.preference) == mode.rawValue
+                                else { throw CancellationError() }
+                            }
+                        },
                         save: { id, vault, version, text in
                             _ = try await VaultRPC.call("agent_update", ["id": id, "if_version": version, "body": text], vault: vault)
                         })
                     if vault == model.vault { model.refresh() }
+                } catch is CancellationError {
+                    return
                 } catch {
-                    model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) You can transcribe it from the recording."
+                    model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) Use Transcribe on This Mac from the recording to try again."
                 }
                 model.queueAutomaticAI([saved.id], in: vault, library: library)
             }

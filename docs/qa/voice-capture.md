@@ -45,3 +45,11 @@ After Preview 211, Scrollable's recorder saves new captures as `voiceNote`. Stan
 ## Voice Note reader in Preview 212
 
 Scrollable presents a saved transcript and an independent capture note in two tabs under the audio player. The Notes tab uses the existing capture-note editor and its version check. A disposable native capture with different synthetic text in each field exercised both tabs. Peek continues to use the waveform, and ordinary Audio continues to use the previous transcript controls. Build 144's exact screen layout, AI note generation and live microphone handling remain open. [Resurf voice notes](https://resurf.so/guides/voice-notes)
+
+## Voice settings in Preview 261
+
+The retained Build 144 Voice pane shows a Transcription card with two choices above Language and Model. Scrollable uses that order. On-device uses macOS Speech Recognition and the system language by default. Cloud offers auto-detection and five explicit languages. It sends saved M4A recordings up to 25 MB to OpenAI's transcription endpoint after the user connects OpenAI and enables automatic uploads. Replacing or removing the OpenAI credential clears upload consent. Removing it also returns the pane to On-device. [Resurf voice notes](https://resurf.so/guides/voice-notes) · [OpenAI transcription API](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create)
+
+The offscreen native render test verified the On-device and Cloud sections, the model, the separate opt-in and a French language selection. Offline provider fixtures verified the address, multipart audio bytes, the language hint, cancellation before credential access, and rejection of unmanaged paths, symbolic links and hard links. The native automatic job still writes through a capture revision check. The manual reader fallback uses macOS Speech Recognition.
+
+Build 144's local model downloads, service-backed Cloud workflow, reader re-transcription and live microphone states remain open. Scrollable currently uses one cloud model and keeps automatic transcription off until enabled. This comparison used no microphone and sent no audio to a provider.
