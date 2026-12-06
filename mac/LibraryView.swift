@@ -683,6 +683,11 @@ struct LibraryView: View {
             reviewIncomingCapture()
         }
         .onAppear { reviewIncomingCapture() }
+        .onChange(of: model.incomingInbox, initial: true) { _, requested in
+            guard !onboardingPreview, requested else { return }
+            model.incomingInbox = false
+            openDestination("Inbox")
+        }
         .onChange(of: model.incomingID, initial: true) { _, id in
             guard !onboardingPreview, let id else { return }
             let vault = model.vault

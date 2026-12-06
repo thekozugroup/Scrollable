@@ -390,6 +390,7 @@ final class LibraryModel: ObservableObject {
     }
     struct SearchCounts: Decodable { let words: Int; let meaning: Int }
     @Published private(set) var searchCounts: SearchCounts?
+    @Published var incomingInbox = false
     @Published var incomingID: String?
     @Published var incomingReceipt: ReceiptSelection?
     @Published private(set) var stackChanges = 0

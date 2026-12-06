@@ -129,6 +129,15 @@ struct ScrollableApp: App {
                 } else if url.host == "search" {
                     let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
                     showQuickSearch(query: query)
+                } else if url.host == "inbox", finishedWelcome {
+                    model.incomingInbox = true
+                    showLibrary(nil)
+                } else if url.host == "connect-agents" {
+                    showSettingsFromLink(pane: "agents")
+                } else if url.host == "settings" {
+                    guard url.pathComponents.count == 2 else { return }
+                    let pane = url.lastPathComponent
+                    showSettingsFromLink(pane: pane == "mcp" ? "agents" : pane)
                 } else if url.host == "share" {
                     guard let attachment = try? SharedAttachment.resolve(url) else { return }
                     if attachment.directPDF {
@@ -227,8 +236,7 @@ struct ScrollableApp: App {
                     }
                 }
                 Button("Connect AI Agents…") {
-                    UserDefaults.standard.set("agents", forKey: "settingsPane")
-                    showSettings()
+                    showSettings(pane: "agents")
                 }
             }
         }
@@ -279,6 +287,20 @@ struct ScrollableApp: App {
 
     private func showSettings() {
         settings.show(model: model, open: openWindow, generalSettingsChanged: loadGeneralSettings)
+    }
+
+    private func showSettings(pane: String) {
+        guard LibraryCommand.settingsSections.contains(where: { section in
+            section.1.contains(where: { $0.0 == pane })
+        }) else { return }
+        UserDefaults.standard.set(pane, forKey: "settingsPane")
+        NSApp.activate(ignoringOtherApps: true)
+        showSettings()
+    }
+
+    private func showSettingsFromLink(pane: String) {
+        // SwiftUI can make the Library key after delivering a URL to its scene.
+        DispatchQueue.main.async { showSettings(pane: pane) }
     }
 
     private func openCLIReader(_ url: URL) {
