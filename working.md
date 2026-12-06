@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 235 | Next verification |
+| Area | Preview 236 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2349,3 +2349,11 @@ Commit `ba919f1` adds the inline **Enter to add** cue and matches the measured t
 The 16,983,056-byte archive matched the independent GitHub and production updater downloads. SHA-256 `7c9295f8dd371e12de835be0a03a6baf87c3852f3eecd5c62e657e37e2631bd3`. The downloaded bundle passed packaged MCP and local replica checks and strict verification for all seven universal executables. The retained ad-hoc signed app at `dist/Scrollable.app` occupies 61,824 KiB with its three extensions registered. CleanOS verified removal of the temporary builds, renders, scripts, vaults and archive copies, estimated at 1,272,520,704 allocated bytes.
 
 A high-priority visual retrieval gap is the Build 144 order for Like This combined with Tag, Starred and Words. Scrollable's existing fixture verifies pre-ranking filters and ordered native, CLI and MCP outcomes. The paired run still needs a reference view that avoids the duplicate-capture crash. [Visual retrieval QA](docs/qa/similar-inspector.md#stable-cli-and-mcp-image-candidates)
+
+## Preview 236 Like This and explicit Meaning
+
+Commit `de80f0a` resolves an explicit Meaning filter before the Rust-backed image candidate selection. The test reproduced an empty result on the prior source and found the qualifying image after the fix. Its image falls outside the unfiltered five. Library and Quick Search both returned it. Native Tag, Starred, Words, Visual and Composition still passed, and the downloaded CLI and MCP helpers agreed with the fixture's ordered image results and preference filters. The standalone meaning fixture passed threshold, cancellation and words-only fallback checks. [Retrieval QA](docs/qa/similar-inspector.md#explicit-meaning-before-image-ranking-in-preview-236)
+
+Build 144 opened the existing Like This Smart Space in Quick Search with no captures. Experiments showed the embedding model unavailable with zero indexed images, and opening Inbox failed on the duplicate capture ID. No production reference data or settings changed. The populated reference rank comparison remains open. This checkpoint did not change the fixed one-Mac sample of 39/47 (83%).
+
+The 16,978,305-byte archive matched the independent GitHub and production updater downloads. SHA-256 `63ca739c35b35646ad4191fa0d6894eb9ef8fec67a9d489557b11d11768270db`. All seven universal executables passed signature verification. Packaged MCP and local replica smoke checks passed. The retained ad-hoc signed app at `dist/Scrollable.app` occupies 61,824 KiB with three extensions registered. CleanOS verified removal of the task's builds, vaults, logs, scripts and archive copies, estimated at 1,312,780,288 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.236)
