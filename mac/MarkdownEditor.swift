@@ -502,6 +502,9 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
         let bodyFont = NSFont.systemFont(ofSize: 14)
         markdownMarkers.removeAll()
         storage.beginEditing()
+        for attribute in [NSAttributedString.Key.strikethroughStyle, .backgroundColor, .foregroundColor] {
+            storage.removeAttribute(attribute, range: fullRange)
+        }
         storage.addAttribute(.font, value: bodyFont, range: fullRange)
         var fence: (marker: Character, width: Int)?
         source.enumerateSubstrings(in: fullRange, options: .byLines) { line, range, _, _ in
@@ -536,47 +539,55 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
                 storage.addAttribute(.font, value: font, range: range)
                 inlineRange = NSRange(location: markerEnd, length: NSMaxRange(range) - markerEnd)
             }
-            self.styleEmphasis(source.substring(with: inlineRange), at: inlineRange.location, font: font, storage: storage)
+            self.styleInlineMarkdown(source.substring(with: inlineRange), at: inlineRange.location, font: font, storage: storage)
         }
         storage.endEditing()
         updateMarkerVisibility()
     }
 
-    private func styleEmphasis(_ text: String, at offset: Int, font: NSFont, storage: NSTextStorage) {
-        guard text.contains("*") || text.contains("_"),
+    private func styleInlineMarkdown(_ text: String, at offset: Int, font: NSFont, storage: NSTextStorage) {
+        guard text.contains(where: { $0 == "*" || $0 == "_" || $0 == "`" || $0 == "~" }),
               let parsed = try? AttributedString(markdown: text, options: Self.inlineOptions) else { return }
         let manager = NSFontManager.shared
-        var spans: [(range: NSRange, width: Int)] = []
-        var bold: NSRange?
-        var italic: NSRange?
+        let styles: [InlinePresentationIntent] = [.stronglyEmphasized, .emphasized, .strikethrough, .code]
+        var spans: [(range: NSRange, style: InlinePresentationIntent)] = []
+        var open: [InlinePresentationIntent: NSRange] = [:]
         for run in parsed.runs {
-            guard let position = run.markdownSourcePosition, let sourceRange = Range(position, in: text) else { return }
+            guard let position = run.markdownSourcePosition, let sourceRange = Range(position, in: text) else { continue }
             let range = NSRange(sourceRange, in: text)
             let intent = run.inlinePresentationIntent ?? []
             let isBold = intent.contains(.stronglyEmphasized)
             let isItalic = intent.contains(.emphasized)
-            if isBold {
-                bold = bold.map { NSUnionRange($0, range) } ?? range
-            } else if let finished = bold {
-                spans.append((finished, 2))
-                bold = nil
+            let isCode = intent.contains(.code)
+            for style in styles {
+                if style == .code, isCode {
+                    spans.append((range, style))
+                } else if intent.contains(style) {
+                    open[style] = open[style].map { NSUnionRange($0, range) } ?? range
+                } else if let finished = open.removeValue(forKey: style) {
+                    spans.append((finished, style))
+                }
             }
-            if isItalic {
-                italic = italic.map { NSUnionRange($0, range) } ?? range
-            } else if let finished = italic {
-                spans.append((finished, 1))
-                italic = nil
-            }
-            if isBold || isItalic {
+            let storedRange = NSRange(location: offset + range.location, length: range.length)
+            if isCode {
+                storage.addAttributes([
+                    .font: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular),
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                    .backgroundColor: NSColor.labelColor.withAlphaComponent(0.08)
+                ], range: storedRange)
+            } else if isBold || isItalic {
                 var styledFont = font
                 if isBold { styledFont = manager.convert(styledFont, toHaveTrait: .boldFontMask) }
                 if isItalic { styledFont = manager.convert(styledFont, toHaveTrait: .italicFontMask) }
-                storage.addAttribute(.font, value: styledFont,
-                                     range: NSRange(location: offset + range.location, length: range.length))
+                storage.addAttribute(.font, value: styledFont, range: storedRange)
+            }
+            if intent.contains(.strikethrough) {
+                storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: storedRange)
             }
         }
-        if let bold { spans.append((bold, 2)) }
-        if let italic { spans.append((italic, 1)) }
+        for style in styles {
+            if let range = open[style] { spans.append((range, style)) }
+        }
 
         let source = text as NSString
         var markers = IndexSet()
@@ -586,14 +597,28 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
             // Innermost emphasis consumes its delimiters first.
             while start > 0 && markers.contains(start - 1) { start -= 1 }
             while markers.contains(end) { end += 1 }
-            guard start >= span.width, end + span.width <= source.length else { continue }
-            let opening = start - span.width
-            let marker = source.character(at: opening)
-            guard (marker == 42 || marker == 95),
+            guard start > 0, end < source.length else { continue }
+            let marker = source.character(at: start - 1)
+            let width: Int
+            switch span.style {
+            case .code, .strikethrough:
+                guard marker == (span.style == .code ? 96 : 126) else { continue }
+                var left = start
+                var right = end
+                while left > 0 && source.character(at: left - 1) == marker { left -= 1 }
+                while right < source.length && source.character(at: right) == marker { right += 1 }
+                width = start - left
+                guard width == right - end, span.style == .code || width <= 2 else { continue }
+            default:
+                guard marker == 42 || marker == 95 else { continue }
+                width = span.style == .stronglyEmphasized ? 2 : 1
+            }
+            let opening = start - width
+            guard opening >= 0, end + width <= source.length,
                   (opening..<start).allSatisfy({ source.character(at: $0) == marker }),
-                  (end..<end + span.width).allSatisfy({ source.character(at: $0) == marker }) else { continue }
+                  (end..<end + width).allSatisfy({ source.character(at: $0) == marker }) else { continue }
             markers.insert(integersIn: opening..<start)
-            markers.insert(integersIn: end..<end + span.width)
+            markers.insert(integersIn: end..<end + width)
         }
         for range in markers.rangeView {
             markdownMarkers.insert(integersIn: offset + range.lowerBound..<offset + range.upperBound)

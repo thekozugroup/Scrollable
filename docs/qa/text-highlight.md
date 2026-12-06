@@ -60,6 +60,12 @@ With both apps at 1280 × 800 points in light appearance, the retained Build 144
 
 The foreground replay opened the panel, dismissed it with Escape, entered a Heading 2, saved the draft, and read its exact Markdown through the packaged Rust helper. Individual glyphs and the scrolled dark state remain open.
 
+### Inline code and strikethrough in Preview 283
+
+Typing backticks around `iiiwww` and tildes around `strike` in Build 144 produced a muted monospaced code span and struck text. The delimiters disappeared while editing. Preview 282 showed the delimiters literally. Preview 283 styles the same runs and hides their delimiters while keeping the full Markdown available to editing, undo, and the vault. The reference draft was cleared without saving.
+
+The AppKit fixture verified nested bold and strikethrough, double-backtick code containing a literal backtick, Unicode offsets, marker visibility, and byte-for-byte source preservation. The existing heading, emphasis, image, and annotation checks passed. Code background corner treatment and the reference's separate equals-delimited highlight remain open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

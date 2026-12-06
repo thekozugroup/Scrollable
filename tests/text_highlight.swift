@@ -93,6 +93,23 @@ struct TextHighlightFixture {
             precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null) == hidden, text)
         }
         precondition(noteEditor.string.utf8.elementsEqual(inlineSource.utf8))
+        let richSource = "🌊 ~~**Strike** text~~ and ``code ` tick`` and \\~literal\\~"
+        noteEditor.string = richSource
+        noteEditor.setSelectedRange(NSRange(location: richSource.utf16.count, length: 0))
+        noteEditor.updateMarkdownPresentation()
+        let rich = richSource as NSString
+        let strike = rich.range(of: "Strike").location
+        let code = rich.range(of: "code ` tick").location
+        precondition(noteEditor.textStorage!.attribute(.strikethroughStyle, at: strike, effectiveRange: nil) as? Int == NSUnderlineStyle.single.rawValue)
+        precondition(noteEditor.textStorage!.attribute(.backgroundColor, at: code, effectiveRange: nil) != nil)
+        _ = layoutManager.numberOfGlyphs
+        for token in ["~~**", "text~~", "``code", "`` and"] {
+            let range = rich.range(of: token)
+            let tail = token == "text~~" ? 4 : 0
+            let glyph = layoutManager.glyphIndexForCharacter(at: range.location + tail)
+            precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null), token)
+        }
+        precondition(noteEditor.string.utf8.elementsEqual(richSource.utf8))
         noteEditor.string = "Café"
         noteEditor.setSelectedRange(NSRange(location: 0, length: 4))
         noteEditor.updateMarkdownPresentation()
