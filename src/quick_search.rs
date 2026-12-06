@@ -17,7 +17,24 @@ impl Store {
         let legacy_collection = !filters.is_empty() || args.contains_key("filters");
         if let Some(chips) = args.get("chips") {
             ensure!(!legacy_collection, "use chips or a single collection");
-            filters.insert("quick_search_filters".into(), chips.clone());
+            let chips = chips.as_array().context("Quick Search filters must be an array")?;
+            ensure!(chips.len() <= 24, "too many Quick Search filters");
+            if let Some(ordered) = chips.iter().filter_map(Value::as_object).find(|chip| {
+                ["sort", "related_ids", "meaning_filter_ids"]
+                    .iter()
+                    .any(|key| chip.contains_key(*key))
+            }) {
+                // The first chip with its own order sorts the intersection before pagination.
+                for key in ["sort", "seed", "related_ids", "meaning_filter_ids"] {
+                    if let Some(value) = ordered.get(key) {
+                        filters.insert(key.into(), value.clone());
+                    }
+                }
+            }
+            filters.insert("quick_search_filters".into(), Value::Array(chips.clone()));
+        }
+        if filters.contains_key("related_ids") || filters.contains_key("meaning_filter_ids") {
+            filters.entry("sort").or_insert_with(|| "relevance".into());
         }
         // The collection's text filter and the search box must both match.
         let capture_query = [optional(&filters, "query")?.unwrap_or_default(), query].join(" ");

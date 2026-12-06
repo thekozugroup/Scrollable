@@ -590,6 +590,49 @@ fn quick_search_matches_ordinary_and_smart_spaces_and_limits_collection_results(
 }
 
 #[test]
+fn quick_search_uses_ranked_chip_order_before_limiting_results() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let store = Store::open(vault.path())?;
+    let mut ranked = Vec::new();
+    for index in 0..26 {
+        let capture = store.call("save", &json!({
+            "title": format!("Capture {index:02}"),
+            "body": if index == 1 { "lunar" } else { "ceramic" }
+        }))?;
+        ranked.push(capture["id"].clone());
+    }
+    let ids = |response: &serde_json::Value| {
+        response["captures"].as_array().unwrap().iter()
+            .map(|capture| capture["id"].clone()).collect::<Vec<_>>()
+    };
+    for key in ["related_ids", "meaning_filter_ids"] {
+        let filter = json!({(key):ranked});
+        let legacy = store.call("quick_search", &json!({"filters":filter}))?;
+        assert_eq!(ids(&legacy), ranked[..24]);
+        let narrowed = store.call("quick_search", &json!({
+            "query":"ceramic","chips":[{"query":"capture"},filter]
+        }))?;
+        assert_eq!(ids(&narrowed), [&ranked[..1], &ranked[2..25]].concat());
+        assert_eq!(store.call("quick_search", &json!({
+            "chips":[{(key):[]}]
+        }))?["captures"], json!([]));
+    }
+
+    let intersected = store.call("quick_search", &json!({
+        "chips":[{"related_ids":[ranked[2],ranked[0],ranked[1]]},{"meaning_filter_ids":[ranked[0],ranked[2]]}]
+    }))?;
+    assert_eq!(ids(&intersected), [ranked[2].clone(), ranked[0].clone()]);
+    let explicitly_sorted = store.call("quick_search", &json!({
+        "chips":[{"sort":"title_desc","related_ids":[ranked[0],ranked[1]]}]
+    }))?;
+    assert_eq!(ids(&explicitly_sorted), [ranked[1].clone(), ranked[0].clone()]);
+    let shuffled = store.call("quick_search", &json!({"chips":[{"sort":"shuffle","seed":17}]}))?;
+    let library_shuffle = store.call("list_ids", &json!({"sort":"shuffle","seed":17}))?;
+    assert_eq!(ids(&shuffled), library_shuffle.as_array().unwrap()[..24]);
+    Ok(())
+}
+
+#[test]
 fn literal_search_matches_punctuation_phrases_and_terms_across_sources() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;
