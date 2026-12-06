@@ -237,6 +237,8 @@ Status and Has were checked separately in Build 144. Pinned applied a Status, Pi
 
 The packaged Scrollable candidate showed all five Date presets. Last week selected only its expected synthetic capture. Picking December 3 left that criterion active until December 5 was selected. The custom range admitted December 3 and December 5 and excluded December 2 and December 6. Saving the Smart Space retained the exact UTC bounds. Returning to Starred restored six captures. Scrollable’s calendar opens from the filter strip as a macOS popover, while the reference places it beside the custom-range submenu.
 
+The Preview 287 reference recheck opened Date by hovering its row and opened the calendar by hovering Custom range. In the 1280 × 800-point Library, the Date submenu opened to the right of the Add filter panel, aligned to the Date row. At the trailing edge, the calendar opened to the left of its Custom range row. Both parent menus remained visible. The private crop has SHA-256 `7b3b259437383e5999e5b9197dc5a03ab795ff5fe9ef5c91c4db3a54d6ee82f0`. This recheck confirms layout and hover behavior. It used the empty Starred view and dismissed the menus without selecting a date.
+
 ## Grouped Status and Has in Preview 186
 
 Build 144’s Add filter menu is a column of icon rows. Status opens a second column. Selecting Pinned applies the Status, Pinned chip, closes the secondary column, and retains the main menu without its Status row. Has can then add a separate criterion. Clicking an active Status chip removes it. The comparison took place in Starred and restored the starting view.
