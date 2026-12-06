@@ -17,11 +17,14 @@ struct SimilarCaptureInspector: View {
     @State private var matches: [SimilarCaptureSearch.Match]?
     @State private var notice: String?
     @State private var error: String?
+    @State private var startingComparison = false
     @State private var cancelled = false
     @State private var retry = 0
     @State private var selection: Set<String>?
     @State private var hidingCurrentSpace = false
     @Environment(\.calendar) private var calendar
+
+    private var comparisonEnabled: Bool { enabled || startingComparison }
 
     private struct Request: Equatable {
         let item: Capture
@@ -39,12 +42,15 @@ struct SimilarCaptureInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if !enabled {
+                if !comparisonEnabled {
                     Label("Find related captures", systemImage: "square.stack")
                         .font(.headline)
                     Text("Compare images and saved text with captures in this library.")
                         .foregroundStyle(.secondary)
-                    Button("Turn on") { enabled = true }
+                    Button("Turn on") {
+                        startingComparison = true
+                        cancelled = false
+                    }
                         .buttonStyle(.borderedProminent)
                     Text("Comparison runs on this Mac.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -81,9 +87,9 @@ struct SimilarCaptureInspector: View {
         }
         .task(id: Request(item: item, vault: vault, threshold: threshold, dateRevision: dateRevision,
                           libraryRevision: libraryRevision, space: space,
-                          mode: mode, enabled: enabled,
+                          mode: mode, enabled: comparisonEnabled,
                           cancelled: cancelled, retry: retry)) {
-            guard enabled, !cancelled else { return }
+            guard comparisonEnabled, !cancelled else { return }
             await compare(mode: mode)
         }
     }
@@ -162,7 +168,10 @@ struct SimilarCaptureInspector: View {
             }
         } else {
             ProgressView("Comparing captures…").controlSize(.small)
-            Button("Cancel") { cancelled = true }
+            Button("Cancel") {
+                if startingComparison { startingComparison = false }
+                else { cancelled = true }
+            }
         }
     }
 
@@ -174,6 +183,11 @@ struct SimilarCaptureInspector: View {
             let result = try await SimilarCaptureSearch.matches(for: item, vault: vault, threshold: threshold,
                 mode: mode, includeSpaceMembership: space != nil)
             try Task.checkCancellation()
+            guard comparisonEnabled, !cancelled else { return }
+            if startingComparison && result.notice == nil {
+                enabled = true
+                startingComparison = false
+            }
             matches = result.items
             notice = result.notice
             let visible = SimilarCaptureSearch.visible(result.items, hidingSpace: hidingCurrentSpace ? space : nil)
