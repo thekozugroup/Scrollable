@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 227 | Next verification |
+| Area | Preview 228 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2283,3 +2283,9 @@ Build 144's observed multi-hit text results agreed with descending modification 
 Preview 227 includes the Quick Search ordering fix from `bb80cb0` and tags `7cd274c`. Preview 226 reproduced the order mismatch for `qa date`. The downloaded Preview 227 matched all 16 recorded Build 144 observations in a disposable vault containing the same four images. All 62 focused Rust tests, packaged MCP tests, and local replica checks passed. The one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.227)
 
 The 16,892,980-byte archive matched the independent GitHub and production updater downloads. SHA-256 `4a4cf4b4d5f182bb745b8b4421c804bf76d0b08ef1da794fd8b1fdcbfdd14074`. The bundle passed signature and architecture checks for seven universal executables. The ad-hoc signed canonical app occupies 61,452 KiB and has all three extensions registered. CleanOS verified removal of the temporary worktree, compiler outputs, test vaults, downloaded archives, and superseded app. The cleanup plan measured an estimated 1,578,815,488 allocated bytes.
+
+## Preview 228 Quick Search filters
+
+Commit `446849e` adds Quick Search suggestions and chips for capture types, colors, tags, source sites, dates, Pinned, Recent and Random. The installed Build 144 confirmed Tab and pointer application, intersection, short hex normalization, and replacing the active sort. The universal candidate passed the native comparison on three synthetic images and one pinned tagged note. Build 144 also exposed Screenshot, Reading and Recipe suggestions. Their populated behavior and exact styling remain open. [Quick Search QA](docs/qa/capture-comparison.md#quick-search-filters)
+
+All 277 Rust tests passed, with three ignored. Strict Clippy, packaged MCP and local replica checks passed. Rust Anything 5.1.1 matched 4/4 expanded CLI projections and 0/4 complete candidate envelopes on the synthetic Build 144 read replay. The fixed one-Mac sample remains 39/47 (83%). [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.228)
