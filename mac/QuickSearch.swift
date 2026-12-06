@@ -389,7 +389,7 @@ private struct QuickSearchView: View {
                         .frame(width: 18, height: 18)
                         .frame(width: 34, height: 34)
                         .background(
-                            colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.40),
+                            colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.40),
                             in: Circle()
                         )
                         .overlay { Circle().strokeBorder(.white.opacity(0.20)) }
@@ -400,13 +400,16 @@ private struct QuickSearchView: View {
             }
             .frame(width: 760, height: 540)
             .background {
-                (colorScheme == .dark ? Color.black.opacity(0.22) : Color.white.opacity(0.94))
-                    .background(.regularMaterial)
+                if colorScheme == .dark {
+                    Color(white: 30.0 / 255)
+                } else {
+                    Color.white.opacity(0.94).background(.regularMaterial)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay {
                 RoundedRectangle(cornerRadius: 24)
-                    .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.16))
+                    .strokeBorder(panelEdge)
                     .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.28),
@@ -427,6 +430,16 @@ private struct QuickSearchView: View {
             session.query = ""
             session.chips = []
         }
+    }
+
+    private var panelEdge: LinearGradient {
+        let sides = Color.white.opacity(0.08)
+        let ends = Color.white.opacity(0.24)
+        let stops: [Gradient.Stop] = colorScheme == .dark ? [
+            .init(color: ends, location: 0), .init(color: sides, location: 0.05),
+            .init(color: sides, location: 0.95), .init(color: ends, location: 1)
+        ] : [.init(color: .black.opacity(0.16), location: 0), .init(color: .black.opacity(0.16), location: 1)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
 
     private func addChip(_ chip: Chip) {

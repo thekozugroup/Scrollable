@@ -246,3 +246,9 @@ Build 144 and the candidate showed the same synthetic unmatched query at 2× sca
 Build 144 restored a committed literal filter and a second uncommitted query after closing Quick Search with its Close button and reopening from the macOS URL handler. Preview 252 created a fresh search after closing. Preview 253 restores the draft and applied filters for the active Library during the same app session.
 
 The native candidate reproduced the filter, draft, and focused search field after reopening. Opening a URL with an explicit query started a fresh search. Escape cleared that query and closed on a second press. A second disposable Library opened through the workspace chooser had an empty Quick Search field after the switch. Restoration across a full app quit and reference behavior for an explicit launcher query remain unverified.
+
+### Dark Quick Search in Preview 254
+
+The retained 2× Build 144 window capture shows an opaque RGB 30/30/30 panel at two empty locations, a badge fill near 45/45/45, and a brighter edge at the top than at mid-side. The background outside the panel and local shadow is transparent. Preview 253 used dark material with a translucent black tint and rendered noticeably lighter over the bright comparison background. Preview 254 gives the dark panel a fixed charcoal surface, a subtler badge fill, and brighter top and bottom edges. The surround still uses the existing transparent click target.
+
+The live candidate showed the same unmatched query as the retained reference and a visually closer dark panel. The first Escape cleared the query and kept focus. The second dismissed the panel. The foreground candidate screenshot and retained reference PNG use different compositing paths, so their exterior shadow alpha and exact control colors were outside this comparison. The reference magnifier and Close control still differ slightly.
