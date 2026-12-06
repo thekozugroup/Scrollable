@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 255 | Next verification |
+| Area | Preview 256 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2503,3 +2503,11 @@ Commit `05617ab` matches Build 144's dimensions and status block order for all n
 Rust Anything 5.1.1 matched all four expanded CLI Read projections and zero complete responses. Build 144 matched three of four complete responses on self-replay. The production updater discovered Preview 255 from Preview 254 and its verified archive matched the independent GitHub download. The archive contains 17,084,669 bytes with SHA-256 `7610d7e424d80da8109fdfb1f1d41e8c0e106e09bc6c93e7db18b98c37752f62`. The downloaded app repeated the paired MCP read, packaged agent and replica tests, and strict verification of seven universal executables. The final Rust suite passed 280 tests with three ignored, and strict Clippy passed. The repository contains existing Rust formatting differences outside this change. [CLI replay](docs/qa/cli.md#reproducible-build-144-json-read-comparison) · [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.255)
 
 The canonical local preview at `dist/Scrollable.app` occupies 62,276 KiB and registers all three extensions. CleanOS verified removal of the owned builds, test vaults, archives, tool download, superseded app, probes and completed orchestration journal, estimated at 3,320,131,584 allocated bytes. The main project orchestration journal and private side-by-side QA evidence remain for the open comparisons.
+
+## Preview 256 JPEG preview encoding
+
+Commit `23e5b62` changes the native JPEG preview quality to the ImageIO setting measured against Build 144. The downloaded release matched the reference bytes on nine Read previews and two Get previews, covering the four differences from Preview 255, generated noisy PNGs and JPEG input. Packaged agent and replica tests passed. Other source formats and macOS versions remain open. [JPEG QA](docs/qa/reference-image-context.md#jpeg-previews-in-preview-256)
+
+Build 144 reopened to the synthetic filtered Library. Attempting to reach the populated Library by clearing the tag filter ended the process. After reopening without restored windows, the Inbox keyboard shortcut also ended the process. The attempt left the visible capture counts and permissions unchanged. It adds no paired screen evidence. The fixed one-Mac sample remains 39/47 (83%). [Fixed checks](docs/qa/acceptance.md)
+
+The 17,084,667-byte archive matched the independent GitHub and production updater downloads. SHA-256 `7c1f2642e223e792e2c1b8f0ba8dec670bbfbee9b65e20e4856dc591749d6a4e`. Seven universal executables passed strict verification. The canonical local bundle occupies 62,276 KiB and registers all three extensions. CleanOS verified removal of the temporary test libraries, build files, archives, scripts, superseded bundle and orchestration journal, estimated at 926,478,336 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.256)
