@@ -19,3 +19,11 @@ A synthetic quote in Starred displayed an **Add a note** card beneath its title.
 The native Info card opens its editor in place. It shares the draft with the expanded Note pane. The idle card renders Markdown while the Rust vault preserves the source bytes. Command–Return and Escape commit the draft. A failed or stale save leaves the draft visible. The voice reader's Notes tab uses the inline editor as well.
 
 The native quote fixture exercised multiline entry, save using both keyboard commands, expansion with uncommitted text, a click elsewhere, and an empty save. The bundled MCP helper returned the original quote, the separate rationale, and the explicit Like. The packaged media fixture also exercised stale-edit rejection and handoff. The candidate retains its Library content when expanding, and the card starts lower in the inspector because the title actions and preference controls differ. Matching the surrounding Info pane and the reference reader transition remains open.
+
+## Expanded note navigation in Preview 295
+
+The same Build 144 quote was restored for a second comparison. Expanding its draft placed the source reader in the center. Back saved the draft, restored Info, and kept the source open. Escape did the same. Close saved and hid Info while keeping the source visible. Public Get confirmed each committed value. The reference quote was cleared, unpinned, and returned to recoverable Trash.
+
+Scrollable keeps the source reader mounted while the Note pane changes to Info or closes. These exits share the existing version-checked save. The source reader has no capture traversal controls while the note is active. Back to Library returns to the existing selection. The surrounding reader and inspector styling remain open.
+
+The foreground quote fixture exercised all three exits, reopened Info after Close, and returned to Starred with the capture still selected. MCP Get returned the unchanged source quote, the distinct rationale, and its explicit Like. The comparison covered a quote. Other reader types and full pixel parity remain open.

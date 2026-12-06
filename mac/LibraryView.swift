@@ -151,6 +151,8 @@ struct LibraryView: View {
     @State private var opensBesideLibrary = false
     @State private var libraryContentWidth: CGFloat = 0
     @State private var inspectorVisible: Bool
+    @State private var expandedNoteID: String?
+    @State private var noteReaderID: String?
     @State private var assistantVisible = false
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
@@ -454,6 +456,9 @@ struct LibraryView: View {
             } else {
             GeometryReader { geometry in
             HStack(spacing: 0) {
+            if let selected, noteReaderID == selected.id {
+                noteSourceReader(selected)
+            } else {
             HSplitView {
                 VStack(spacing: 0) {
                     header
@@ -508,6 +513,7 @@ struct LibraryView: View {
                     .frame(minWidth: 320, idealWidth: min(640, geometry.size.width - 330))
                     .ignoresSafeArea(.container, edges: .top)
                 }
+            }
             }
             if assistantVisible || (openStack == nil && !opensBesideLibrary && !isInbox && inspectorVisible
                                     && directory == nil && (selected != nil || selectedIDs.isEmpty)) {
@@ -815,6 +821,8 @@ struct LibraryView: View {
         }
         .onChange(of: selected?.id) { _, id in
             if id == nil { opensBesideLibrary = false }
+            if expandedNoteID != id { expandedNoteID = nil }
+            if noteReaderID != id { noteReaderID = nil }
         }
         .onChange(of: model.vault) { _, _ in
             guard !onboardingPreview else { return }
@@ -828,6 +836,8 @@ struct LibraryView: View {
             stackDetails = []
             openStack = nil
             opensBesideLibrary = false
+            expandedNoteID = nil
+            noteReaderID = nil
             stackSelectionOrder = []
             stackToTrash = nil
             stackToRename = nil
@@ -4126,29 +4136,42 @@ struct LibraryView: View {
         }
     }
 
-    private func inspector(_ item: Capture) -> some View {
-        CaptureInspector(item: item, model: model) { note, expanded in
-            if expanded {
-                VStack(spacing: 0) {
-                    Text("Note")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .overlay(alignment: .leading) {
-                            Button("Back to Info", systemImage: "chevron.left") {
-                                note.expansion?.wrappedValue = false
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .frame(width: 28, height: 28)
-                            .background(.quaternary, in: Circle())
-                            .padding(.leading, 10)
+    private func noteSourceReader(_ item: Capture) -> some View {
+        VStack(spacing: 0) {
+            Text(item.displayTitle)
+                .font(.headline).foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .overlay(alignment: .leading) {
+                    if expandedNoteID == nil {
+                        Button("Back to Library", systemImage: "chevron.left") {
+                            noteReaderID = nil
+                            resultsFocused = true
                         }
-                    Divider()
-                    note
+                        .padding(.leading, 14)
+                    }
                 }
-            } else {
-                captureInspectorTabs(item, note: note)
+                .overlay(alignment: .trailing) {
+                    if !inspectorVisible && !assistantVisible {
+                        Button("Show Info", systemImage: "info.circle") { inspectorVisible = true }
+                            .labelStyle(.iconOnly)
+                            .padding(.trailing, 14)
+                    }
+                }
+            Divider()
+            CaptureReader(item: item, recordsOpen: false, navigationItems: [])
+        }
+        .background(librarySurface)
+    }
+
+    private func inspector(_ item: Capture) -> some View {
+        CaptureInspector(item: item, model: model, expanded: Binding(
+            get: { expandedNoteID == item.id },
+            set: { expanded in
+                expandedNoteID = expanded ? item.id : nil
+                if expanded { noteReaderID = item.id }
             }
+        ), closeInspector: { inspectorVisible = false }) { note in
+            captureInspectorTabs(item, note: note)
         }
         .id(model.vault.appendingPathComponent(item.id))
         .background(Color(nsColor: .underPageBackgroundColor))

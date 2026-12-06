@@ -3,12 +3,19 @@ import SwiftUI
 struct CaptureInspector<Content: View>: View {
     let item: Capture
     let model: LibraryModel
-    @ViewBuilder var content: (CaptureNoteEditor, Bool) -> Content
+    @Binding var expanded: Bool
+    let closeInspector: () -> Void
+    @ViewBuilder var content: (CaptureNoteEditor) -> Content
     @StateObject private var session = CaptureNoteEditor.Session()
-    @State private var expanded = false
 
     var body: some View {
-        content(CaptureNoteEditor(item: item, model: model, expansion: $expanded, session: session), expanded)
+        let note = CaptureNoteEditor(item: item, model: model, expansion: $expanded,
+                                     closeInspector: closeInspector, session: session)
+        if expanded {
+            note
+        } else {
+            content(note)
+        }
     }
 }
 
@@ -16,6 +23,7 @@ struct CaptureNoteEditor: View {
     let item: Capture
     let model: LibraryModel
     var expansion: Binding<Bool>? = nil
+    var closeInspector: (() -> Void)? = nil
     @FocusState private var focused: Bool
     @StateObject var session = Session()
 
@@ -73,6 +81,17 @@ struct CaptureNoteEditor: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: 6) {
             if expanded {
+                ZStack {
+                    Text("Note").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Button("Back to Info", systemImage: "chevron.left") { save() }
+                        Spacer()
+                        Button("Close Info", systemImage: "xmark") { save(closingInspector: true) }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                }
+                .frame(minHeight: 26)
                 Text(item.displayTitle).font(.headline)
                 Divider()
             }
@@ -112,29 +131,40 @@ struct CaptureNoteEditor: View {
                 Text("⌘↩ done").foregroundStyle(.secondary)
                 Spacer()
                 if !expanded { Text("Markdown").foregroundStyle(.secondary) }
-                Button("Done", action: save)
+                Button("Done") { save() }
                     .buttonStyle(.borderless)
                     .keyboardShortcut(.return, modifiers: .command)
+                if expanded {
+                    Button("Save and Return to Info") { save() }
+                        .keyboardShortcut(.cancelAction)
+                        .frame(width: 0, height: 0)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
             }
             .font(.caption)
         }
         .padding(12)
         .background(expanded ? Color.clear : card, in: RoundedRectangle(cornerRadius: 12))
         .disabled(session.busy)
-        .task { focused = true }
-        .onExitCommand(perform: save)
+        .task {
+            await Task.yield()
+            if !Task.isCancelled { focused = true }
+        }
+        .onExitCommand { save() }
     }
 
-    private func finish() {
+    private func finish(closingInspector: Bool = false) {
         expansion?.wrappedValue = false
         session.document = nil
         session.failure = nil
+        if closingInspector { closeInspector?() }
     }
 
-    private func save() {
+    private func save(closingInspector: Bool = false) {
         guard let document = session.document, !session.busy else { return }
         let value = session.draft
-        guard value != (document.note ?? "") else { finish(); return }
+        guard value != (document.note ?? "") else { finish(closingInspector: closingInspector); return }
         session.busy = true
         session.failure = nil
         Task {
@@ -142,7 +172,7 @@ struct CaptureNoteEditor: View {
             do {
                 try await model.saveUserNote(value, prior: document.note, id: item.id,
                                              in: document.vault, library: document.library)
-                finish()
+                finish(closingInspector: closingInspector)
             } catch {
                 session.failure = error.localizedDescription
                 focused = true
