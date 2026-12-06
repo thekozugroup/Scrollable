@@ -434,7 +434,7 @@ struct ScrollableSettings: View {
                             }
                         })) { mode in
                             Image(systemName: mode == .onDevice ? "laptopcomputer" : "cloud")
-                                .font(.system(size: mode == .onDevice ? 15 : 18, weight: .semibold))
+                                .font(.system(size: mode == .onDevice ? 10 : 16, weight: .semibold))
                         }
                         if showCloudHelp && !hasCloudProvider {
                             Label {
@@ -470,20 +470,22 @@ struct ScrollableSettings: View {
                      : "Audio stays on this Mac.")
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
-                voiceCard {
-                    Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
-                        if voiceLocalModel.isEmpty { voiceLocalModel = local.rawValue }
-                        if enabled && voiceMode == .cloud {
-                            if hasCloudProvider { confirmVoiceUpload = true }
-                            else { voiceCloudHelp = true }
-                        } else {
-                            autoVoiceTranscription = enabled
-                        }
-                    })).toggleStyle(.switch)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 46)
+                if autoVoiceTranscription || voiceMode == .cloud || local == .appleSpeech || voiceModels.installed(local) != nil {
+                    voiceCard {
+                        Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
+                            if voiceLocalModel.isEmpty { voiceLocalModel = local.rawValue }
+                            if enabled && voiceMode == .cloud {
+                                if hasCloudProvider { confirmVoiceUpload = true }
+                                else { voiceCloudHelp = true }
+                            } else {
+                                autoVoiceTranscription = enabled
+                            }
+                        })).toggleStyle(.switch)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 46)
+                    }
+                    .padding(.top, 8)
                 }
-                .padding(.top, 8)
                 if voiceMode == .onDevice && local == .appleSpeech {
                     Text("macOS may ask for Speech Recognition permission.")
                         .foregroundStyle(.secondary)

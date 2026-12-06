@@ -66,6 +66,7 @@ enum SettingsMCPFixtures {
                       "Base English", "Not downloaded", "Download", "Audio stays on this Mac"] {
             precondition(has(voiceText, label), "Missing \(label) in \(voiceText)")
         }
+        precondition(!has(voiceText, "Automatically transcribe"))
         let darkVoice = try render(pane: "voice", model: model, defaults: defaults,
                                    size: CGSize(width: 660, height: 660), scheme: .dark, showCloudHint: true)
         let darkVoiceText = try recognize(darkVoice)
@@ -75,6 +76,10 @@ enum SettingsMCPFixtures {
         }
         defaults.set(true, forKey: VoiceTranscription.preference)
         precondition(LocalVoiceModel.selection(in: defaults) == .appleSpeech)
+        let enabledVoice = try render(pane: "voice", model: model, defaults: defaults,
+                                      size: CGSize(width: 660, height: 660))
+        let enabledVoiceText = try recognize(enabledVoice)
+        precondition(has(enabledVoiceText, "Automatically transcribe"), "\(enabledVoiceText)")
         defaults.set(LocalVoiceModel.baseMultilingual.rawValue, forKey: LocalVoiceModel.preference)
         precondition(LocalVoiceModel.selection(in: defaults) == .baseMultilingual)
         precondition(LocalVoiceModel.baseMultilingual.language("") == "auto")
@@ -102,7 +107,7 @@ enum SettingsMCPFixtures {
         defaults.set(try JSONEncoder().encode([AIProvider.openAI.rawValue: "fixture"]), forKey: "assistant.providerConfigurations")
         let cloud = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let cloudText = try recognize(cloud)
-        for label in ["French", "gpt-transcribe", "sends new recordings"] {
+        for label in ["French", "gpt-transcribe", "sends new recordings", "Automatically transcribe"] {
             precondition(has(cloudText, label), "Missing \(label) in \(cloudText)")
         }
         defaults.removeObject(forKey: VoiceTranscriptionMode.preference)
