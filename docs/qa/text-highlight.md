@@ -66,6 +66,12 @@ Typing backticks around `iiiwww` and tildes around `strike` in Build 144 produce
 
 The AppKit fixture verified nested bold and strikethrough, double-backtick code containing a literal backtick, Unicode offsets, marker visibility, and byte-for-byte source preservation. The existing heading, emphasis, image, and annotation checks passed. Code background corner treatment and the reference's separate equals-delimited highlight remain open.
 
+### Paired equals in the Library editor in Preview 284
+
+Build 144's `==text==` shortcut example removed the paired equals from the live editor. In the paired light draft, the enclosed word looked like adjacent plain text. The same reference helper preserved the equals in a separate disposable vault created through the CLI. Preview 283 showed the characters literally in its editor. Preview 284 hides the paired glyphs in the editor while preserving the exact stored Markdown.
+
+The native fixture covers Unicode, adjacent text, nested bold, whitespace, triple equals, unmatched and escaped markers, code spans, the imported annotation suffix, and revealing a marker for editing. The editor change leaves reader text and saved annotation offsets as they were. A paired Build 144 saved-reader comparison for plain equals delimiters remains open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

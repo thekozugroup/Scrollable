@@ -384,6 +384,7 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
     private var hiddenMarkdownMarkers = IndexSet()
     private static let inlineOptions = AttributedString.MarkdownParsingOptions(
         interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: true)
+    private static let highlightDelimiter = try! NSRegularExpression(pattern: "={2,}")
 
     func enableMarkdownPresentation() {
         markdownPresentationEnabled = true
@@ -546,12 +547,14 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     private func styleInlineMarkdown(_ text: String, at offset: Int, font: NSFont, storage: NSTextStorage) {
-        guard text.contains(where: { $0 == "*" || $0 == "_" || $0 == "`" || $0 == "~" }),
+        let hasHighlight = text.contains("==")
+        guard hasHighlight || text.contains(where: { $0 == "*" || $0 == "_" || $0 == "`" || $0 == "~" }),
               let parsed = try? AttributedString(markdown: text, options: Self.inlineOptions) else { return }
         let manager = NSFontManager.shared
         let styles: [InlinePresentationIntent] = [.stronglyEmphasized, .emphasized, .strikethrough, .code]
         var spans: [(range: NSRange, style: InlinePresentationIntent)] = []
         var open: [InlinePresentationIntent: NSRange] = [:]
+        var visibleText = IndexSet()
         for run in parsed.runs {
             guard let position = run.markdownSourcePosition, let sourceRange = Range(position, in: text) else { continue }
             let range = NSRange(sourceRange, in: text)
@@ -559,6 +562,9 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
             let isBold = intent.contains(.stronglyEmphasized)
             let isItalic = intent.contains(.emphasized)
             let isCode = intent.contains(.code)
+            if hasHighlight && !isCode {
+                visibleText.insert(integersIn: range.location..<NSMaxRange(range))
+            }
             for style in styles {
                 if style == .code, isCode {
                     spans.append((range, style))
@@ -590,7 +596,7 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
         }
 
         let source = text as NSString
-        var markers = IndexSet()
+        var markers = hasHighlight ? Self.highlightMarkers(text, source: source, visibleText: visibleText) : IndexSet()
         for span in spans.sorted(by: { $0.range.length < $1.range.length }) {
             var start = span.range.location
             var end = NSMaxRange(span.range)
@@ -623,6 +629,31 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
         for range in markers.rangeView {
             markdownMarkers.insert(integersIn: offset + range.lowerBound..<offset + range.upperBound)
         }
+    }
+
+    private static func highlightMarkers(_ text: String, source: NSString, visibleText: IndexSet) -> IndexSet {
+        var markers = IndexSet()
+        var opening: (range: NSRange, escaped: Bool)?
+        highlightDelimiter.enumerateMatches(in: text, range: NSRange(location: 0, length: source.length)) { match, _, _ in
+            guard let range = match?.range, visibleText.contains(integersIn: range.location..<NSMaxRange(range)) else { return }
+            var escape = range.location
+            while escape > 0, source.character(at: escape - 1) == 92 { escape -= 1 }
+            let escaped = !(range.location - escape).isMultiple(of: 2)
+            guard let start = opening else {
+                opening = (range, escaped)
+                return
+            }
+            // Imported annotation markers are handled separately by the reader.
+            let suffix = NSMaxRange(range)
+            if !start.escaped, !escaped,
+               suffix + 2 > source.length || source.substring(with: NSRange(location: suffix, length: 2)) != "{#" {
+                let endOfOpening = NSMaxRange(start.range)
+                markers.insert(integersIn: (endOfOpening - 2)..<endOfOpening)
+                markers.insert(integersIn: range.location..<(range.location + 2))
+            }
+            opening = nil
+        }
+        return markers
     }
 
     func updateMarkerVisibility(editing: Bool? = nil) {

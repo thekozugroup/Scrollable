@@ -110,6 +110,26 @@ struct TextHighlightFixture {
             precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null), token)
         }
         precondition(noteEditor.string.utf8.elementsEqual(richSource.utf8))
+        let highlightSource = "a==👋 **bold**==z and == spaced ==\n`==code==` and \\==escaped==\n===triple=== and ==unclosed\n==imported=={#fixture}"
+        noteEditor.string = highlightSource
+        noteEditor.setSelectedRange(NSRange(location: highlightSource.utf16.count, length: 0))
+        noteEditor.updateMarkdownPresentation()
+        let highlight = highlightSource as NSString
+        _ = layoutManager.numberOfGlyphs
+        for (token, offset, hidden) in [("==👋", 0, true), ("**bold", 0, true), ("==z", 0, true),
+                                         ("== spaced", 0, true), (" ==\n", 1, true), ("==code", 0, false),
+                                         ("==escaped", 0, false), ("===triple", 0, false), ("===triple", 1, true),
+                                         ("triple===", 8, false), ("==unclosed", 0, false), ("==imported", 0, false)] {
+            let range = highlight.range(of: token)
+            let glyph = layoutManager.glyphIndexForCharacter(at: range.location + offset)
+            precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null) == hidden, token)
+        }
+        let delimiter = highlight.range(of: "==👋").location
+        noteEditor.setSelectedRange(NSRange(location: delimiter + 1, length: 0))
+        noteEditor.updateMarkerVisibility(editing: true)
+        _ = layoutManager.numberOfGlyphs
+        precondition(!layoutManager.propertyForGlyph(at: layoutManager.glyphIndexForCharacter(at: delimiter)).contains(.null))
+        precondition(noteEditor.string.utf8.elementsEqual(highlightSource.utf8))
         noteEditor.string = "Café"
         noteEditor.setSelectedRange(NSRange(location: 0, length: 4))
         noteEditor.updateMarkdownPresentation()
