@@ -95,3 +95,7 @@ The Build 144 probe found the synthetic PNG in Quick Search. Hover and Down chan
 ### Saved meaning and Like This in Quick Search
 
 Build 144 found the previously saved synthetic Like This Smart Space by name. Tab applied it as a chip and cleared the field. Its missing anchor produced an empty result. Preview 220 reproduced the missing-anchor case with its own isolated library. A second saved Like This Smart Space returned an exact image twin, excluding the anchor and the fixture's notes. A saved `bike` meaning filter returned the bicycle repair note and excluded the astronomy control. The text in the repair note used `bicycle`. Build 144's populated Quick Search ranking and saved meaning results remain open.
+
+## Quick Search panel appearance in Preview 221
+
+Paired-window captures used the same unmatched query, Mac, and 2× display. Both windows measured 1120 × 840 points and both search panels measured 760 × 540 points. At two unoccupied locations in the search surface, Build 144 measured RGB 150/150/150 in light and 30/30/30 in dark. Preview 221 sampled 150/151/151 and 151/151/151 in light, and 30/30/30 at both locations in dark. The panel keeps a native material and takes its border and controls from the active appearance. The lower control uses the Scrollable app mark. System appearance was restored after the reference captures. These samples cover the reference's unmatched state on this display. They leave exact card visuals, live input methods, and material behavior over other backgrounds open.

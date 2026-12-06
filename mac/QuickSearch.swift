@@ -56,6 +56,7 @@ private final class QuickSearchPanel: NSPanel {
 
 private struct QuickSearchView: View {
     @ObservedObject var model: LibraryModel
+    @Environment(\.colorScheme) private var colorScheme
     @State var query: String
     let close: () -> Void
     let open: (String) -> Void
@@ -160,7 +161,10 @@ private struct QuickSearchView: View {
     private var searchRow: some View {
         HStack(spacing: 10) {
             if chips.isEmpty {
-                Image(systemName: "magnifyingglass").font(.system(size: 23)).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 23))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             } else {
                 chipRow
             }
@@ -193,6 +197,7 @@ private struct QuickSearchView: View {
                 }
             Button("Close", systemImage: "xmark.circle.fill", action: close)
                 .labelStyle(.iconOnly).buttonStyle(.plain)
+                .foregroundStyle(.secondary)
                 .focusable()
                 .focused($closeFocused)
         }
@@ -269,17 +274,29 @@ private struct QuickSearchView: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                Button("Open Scrollable", systemImage: "square.stack.3d.up", action: openLibrary)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .padding(8)
-                    .background(.regularMaterial, in: Circle())
-                    .padding(8)
+                Button(action: openLibrary) {
+                    Image(nsImage: DockIcon.brand)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 18, height: 18)
+                        .frame(width: 34, height: 34)
+                        .background(.white.opacity(colorScheme == .dark ? 0.08 : 0.12), in: Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.20)) }
+                }
+                .accessibilityLabel("Open Scrollable")
+                .buttonStyle(.plain)
+                .padding(8)
             }
             .frame(width: 760, height: 540)
-            .background(.regularMaterial)
+            .background {
+                Color.black.opacity(0.22).background(.regularMaterial)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.18)).allowsHitTesting(false) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(.white.opacity(colorScheme == .dark ? 0.14 : 0.64))
+                    .allowsHitTesting(false)
+            }
             .offset(y: -30)
         }
         .frame(width: 1120, height: 840)
