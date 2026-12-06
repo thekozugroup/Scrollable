@@ -65,8 +65,6 @@ struct CaptureMembershipSection: View {
                 }
             }
             .frame(minHeight: 24)
-            .popover(isPresented: $showing, attachmentAnchor: .point(UnitPoint(x: 0.45, y: 0.5)),
-                     arrowEdge: kind == .space ? .bottom : .top) { picker }
             Divider().opacity(0.55)
             if !selected.isEmpty {
                 TagChipLayout(spacing: 5, rowSpacing: 5, chipHeight: 24) {
@@ -74,6 +72,9 @@ struct CaptureMembershipSection: View {
                 }
             }
         }
+        .popover(isPresented: $showing,
+                 attachmentAnchor: .point(UnitPoint(x: 0.38, y: kind == .space ? 1 : 0.38)),
+                 arrowEdge: kind == .space ? .bottom : .top) { picker }
     }
 
     private func attached(_ entry: Entry) -> some View {
@@ -154,6 +155,7 @@ struct CaptureMembershipSection: View {
         }
         .frame(width: TagBrowser.width)
         .font(.system(size: 13))
+        .background(Color(nsColor: .controlBackgroundColor))
         .task {
             await Task.yield()
             if !Task.isCancelled { searchFocused = true }

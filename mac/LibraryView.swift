@@ -1528,7 +1528,7 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 ZStack {
-                    heading.padding(.horizontal, 135)
+                    heading.padding(.horizontal, selected == nil ? 135 : 176)
                     HStack {
                         historyControls
                         Spacer()
@@ -1896,6 +1896,9 @@ struct LibraryView: View {
                 .help("Search")
             }
             .modifier(LibraryToolbarCapsule())
+            if let selected, directory == nil {
+                captureActionsMenu(selected)
+            }
             Button {
                 if let selected, !selected.trashed {
                     aiCapture = selected
@@ -4141,6 +4144,7 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             Text(item.displayTitle)
                 .font(.headline).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.horizontal, expandedNoteID == nil ? 114 : 14)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .overlay(alignment: .leading) {
                     if expandedNoteID == nil {
@@ -4152,10 +4156,15 @@ struct LibraryView: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    if !inspectorVisible && !assistantVisible {
-                        Button("Show Info", systemImage: "info.circle") { inspectorVisible = true }
-                            .labelStyle(.iconOnly)
-                            .padding(.trailing, 14)
+                    if expandedNoteID == nil {
+                        HStack(spacing: 7) {
+                            captureActionsMenu(item)
+                            if !inspectorVisible && !assistantVisible {
+                                Button("Show Info", systemImage: "info.circle") { inspectorVisible = true }
+                                    .labelStyle(.iconOnly)
+                            }
+                        }
+                        .padding(.trailing, 14)
                     }
                 }
             Divider()
@@ -4181,7 +4190,7 @@ struct LibraryView: View {
     private func captureInspectorTabs(_ item: Capture, note: CaptureNoteEditor) -> some View {
         let showsSimilar = showSimilarInspector && similarInspectorSelected
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 14) {
                 if showSimilarInspector {
                     inspectorTab("Info", similar: false)
                     inspectorTab("Similar", similar: true)
@@ -4189,20 +4198,13 @@ struct LibraryView: View {
                     Text("Info").font(.subheadline.weight(.semibold))
                 }
                 Spacer()
-                Menu { itemActions(item) } label: {
-                    Label("Capture Actions", systemImage: "ellipsis.circle")
-                }
-                .labelStyle(.iconOnly)
-                .menuStyle(.borderlessButton)
-                .fixedSize()
                 Button("Close Info", systemImage: "xmark") { inspectorVisible = false }
                     .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .frame(width: 28, height: 28)
-                    .background(.background.opacity(0.6), in: Circle())
+                    .buttonStyle(InspectorFooterButtonStyle())
             }
+            .padding(.leading, 8)
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(height: 52)
             if showsSimilar {
                 SimilarCaptureInspector(
                     item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
@@ -4231,7 +4233,8 @@ struct LibraryView: View {
                 if similar {
                     Text("Beta").font(.caption2.weight(.semibold))
                         .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(.purple.opacity(0.12), in: Capsule())
+                        .background(LinearGradient(colors: [.purple.opacity(0.24), .orange.opacity(0.13)],
+                                                   startPoint: .leading, endPoint: .trailing), in: Capsule())
                 }
             }
         }
@@ -4256,12 +4259,16 @@ struct LibraryView: View {
                     .disabled(item.trashed)
                     .accessibilityLabel("Edit title")
                     .accessibilityValue(item.displayTitle)
-                    Divider()
+                    .padding(.horizontal, 8)
+                    Divider().opacity(0.4).padding(.horizontal, 8)
                     note
                     inspectorMetadata(item)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 12)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 28)
+                .padding(.top, 20)
+                .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
@@ -4322,10 +4329,10 @@ struct LibraryView: View {
                                      readOnly: item.trashed, open: { navigate("all", tags: [$0]) }) { tag, add in
                 await model.changeCaptureMembership(item.id, tag, field: add ? "add_tags" : "remove_tags")
             }
-            Divider()
+            Divider().opacity(0.45)
             CaptureAuthorsView(captureID: item.id, vault: model.vault, onChange: model.refresh)
                 .disabled(item.trashed)
-            Divider()
+            Divider().opacity(0.45)
             Button {
                 captureDetailsExpanded.toggle()
             } label: {
@@ -4427,7 +4434,7 @@ struct LibraryView: View {
         .labelStyle(.iconOnly)
         .buttonStyle(InspectorFooterButtonStyle())
         .padding(.horizontal, 12)
-        .frame(height: 42)
+        .frame(height: 58)
     }
 
     private func preferenceButton(_ value: String, symbol: String, item: Capture) -> some View {
@@ -4492,6 +4499,19 @@ struct LibraryView: View {
             Button("Move to Trash", role: .destructive) { trash(item) }
 
         }
+    }
+
+    private func captureActionsMenu(_ item: Capture) -> some View {
+        Menu { itemActions(item) } label: {
+            Label("Capture Actions", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .frame(width: 34, height: 34)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .modifier(LibraryToolbarCapsule())
+        .help("Capture Actions")
     }
 
     private func activeLinkSource(_ item: Capture) -> URL? {
