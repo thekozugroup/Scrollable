@@ -85,3 +85,9 @@ Scrollable's candidate repeated Tab, two Space chips, literal text chips, chip r
 In Build 144, filter chips precede the search field in a single row. The completion cue shows a dash, the suggested collection name, and a Tab badge beside the typed text. If collection buttons appear, the divider sits below them. Scrollable now uses the same arrangement. Both apps retained field focus after completing a Space. In the candidate, removing a chip preserved the current query. Tab with no completion moved focus to Close, including when a long query left too little room for a visible cue. Adding a chip beyond the viewport scrolled it into view and kept its remove button visible. The empty state keeps the header at the top.
 
 The native fixture tested two intersecting Spaces, a text chip, removing chips, Return, Escape and overflow with a long Space title. A foreground screen capture confirmed the inline cue and the newest chip after scrolling. Panel material, card rendering, and the precise treatment of collection icons still differ. Live input method behavior, clipboard formats, and Quick Search meaning and Like This results remain open.
+
+### Quick Search clipboard probe
+
+Preview 220's native Copy action on a synthetic PNG wrote `public.file-url`. The URL pointed into the disposable vault and the file's SHA-256 matched the imported PNG. The managed filename differed from the display title. Copy on a synthetic note wrote `public.utf8-plain-text` with the exact note body. Each test started with an empty clipboard and cleared the synthetic payload after checking it.
+
+The Build 144 probe found the synthetic PNG in Quick Search. Hover and Down changed the tile's visual state, but the probe exposed no Copy control or tile context menu. Command-C did not change the clipboard. The reference's Copy route and payload formats remain unverified. The probe does not establish that the reference lacks a Copy action.
