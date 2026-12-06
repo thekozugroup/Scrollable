@@ -72,6 +72,12 @@ Build 144's `==text==` shortcut example removed the paired equals from the live 
 
 The native fixture covers Unicode, adjacent text, nested bold, whitespace, triple equals, unmatched and escaped markers, code spans, the imported annotation suffix, and revealing a marker for editing. The editor change leaves reader text and saved annotation offsets as they were. A paired Build 144 saved-reader comparison for plain equals delimiters remains open.
 
+### Saved reader follow-up
+
+Build 144's public CLI created a synthetic note in the installed QA library and returned the exact Markdown with equals delimiters. The app exited on both the direct capture link and the CLI open route. Opening the Library without the link did not expose the identified synthetic card to Accessibility. The test moved only that new note to recoverable Trash. The active count returned to nine, and Trash increased from 122 to 123.
+
+The published Preview 284 opened an equivalent note in a disposable library. Accessibility returned the text with literal equals. The reference exit leaves the saved-reader comparison open. The test made no reader or annotation offset change.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

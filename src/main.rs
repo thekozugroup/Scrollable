@@ -79,7 +79,8 @@ fn run() -> Result<()> {
                         | "--not-deleted"
                         | "--pinned"
                         | "--not-pinned"
-                )
+                        | "--triage"
+                ) || arg.starts_with("--triage=")
             })
     {
         return run_compat(("capture.find", 1), &argv);
@@ -686,7 +687,15 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--if-version" if command == "capture.update" => "if_version",
             "--text" if command == "comment.add" => "text",
             "--include" if matches!(command, "capture.get" | "capture.find") => "include",
-            "--triage" if groups || command == "capture.update" => "triage",
+            "--triage" if groups => {
+                options.insert("triage".into(), json!(value(&mut args)?));
+                continue;
+            }
+            flag if groups && flag.starts_with("--triage=") => {
+                options.insert("triage".into(), json!(&flag["--triage=".len()..]));
+                continue;
+            }
+            "--triage" if command == "capture.update" => "triage",
             "--limit" | "--offset" | "--cursor" | "--sort" | "--order"
                 if groups || command == "capture.search" =>
             {
@@ -758,6 +767,33 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
     }
     let vault = vault.context("--vault is required")?;
     ensure!(!vault.as_os_str().is_empty(), "--vault requires a path");
+    if groups {
+        if let Some(triage) = options.get("triage").and_then(Value::as_str) {
+            const ALLOWED: [&str; 3] = ["inbox", "later", "archived"];
+            if !ALLOWED.contains(&triage) {
+                let message = if command == "capture.find" {
+                    format!("Unknown triage status: {triage}.")
+                } else {
+                    format!("“{triage}” is not a triage status. Use inbox or later.")
+                };
+                if explicit_json {
+                    let mut response = cli_capabilities::envelope(
+                        command,
+                        Value::Null,
+                        Some(json!({"code":"invalid_input","message":message,
+                                    "details":{"allowed":ALLOWED},"retryable":false})),
+                    );
+                    if let Some(id) = request_id {
+                        response["requestId"] = id.into();
+                    }
+                    println!("{response}");
+                } else {
+                    eprintln!("scrollable: {message}\n  allowed: {}", ALLOWED.join(", "));
+                }
+                std::process::exit(2);
+            }
+        }
+    }
     if markdown || pretty_search {
         ensure!(
             !options.contains_key("paths"),

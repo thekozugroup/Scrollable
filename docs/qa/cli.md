@@ -82,6 +82,10 @@ Grouped Find and List and their short aliases accept repeated copies of either p
 
 Find and List accept repeated copies of the same lifecycle flag. Distinct lifecycle flags return exit 2 and name both flags in order. Explicit `--json` emits an `invalid_usage` error. The default, Markdown, path and `--format json` invocations send this parser error to stderr. The paired replay matched 144 cases across grouped commands and aliases, including the active and deleted capture IDs returned by repeated flags. Diagnostics use the invoked program name.
 
+### Triage filters in Preview 285
+
+Build 144 Find and List use the last `--triage` occurrence, including `--triage=value`. They accept `inbox`, `later`, and `archived`. An invalid earlier value has no effect when a valid value follows. An invalid final value returns exit 2 and lists the three accepted statuses. Find and List use different diagnostic messages. Preview 285 matches this behavior for the grouped commands and short aliases. The update command continues to accept `archive` as an alias, and stored archive state keeps its existing representation.
+
 `cargo test --test cli_compat --test mcp_cli --test library_scale --test organization` covers explicit vault targeting, attachment copy, membership changes, aliases, comments, stats, partial failures, cursor progression, and legacy output. The complete Rust suite and release results are recorded in [working.md](../../working.md).
 
 ## Reproducible Build 144 JSON read comparison

@@ -186,6 +186,64 @@ fn find_and_list_accept_repeated_lifecycle_flags_and_reject_different_states() {
 }
 
 #[test]
+fn find_and_list_use_the_last_triage_filter_and_report_invalid_values() {
+    use serde_json::json;
+    let vault = tempfile::tempdir().unwrap();
+    let store = scrollable::Store::open(vault.path()).unwrap();
+    store
+        .call("save", &json!({"title":"Inbox fixture"}))
+        .unwrap();
+    for (command, expected) in [
+        ("find", "Unknown triage status: archive."),
+        (
+            "list",
+            "“archive” is not a triage status. Use inbox or later.",
+        ),
+    ] {
+        let accepted = success(
+            vault.path(),
+            &[command, "--triage", "bad", "--triage=inbox", "--json"],
+        );
+        assert_eq!(accepted["page"]["total"], 1);
+        let accepted = success(
+            vault.path(),
+            &[
+                "capture", command, "--triage", "inbox", "--triage", "later", "--json",
+            ],
+        );
+        assert_eq!(accepted["page"]["total"], 0);
+        let rejected = run(
+            vault.path(),
+            &[
+                "capture",
+                command,
+                "--triage",
+                "inbox",
+                "--triage=archive",
+                "--format",
+                "json",
+                "--request-id",
+                "triage-test",
+            ],
+        );
+        assert_eq!(rejected.status.code(), Some(2));
+        assert!(rejected.stderr.is_empty());
+        assert_eq!(json_output(&rejected)["requestId"], "triage-test");
+        assert_eq!(
+            json_output(&rejected)["error"],
+            json!({"code":"invalid_input","message":expected,"details":{"allowed":["inbox","later","archived"]},"retryable":false})
+        );
+        let rejected = run(vault.path(), &[command, "--triage", "archive", "--paths"]);
+        assert_eq!(rejected.status.code(), Some(2));
+        assert!(rejected.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(rejected.stderr).unwrap(),
+            format!("scrollable: {expected}\n  allowed: inbox, later, archived\n")
+        );
+    }
+}
+
+#[test]
 fn markdown_find_and_list_render_their_existing_ordered_pages() {
     use serde_json::json;
 
@@ -1146,7 +1204,7 @@ fn public_triage_roundtrip_preserves_internal_archive() {
             expected
         );
         assert_eq!(
-            success(&vault, &["capture", "list", "--triage", input, "--json"])["data"]["captures"]
+            success(&vault, &["capture", "list", "--triage", expected, "--json"])["data"]["captures"]
                 [0]["triage"],
             expected
         );
@@ -1156,7 +1214,7 @@ fn public_triage_roundtrip_preserves_internal_archive() {
                 "find",
                 "Triage",
                 "--triage",
-                input,
+                expected,
                 "--include-context",
                 "--json",
             ],
