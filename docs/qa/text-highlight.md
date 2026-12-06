@@ -48,6 +48,12 @@ Build 144 opens a centered, scrollable Markdown shortcuts panel from the lower-r
 
 The 1280 × 800-point comparison showed the same 420 × 546-point panel. Some section spacing and glyph widths differ. Escape dismissed the candidate panel and returned focus to the draft. The native replay applied Heading 2, Paragraph, and Numbered list, saved the note, and verified its exact Markdown with the Rust helper. The AppKit fixture also checked Unicode selection through a block change and inline code wrapping and removal. The reference's rich text rendering, exact shortcut behavior for other blocks, composer AI controls, and dark appearance remain open.
 
+### Library note toolbar in Preview 281
+
+Build 144 exposed AI actions, Assistant, and Info while a new note remained open. In the observed disconnected state, AI actions opened a 400 × 560-point setup window. Assistant opened its panel, and Info showed the vault overview. The reference draft was empty when it was closed.
+
+Scrollable adds the equivalent toolbar controls. The AI button opens setup, and Assistant and Info open alongside the draft. Title, tags, and the optional formatting toolbar remain accessible from **Inbox → Note details…**. A native source build verified all three toolbar controls, editing a tag, and saving the draft. A fresh Rust helper recovered the exact body and tag. The complete paired toolbar styling and connected AI state remain follow-up.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.

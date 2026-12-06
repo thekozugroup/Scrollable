@@ -161,6 +161,8 @@ struct LibraryView: View {
     @State private var createPicker = false
     @State private var editor: CaptureDraft?
     @State private var showingNoteShortcuts = false
+    @State private var showingNoteInfo = false
+    @State private var showingNoteAI = false
     @State private var reader: Capture?
     @State private var readerPageRequest: UUID?
     @State private var nameAction: NameAction?
@@ -201,6 +203,11 @@ struct LibraryView: View {
     private var selected: Capture? {
         guard selectedIDs.count == 1 else { return nil }
         return model.items.first { $0.id == selection }
+    }
+
+    private var libraryNoteComposer: Bool {
+        guard let editor else { return false }
+        return editor.kind == "note" && editor.captureID == nil && editor.attachment == nil
     }
 
     private var selectingTrash: Bool { selectingCaptures && model.scope == "trash" }
@@ -343,6 +350,7 @@ struct LibraryView: View {
             .alert("Load External Page Image?", isPresented: externalCoverPresented,
                    presenting: pendingExternalLinkCover, actions: externalCoverActions,
                    message: externalCoverMessage)
+            .sheet(isPresented: $showingNoteAI) { noteAISetup }
     }
 
     private var libraryContent: some View {
@@ -394,7 +402,8 @@ struct LibraryView: View {
             }
             if let draft = editor {
                 CaptureEditor(draft: draft, spaces: model.spaceRows,
-                              libraryComposer: draft.kind == "note" && draft.captureID == nil && draft.attachment == nil,
+                              libraryComposer: libraryNoteComposer,
+                              noteToolbar: noteToolbar,
                               showNoteShortcuts: { showingNoteShortcuts = true },
                               close: {
                     if let attachment = draft.attachment {
@@ -419,6 +428,9 @@ struct LibraryView: View {
                 }
                 .id(draft.id)
                 .background(librarySurface)
+                if libraryNoteComposer && (assistantVisible || showingNoteInfo) {
+                    inspectorPane(width: displayedInspectorWidth(in: libraryContentWidth), note: true)
+                }
             } else if let reader {
                 let captures = readerCaptures
                 VStack(spacing: 0) {
@@ -695,7 +707,10 @@ struct LibraryView: View {
             assistantVisible.toggle()
         }
         .onChange(of: model.incomingDraft, initial: true) { _, _ in reviewIncomingCapture() }
-        .onChange(of: editor?.id) { _, _ in reviewIncomingCapture() }
+        .onChange(of: editor?.id) { _, _ in
+            showingNoteInfo = false
+            reviewIncomingCapture()
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableReviewShare"))) { _ in
             reviewIncomingCapture()
         }
@@ -1903,6 +1918,68 @@ struct LibraryView: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
+    }
+
+    private var noteToolbar: AnyView {
+        AnyView(HStack(spacing: 10) {
+            Button("AI actions", systemImage: "bolt.fill") { showingNoteAI = true }
+                .frame(width: 28)
+                .modifier(LibraryToolbarCapsule(height: 28))
+                .help("AI actions")
+            HStack(spacing: 0) {
+                Button(assistantVisible ? "Hide Assistant" : "Show Assistant", systemImage: "sparkles") {
+                    assistantVisible.toggle()
+                }
+                .frame(width: 28)
+                Button(showingNoteInfo && !assistantVisible ? "Hide info" : "Show info", systemImage: "info.circle") {
+                    if assistantVisible {
+                        assistantVisible = false
+                        showingNoteInfo = true
+                    } else {
+                        showingNoteInfo.toggle()
+                    }
+                }
+                .frame(width: 28)
+                .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleInfo))
+            }
+            .modifier(LibraryToolbarCapsule(height: 28))
+        }
+        .labelStyle(.iconOnly)
+        .foregroundStyle(.secondary))
+    }
+
+    private var noteAISetup: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("AI actions").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Close", systemImage: "xmark.circle.fill") { showingNoteAI = false }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(18)
+            Divider()
+            Spacer()
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 33))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                .padding(.bottom, 14)
+            Text("Title, tag and file captures as you save them")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+            Button("Set up AI") {
+                showingNoteAI = false
+                UserDefaults.standard.set("ai", forKey: "settingsPane")
+                model.openSettings?()
+            }
+            .buttonStyle(.borderedProminent)
+            Spacer()
+        }
+        .frame(width: 400, height: 560)
     }
 
     private var filterBarVisible: Bool {
@@ -3937,7 +4014,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func inspectorPane(width: Double) -> some View {
+    private func inspectorPane(width: Double, note: Bool = false) -> some View {
         let preferredWidth = assistantVisible ? $assistantWidth : $inspectorWidth
         Color(nsColor: .separatorColor)
             .frame(width: 1 / displayScale)
@@ -3962,6 +4039,8 @@ struct LibraryView: View {
                 AssistantView(model: model) { assistantVisible = false }
                     .id(model.spaceDragLibrary)
                     .background(sidebarSurface)
+            } else if note {
+                LibraryOverview(model: model, title: "Info", close: { showingNoteInfo = false })
             } else if let selected { inspector(selected) }
             else { libraryOverview }
         }
@@ -4500,6 +4579,7 @@ struct CaptureEditor: View {
     @State var draft: CaptureDraft
     let spaces: [LibraryModel.SpaceAppearance]
     var libraryComposer = false
+    var noteToolbar: AnyView? = nil
     var showNoteShortcuts: () -> Void = {}
     let close: () -> Void
     let save: ([String: Any]) async throws -> Bool
@@ -4551,7 +4631,7 @@ struct CaptureEditor: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     HStack(spacing: 0) {
                         Button("Back", systemImage: "chevron.left", action: close)
                             .keyboardShortcut(.cancelAction)
@@ -4561,21 +4641,15 @@ struct CaptureEditor: View {
                             .frame(width: 28)
                     }
                     .labelStyle(.iconOnly)
-                    .modifier(LibraryToolbarCapsule())
-                    SpacesMenu(spaces: spaces, selected: $draft.spaces, inboxLabel: true)
+                    .modifier(LibraryToolbarCapsule(height: 28))
+                    SpacesMenu(spaces: spaces, selected: $draft.spaces, inboxLabel: true) {
+                        showingNoteDetails = true
+                    }
                         .menuStyle(.borderlessButton)
                         .padding(.horizontal, 8)
-                        .fixedSize()
-                        .modifier(LibraryToolbarCapsule())
-                    Spacer()
-                    saveButton
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 54)
-                        .modifier(LibraryToolbarCapsule())
-                    Button("Note details", systemImage: "info.circle") { showingNoteDetails.toggle() }
-                        .labelStyle(.iconOnly)
-                        .frame(width: 30)
-                        .modifier(LibraryToolbarCapsule())
+                        .frame(minWidth: 94)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .modifier(LibraryToolbarCapsule(height: 28))
                         .popover(isPresented: $showingNoteDetails, arrowEdge: .bottom) {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("Note details").font(.headline)
@@ -4590,6 +4664,12 @@ struct CaptureEditor: View {
                             .padding(16)
                             .frame(width: 290)
                         }
+                    Spacer()
+                    saveButton
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 54)
+                        .modifier(LibraryToolbarCapsule(height: 28))
+                    noteToolbar
                 }
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 12)
@@ -4661,6 +4741,7 @@ private struct SpacesMenu: View {
     let spaces: [LibraryModel.SpaceAppearance]
     @Binding var selected: [String]
     var inboxLabel = false
+    var showNoteDetails: (() -> Void)? = nil
 
     var body: some View {
         Menu {
@@ -4679,6 +4760,10 @@ private struct SpacesMenu: View {
                         }
                     }
                 ))
+            }
+            if let showNoteDetails {
+                Divider()
+                Button("Note details…", systemImage: "square.and.pencil", action: showNoteDetails)
             }
         } label: {
             let title = selected.isEmpty ? (inboxLabel ? "Inbox" : "None")
@@ -4767,9 +4852,11 @@ private struct LaterEditor: View {
 }
 
 private struct LibraryToolbarCapsule: ViewModifier {
+    var height: CGFloat = 34
+
     func body(content: Content) -> some View {
         content
-            .frame(height: 34)
+            .frame(height: height)
             .background(.quaternary.opacity(0.4), in: Capsule())
             .overlay { Capsule().strokeBorder(.quaternary).allowsHitTesting(false) }
     }
