@@ -411,3 +411,7 @@ The scored files are the original JPEGs served on the collection pages. IDs H01â
 | H16 | H18, H13, H14, H17, H15 | H03, H10, H13, H17, H14 | H13, H04, H02, H03, H10 |
 | H17 | H16, H14, H18, H12, H06 | H03, H05, H16, H13, H11 | H13, H02, H10, H07, H18 |
 | H18 | H16, H14, H17, H03, H11 | H03, H05, H12, H11, H04 | H13, H11, H05, H15, H06 |
+
+### Preview 228 layout relevance replay
+
+The current image feature code reran the two 12-card synthetic layout fixtures. In the held-out alternating-palette comparison, Composition put a same-layout card first on 6/6 queries and achieved nDCG@3 of 1.000. Vision hit 2/6 with nDCG@3 of 0.412. In the held-out fixed-palette stress set, Composition hit 6/6 and Vision hit 1/6. These tests measure generated layout families. Real-design style labels and a new Build 144 ranking comparison remain open.

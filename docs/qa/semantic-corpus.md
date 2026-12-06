@@ -207,3 +207,7 @@ Both hash-checked reference corpora were copied to disposable Scrollable vaults.
 ### Separating formatting from a second subject
 
 The single-word Apple path scores the best matching word in any indexed passage. Both versions of Careful repair retain the standalone term `bicycle`, so both get the same score for `bike`. The recovered body also introduces formatting changes, removes part of the bicycle sentence, and appends a railway paragraph. An experiment can vary formatting and a second subject independently across several topics while keeping first-line headings and query terms fixed. Replay the four variants per topic in both apps at 0.74 and 0.75, with exact and unrelated controls. Require a pattern on held-out topics before changing the cutoff or adding a context score.
+
+### Preview 228 corpus replay
+
+The current Swift meaning helper ran with its feature cache isolated to scratch. All 12 fixture bodies passed SHA-256 verification. The helper reproduced the stored Scrollable hit identities for all 17 queries. It matched 11/11 Build 144 counts on the complete notes and 5/6 on the recovered notes. The single difference remains the extra Careful repair result for bike on the recovered notes. This compares against the recorded Build 144 results. No scoring change was made.
