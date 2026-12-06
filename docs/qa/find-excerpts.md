@@ -111,3 +111,7 @@ Quoted lists, marker-only CR quote lines and a bare-CR fence account for the six
 ## Quoted lists in Preview 243
 
 CLI Find, CLI Search and MCP Find now preserve separate lines for nested items inside Markdown quotes. The body retains its original bytes. Excerpts with LF omit quote and list markers. The measured CRLF and bare-CR excerpts preserve both markers and flatten the nested indentation. All three surfaces matched the retained Build 144 fixture in 24 of 27 cases, up from 21 in Preview 242, with every previous match preserved. Two marker-only quote cases and one bare-CR fence remain open. The live Build 144 note seeding attempt stalled, so the comparison used the retained reference responses.
+
+## CR quote separators and fences in Preview 244
+
+The shared excerpt renderer preserves standalone Markdown quote separators between paragraphs after CRLF or bare CR. It also recognizes unlabelled code fences in notes that use bare CR throughout. The renderer preserves line endings and leaves the stored Markdown byte for byte. Each of CLI Find, CLI Search and MCP Find matched 27/27 exact field and excerpt pairs measured in Build 144, up from 24/27 in Preview 243. This comparison uses the retained fixture. Mixed-ending Markdown outside that fixture remains open.

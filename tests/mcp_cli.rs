@@ -258,6 +258,16 @@ fn word_excerpts_preserve_source_line_endings() {
             "Beryl start\r\n\r\n> Quoted\r\nwithout quote marker\r\n\r\nLast",
         ),
         (
+            "Jasper",
+            "Jasper start\r\n\r\n> One\r\n>\r\n> Two\r\n\r\nLast",
+            "Jasper start\r\n\r\n> One\r\n>\r\n> Two\r\n\r\nLast",
+        ),
+        (
+            "Obsidian",
+            "Obsidian start\r\r> One\r>\r> Two\r\rLast",
+            "Obsidian start\r\r> One\r>\r> Two\r\rLast",
+        ),
+        (
             "Opal",
             "Opal start\n\n> Quoted\n> text\n\nLast",
             "Opal start\n\nQuoted\ntext\n\nLast",
@@ -316,6 +326,11 @@ fn word_excerpts_preserve_source_line_endings() {
             "Topaz",
             "Topaz samples\r\n\r\n```\r\nFirst\r\nSecond\r\n```\r\n\r\nLast",
             "Topaz samples\r\n\r\n\r\nFirst\r\nSecond\r\n\r\n\r\nLast",
+        ),
+        (
+            "Zoisite",
+            "Zoisite samples\r\r```\r> code\r```\r\rLast",
+            "Zoisite samples\r\r\r> code\r\r\rLast",
         ),
         (
             "Quartz",

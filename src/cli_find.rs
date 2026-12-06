@@ -388,12 +388,16 @@ pub(super) fn browse_excerpt(capture: &Value) -> Option<String> {
 }
 
 fn markdown_excerpt(markdown: &str) -> String {
+    // Normalize bare CR for the parser while keeping its byte offsets in the original text.
+    let bare_cr = markdown.contains('\r') && !markdown.contains('\n');
+    let normalized = bare_cr.then(|| markdown.replace('\r', "\n"));
+    let input = normalized.as_deref().unwrap_or(markdown);
     let mut text = String::new();
     let mut in_code_block = false;
-    let mut crlf_fence = false;
+    let mut fence_ending = None;
     let mut quote_depth = 0;
     let mut quote_line = None;
-    for (event, range) in Parser::new(markdown).into_offset_iter() {
+    for (event, range) in Parser::new(input).into_offset_iter() {
         let source = &markdown[range.clone()];
         if quote_depth > 0
             && !in_code_block
@@ -453,13 +457,20 @@ fn markdown_excerpt(markdown: &str) -> String {
             }
             Event::Start(Tag::CodeBlock(ref kind)) => {
                 in_code_block = true;
-                crlf_fence = matches!(kind, CodeBlockKind::Fenced(info) if info.is_empty())
-                    && source.contains("\r\n")
-                    && source
-                        .match_indices('\n')
-                        .all(|(index, _)| source[..index].ends_with('\r'));
-                if crlf_fence && !text.is_empty() {
-                    text.push_str("\r\n");
+                fence_ending = None;
+                if matches!(kind, CodeBlockKind::Fenced(info) if info.is_empty()) {
+                    if bare_cr && source.contains('\r') {
+                        fence_ending = Some("\r");
+                    } else if source.contains("\r\n")
+                        && source
+                            .match_indices('\n')
+                            .all(|(index, _)| source[..index].ends_with('\r'))
+                    {
+                        fence_ending = Some("\r\n");
+                    }
+                }
+                if let Some(ending) = fence_ending.filter(|_| !text.is_empty()) {
+                    text.push_str(ending);
                 }
                 0
             }
@@ -470,7 +481,11 @@ fn markdown_excerpt(markdown: &str) -> String {
                 {
                     text.push('\r');
                 }
-                text.push_str(value);
+                if in_code_block && bare_cr && value.contains('\n') {
+                    text.push_str(&value.replace('\n', "\r"));
+                } else {
+                    text.push_str(value);
+                }
                 0
             }
             Event::Start(Tag::Item) => {
@@ -530,7 +545,7 @@ fn markdown_excerpt(markdown: &str) -> String {
             }
             Event::End(TagEnd::CodeBlock) => {
                 in_code_block = false;
-                if crlf_fence {
+                if fence_ending.is_some() {
                     3
                 } else {
                     2
@@ -549,6 +564,34 @@ fn markdown_excerpt(markdown: &str) -> String {
                 .find(|ending| after.starts_with(ending));
             let mut first = trailing_ending.or(next_ending).unwrap_or("\n");
             let mut second = next_ending;
+            if matches!(event, Event::End(TagEnd::Paragraph))
+                && quote_depth > 0
+                && first.starts_with('\r')
+                && trailing_ending.is_some()
+            {
+                let mut remaining = after;
+                while let Some(index) = remaining.find(['\r', '\n']) {
+                    let marker = remaining[..index].trim();
+                    if !marker.starts_with('>') || !marker.chars().all(|ch| matches!(ch, '>' | ' ')) {
+                        break;
+                    }
+                    let Some(ending) = LINE_ENDINGS
+                        .into_iter()
+                        .find(|ending| remaining[index..].starts_with(ending))
+                    else {
+                        break;
+                    };
+                    if remaining == after && !text.ends_with(['\r', '\n']) {
+                        text.push_str(first);
+                    }
+                    text.push_str(marker);
+                    text.push_str(ending);
+                    remaining = remaining[index + ending.len()..].trim_start_matches([' ', '\t']);
+                }
+                if remaining != after {
+                    continue;
+                }
+            }
             if matches!(event, Event::End(TagEnd::Item)) {
                 // A tight list owns the blank line after its last item in the item's range.
                 let mut endings = source[source.trim_end().len()..]
