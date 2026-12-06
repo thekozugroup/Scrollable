@@ -65,3 +65,9 @@ Scrollable adds the Updated row, inline HTTP(S) source editing, and an unanchore
 Preview 302 puts an **On this Mac** row above URL when the capture has a readable original file. The path is truncated from the start, and the row exposes Copy path and Show in Finder. The reference also shows a path for text captures stored as Markdown files. Scrollable keeps those capture bodies in SQLite. In the URL editor, Return saves, Escape drops the draft, and the Accessibility action remains available to VoiceOver.
 
 The public download displayed the local file row and both accessible actions for a synthetic text-file attachment. The keyboard replay rejected an invalid URL, saved a valid one, canceled an edit with Escape, and cleared the source. Readback preserved the original bytes and Like. The verification exercised the keyboard behavior and inspected the path controls. Clipboard bytes, Finder selection, and paired file-row geometry remain open.
+
+## Comment actions in Preview 303
+
+Right-clicking a Build 144 comment exposed Copy and Delete. The reference deleted the selected comment immediately. The comment menu and a single click exposed no edit action. After two synthetic comment replays, CLI readback confirmed the quote returned to recoverable Trash with zero comments, no pin, and no source URL.
+
+Scrollable shows the same action names in a native context menu and exposes both as Accessibility actions. The downloaded build copied the exact comment text, and the test restored the previous clipboard. Deleting one comment left the other comment, a highlight, the personal rationale, and Like intact. MCP Get reflected the deletion. A stale Rust revision preserved a concurrently edited comment, and a successful deletion removed it from keyword search. The native menu's dimensions and destructive text color differ from Build 144.
