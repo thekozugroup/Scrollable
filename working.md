@@ -10,12 +10,12 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The current
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 311, 5/5 · 100% | Keep the 50-image, shared-note, retrieval and agent replay in release verification |
+| Core inspiration workflow | Preview 312, 5/5 · 100% | Keep the 50-image, shared-note, retrieval and agent replay in release verification |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
 | App interface and native workflows | Preview 310, 24/27 · 89% | Compare the retained screens under the reduced scope |
-| MCP | 4/4 · 100% | Verify a successful Build 144 selection link and close remaining response and discovery differences |
+| MCP | 4/4 · 100%. Actual Codex Get, Find, and handoff Read also passed on Preview 312 | Verify a successful Build 144 selection link, the other client handoffs, and remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
 | Optional AI enrichment | Preview 310, 3/4 · 75% | Historical comparison. AI enrichment was removed from the Preview 311 app |
@@ -2905,3 +2905,13 @@ The downloaded build saved 50 synthetic images, filed one image in two Spaces, r
 The 16,707,518-byte archive matched the independent GitHub and production updater downloads by SHA-256 `7bf6b0f3fd960429baba93aad5d1b443e68dffdf50549fa296714b7ec98e10a7`. All seven universal executables passed strict verification. All three extensions registered from the canonical ad-hoc-signed `dist/Scrollable.app`, which occupies 61,752 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.311)
 
 CleanOS verified removal of the Preview 311 builds, test data, compiler caches, archives, and orchestration files. Available space increased by 1,582,800 KiB during cleanup. A previous browser fixture still has an 8 KiB directory held open by macOS Notification Center. [Browser test cleanup](browser/QA.md#headed-chrome-for-testing-toolbar-check)
+
+## Preview 312 composer proportions and live Codex MCP
+
+Release commit `40b3f21` reduces the connected composer width by 24 points, adds 12 points of vertical space below the question, and narrows the two-action popover by 12 points. The private 96 KiB comparison shows closer outer proportions against the retained Build 144 capture. The recipient glyph and active-row decoration differ. Both popover actions and the connected status were verified in the packaged native view. [Native comparison and screenshot checksum](docs/qa/reference-handoff.md#composer-proportions-and-installed-mcp-clients-in-preview-312)
+
+The actual Codex client discovered the packaged MCP tools and returned the expected note, preference-filtered result, and ordered handoff. Claude Code connected to Preview 311 from a temporary setup. Antigravity's global management command did not list the workspace server, so session discovery remains unverified. The 50-image core replay and same-Mac replicas passed in the independently downloaded package. The historical 39/47 paired acceptance score has no new passes from this narrow visual comparison. [MCP client evidence](docs/qa/reference-handoff.md#composer-proportions-and-installed-mcp-clients-in-preview-312) · [Antigravity configuration](https://antigravity.google/docs/mcp/?tab=cli)
+
+The 16,708,329-byte archive matched independent GitHub and production updater downloads by SHA-256 `68c5aed1c66614fe5129dd16ef49edb10d655737030aeca72cf28bd5ad659f31`. All seven universal executables and three extension registrations verified. The canonical local bundle at `dist/Scrollable.app` occupies 61,768 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.312)
+
+CleanOS verified removal of the build and test vaults, client configs, scripts, caches, archives, and orchestration files. Available space increased by 1,105,648 KiB during cleanup. The earlier 8 KiB browser fixture is still held by Notification Center.
