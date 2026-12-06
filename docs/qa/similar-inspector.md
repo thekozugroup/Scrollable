@@ -429,3 +429,18 @@ The current image feature code reran the two 12-card synthetic layout fixtures. 
 Each of the 12 cards in both layout fixtures became an anchor in a separate disposable vault. The native ranking actor and the released CLI and MCP returned the same ordered capture IDs for all 144 combinations of anchor, Visual or Composition, and all, like-only or dislike-only preferences. CLI and MCP item payloads also agreed. Every filtered result carried the requested preference, and every list excluded the anchor.
 
 On the six held-out alternating-palette queries, Composition ranked an opposite-palette card with the same layout first in 6/6 cases. Vision did so in 0/6. Composition ranked the same layout first in 6/6 held-out fixed-palette queries. Regression assertions now enforce the Composition results on both fixtures. This checks synthetic layout separation and consistency across entry points. Real-design ranking under palette and publisher changes, and the Build 144 Similar comparison, remain open. [Regression fixture](../../tests/image_style_relevance.swift)
+
+### Preview 247 real poster palette and publisher controls
+
+All 18 Preview 170 source JPEGs matched the listed SHA-256 digests. The Preview 247 CLI and MCP agreed on the full 17-result order and item payloads for all 36 anchor and mode combinations. The two existing style reviews stayed separate. The palette baseline used L1 distance across three eight-bin sRGB histograms from 64 × 64 images.
+
+The first comparison kept matches from a different subject collection and commissioning group. It also required palette distance above the median for that anchor. The second substituted the catalog's named publisher for the commissioning group. Relevance used the original style labels and ranking stayed over the full gallery in both comparisons. Queries with no relevant result were excluded from nDCG@5.
+
+| Relevance requirement | Eligible A / B | Visual nDCG@5 A / B | Composition A / B | Palette A / B |
+| --- | ---: | ---: | ---: | ---: |
+| Different subject, commissioner and above-median palette distance | 7 / 13 | 0.095 / 0.145 | 0.175 / 0.132 | 0.000 / 0.000 |
+| Different subject and named catalog publisher | 4 / 6 | 0.327 / 0.200 | 0.077 / 0.000 | 0.472 / 0.135 |
+
+The palette baseline's top five are all below its own median by construction. A separate matched-palette control picked the different-style candidate closest to each relevant poster's palette distance from the anchor. It accepted pairs whose distance differed by at most 0.15 on the summed three-channel L1 scale of 0 to 6. With different subject and commissioner, Visual ranked the same-style poster first in 7/20 pairs for review A and 16/33 for B. Composition did so in 9/20 and 14/33, and Palette in 10/20 and 21/33. The catalog-publisher slice had only two matched-palette pairs per reviewer, drawn from two anchors each.
+
+Eight catalog records named a publisher in **Created / Published**. The replay grouped H02 with H13 under the US Printing family, H07 with H09 under National Park Service, and H08, H10 and H12 under the WPA Federal Art Project. H15 lists Hermes. This conservative grouping leaves different founding or imprint identities unresolved. The remaining ten records did not name a publisher in that field and were ineligible for the catalog-publisher comparison. These results do not establish a real-design advantage across reviewers. Production scoring stayed unchanged. This run collected no new Build 144 ranks. [Poster sources and labels](#cross-subject-poster-holdout-in-preview-170)
