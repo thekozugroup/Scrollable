@@ -30,6 +30,12 @@ A follow-up guarded Preview 15 attempt found the menu-bar Voice item through Acc
 
 The build-144 follow-up confirmed 0 active captures, no Spaces, 31 entries in Trash and Sync off on this Mac. The [receipt test](reference-receipt.md) accounts for the two additional synthetic Trash entries since the earlier preflight. The permission prompt and the production Save control could not be verified together within an independently enforced three-second window. The task closed the reference app without invoking Voice, and its allowance remains unused.
 
+### Preview 234 microphone preflight
+
+System Settings opened to Privacy & Security → Microphone. Its Accessibility tree did not expose a Resurf or Scrollable permission row. No app permission state was inferred, no switch was changed, and neither production recorder opened. The paired live checks still require verified app-level permission states and a confirmed stop path within the approved three-second limit.
+
+The current Swift fixture passed simulated denial, restriction, retry, approval and cancellation while authorization was pending. It also passed Command-Return, pause and resume, single save, discard, recovery of the exact audio bytes after a failed save, and stale-edit protection for automatic transcription. The recorder and authorization decisions were injected. The fixture used no microphone hardware.
+
 ## Audio and Voice Note classification
 
 Build 144's public CLI imported a synthetic WAV as `audio` into a disposable vault. `capture list --type audio` included it and `capture list --type voiceNote` returned zero results. The publisher documents Voice Note and Audio as separate capture types and describes Transcript and Notes tabs for Voice Note. Scrollable's capture filter already exposes both types, but its recorder currently saves as `audio`. A paired recording is still needed to verify Build 144's saved type and reader states. This check used generated silence and did not access the microphone. [Voice notes guide](https://resurf.so/guides/voice-notes) · [CSV type guide](https://resurf.so/guides/csv-format)
