@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 247 | Next verification |
+| Area | Preview 248 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2451,3 +2451,5 @@ Replayed 18 hash-verified archive posters. CLI and MCP agreed on all 36 complete
 ## Preview 248 native launcher links
 
 Matched the Build 144 launcher routes for MCP setup and Settings pane selection. The test opened MCP directly, switched the same Settings window to Sync, and confirmed an unknown pane preserved selection. The candidate's Inbox link raised its disposable Library and selected the Inbox note through the normal navigation path. The reference brought the main window forward without showing Inbox selected in the existing QA library. Both official legacy download links returned HTTP 429 and no valid signing identity was available for a paired WidgetKit retry. The fixed one-Mac sample remains 39/47 (83%). [Native launcher link QA](docs/qa/reference-handoff.md#preview-248-native-launcher-links)
+
+The public archive at source commit `570fab6` matched the independent GitHub and production updater downloads. It contains 17,051,655 bytes with SHA-256 `b21b8d019f044ef0ee195f73f999e2efb7174958fcbd66374820e330ba78c94c`. The downloaded app repeated the MCP, Sync and Inbox navigation. Seven universal executables passed strict verification, and packaged MCP and local replica checks passed. The canonical app occupies 62,160 KiB and registers all three extensions. CleanOS verified removal of temporary builds, scripts, test vault, archives, superseded app and orchestration journal, estimated at 1,206,820,864 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.248)
