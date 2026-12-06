@@ -1,5 +1,11 @@
 # Native sync folder identity
 
+## Sync settings in Preview 257
+
+Build 144 opened Settings after launch with **This Mac** selected, an **iCloud** tile and a single **Status** row. Its info button opened a window with device status, account matching instructions and report actions. This check opened and closed that window without enabling iCloud or sending a report.
+
+Scrollable uses the same mode choices and status row in its 660 × 660-point Settings window. Its status popover describes the shared-folder transport. In a disposable local library, the iCloud tile opened the folder picker. Cancel kept **This Mac** selected. Choosing a local test folder selected **iCloud** and showed the completed exchange. Returning to **This Mac** stopped future exchanges, retained the folder and disabled **Sync Now**. The six production coordinator fixture phases passed. The settings check covers local mode changes only. Resurf's account code and sync-report window remain separate gaps.
+
 ## Guarded helper handoff
 
 The native coordinator now passes the checked directory's device, inode and birth time to a private `sync_guarded` RPC. The helper canonicalizes the selected path, opens and retains the directory, compares its identity before creating the replica root, and rechecks the held and current directory before replica directory creation and object publication. A controlled native fixture replaces the folder after the coordinator check but before the helper call; the helper rejects it and the replacement remains empty. Rust tests also replace the directory before guarded RPC and between guard setup and publication; the ordinary local replica suite and existing native folder phases pass.

@@ -192,7 +192,7 @@ struct ScrollableSettings: View {
                             Toggle("Show beside Info", isOn: $showSimilarInspector)
                         }
                     }.formStyle(.grouped)
-                case "sync": SyncSettings(model: model).formStyle(.grouped)
+                case "sync": SyncSettings(model: model)
                 case "backup": BackupSettings(model: model)
                 case "data": DataSettings(model: model).formStyle(.grouped)
                 case "appearance":
@@ -382,48 +382,48 @@ struct ScrollableSettings: View {
         }
         .frame(minHeight: 32)
     }
+}
 
-    private func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
-                                                   selection: Binding<Value>) -> some View {
-        appearanceChoices(title, choices: choices.map { ($0.0, $0.1) }, selection: selection) { value in
-            Image(systemName: choices.first { $0.0 == value }?.2 ?? "")
-                .font(.system(size: 18, weight: .semibold))
-        }
+func appearanceChoices<Value: Hashable>(_ title: String, choices: [(Value, String, String)],
+                                       selection: Binding<Value>) -> some View {
+    appearanceChoices(title, choices: choices.map { ($0.0, $0.1) }, selection: selection) { value in
+        Image(systemName: choices.first { $0.0 == value }?.2 ?? "")
+            .font(.system(size: 18, weight: .semibold))
     }
+}
 
-    private func appearanceChoices<Value: Hashable, Artwork: View>(_ title: String, choices: [(Value, String)],
-                                                                    selection: Binding<Value>,
-                                                                    @ViewBuilder artwork: @escaping (Value) -> Artwork) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).accessibilityAddTraits(.isHeader)
-            HStack(spacing: 8) {
-                ForEach(choices, id: \.0) { value, label in
-                    let selected = selection.wrappedValue == value
-                    Button {
-                        selection.wrappedValue = value
-                    } label: {
-                        VStack(spacing: 6) {
-                            artwork(value)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 56)
-                                .background(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
-                                            in: RoundedRectangle(cornerRadius: 12))
-                                .overlay {
-                                    if selected {
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .strokeBorder(Color.accentColor, lineWidth: 2)
-                                    }
+private func appearanceChoices<Value: Hashable, Artwork: View>(_ title: String, choices: [(Value, String)],
+                                                                selection: Binding<Value>,
+                                                                @ViewBuilder artwork: @escaping (Value) -> Artwork) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+        Text(title).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 8) {
+            ForEach(choices, id: \.0) { value, label in
+                let selected = selection.wrappedValue == value
+                Button {
+                    selection.wrappedValue = value
+                } label: {
+                    VStack(spacing: 6) {
+                        artwork(value)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
+                                        in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .strokeBorder(Color.accentColor, lineWidth: 2)
                                 }
-                                .accessibilityHidden(true)
-                            Text(label)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        }
-                        .contentShape(Rectangle())
+                            }
+                            .accessibilityHidden(true)
+                        Text(label)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }

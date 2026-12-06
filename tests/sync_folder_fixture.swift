@@ -44,7 +44,9 @@ struct SyncFolderFixture {
             tested.setEnabled(true)
             while !tested.working || !gate.waiting { await Task.yield() }
             tested.setEnabled(false)
+            precondition(!tested.enabled && tested.folder == shared)
             tested.setEnabled(true)
+            precondition(tested.enabled && tested.folder == shared)
             precondition(tested.status == "Ready to sync.")
             gate.finish()
             while tested.working { await Task.yield() }

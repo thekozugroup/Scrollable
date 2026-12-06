@@ -35,6 +35,13 @@ enum SettingsMCPFixtures {
         precondition(has(generalText, "App visibility") && has(generalText, "Open links in"), "\(generalText)")
         precondition(!has(generalText, "Choose assistant"))
 
+        let sync = try render(pane: "sync", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+        let syncText = try recognize(sync)
+        for label in ["Mode", "This Mac", "iCloud", "Status", "Sync is off for this device"] {
+            precondition(has(syncText, label), "Missing \(label) in \(syncText)")
+        }
+        precondition(!has(syncText, "Sync Now"))
+
         let mcp = try render(pane: "agents", model: model, defaults: defaults)
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
@@ -84,9 +91,10 @@ enum SettingsMCPFixtures {
     }
 
     @MainActor
-    private static func render(pane: String, model: LibraryModel, defaults: UserDefaults) throws -> Data {
+    private static func render(pane: String, model: LibraryModel, defaults: UserDefaults,
+                               size: CGSize = CGSize(width: 820, height: 700)) throws -> Data {
         defaults.set(pane, forKey: "settingsPane")
-        let rect = CGRect(x: 0, y: 0, width: 820, height: 700)
+        let rect = CGRect(origin: .zero, size: size)
         let host = NSHostingView(rootView: ScrollableSettings(model: model)
             .defaultAppStorage(defaults).environment(\.colorScheme, .light)
             .background(Color(nsColor: .windowBackgroundColor)))

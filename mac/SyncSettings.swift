@@ -160,6 +160,7 @@ final class SyncCoordinator: ObservableObject {
 struct SyncSettings: View {
     @ObservedObject var model: LibraryModel
     @ObservedObject private var coordinator: SyncCoordinator
+    @State private var showsStatus = false
 
     init(model: LibraryModel) {
         self.model = model
@@ -168,26 +169,55 @@ struct SyncSettings: View {
 
     var body: some View {
         Form {
-            Section("Sync") {
-                Toggle("Sync using a shared folder", isOn: Binding(
-                    get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }
-                ))
-                HStack {
-                    Text(coordinator.folder?.path ?? "No folder selected")
-                        .textSelection(.enabled)
-                    Button("Choose Folder…") { coordinator.chooseFolder() }
-                        .disabled(coordinator.working)
+            Section {
+                appearanceChoices("Mode", choices: [
+                    (false, "This Mac", "desktopcomputer"), (true, "iCloud", "icloud")
+                ], selection: Binding(get: { coordinator.enabled }, set: { enabled in
+                    if enabled != coordinator.enabled { coordinator.setEnabled(enabled) }
+                }))
+                LabeledContent("Status") {
+                    HStack(spacing: 8) {
+                        if coordinator.working { ProgressView().controlSize(.small) }
+                        Text(status)
+                            .foregroundStyle(.secondary)
+                        Button("Sync status", systemImage: "info.circle") { showsStatus.toggle() }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .help("Sync status")
+                            .popover(isPresented: $showsStatus) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Sync status").font(.headline)
+                                    Text(status)
+                                    Text("Choose a shared folder in iCloud Drive to exchange changes between Macs.")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(16)
+                                .frame(width: 310, alignment: .leading)
+                            }
+                    }
                 }
-                Button("Sync Now") { Task { await coordinator.syncNow() } }
-                    .disabled(!coordinator.enabled || coordinator.working)
-                if coordinator.working { ProgressView().controlSize(.small) }
-                Text(coordinator.status).textSelection(.enabled)
-                Text("Keep a separate local vault on each Mac and choose the same dedicated iCloud Drive folder for sync. Your library stays available when the shared folder is offline. Scrollable reports the local exchange. iCloud Drive handles transfers between Macs separately.")
-                    .foregroundStyle(.secondary)
+            }
+            if coordinator.enabled || coordinator.folder != nil {
+                Section("Shared folder") {
+                    LabeledContent {
+                        Button("Choose Folder…", action: coordinator.chooseFolder)
+                            .disabled(coordinator.working)
+                    } label: {
+                        Text(coordinator.folder?.path ?? "No folder selected")
+                            .textSelection(.enabled)
+                    }
+                    Button("Sync Now") { Task { await coordinator.syncNow() } }
+                        .disabled(!coordinator.enabled || coordinator.working)
+                }
             }
         }
-        .padding()
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .onChange(of: model.vault) { _, _ in coordinator.loadSettings() }
+    }
+
+    private var status: String {
+        coordinator.enabled || coordinator.status != "Sync is off." ? coordinator.status : "Sync is off for this device"
     }
 }
 
