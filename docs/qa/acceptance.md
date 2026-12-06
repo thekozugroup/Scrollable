@@ -6,7 +6,7 @@ The current one-Mac scope uses 47 checks. Trial, signup, billing, subscription, 
 
 | Area | Check 1 | Check 2 | Check 3 | Check 4 |
 | --- | --- | --- | --- | --- |
-| First launch | PASS — open an 820 × 580 welcome window | Open — Preview 12 verified shortcut, dismissal and Next. Build 144 tutorial interaction unverified. | PASS — skip AI setup without credentials | Outside current scope — trial and license screen |
+| First launch | PASS — open an 820 × 580 welcome window | Open — Preview 304 verified shortcut, dismissal and Next. Build 144 menu opened the trial page and the tutorial interaction remains unverified. | PASS — skip AI setup without credentials | Outside current scope — trial and license screen |
 | Library navigation | PASS — same five main sidebar destinations, in order | PASS — 220-point sidebar in a 1280 × 800 window | PASS — select Inbox and see its first capture in a reader beside the list | PASS — navigate back and forward using both keyboard shortcuts |
 | Capture | PASS — the main picker offers Note, Quote, Link, Media and Record | PASS — save a note and increment Library and Inbox counts | PASS — save a link with redirected source and offline content | PASS — save three ordered photos from the same public X post as one named stack |
 | Menu bar and voice | PASS — invoke global capture with ⌘⇧C from TextEdit | PASS — select, review, save and verify a synthetic screen region | Save a recording after microphone approval | Recover after microphone denial |

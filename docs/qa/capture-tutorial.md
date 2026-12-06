@@ -33,3 +33,11 @@ Scrollable shows Shortcut, Copy and keep, Drag and drop, Safari, Chrome, and iPh
 The installed Build 144 menu preflight found no tutorial replay command. The complete reference illustrations, copy-hint transition, keyboard behavior, and first-run replay remain open. A passing Scrollable-only test does not close the paired acceptance check.
 
 During the Preview 240 follow-up, Build 144 listed **Welcome to Resurf** in its Window menu. After the completed setup it was disabled, and the accessibility tree exposed no welcome controls. This did not provide a replay route. No setup flags or app-container files were changed.
+
+## Preview 304 foreground onboarding
+
+All seven Scrollable pages filled their 820 × 580-point window. The foreground replay opened the Library backdrop, selected all six tutorial lessons, invoked the global shortcut, dismissed Quick Capture with Escape, and saw **Shortcut received**. Next advanced to Screen Capture. The replay continued with existing access, skipped AI and community, and opened an empty disposable local library.
+
+In the retained Build 144 light screenshots, the primary button fill occupies rows 514–551 from the top on all five noncommercial pages. Preview 303 placed that fill at rows 482–519 on Welcome, Capture Tutorial, Screen Capture, and Connect AI. A 32-point white strip appeared beneath those pages. Preview 304 fills the window and places the primary controls at rows 514–551 on all five pages. The community links, provider selection state in the captured frames, and typography still differ.
+
+A fresh Build 144 launch exposed **Window → Welcome to Resurf** as enabled. Activating it opened the trial page directly. Its window offered trial and license controls and no route back to the capture tutorial. The probe closed the app without changing the trial, credentials, or preferences. The live Build 144 tutorial interaction stays open.
