@@ -113,7 +113,6 @@ struct WelcomeView: View {
     @AppStorage("assistant.model") private var activeProviderModel = ""
     @AppStorage("assistant.providerConfigurations") private var providerConfigurations = Data()
     @AppStorage("assistant.providerModels") private var providerModels = Data()
-    @AppStorage("assistant.enabled") private var assistantEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -198,7 +197,7 @@ struct WelcomeView: View {
                    : "Allow screen recording to capture screenshots from other apps. You can set this up later.")
         case .ai:
             heading("Connect AI", size: 19)
-            detail("Optional. Powers suggestions and the Assistant (⌘J). Your key stays in Keychain.")
+            detail("Optional. Powers AI suggestions. Your key stays in Keychain.")
         case .community:
             heading("Join the community", size: 19)
             detail("Get help, share ideas, and shape what we build next.")
@@ -415,7 +414,6 @@ struct WelcomeView: View {
                 providerModels = models.data
                 activeProvider = provider
                 activeProviderModel = model
-                assistantEnabled = true
                 finishProviderSetup()
             } catch {
                 providerError = "Could not connect. Check the model, key, and connection."

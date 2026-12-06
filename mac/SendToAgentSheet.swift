@@ -150,11 +150,24 @@ struct SendToAgentSheet: View {
                         Label("\(choice.composerName) · \(contextLabel(for: choice))", systemImage: choice.composerIcon).tag(choice)
                     }
                 }
+                Divider()
+                Button("Copy MCP Link") {
+                    let question = question
+                    perform { ids in
+                        try copy(try await selection.handoffPrompt(ids, question: question))
+                        return "Link copied. It works with this library’s MCP connection for 30 days."
+                    }
+                }
+                .disabled(!supportsHandoff)
+                Toggle("Use MCP link in draft", isOn: Binding(get: { useHandoff }, set: { handoffOverride = $0 }))
+                    .disabled(!supportsHandoff)
             } label: {
                 Label(recipient.composerName, systemImage: recipient.composerIcon)
                     .font(.system(size: 13, weight: .medium))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuOrder(.fixed)
             .fixedSize()
             .padding(.horizontal, 8)
             .frame(height: 28)
@@ -174,6 +187,7 @@ struct SendToAgentSheet: View {
                 .buttonStyle(.plain)
                 .frame(width: 28, height: 28)
                 .background(.quaternary.opacity(0.45), in: Circle())
+                .accessibilityLabel("More ways to send")
                 .disabled(ids?.isEmpty != false || busy)
                 .popover(isPresented: $showingActions, arrowEdge: .bottom) {
                     actions
@@ -199,28 +213,28 @@ struct SendToAgentSheet: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Button("Copy as Markdown") { showingActions = false; compose(.copy) }
-            Button("Copy MCP Link") {
+        VStack(spacing: 0) {
+            actionRow("Copy as Markdown") {
                 showingActions = false
-                let question = question
-                perform { ids in
-                    try copy(try await selection.handoffPrompt(ids, question: question))
-                    return "Link copied. It works with this library’s MCP connection for 30 days."
-                }
+                compose(.copy)
             }
-            .disabled((ids?.count ?? 0) > 1000)
-            Button("Export Files…") {
+            actionRow("Export files…") {
                 showingActions = false
                 DispatchQueue.main.async { export() }
             }
-            Divider().padding(.vertical, 3)
-            Toggle("Use MCP link in draft", isOn: Binding(get: { useHandoff }, set: { handoffOverride = $0 }))
-                .disabled((ids?.count ?? 0) > 1000)
         }
-        .padding(10)
-        .frame(width: 210)
-        .buttonStyle(.borderless)
+        .padding(6)
+        .frame(width: 224)
+    }
+
+    private func actionRow(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func perform(_ operation: @escaping @MainActor ([String]) async throws -> String) {

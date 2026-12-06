@@ -80,13 +80,13 @@ struct ShortcutBinding: Codable, Hashable {
 
 enum ShortcutAction: String, CaseIterable, Identifiable {
     case library, inbox, starred, tags, trash, spaces
-    case createCapture, back, forward, search, toggleAssistant
+    case createCapture, back, forward, search
     case toggleSidebar, toggleInfo, showSimilar, filters, layoutAndSorting
     case quickCapture, spotlightSearch, quickScreenshot, quickNote, quickLink, quickMedia, quickVoice
 
     static let groups: [(String, [Self])] = [
         ("Navigation", destinations),
-        ("Toolbar", [.createCapture, .back, .forward, .search, .toggleAssistant]),
+        ("Toolbar", [.createCapture, .back, .forward, .search]),
         ("Panels and layout", [.toggleSidebar, .toggleInfo, .showSimilar, .filters, .layoutAndSorting]),
         ("Global capture", globals)
     ]
@@ -107,7 +107,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .back: return "Back"
         case .forward: return "Forward"
         case .search: return "Search"
-        case .toggleAssistant: return "Toggle Assistant"
         case .toggleSidebar: return "Toggle sidebar"
         case .toggleInfo: return "Toggle info"
         case .showSimilar: return "Show similar"
@@ -135,7 +134,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .back: return ShortcutBinding(kVK_ANSI_LeftBracket, "[")
         case .forward: return ShortcutBinding(kVK_ANSI_RightBracket, "]")
         case .search: return ShortcutBinding(kVK_ANSI_F, "f")
-        case .toggleAssistant: return ShortcutBinding(kVK_ANSI_J, "j")
         case .toggleSidebar: return ShortcutBinding(kVK_ANSI_B, "b")
         case .toggleInfo: return ShortcutBinding(kVK_ANSI_Backslash, "\\")
         case .showSimilar: return ShortcutBinding(kVK_ANSI_Backslash, "\\", cmdKey | shiftKey)

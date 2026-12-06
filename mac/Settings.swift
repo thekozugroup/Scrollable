@@ -659,7 +659,6 @@ private func appearanceChoices<Value: Hashable, Artwork: View>(_ title: String, 
 
 struct AIActionSettings: View {
     @AppStorage(CaptureAIActionView.enabledPreference) private var captureAIEnabled = false
-    @AppStorage("assistant.enabled") private var enabled = false
     @AppStorage("assistant.provider") private var provider = AIProvider.openAI
     @AppStorage("assistant.model") private var modelID = ""
     @AppStorage(AutomaticCaptureAI.preference) private var automaticApproval = Data()
@@ -672,7 +671,6 @@ struct AIActionSettings: View {
     }
 
     var body: some View {
-        Toggle("Enable Library Assistant", isOn: $enabled)
         Toggle("Enable Capture AI Actions", isOn: $captureAIEnabled)
         Toggle("Suggest as you capture", isOn: Binding(get: {
             active != nil && (try? JSONDecoder().decode(AutomaticCaptureAI.self, from: automaticApproval)) == active

@@ -154,14 +154,12 @@ struct LibraryView: View {
     @State private var inspectorVisible: Bool
     @State private var expandedNoteID: String?
     @State private var noteReaderID: String?
-    @State private var assistantVisible = false
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @State private var similarInspectorSelected = false
     @State private var captureDetailsExpanded = true
     @State private var sidebarVisible = true
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
     @AppStorage("libraryInspectorWidth") private var inspectorWidth = 250.0
-    @AppStorage("libraryAssistantWidth") private var assistantWidth = 420.0
     @State private var dragStart: Double?
     @State private var inspectorDragStart: Double?
     @State private var createPicker = false
@@ -334,8 +332,7 @@ struct LibraryView: View {
     }
 
     private func displayedInspectorWidth(in availableWidth: CGFloat) -> Double {
-        let preferred = assistantVisible ? assistantWidth : inspectorWidth
-        return min(max(180, availableWidth - 335), min(440, max(180, preferred)))
+        min(max(180, availableWidth - 335), min(440, max(180, inspectorWidth)))
     }
 
     var body: some View {
@@ -435,7 +432,7 @@ struct LibraryView: View {
                 }
                 .id(draft.id)
                 .background(librarySurface)
-                if libraryNoteComposer && (assistantVisible || showingNoteInfo) {
+                if libraryNoteComposer && showingNoteInfo {
                     inspectorPane(width: displayedInspectorWidth(in: libraryContentWidth), note: true)
                 }
             } else if let reader {
@@ -490,11 +487,11 @@ struct LibraryView: View {
                 .background(librarySurface)
                 // AppKit split panes inherit the titlebar inset separately from the library root.
                 .ignoresSafeArea(.container, edges: .top)
-                if let openStack, !assistantVisible {
+                if let openStack {
                     stackPane(openStack)
                         .frame(minWidth: 280, idealWidth: 400)
                         .ignoresSafeArea(.container, edges: .top)
-                } else if !assistantVisible, opensBesideLibrary || (isInbox && inboxPreviewVisible),
+                } else if opensBesideLibrary || (isInbox && inboxPreviewVisible),
                           LibraryCardOpening.fitsBeside(contentWidth: geometry.size.width),
                           let selected = opensBesideLibrary ? self.selected : model.items.first(where: { $0.id == selection }) {
                     VStack(spacing: 0) {
@@ -518,8 +515,8 @@ struct LibraryView: View {
                 }
             }
             }
-            if assistantVisible || (openStack == nil && !opensBesideLibrary && !isInbox && inspectorVisible
-                                    && directory == nil && (selected != nil || selectedIDs.isEmpty)) {
+            if openStack == nil && !opensBesideLibrary && !isInbox && inspectorVisible
+                && directory == nil && (selected != nil || selectedIDs.isEmpty) {
                 inspectorPane(width: displayedInspectorWidth(in: geometry.size.width))
             }
             }
@@ -738,11 +735,6 @@ struct LibraryView: View {
             guard !onboardingPreview else { return }
             showingSearch = true
             searchFocused = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableToggleAssistant"))) { _ in
-            guard !onboardingPreview else { return }
-            closeReader()
-            assistantVisible.toggle()
         }
         .onChange(of: model.incomingDraft, initial: true) { _, _ in reviewIncomingCapture() }
         .onChange(of: editor?.id) { _, _ in
@@ -1424,8 +1416,7 @@ struct LibraryView: View {
             selecting: selectingCaptures, toggleSelection: toggleSelection,
             toggleInspector: canShowInspector ? { toggleInfo() } : nil,
             toggleSimilar: canShowInspector && showSimilarInspector && selected != nil ? {
-                inspectorVisible = assistantVisible || !(inspectorVisible && similarInspectorSelected)
-                assistantVisible = false
+                inspectorVisible = !(inspectorVisible && similarInspectorSelected)
                 similarInspectorSelected = true
             } : nil
         )
@@ -1939,28 +1930,16 @@ struct LibraryView: View {
                 .padding(14)
                 .frame(width: 255)
             }
-            HStack(spacing: 0) {
-                Button {
-                    assistantVisible.toggle()
-                } label: {
-                    Label(assistantVisible ? "Hide Assistant" : "Show Assistant", systemImage: "sparkles")
-                        .foregroundStyle(assistantVisible ? Color.primary : Color.secondary)
+            if directory == nil {
+                Button(action: toggleInfo) {
+                    Label("Inspector", systemImage: "info.circle")
+                        .foregroundStyle(inspectorVisible ? Color.primary : Color.secondary)
                 }
                 .frame(width: 31)
-                .accessibilityAddTraits(assistantVisible ? .isSelected : [])
-                .help(assistantVisible ? "Hide Assistant" : "Show Assistant")
-                if directory == nil {
-                    toolbarDivider
-                    Button(action: toggleInfo) {
-                        Label("Inspector", systemImage: "info.circle")
-                            .foregroundStyle(inspectorVisible && !assistantVisible ? Color.primary : Color.secondary)
-                    }
-                    .frame(width: 31)
-                    .help(inspectorVisible && !assistantVisible ? "Hide Inspector" : "Show Inspector")
-                    .accessibilityAddTraits(inspectorVisible && !assistantVisible ? .isSelected : [])
-                }
+                .modifier(LibraryToolbarCapsule())
+                .help(inspectorVisible ? "Hide Inspector" : "Show Inspector")
+                .accessibilityAddTraits(inspectorVisible ? .isSelected : [])
             }
-            .modifier(LibraryToolbarCapsule())
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -1973,23 +1952,12 @@ struct LibraryView: View {
                 .frame(width: 28)
                 .modifier(LibraryToolbarCapsule(height: 28))
                 .help("AI actions")
-            HStack(spacing: 0) {
-                Button(assistantVisible ? "Hide Assistant" : "Show Assistant", systemImage: "sparkles") {
-                    assistantVisible.toggle()
-                }
-                .frame(width: 28)
-                Button(showingNoteInfo && !assistantVisible ? "Hide info" : "Show info", systemImage: "info.circle") {
-                    if assistantVisible {
-                        assistantVisible = false
-                        showingNoteInfo = true
-                    } else {
-                        showingNoteInfo.toggle()
-                    }
-                }
-                .frame(width: 28)
-                .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleInfo))
+            Button(showingNoteInfo ? "Hide info" : "Show info", systemImage: "info.circle") {
+                showingNoteInfo.toggle()
             }
+            .frame(width: 28)
             .modifier(LibraryToolbarCapsule(height: 28))
+            .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleInfo))
         }
         .labelStyle(.iconOnly)
         .foregroundStyle(.secondary))
@@ -4102,7 +4070,6 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func inspectorPane(width: Double, note: Bool = false) -> some View {
-        let preferredWidth = assistantVisible ? $assistantWidth : $inspectorWidth
         Color(nsColor: .separatorColor)
             .frame(width: 1 / displayScale)
             .overlay {
@@ -4110,7 +4077,7 @@ struct LibraryView: View {
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
                         .onChanged { value in
                             if inspectorDragStart == nil { inspectorDragStart = width }
-                            preferredWidth.wrappedValue = min(440, max(180, (inspectorDragStart ?? width) - value.translation.width))
+                            inspectorWidth = min(440, max(180, (inspectorDragStart ?? width) - value.translation.width))
                         }
                         .onEnded { _ in inspectorDragStart = nil })
             }
@@ -4119,14 +4086,10 @@ struct LibraryView: View {
             .accessibilityValue("\(Int(width)) points")
             .accessibilityAdjustableAction { direction in
                 let change = direction == .increment ? 10.0 : -10.0
-                preferredWidth.wrappedValue = min(440, max(180, width + change))
+                inspectorWidth = min(440, max(180, width + change))
             }
         Group {
-            if assistantVisible {
-                AssistantView(model: model) { assistantVisible = false }
-                    .id(model.spaceDragLibrary)
-                    .background(sidebarSurface)
-            } else if note {
+            if note {
                 LibraryOverview(model: model, title: "Info", close: { showingNoteInfo = false })
             } else if let selected { inspector(selected) }
             else { libraryOverview }
@@ -4136,12 +4099,7 @@ struct LibraryView: View {
     }
 
     private func toggleInfo() {
-        if assistantVisible {
-            assistantVisible = false
-            inspectorVisible = true
-        } else {
-            inspectorVisible.toggle()
-        }
+        inspectorVisible.toggle()
     }
 
     private func noteSourceReader(_ item: Capture) -> some View {
@@ -4163,7 +4121,7 @@ struct LibraryView: View {
                     if expandedNoteID == nil {
                         HStack(spacing: 7) {
                             captureActionsMenu(item)
-                            if !inspectorVisible && !assistantVisible {
+                            if !inspectorVisible {
                                 Button("Show Info", systemImage: "info.circle") { inspectorVisible = true }
                                     .labelStyle(.iconOnly)
                             }

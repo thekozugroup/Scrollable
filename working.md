@@ -2,7 +2,7 @@
 
 Build Scrollable in independent Swift and Rust. Compare screen design and workflow behavior against Resurf 2.16.0 (144) with the Scrollable logo. Prioritize capture, organization, search, visual style similarity, and agent access through the CLI and MCP. Record likes and dislikes as explicit user preferences. Trial, signup, billing, subscription, license activation and paid-account screens are outside visual scope. Notch extensions, Dynamic Island-style behavior, and notch-specific gesture comparisons are outside the release scope. The optional Copy Hint placement shipped in Preview 83.
 
-The release milestone covers the core inspiration workflow. Save and organize images, links, files and notes. Record an explicit preference and a separate rationale on each item. Search source content and personal notes by meaning. Rank similar images with a preference filter. Give an MCP client the matching sources, notes, and handoff. Continue exact visual comparisons and additional feature parity as follow-up.
+The release milestone covers the core inspiration workflow. Save and organize images, links, files and notes. Record an explicit preference and a separate rationale on each item. Search source content and personal notes by meaning. Rank similar images with a preference filter. Give an MCP client the matching sources, notes, and handoff. Agent conversations belong in external client apps, and in-app agent chat is outside scope. Continue exact visual comparisons and additional feature parity in the remaining scope.
 
 ## Current parity checkpoints
 

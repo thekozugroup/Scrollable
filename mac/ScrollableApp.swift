@@ -224,8 +224,6 @@ struct ScrollableApp: App {
                 Button("Search Library") { showLibrary("ScrollableSearch") }
                     .keyboardShortcut(shortcutBindings.keyboardShortcut(for: .search))
                 Button("Search by Meaning…") { openWindow(id: "semantic-search") }
-                Button("Toggle Assistant") { showLibrary("ScrollableToggleAssistant") }
-                    .keyboardShortcut(shortcutBindings.keyboardShortcut(for: .toggleAssistant)).disabled(!finishedWelcome)
                 Button("Refresh Library", action: model.refresh).keyboardShortcut("r")
             }
             CommandGroup(after: .appInfo) {
