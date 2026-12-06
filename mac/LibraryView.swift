@@ -121,7 +121,6 @@ struct LibraryView: View {
     }
     @State private var pendingExternalLinkCover: ExternalLinkCover?
     @State private var areaToDelete: String?
-    @State private var agentSelection: AgentSelection?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
     @State private var trashDeletion: TrashDeletion?
@@ -563,12 +562,6 @@ struct LibraryView: View {
         .sheet(isPresented: $showingCommandBar, onDismiss: runPendingCommand) {
             LibraryCommandBar(scopeTitle: title, run: deferCommand, cancel: { showingCommandBar = false })
         }
-        .sheet(item: $agentSelection) { selection in
-            SendToAgentSheet(selection: selection) {
-                UserDefaults.standard.set("agents", forKey: "settingsPane")
-                model.openSettings?()
-            }
-        }
         .sheet(isPresented: Binding(get: { peekID != nil }, set: { if !$0 { selectPeek(nil) } }),
                onDismiss: finishPeek) {
             let captures = visibleCaptures
@@ -1003,8 +996,17 @@ struct LibraryView: View {
                               active: model.space == space, count: appearance.count,
                               iconColor: spaceIcons == .folders ? spaceTint(appearance.color) : nil) { navigate("all", space: space) }
             .contextMenu {
-                Button("Send Space to Agent…") { sendToAgent(space: space) }
-                Divider()
+                if let id {
+                    Button("Copy Space ID", systemImage: "doc.on.doc") {
+                        guard model.spaceDragLibrary == library else { return }
+                        let clipboard = NSPasteboard.general
+                        clipboard.clearContents()
+                        if !clipboard.setString(id, forType: .string) {
+                            model.error = "Could not copy the Space ID."
+                        }
+                    }
+                    Divider()
+                }
                 Button("Rename…") { editName(.rename(space), initial: appearance.name) }
                 Menu("Color") {
                     Button("Default") { model.updateSpaceAppearance(space, color: nil, icon: appearance.icon) }
@@ -2770,7 +2772,7 @@ struct LibraryView: View {
                     }
                     return pasteCaptures() ? .handled : .ignored
                 case "c" where !selectedIDs.isEmpty:
-                    copyForAgent(selectionIDsForCopy)
+                    copyCaptures(selectionIDsForCopy)
                     return .handled
                 default: return .ignored
                 }
@@ -2991,9 +2993,6 @@ struct LibraryView: View {
                     .buttonStyle(.borderless)
                     .disabled(bulkBusy)
             }
-            Button("Send to Agent…", systemImage: "paperplane") { sendToAgent(selectionIDsForCopy) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
             Button("Clear Selection", systemImage: "xmark") { selectOnly(nil) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -3081,12 +3080,10 @@ struct LibraryView: View {
             }
             .disabled(bulkBusy)
         }
-        Button("Send to Agent…") { sendToAgent(ids) }
     }
 
     @ViewBuilder
     private func stackManagementActions(_ stack: StackDetail) -> some View {
-        Button("Send Stack to Agent…") { sendStackToAgent(stack) }
         Button("Rename Stack…") {
             stackName = stack.name ?? ""
             stackToRename = stack
@@ -3107,9 +3104,6 @@ struct LibraryView: View {
                 Text(stack.title).font(.headline)
                 Text("\(stack.members.count) captures").foregroundStyle(.secondary)
                 Spacer()
-                Button("Send Stack to Agent", systemImage: "paperplane") { sendStackToAgent(stack) }
-                    .labelStyle(.iconOnly)
-                    .help("Send Stack to Agent")
                 Button("Paste Captures") { _ = pasteStackCaptures(into: stack.id) }
                 Button("Done") { openStack = nil; resultsFocused = true }.keyboardShortcut(.cancelAction)
             }
@@ -3427,18 +3421,9 @@ struct LibraryView: View {
         return loaded + selectedIDs.subtracting(loaded).sorted()
     }
 
-    private func sendToAgent(_ ids: [String] = [], space: String? = nil) {
-        guard !ids.isEmpty || space != nil else { return }
-        agentSelection = AgentSelection(vault: model.vault, ids: ids, space: space, spaceLabel: space.map(model.spaceLabel))
-    }
-
-    private func sendStackToAgent(_ stack: StackDetail) {
-        agentSelection = AgentSelection(vault: model.vault, stack: stack.id)
-    }
-
-    private func copyForAgent(_ ids: [String]) {
+    private func copyCaptures(_ ids: [String]) {
         guard !ids.isEmpty else { return }
-        let selection = AgentSelection(vault: model.vault, ids: ids)
+        let markdown = CaptureMarkdown(vault: model.vault)
         let clipboard = NSPasteboard.general
         let changeCount = clipboard.changeCount
         let library = model.spaceDragLibrary
@@ -3446,13 +3431,13 @@ struct LibraryView: View {
         let captureIDs = Set(order) == Set(ids) ? order : ids
         Task {
             do {
-                let markdown = try await selection.markdown(ids, question: "")
+                let text = try await markdown.render(ids)
                 guard model.spaceDragLibrary == library, clipboard.changeCount == changeCount else { return }
-                if !LibraryStackTransfer.write(ids: captureIDs, library: library, markdown: markdown, to: clipboard) {
+                if !LibraryStackTransfer.write(ids: captureIDs, library: library, markdown: text, to: clipboard) {
                     throw LibraryFailure("Could not copy captures to the clipboard.")
                 }
             } catch {
-                if model.vault == selection.vault { model.error = error.localizedDescription }
+                if model.vault == markdown.vault { model.error = error.localizedDescription }
             }
         }
     }
@@ -4260,7 +4245,6 @@ struct LibraryView: View {
             Button("Peek") { showPeek(item.id) }
         }
         Button("Edit…") { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) }
-        Button("Send to Agent…") { sendToAgent([item.id]) }
         if !item.trashed {
             if let stack = stackDetails.first(where: { $0.id == stacks[item.id] }) {
                 if showStacks { Button("Open Stack") { showStack(item) } }

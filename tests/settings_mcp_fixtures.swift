@@ -40,12 +40,8 @@ enum SettingsMCPFixtures {
 
         let capture = try render(pane: "capture", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let captureText = try recognize(capture)
-        precondition(["Extension", "Chrome", "Safari"].allSatisfy { has(captureText, $0) }, "\(captureText)")
-        let chrome = URL(string: "scrollable://capture/chrome")!
-        let generic = URL(string: "scrollable://capture")!
-        precondition(CaptureService.allowsBrowserCapture(chrome, chromeEnabled: true))
-        precondition(!CaptureService.allowsBrowserCapture(chrome, chromeEnabled: false))
-        precondition(CaptureService.allowsBrowserCapture(generic, chromeEnabled: false))
+        precondition(has(captureText, "Copy Hint"), "\(captureText)")
+        precondition(!has(captureText, "Chrome") && !has(captureText, "Safari"), "\(captureText)")
 
         let data = try render(pane: "data", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let dataText = try recognize(data)

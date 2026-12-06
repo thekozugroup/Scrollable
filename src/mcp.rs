@@ -65,7 +65,7 @@ fn tools(p: Permissions) -> Vec<Value> {
             "state":{"type":"string","enum":["active","deleted","all"],"default":"active"},
             "triage":{"type":"string","enum":["inbox","later","archive","archived"]},
             "words_only":{"type":"boolean","default":false},
-            "spaces":{"type":"array","items":{"type":"string"}},
+            "spaces":{"type":"array","items":{"type":"string"},"description":"Limit results to these Space names or stable IDs. Use Copy Space ID in the Scrollable sidebar when names are ambiguous."},
             "space_match":{"type":"string","enum":["all","any"],"default":"any"},
             "tags":{"type":"array","items":{"type":"string"}},
             "tag_match":{"type":"string","enum":["all","any"],"default":"all"},

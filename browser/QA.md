@@ -1,5 +1,7 @@
 # Safari host availability
 
+Browser extensions are deferred as of Preview 313. The comparisons below describe earlier builds. Direct native capture and file import remain available.
+
 ## Browser capture in Preview 311
 
 The Chromium popup saves ordinary link drafts, including social post URLs. Context menus still pass pages, links, selected text, and image URLs to Scrollable. The Chromium fixture verifies the draft URL and note text. The Safari and Chrome menu fixture checks routing, and the native media fixture verifies that saving a social permalink creates one link capture. The earlier social-photo extraction comparisons below describe previous previews.

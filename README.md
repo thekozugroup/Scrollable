@@ -68,7 +68,7 @@ Use `scrollable://connect-agents` to open MCP settings from a launcher. `scrolla
 
 Use `scrollable://new?content=…` or `scrollable://new?url=…` to save a note or a web link immediately. Percent-encode each value. Optional `title` and comma-separated `tags` are saved with the capture. Use `scrollable://capture` when the capture should open for review.
 
-A read-only connection can search captures, read details, and list spaces and tags. For example, ask the agent to search a project's space twice, once with `preference: "like"` and once with `preference: "dislike"`, then cite the matching captures when explaining your preferences. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
+A read-only connection can search captures, read details, and list Spaces and tags. Right-click a project Space in Scrollable and choose **Copy Space ID**. Paste the ID into your connected agent's chat or project instructions. Ask it to query that Space for liked and disliked references and cite the sources. The ID stays the same when you rename the Space. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
 
 In **Settings → MCP**, enable local meaning search to find related concepts within a Space and filter by preference. Read a result's capture URI to retrieve its note, saved article, source, tags, Spaces and like/dislike choice. The response identifies whether local embeddings or keyword search supplied the result. [Search behavior and measurements](docs/qa/semantic-native.md)
 
@@ -82,18 +82,10 @@ To compare a saved image with the active library, call `scrollable_find_similar_
 
 For layout references, choose **Composition** in the Library's Similar inspector or the image preview. Agents can pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
 
-Select captures and choose **Send to Agent…**. Add an optional question, choose a recipient, then click **Open in** to prepare a draft. A recognized recipient connected to this library defaults to an MCP link. Other recipients default to capture text. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT copy the draft for pasting. ChatGPT opens its home page with an empty URL query. **More ways to send** offers Markdown and file export. Use the recipient menu to copy an MCP link or change the draft format. **Connect** opens MCP settings. [Native comparison](docs/qa/reference-handoff.md)
-
-**Export Files…** creates a new context folder inside the folder you choose. It includes `context.md` for capture text, `sources.json` for ordered source records, and `handoff.json` for the receipt and optional question. Managed originals go under `attachments/`. Their relative paths and MIME types appear in `sources.json`. [Export QA](docs/qa/agent-handoffs.md#export-folder-in-preview-269)
-
 ## Test
 
 Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. The [reference matrix](docs/parity.md) lists the evidence for each comparison.
 
-## Browser capture
-
-**Safari on macOS:** Choose **Scrollable → Settings → Capture → Safari**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
-
-**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to save a page, link, selected text, or image URL. Drag or import an image file to retain its bytes. Scrollable's **Settings → Capture → Chrome** switch controls extension requests. [Browser QA](browser/QA.md)
+Browser extensions are deferred. Paste a page link into Scrollable, or drag in images and files to retain their originals.
 
 See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.

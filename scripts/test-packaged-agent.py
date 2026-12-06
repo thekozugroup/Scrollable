@@ -284,9 +284,12 @@ def smoke(helper, scratch):
                             file=str(path), space=projects[0])["id"] for index in range(50)]
     reference_id = project_captures[0]
     rpc("update", id=reference_id, add_spaces=[projects[1]], preference="like", user_note=rationale)
+    first_project_id, second_project_id = rpc("read", id=reference_id)["space_ids"]
+    renamed_project = "Renamed desktop project"
+    rpc("rename_space", name=second_project_id, new_name=renamed_project)
     first, second, detail, read = mcp(
-        tool("find", spaces=[projects[0]], limit=50),
-        tool("find", spaces=[projects[1]], preference="like"),
+        tool("find", spaces=[first_project_id], limit=50),
+        tool("find", spaces=[second_project_id], preference="like"),
         tool("get", ids=[reference_id]),
         tool("read", uri=rpc("create_handoff", ids=[reference_id])["uri"]),
     )
@@ -295,19 +298,19 @@ def smoke(helper, scratch):
     require([item["id"] for item in data(second)["items"]] == [reference_id],
             "The second project did not share the same reference")
     reference = data(detail)["items"][0]["capture"]
-    require(reference["spaces"] == projects and reference["user_note"] == rationale,
+    require(reference["spaces"] == [projects[0], renamed_project] and reference["user_note"] == rationale,
             "The shared reference lost its general note or project memberships")
     require(rationale in read["content"][0]["text"], "Agent handoff lost the shared reference note")
     cli_capture = json.loads(run("capture", "get", reference_id, "--json"))["data"]["items"][0]["capture"]
     require(cli_capture["userNote"] == rationale, "CLI Get lost the shared reference note")
-    for project in projects:
+    for project in (first_project_id, second_project_id):
         matches = json.loads(run("find", "bicycle", "--words-only", "--space", project, "--json"))["data"]["items"]
         require([item["capture"]["id"] for item in matches] == [reference_id],
                 "CLI Find missed the shared reference note in a project Space")
     (vault / "agent-permissions.json").write_text('{"meaning":true}', encoding="utf-8")
     first_meaning, second_meaning, similar = mcp(
-        tool("find_meaning", query="bike", space=projects[0], preference="like"),
-        tool("find_meaning", query="bike", space=projects[1], preference="like"),
+        tool("find_meaning", query="bike", space=first_project_id, preference="like"),
+        tool("find_meaning", query="bike", space=second_project_id, preference="like"),
         tool("find_similar_images", id=project_captures[1], preference="like", mode="composition"),
     )
     for result in (first_meaning, second_meaning):
@@ -315,7 +318,7 @@ def smoke(helper, scratch):
                 "Local meaning search missed the general note in a project Space")
     require(reference_id in [item["id"] for item in data(similar)["items"]],
             "Visual retrieval missed the shared liked image")
-    print("PASS 50-reference project and one shared image note across two Spaces and agent handoff")
+    print("PASS 50-reference project and shared image note queried by stable Space IDs after rename")
 
 
 def main():

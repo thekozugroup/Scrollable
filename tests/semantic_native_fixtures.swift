@@ -108,12 +108,7 @@ enum SemanticNativeFixtures {
         precondition(updatedCapture.preference == "dislike")
         let disliked = try await native.search(query: "bicycle", vault: vault, preference: "dislike")
         precondition(disliked.results.map(\.preference) == ["dislike"])
-        let handoff = try await AgentSelection(vault: vault).handoff(disliked.results.map(\.id))
-        let handoffID = URL(string: handoff)!.lastPathComponent
-        let received = try await VaultRPC.call("read_handoff", ["id":handoffID], vault: vault)
-        let payload = try JSONSerialization.jsonObject(with: received) as! [String: Any]
-        let items = payload["items"] as! [[String: Any]]
-        precondition(items.first?["id"] as? String == ids["Careful repair"])
+        precondition(disliked.results.map(\.id) == [ids["Careful repair"]!])
 
         let phrase = "A mechanic repairs a bike whose chain is broken"
         let first = try await native.search(query: phrase, vault: vault)

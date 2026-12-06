@@ -9,7 +9,6 @@ struct SemanticSearchView: View {
     @State private var searching = false
     @State private var error: String?
     @State private var selected: Capture?
-    @State private var agentSelection: AgentSelection?
     @State private var preference: String?
     @State private var opening: String?
     @State private var openTask: Task<Void, Never>?
@@ -46,9 +45,6 @@ struct SemanticSearchView: View {
                 Text("No matches found.").foregroundStyle(.secondary)
             }
             if let response, !response.results.isEmpty {
-                Button("Send Results to Agent…", systemImage: "paperplane") {
-                    agentSelection = AgentSelection(vault: request.vault, ids: response.results.map(\.id))
-                }
                 List(response.results) { hit in
                     Button {
                         open(hit, vault: request.vault)
@@ -77,12 +73,6 @@ struct SemanticSearchView: View {
         .frame(minWidth: 420, minHeight: 320)
         .task(id: request) { await search(request) }
         .onDisappear { openTask?.cancel() }
-        .sheet(item: $agentSelection) { selection in
-            SendToAgentSheet(selection: selection) {
-                UserDefaults.standard.set("agents", forKey: "settingsPane")
-                model.openSettings?()
-            }
-        }
         .sheet(item: $selected) { item in
             VStack(alignment: .trailing) {
                 Button("Done") { selected = nil }.keyboardShortcut(.cancelAction)
@@ -97,7 +87,6 @@ struct SemanticSearchView: View {
         openTask?.cancel()
         opening = nil
         selected = nil
-        agentSelection = nil
         response = nil
         error = nil
         searching = !request.query.isEmpty

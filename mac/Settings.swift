@@ -24,12 +24,10 @@ struct ScrollableSettings: View {
     @AppStorage("libraryShowJustifiedNames") private var showJustifiedNames = false
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
-    @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
     @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
-    @State private var safariSetupUnavailable = false
 
     var body: some View {
         let currentPane = LibraryCommand.settingsSections.flatMap(\.1).first { $0.0 == pane }
@@ -105,27 +103,7 @@ struct ScrollableSettings: View {
                 case "capture":
                     Form {
                         CopyHintSettings()
-                        Section("Extension") {
-                            Toggle(isOn: $acceptChromeCapture) { Label("Chrome", systemImage: "globe") }
-                                .toggleStyle(.switch)
-                                .help("Accept capture requests from the Scrollable Chromium extension.")
-                            Button {
-                                CaptureService.openSafariExtensionSettings { safariSetupUnavailable = true }
-                            } label: {
-                                HStack {
-                                    Label("Safari", systemImage: "safari")
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
-                                }.contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                                .accessibilityHint("Open Safari extension settings")
-                        }
-                        Section("Media") {
-                        }
                     }.formStyle(.grouped).scrollContentBackground(.hidden)
-                        .alert("Safari Extension Settings", isPresented: $safariSetupUnavailable) {
-                            Button("OK", role: .cancel) {}
-                        } message: { Text(CaptureService.safariSettingsHelp) }
                 case "experiments":
                     Form {
                         Toggle("Search by meaning", isOn: $nativeMeaning)

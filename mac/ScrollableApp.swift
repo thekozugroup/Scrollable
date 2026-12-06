@@ -8,7 +8,6 @@ struct ScrollableApp: App {
     @AppStorage("finishedWelcome") private var finishedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearance = "system"
-    @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @State private var showMenuInboxCount = UserDefaults.standard.object(forKey: "showMenuInboxCount") as? Bool ?? true
     @State private var captureService: CaptureService?
     @State private var sharedPDFFailure: String?
@@ -93,11 +92,6 @@ struct ScrollableApp: App {
             }
             .onOpenURL { url in
                 guard url.scheme?.lowercased() == "scrollable" else { return }
-                if url.host == "capture" || url.host == "social",
-                   !CaptureService.allowsBrowserCapture(url, chromeEnabled: acceptChromeCapture) {
-                    showSettingsFromLink(pane: "capture")
-                    return
-                }
                 if url.host == "capture-reader" {
                     openCLIReader(url)
                 } else if url.host == "open" {
@@ -135,7 +129,7 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                     NotificationCenter.default.post(name: .init("ScrollableReviewShare"), object: nil)
-                } else if url.host == "capture" {
+                } else if url.host == "capture", url.path.isEmpty {
                     let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                     var draft: [String: String] = [:]
                     for entry in fields where ["url", "title", "body"].contains(entry.name) {
@@ -204,12 +198,6 @@ struct ScrollableApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…", action: showSettings)
                     .keyboardShortcut(",")
-                Button("Safari Extension Settings…") {
-                    CaptureService.openSafariExtensionSettings {
-                        openWindow(id: "library")
-                        model.error = CaptureService.safariSettingsHelp
-                    }
-                }
                 Button("Connect AI Agents…") {
                     showSettings(pane: "agents")
                 }

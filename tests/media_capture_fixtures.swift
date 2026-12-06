@@ -308,7 +308,7 @@ struct MediaCaptureFixtures {
             try await model.saveUserNote("Stale context", prior: nil, id: id, in: root, library: model.spaceDragLibrary)
             preconditionFailure("The inspector accepted a stale note edit")
         } catch is LibraryFailure {}
-        let markdown = try await AgentSelection(vault: root, ids: [id]).markdown([id], question: "")
+        let markdown = try await CaptureMarkdown(vault: root).render([id])
         precondition(markdown.contains("### Capture note\n\nRevised context") && markdown.contains("Concurrent edit"))
         success = await session.trash()
         precondition(success && session.inTrash && session.canUndo)

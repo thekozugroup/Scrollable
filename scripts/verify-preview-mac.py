@@ -10,8 +10,9 @@ from pathlib import Path
 def verify(app, build):
     base_id = "org.thekozugroup.Scrollable"
     extensions = {"Share": "com.apple.share-services",
-                  "ResurfaceWidget": "com.apple.widgetkit-extension",
-                  "Safari": "com.apple.Safari.web-extension"}
+                  "ResurfaceWidget": "com.apple.widgetkit-extension"}
+    if int(build) < 313:
+        extensions["Safari"] = "com.apple.Safari.web-extension"
 
     def bundle(folder, identifier, point=None):
         info = plistlib.loads((folder / "Contents/Info.plist").read_bytes())
