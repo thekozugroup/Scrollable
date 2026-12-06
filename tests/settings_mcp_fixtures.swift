@@ -114,12 +114,12 @@ enum SettingsMCPFixtures {
         defaults.removeObject(forKey: VoiceTranscriptionMode.cloudLanguagePreference)
         defaults.removeObject(forKey: "assistant.providerConfigurations")
 
-        let mcp = try render(pane: "agents", model: model, defaults: defaults)
+        let mcp = try render(pane: "agents", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
         precondition(has(header, "MCP"), "\(header)")
-        let controls = ["Choose assistant", "Codex", "Try asking", "Copy sample prompt", "Manual setup",
-                        "Test connection", "Access", "Add", "Organize", "Move to Trash", "Advanced"]
+        let controls = ["Assistant", "Codex", "Try a prompt", "Manual setup", "Test connection", "Access",
+                        "Add", "Create captures and comments", "Organize", "Move to Trash", "Recoverable until you empty Trash", "Advanced"]
         for control in controls {
             precondition(has(strings, control), "Missing \(control) in \(strings)")
         }

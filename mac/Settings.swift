@@ -159,7 +159,7 @@ struct ScrollableSettings: View {
                     .accessibilityAddTraits(.isHeader)
                 Divider()
                 switch pane {
-                case "agents": AgentSettings(model: model).formStyle(.grouped)
+                case "agents": AgentSettings(model: model)
                 case "ai":
                     Form {
                         AIActionSettings()

@@ -9,6 +9,11 @@ struct AgentSettings: View {
     @State private var testing = false
     @State private var testVault: URL?
     @State private var connectionCount: Int?
+    @State private var showManualSetup = false
+    @State private var showAdvanced = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let samplePrompt = "Find notes I saved about a project."
 
     private struct Permissions: Codable {
         var add = false
@@ -70,70 +75,89 @@ struct AgentSettings: View {
     private var isCLI: Bool { ["Codex", "Claude Code", "Gemini CLI"].contains(client) }
 
     var body: some View {
-        Form {
-            Section("Assistant") {
-                Picker("Choose assistant", selection: $client) {
-                    ForEach(["Codex", "Claude Code", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
-                }
-                Text("Connect your assistant to this library using the setup below.")
-                    .foregroundStyle(.secondary)
-                if let connectionCount {
-                    LabeledContent("Library connection", value: connectionCount > 0 ? "Connected" : "Not connected")
-                }
-                LabeledContent("Try asking", value: "Find notes I saved about a project.")
-                Button("Copy sample prompt") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("Find notes I saved about a project.", forType: .string)
-                }
-                DisclosureGroup("Manual setup") {
-                    Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    Button(isCLI ? "Copy setup command" : "Copy configuration") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(setup, forType: .string)
-                    }
-                }
-                Button("Test connection") {
-                    let vault = model.vault
-                    testing = true
-                    testVault = vault
-                    status = ""
-                    Task {
-                        defer { testing = false }
-                        do {
-                            let result = try await Task.detached {
-                                try Self.checkServer(VaultRPC.helper, vault: vault)
-                            }.value
-                            guard testVault == vault else { return }
-                            status = "Server \(result.version) · \(result.tools) tools · Read-only"
-                        } catch {
-                            guard testVault == vault else { return }
-                            status = "Connection failed: \(error.localizedDescription)"
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                card {
+                    HStack {
+                        Text("Assistant")
+                        Spacer()
+                        Picker("Choose assistant", selection: $client) {
+                            ForEach(["Codex", "Claude Code", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Choose assistant")
+                        .fixedSize()
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 58)
+                    Divider()
+                    HStack(spacing: 10) {
+                        if let connectionCount {
+                            Text(connectionCount > 0 ? "Connected" : "Not connected")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(.primary.opacity(0.07), in: Capsule())
+                                .accessibilityLabel("Library connection, \(connectionCount > 0 ? "Connected" : "Not connected")")
+                        }
+                        Text("Connect this library in your assistant.")
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        Button("Test connection", action: testConnection)
+                            .disabled(testing)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 56)
+                    if !status.isEmpty {
+                        Text(status).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.bottom, 10)
+                    }
+                    Divider()
+                    HStack {
+                        Text("Try a prompt")
+                        Spacer()
+                        Button("Copy") { copy(Self.samplePrompt) }
+                            .accessibilityLabel("Copy sample prompt")
+                            .help(Self.samplePrompt)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 54)
+                    Divider()
+                    disclosure("Manual setup", expanded: $showManualSetup) {
+                        Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 8)
+                        Button(isCLI ? "Copy setup command" : "Copy configuration") { copy(setup) }
                     }
                 }
-                .disabled(testing)
-                if !status.isEmpty { Text(status).textSelection(.enabled) }
-            }
-            Section("Access") {
-                Text("Agents can read this vault. Changes require a permission below and a connection started with write access.")
-                    .foregroundStyle(.secondary)
-                Toggle("Add", isOn: binding(\.add))
-                Toggle("Organize", isOn: binding(\.organize))
-                Toggle("Move to Trash", isOn: binding(\.trash))
-                Text("Agents cannot edit note content or permanently delete captures.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                DisclosureGroup("Advanced") {
-                    Toggle("Allow CLI and MCP search by meaning", isOn: Binding(
-                        get: { permissions.meaning == true },
-                        set: { setMeaning($0) }
-                    ))
-                    Text("Search uses Apple embeddings on this Mac. Words-only requests and unavailable models use keyword results.")
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Access").fontWeight(.semibold).foregroundStyle(.secondary)
+                        .padding(.leading, 16).accessibilityAddTraits(.isHeader)
+                    card {
+                        accessRow("Add", detail: "Create captures and comments", key: \.add)
+                        Divider()
+                        accessRow("Organize", detail: "Title, description, source, pin, tag, triage, Spaces", key: \.organize)
+                        Divider()
+                        accessRow("Move to Trash", detail: "Recoverable until you empty Trash", key: \.trash)
+                    }
+                    Text("Agents cannot edit note content or permanently delete captures. Update your connection to enable write access.")
+                        .foregroundStyle(.secondary).padding(.horizontal, 16)
                 }
-            }
+                card {
+                    disclosure("Advanced", expanded: $showAdvanced) {
+                        Toggle("Allow CLI and MCP search by meaning", isOn: Binding(
+                            get: { permissions.meaning == true },
+                            set: { setMeaning($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        Text("Search uses Apple embeddings on this Mac. Words-only requests and unavailable models use keyword results.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }.padding(16)
         }
+        .font(.system(size: 13))
         .onAppear(perform: load)
         .onChange(of: model.vault) { _, _ in
             testVault = nil
@@ -141,6 +165,74 @@ struct AgentSettings: View {
             load()
         }
         .task(id: model.vault) { await observeConnection(model.vault) }
+    }
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16)
+        return VStack(alignment: .leading, spacing: 0, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: colorScheme == .dark ? 0.23 : 0.97), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.10)).allowsHitTesting(false) }
+    }
+
+    private func accessRow(_ title: String, detail: String, key: WritableKeyPath<Permissions, Bool>) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+            Spacer(minLength: 8)
+            Toggle(title, isOn: binding(key))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityLabel(title)
+                .accessibilityHint(detail)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 58)
+    }
+
+    private func disclosure<Content: View>(_ title: String, expanded: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                expanded.wrappedValue.toggle()
+            } label: {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
+            if expanded.wrappedValue { content() }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 46)
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func testConnection() {
+        let vault = model.vault
+        testing = true
+        testVault = vault
+        status = ""
+        Task {
+            defer { testing = false }
+            do {
+                let result = try await Task.detached { try Self.checkServer(VaultRPC.helper, vault: vault) }.value
+                guard testVault == vault else { return }
+                status = "Server \(result.version) · \(result.tools) tools · Read-only"
+            } catch {
+                guard testVault == vault else { return }
+                status = "Connection failed: \(error.localizedDescription)"
+            }
+        }
     }
 
     private func observeConnection(_ vault: URL) async {
