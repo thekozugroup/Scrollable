@@ -80,7 +80,8 @@ struct PreviewMain {
             }
             let result = NSMutableData()
             guard let destination = CGImageDestinationCreateWithData(result, outputType, 1, nil) else { throw PreviewError.encoding }
-            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+            // Match the measured JPEG preview output from Resurf build 144.
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
             guard CGImageDestinationFinalize(destination), result.length <= 8 * 1024 * 1024 else { throw PreviewError.encoding }
             try FileHandle.standardOutput.write(contentsOf: result as Data)
         } catch {

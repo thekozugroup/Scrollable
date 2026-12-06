@@ -73,4 +73,8 @@ The build 144 helper returned 50 items for 50 repetitions of a known note ID. Em
 
 A Build 144 backup included a seeded 9,454,721-byte, 3072 × 3072 PNG. Preview 150 rejected the imported file link at every tested size. Both Build 144 and the downloaded Preview 151 returned JPEGs at 128, 1024 and 2048 pixels square. Both rejected inline sizes 0 and 4096 on this fixture. JPEG encodings and error messages differed.
 
+## JPEG previews in Preview 256
+
+Two source PNGs at 128 and 2048 pixels had identical JPEG dimensions, sampling, metadata and Huffman tables in Build 144 and Preview 255. Their quantization tables differed. Testing ImageIO's quality setting in 0.01 increments from 0.60 through 0.95 found 0.82 produced identical bytes in all four cases. The updated native helper also matched three Read previews of deterministic noisy PNGs, two Read previews of a JPEG and two images returned by one MCP Get at size 512. This covers nine Read and two Get JPEG payloads. All files came from disposable synthetic vaults. This test covers one macOS version and leaves other source formats and profiles open.
+
 Scrollable verifies the original digest before rendering, accepts preview sources up to the existing 64 MiB input limit and retains the 8 MiB per-image response limit. The packaged regression verifies resizing a synthetic imported original over 8 MiB, rejecting an oversized inline original and rejecting the imported URI after its managed bytes change.
