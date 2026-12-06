@@ -150,7 +150,8 @@ actor SemanticTextSearch {
         init(_ document: SemanticDocument) {
             id = document.id
             title = document.title
-            snippet = String(document.body.prefix(240))
+            let text = document.user_note.map { $0 + "\n\n" + document.body } ?? document.body
+            snippet = String(text.prefix(240))
             preference = document.preference ?? "neutral"
             createdAt = document.created_at
         }

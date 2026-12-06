@@ -37,7 +37,14 @@ fn pdf_passages_cover_later_text_in_both_semantic_projections() -> Result<()> {
             .unwrap()
     };
     let projected = document(&pdf);
-    assert!(saved_note.starts_with(projected["body"].as_str().unwrap()));
+    assert_eq!(
+        projected["body"],
+        body.chars().take(3_840).collect::<String>()
+    );
+    assert_eq!(
+        projected["user_note"],
+        saved_note.chars().take(3_840).collect::<String>()
+    );
     let passages = projected["pdf_passages"].as_array().unwrap();
     assert!(passages
         .iter()

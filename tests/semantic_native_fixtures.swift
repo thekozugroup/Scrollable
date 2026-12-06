@@ -134,6 +134,29 @@ enum SemanticNativeFixtures {
             precondition(original != edited && edited == fresh && fresh == other)
         }
 
+        if english != nil && vocabulary != nil {
+            let rationale = String(repeating: "The cook prepares tomatoes and basil for supper. ", count: 100)
+            precondition(rationale.count > 3_840)
+            func document(_ id: String, body: String, note: String?) throws -> SemanticDocument {
+                let fields: [String: Any] = ["id": id, "title": "Kitchen notebook", "body": body,
+                                             "user_note": note as Any? ?? NSNull(), "tags": [], "spaces": []]
+                return try JSONDecoder().decode(SemanticDocument.self, from: JSONSerialization.data(withJSONObject: fields))
+            }
+            let source = try document("source", body: "A mechanic fixes a bicycle with a broken chain.", note: rationale)
+            let note = try document("note", body: rationale, note: "A mechanic fixes a bicycle with a broken chain. " + rationale)
+            let control = try document("control", body: rationale, note: nil)
+            guard let ranker = SemanticRanker(query: "bike", vault: vault, cacheRoot: cache) else {
+                preconditionFailure("No embedding for bike")
+            }
+            for document in [source, note] {
+                guard let score = try ranker.score(document) else { preconditionFailure("Missing semantic score") }
+                precondition(ranker.includes(score), "Bike did not match bicycle in \(document.id)")
+            }
+            if let score = try ranker.score(control) {
+                precondition(!ranker.includes(score), "Unrelated control matched bike")
+            }
+        }
+
         let pdfQuery = "bike"
         let firstPage = String(repeating: "The cook slices ripe tomatoes and basil for supper. ", count: 80)
         let laterPage = "A mechanic fixes a bicycle with a broken chain."

@@ -1208,13 +1208,14 @@ impl Store {
         mut document: impl FnMut(Value) -> Result<()>,
     ) -> Result<()> {
         let sql = format!(
-            "SELECT c.id, substr(c.title,1,480), substr(coalesce(c.user_note || char(10) || char(10), '') || c.body,1,3840),
+            "SELECT c.id, substr(c.title,1,480), substr(c.body,1,3840),
                     substr(a.text,1,3840), c.tags, c.preference, c.created_at,
                     (SELECT json_group_array(space) FROM
                         (SELECT s.name AS space FROM capture_spaces m JOIN spaces s ON s.sync_id=m.space WHERE m.capture = c.seq ORDER BY m.position)),
-                    CASE WHEN lower(c.kind) = 'pdf' AND (length(c.body) > 1920 OR length(c.user_note) > 0)
+                    CASE WHEN lower(c.kind) = 'pdf' AND length(c.body) > 1920
                          THEN substr(c.body,1,2097152) END,
-                    CASE WHEN length(a.text) > 3840 THEN substr(a.text,1,2097152) END
+                    CASE WHEN length(a.text) > 3840 THEN substr(a.text,1,2097152) END,
+                    substr(c.user_note,1,3840)
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order}{pagination}"
@@ -1225,7 +1226,8 @@ impl Store {
                 "id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?,
                 "body": row.get::<_, String>(2)?, "article": row.get::<_, Option<String>>(3)?,
                 "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
-                "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?
+                "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?,
+                "user_note": row.get::<_, Option<String>>(10)?
             });
             for (index, field) in [(8, "pdf_passages"), (9, "article_passages")] {
                 if let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(index)? {

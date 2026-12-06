@@ -18,6 +18,7 @@ struct SemanticDocument: Decodable {
     let id: String
     let title: String
     let body: String
+    let user_note: String?
     let article: String?
     let article_passages: [String]?
     let pdf_passages: [String]?
@@ -26,13 +27,15 @@ struct SemanticDocument: Decodable {
     let tags: [String]
     let spaces: [String]
 
-    init(id: String, title: String, body: String, article: String? = nil, article_passages: [String]? = nil,
+    init(id: String, title: String, body: String, user_note: String? = nil,
+         article: String? = nil, article_passages: [String]? = nil,
          pdf_passages: [String]? = nil,
          preference: String? = nil, created_at: Int? = nil,
          tags: [String], spaces: [String]) {
         self.id = id
         self.title = title
         self.body = body
+        self.user_note = user_note
         self.article = article
         self.article_passages = article_passages
         self.pdf_passages = pdf_passages
@@ -141,8 +144,10 @@ final class SemanticRanker {
         }
         let passages = Self.passages(for: document)
         let combined = similarity(passages.flatMap(Self.words))
-        guard document.pdf_passages != nil || document.article_passages != nil else { return combined }
-        // A relevant paragraph can disappear in the centroid of a long document.
+        guard document.user_note != nil || document.pdf_passages != nil || document.article_passages != nil else {
+            return combined
+        }
+        // A relevant passage can disappear in the centroid of unrelated text.
         return passages.compactMap { similarity(Self.words($0)) }.max().map {
             max($0, combined ?? $0)
         } ?? combined
@@ -200,11 +205,11 @@ final class SemanticRanker {
     private static func passages(for capture: SemanticDocument) -> [String] {
         // shortcut: Embed the title and up to eight opening passages per field, revisit with full-document indexing.
         let title = String(capture.title.prefix(480)).trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = String(capture.body.prefix(3_840))
         var passages = title.isEmpty ? [] : [title]
         let descriptors = (capture.tags + capture.spaces).joined(separator: ", ")
         if !descriptors.isEmpty { passages.append(String(descriptors.prefix(480))) }
-        for text in [body, String((capture.article ?? "").prefix(3_840))] {
+        for field in [capture.body, capture.user_note ?? "", capture.article ?? ""] {
+            let text = String(field.prefix(3_840))
             var start = text.startIndex
             for _ in 0..<8 where start < text.endIndex {
                 let limit = text.index(start, offsetBy: 480, limitedBy: text.endIndex) ?? text.endIndex

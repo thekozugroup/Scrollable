@@ -53,10 +53,9 @@ fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> 
         a.call("list_ids", &json!({"query":"Original"}))?,
         json!([id])
     );
-    assert!(a.call("semantic_documents", &json!({}))?[0]["body"]
-        .as_str()
-        .unwrap()
-        .starts_with("Personal note\nsecond line\n\nOriginal body"));
+    let semantic = a.call("semantic_documents", &json!({}))?;
+    assert_eq!(semantic[0]["body"], "Original body");
+    assert_eq!(semantic[0]["user_note"], "Personal note\nsecond line");
     assert!(a
         .call(
             "receipt_update",
@@ -137,5 +136,26 @@ fn note_is_separate_and_survives_receipt_csv_backup_and_replica() -> Result<()> 
         peer.call("list_ids", &json!({"query":"Original"}))?,
         json!([id])
     );
+    Ok(())
+}
+
+#[test]
+fn semantic_source_and_note_have_independent_character_limits() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path())?;
+    let body = format!("{}source ending", "é".repeat(3840));
+    let note = format!("{}note ending", "日".repeat(3840));
+    let capture = store.call("save", &json!({"title":"Long rationale", "body":body}))?;
+    let id = capture["id"].as_str().unwrap();
+    let documents = store.call("semantic_documents", &json!({}))?;
+    assert!(documents[0]["user_note"].is_null());
+    let version = store.call("agent_read", &json!({"id":id}))?["version"].clone();
+    store.call(
+        "receipt_update",
+        &json!({"id":id, "if_version":version, "user_note":note}),
+    )?;
+    let documents = store.call("semantic_documents", &json!({}))?;
+    assert_eq!(documents[0]["body"], "é".repeat(3840));
+    assert_eq!(documents[0]["user_note"], "日".repeat(3840));
     Ok(())
 }
