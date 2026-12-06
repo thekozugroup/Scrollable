@@ -1562,7 +1562,17 @@ impl Store {
         anchor: &str,
         preference: Option<&str>,
     ) -> Result<Vec<ImageCandidate>> {
-        let filters = serde_json::json!({"preference":preference});
+        self.image_candidates_in_space(anchor, preference, None)
+    }
+
+    pub fn image_candidates_in_space(
+        &self,
+        anchor: &str,
+        preference: Option<&str>,
+        space_id: Option<&str>,
+    ) -> Result<Vec<ImageCandidate>> {
+        let spaces = space_id.map(|id| [id]);
+        let filters = serde_json::json!({"preference":preference,"spaces":spaces});
         self.filtered_image_candidates(anchor, filters.as_object().unwrap())
     }
 

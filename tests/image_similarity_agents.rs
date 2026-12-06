@@ -114,6 +114,7 @@ fn similarity_revalidates_images_after_scoring() {
     let anchor = save("Anchor");
     let replaced = save("Replaced");
     let kept = save("Kept");
+    let moved = save("Moved");
     let candidates = store.image_candidates(&anchor, None).unwrap();
     let ranks: Vec<_> = candidates
         .iter()
@@ -164,8 +165,9 @@ cat "$dir/ranks.json"
     );
     let response: Value = serde_json::from_slice(&output.stdout).unwrap();
     let items = response["data"]["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "{response}");
+    assert_eq!(items.len(), 2, "{response}");
     assert_eq!(items[0]["id"], kept);
+    assert_eq!(items[1]["id"], moved);
     let current = store.image_candidates(&anchor, None).unwrap();
     assert_ne!(
         current
@@ -179,6 +181,31 @@ cat "$dir/ranks.json"
             .unwrap()
             .name
     );
+
+    for id in [&kept, &moved] {
+        store
+            .call("update", &json!({"id":id,"add_spaces":["Project"]}))
+            .unwrap();
+    }
+    fs::write(
+        helpers.join("replace.json"),
+        json!({"op":"update","args":{"id":moved,"remove_spaces":["Project"]}}).to_string() + "\n",
+    )
+    .unwrap();
+    let scoped = mcp(
+        &binary,
+        vault.to_str().unwrap(),
+        "tools/call",
+        json!({
+            "name":"scrollable_find_similar_images","arguments":{"id":anchor,"space":"Project"}
+        }),
+    );
+    assert_ne!(scoped["result"]["isError"], true, "{scoped}");
+    let items = scoped["result"]["structuredContent"]["data"]["items"]
+        .as_array()
+        .unwrap();
+    assert_eq!(items.len(), 1, "{scoped}");
+    assert_eq!(items[0]["id"], kept);
 
     fs::write(
         helpers.join("replace.json"),
@@ -264,7 +291,7 @@ fn similar_images_discovery_and_failure_paths() {
         .as_array()
         .unwrap()
         .contains(&json!("id")));
-    for name in ["id", "preference", "limit", "mode"] {
+    for name in ["id", "space", "preference", "limit", "mode"] {
         assert!(
             tool["inputSchema"]["properties"].get(name).is_some(),
             "missing {name}"
@@ -291,6 +318,8 @@ fn similar_images_discovery_and_failure_paths() {
         (json!({"id":trash_id}), "not_found"),
         (json!({"id":note_id}), "invalid_input"),
         (json!({"id":id,"preference":"unknown"}), "invalid_input"),
+        (json!({"id":id,"space":" "}), "invalid_input"),
+        (json!({"id":id,"space":"Unknown project"}), "not_found"),
         (json!({"id":id,"limit":0}), "invalid_input"),
         (json!({"id":id,"limit":21}), "invalid_input"),
         (json!({"id":id,"mode":"unrecognized"}), "invalid_input"),

@@ -465,3 +465,16 @@ The first comparison kept matches from a different subject collection and commis
 The palette baseline's top five are all below its own median by construction. A separate matched-palette control picked the different-style candidate closest to each relevant poster's palette distance from the anchor. It accepted pairs whose distance differed by at most 0.15 on the summed three-channel L1 scale of 0 to 6. With different subject and commissioner, Visual ranked the same-style poster first in 7/20 pairs for review A and 16/33 for B. Composition did so in 9/20 and 14/33, and Palette in 10/20 and 21/33. The catalog-publisher slice had only two matched-palette pairs per reviewer, drawn from two anchors each.
 
 Eight catalog records named a publisher in **Created / Published**. The replay grouped H02 with H13 under the US Printing family, H07 with H09 under National Park Service, and H08, H10 and H12 under the WPA Federal Art Project. H15 lists Hermes. This conservative grouping leaves different founding or imprint identities unresolved. The remaining ten records did not name a publisher in that field and were ineligible for the catalog-publisher comparison. These results do not establish a real-design advantage across reviewers. Production scoring stayed unchanged. This run collected no new Build 144 ranks. [Poster sources and labels](#cross-subject-poster-holdout-in-preview-170)
+
+### Space-scoped image search in Preview 314
+
+Pass `space` to MCP or `--space` to the CLI to limit image matches to one Space by name or stable ID. The anchor may be outside that Space. Candidates are filtered before ranking and checked again after ranking. The packaged fixture checks a renamed Space, a Like filter, and a one-result limit with an exact match outside the Space. The Rust fixture removes a candidate's membership while scoring and verifies that it is omitted.
+
+The replay verified the 18 JPEG hashes in the Preview 170 holdout. Its three subject collections became three project Spaces. Each poster served as an anchor against both other Spaces in Visual and Composition. MCP used the Space ID and the CLI used its name. They agreed on all 72 ordered five-result lists, including distances. All 360 results belonged to the requested Space.
+
+| Mode | Same style first A / B | nDCG@5 A / B |
+| --- | ---: | ---: |
+| Visual | 12/28 / 13/31 | 0.665 / 0.675 |
+| Composition | 15/28 / 13/31 | 0.598 / 0.620 |
+
+The scores use the two existing style reviews and omit anchor–Space combinations with zero same-style candidates. Each candidate pool contains six images from one other subject. These scores apply to that reduced pool. The reference app has prior whole-library observations, and the retained evidence has no paired Space-scoped ranking. Neither encoder nor ranking logic was changed. [Poster sources and labels](#cross-subject-poster-holdout-in-preview-170) · [Build 144 poster comparison](#cross-theme-poster-relevance-in-preview-94)

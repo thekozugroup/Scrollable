@@ -12,7 +12,7 @@ use std::{
 pub const COMMAND: &str = "capture.similar";
 pub const TOOL: &str = "scrollable_find_similar_images";
 pub const USAGE: &str =
-    "capture similar ID [--mode visual|composition] [--preference like|dislike|neutral] [--limit N] [--json]";
+    "capture similar ID [--space NAME|ID] [--mode visual|composition] [--preference like|dislike|neutral] [--limit N] [--json]";
 
 pub fn run_cli(args: &[String]) -> Result<()> {
     if args
@@ -50,7 +50,7 @@ pub fn run_cli(args: &[String]) -> Result<()> {
     };
     let exit = match error.as_ref().and_then(|error| error["code"].as_str()) {
         None => 0,
-        Some("invalid_input") => 2,
+        Some("invalid_input" | "ambiguous_selector") => 2,
         Some("not_found") => 3,
         Some("vault_unavailable") => 7,
         _ => 1,
@@ -75,7 +75,7 @@ fn cli_arguments(args: &[String]) -> Result<(PathBuf, Value)> {
                 vault = Some(args.next().context("--vault requires a path")?.into());
                 continue;
             }
-            "--mode" | "--preference" | "--limit" => &arg[2..],
+            "--mode" | "--preference" | "--space" | "--limit" => &arg[2..],
             _ if arg.starts_with('-') => bail!("Unsupported argument: {arg}"),
             _ => "id",
         };
@@ -116,6 +116,7 @@ enum Mode {
 #[serde(deny_unknown_fields)]
 struct Request {
     id: String,
+    space: Option<String>,
     preference: Option<String>,
     limit: Option<usize>,
     #[serde(default)]
@@ -134,7 +135,7 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
     let Ok(request) = serde_json::from_value::<Request>(arguments.clone()) else {
         return failure(
             "invalid_input",
-            "Expected an image capture ID, optional mode (visual or composition), optional preference, and optional integer limit.",
+            "Expected an image capture ID, optional Space name or ID, optional mode, optional preference, and optional integer limit.",
         );
     };
     let limit = request.limit.unwrap_or(3);
@@ -148,6 +149,17 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
     {
         return failure("invalid_input", "Use a nonblank capture ID, a like, dislike, or neutral preference, and a limit from 1 to 20.");
     }
+    let mut filters = serde_json::Map::new();
+    if let Some(space) = &request.space {
+        if space.trim().is_empty() || space.chars().any(char::is_control) {
+            return failure("invalid_input", "Enter a Space name or ID.");
+        }
+        filters.insert("spaces".into(), json!([space]));
+        if let Some(error) = super::cli_find::resolve_filters(store, &mut filters)? {
+            return Ok(Err(error));
+        }
+    }
+    let space_id = filters.get("spaces").and_then(|spaces| spaces[0].as_str());
     let vault = vault.canonicalize()?;
     let files = vault.join("files");
     let anchor = match store.call("read", &json!({"id":request.id})) {
@@ -176,7 +188,8 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
         );
     };
 
-    let candidates = store.image_candidates(&request.id, request.preference.as_deref())?;
+    let candidates =
+        store.image_candidates_in_space(&request.id, request.preference.as_deref(), space_id)?;
     let mut child = Command::new(helper)
         .arg("--similar-images")
         .stdin(Stdio::piped())
@@ -257,6 +270,11 @@ pub fn search(store: &Store, vault: &Path, arguments: &Value) -> Result<Result<V
             continue;
         };
         if image_name(row, &files) == Some(result.name.as_str())
+            && space_id.is_none_or(|id| {
+                row["space_ids"]
+                    .as_array()
+                    .is_some_and(|spaces| spaces.iter().any(|space| space == id))
+            })
             && request
                 .preference
                 .as_ref()

@@ -311,13 +311,31 @@ def smoke(helper, scratch):
     first_meaning, second_meaning, similar = mcp(
         tool("find_meaning", query="bike", space=first_project_id, preference="like"),
         tool("find_meaning", query="bike", space=second_project_id, preference="like"),
-        tool("find_similar_images", id=project_captures[1], preference="like", mode="composition"),
+        tool("find_similar_images", id=project_captures[1], space=second_project_id,
+             preference="like", mode="composition", limit=1),
     )
     for result in (first_meaning, second_meaning):
         require(data(result)["mode"] == "semantic" and data(result)["items"][0]["id"] == reference_id,
                 "Local meaning search missed the general note in a project Space")
-    require(reference_id in [item["id"] for item in data(similar)["items"]],
-            "Visual retrieval missed the shared liked image")
+    require([item["id"] for item in data(similar)["items"]] == [reference_id],
+            "Visual retrieval missed the liked image in the renamed Space")
+    cli_similar = json.loads(run("capture", "similar", project_captures[1], "--space", renamed_project,
+                                 "--preference", "like", "--mode", "composition", "--limit", "1", "--json"))
+    require(cli_similar["data"] == data(similar), "CLI and MCP disagreed on Space-scoped image ranking")
+
+    # An exact match outside the Space must not take the only result slot.
+    outside_file = scratch / "outside.png"
+    outside_file.write_bytes(fixture_png(254, 120))
+    outside = rpc("save", title="Out-of-project like", kind="image", file=str(outside_file), preference="like")
+    exact = rpc("save", title="Out-of-project exact match", kind="image", file=str(outside_file), preference="like")
+    unscoped_rank, outside_rank = mcp(
+        tool("find_similar_images", id=outside["id"], preference="like", limit=1),
+        tool("find_similar_images", id=outside["id"], space=second_project_id, preference="like", limit=1),
+    )
+    require([item["id"] for item in data(unscoped_rank)["items"]] == [exact["id"]],
+            "The library-wide control did not return the out-of-project exact match")
+    require([item["id"] for item in data(outside_rank)["items"]] == [reference_id],
+            "A Space filter rejected an anchor outside the project or lost the in-project match")
     print("PASS 50-reference project and shared image note queried by stable Space IDs after rename")
 
 
