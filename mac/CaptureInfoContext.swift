@@ -140,16 +140,7 @@ struct CaptureInfoComments: View {
                 .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
             Divider().opacity(0.5)
             ForEach(comments) { comment in
-                VStack(alignment: .leading, spacing: 3) {
-                    CaptureMarkdownView(text: comment.text).font(.callout).textSelection(.enabled)
-                    if let created = comment.created_at {
-                        Text(Date(timeIntervalSince1970: Double(created)), style: .relative)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(9)
-                .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+                card(comment)
             }
             if !item.trashed {
                 HStack(spacing: 5) {
@@ -173,6 +164,38 @@ struct CaptureInfoComments: View {
         .task(id: Revision(id: item.id, updated: item.updated_at)) { await load() }
     }
 
+    private func card(_ comment: ReaderAnnotation) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            CaptureMarkdownView(text: comment.text).font(.callout)
+            if let created = comment.created_at {
+                Text(Date(timeIntervalSince1970: Double(created)), style: .relative)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(9)
+        .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: Text("Copy")) { copy(comment) }
+        .accessibilityActions {
+            if !item.trashed && !busy {
+                Button("Delete") { remove(comment) }
+            }
+        }
+        .contextMenu {
+            Button("Copy") { copy(comment) }
+            if !item.trashed {
+                Button("Delete", role: .destructive) { remove(comment) }.disabled(busy)
+            }
+        }
+    }
+
+    private func copy(_ comment: ReaderAnnotation) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(comment.text, forType: .string)
+    }
+
     private func readComments() async throws -> [ReaderAnnotation] {
         try JSONDecoder().decode([ReaderAnnotation].self, from: await VaultRPC.call(
             "annotations", ["id": item.id], vault: vault))
@@ -180,11 +203,14 @@ struct CaptureInfoComments: View {
     }
 
     private func load() async {
+        guard !busy else { return }
         do {
             let rows = try await readComments()
             try Task.checkCancellation()
+            guard !busy else { return }
             comments = rows
             ready = true
+            error = nil
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
@@ -193,17 +219,37 @@ struct CaptureInfoComments: View {
 
     private func post() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ready, !busy, !item.trashed, !text.isEmpty else { return }
+        guard !text.isEmpty else { return }
+        mutate {
+            let data = try await VaultRPC.call("add_annotation", ["id": item.id, "kind": "comment", "text": text], vault: vault)
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
+            comments.append(try JSONDecoder().decode(ReaderAnnotation.self, from: data))
+        }
+    }
+
+    private func remove(_ comment: ReaderAnnotation) {
+        mutate {
+            let current = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call(
+                "agent_read", ["id": item.id], vault: vault))
+            guard !current.trashed, current.annotations?.contains(comment) == true, let version = current.version else {
+                throw LibraryFailure("The comment changed. Reopen Info and try again.")
+            }
+            _ = try await VaultRPC.call("agent_update_receipt", ["id": item.id, "if_version": version,
+                "remove_comments": [comment.key]], vault: vault)
+            comments.removeAll { $0.key == comment.key }
+        }
+    }
+
+    private func mutate(_ change: @escaping () async throws -> Void) {
+        guard ready, !busy, !item.trashed else { return }
         busy = true
         error = nil
         Task {
             defer { busy = false }
             do {
-                let data = try await VaultRPC.call("add_annotation", ["id": item.id, "kind": "comment", "text": text], vault: vault)
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
-                comments.append(try JSONDecoder().decode(ReaderAnnotation.self, from: data))
-                comments = try await readComments()
+                try await change()
                 refresh()
+                comments = try await readComments()
             } catch {
                 self.error = error.localizedDescription
             }
