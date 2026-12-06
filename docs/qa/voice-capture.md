@@ -53,3 +53,9 @@ The retained Build 144 Voice pane shows a Transcription card with two choices ab
 The offscreen native render test verified the On-device and Cloud sections, the model, the separate opt-in and a French language selection. Offline provider fixtures verified the address, multipart audio bytes, the language hint, cancellation before credential access, and rejection of unmanaged paths, symbolic links and hard links. The native automatic job still writes through a capture revision check. The manual reader fallback uses macOS Speech Recognition.
 
 Build 144's local model downloads, service-backed Cloud workflow, reader re-transcription and live microphone states remain open. Scrollable currently uses one cloud model and keeps automatic transcription off until enabled. This comparison used no microphone and sent no audio to a provider.
+
+## Voice Note re-transcription in Preview 262
+
+The Transcript tab uses the selected transcription mode for Voice Notes. Cloud asks for approval before sending the selected recording. After recognition, the reader previews the proposed text with Replace Transcript and Discard. Replacing a transcript checks the active library, managed attachment path, original text and current capture revision. The reader displays the committed body, including when opened through the CLI. Standalone Audio keeps its on-device append behavior. [Resurf Voice notes and AI guide](https://resurf.so/guides/voice-ai)
+
+The native fixture used synthetic audio and the packaged Rust helper. It verified replacement, rejection of a stale proposal, preservation of the recording bytes, and standalone Audio append. Live recognition, the reference reader's confirmation and a paired reader screen comparison remain open.

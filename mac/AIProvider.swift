@@ -248,7 +248,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
     }
 
     static func transcribeVoice(_ url: URL, vault: URL, language: String?,
-                                checkConsent: @escaping @MainActor () throws -> Void) async throws -> String {
+                                checkConsent: @escaping @MainActor () async throws -> Void) async throws -> String {
         try Task.checkCancellation()
         try await checkConsent()
         guard let key = try Self.openAI.key() else {

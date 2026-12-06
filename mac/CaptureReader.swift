@@ -209,12 +209,6 @@ private struct CaptureReaderContent: View {
                             if showingVoiceNotes {
                                 CaptureNoteEditor(item: item, model: model)
                             } else {
-                                ScrollView {
-                                    Text(item.body.isEmpty ? "No transcript was saved." : item.body)
-                                        .foregroundStyle(item.body.isEmpty ? .secondary : .primary)
-                                        .textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
                                 AudioTranscript(item: item, model: model)
                             }
                         } else if audioOnly {

@@ -102,7 +102,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
                 } catch is CancellationError {
                     return
                 } catch {
-                    model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) Use Transcribe on This Mac from the recording to try again."
+                    model.error = "Voice recording saved. Automatic transcription did not complete: \(error.localizedDescription) Open the recording to try again."
                 }
                 model.queueAutomaticAI([saved.id], in: vault, library: library)
             }

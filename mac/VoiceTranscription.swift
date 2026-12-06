@@ -8,7 +8,7 @@ enum VoiceTranscriptionMode: String {
     case onDevice, cloud
 
     @MainActor func transcribe(_ url: URL, vault: URL, localeName: String,
-                               checkCloudConsent: @escaping @MainActor () throws -> Void) async throws -> String {
+                               checkCloudConsent: @escaping @MainActor () async throws -> Void) async throws -> String {
         if self == .cloud {
             let language = Self.cloudLanguages.contains(localeName) ? localeName : nil
             return try await AIProvider.transcribeVoice(url, vault: vault, language: language,

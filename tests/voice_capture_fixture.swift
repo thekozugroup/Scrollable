@@ -115,6 +115,36 @@ struct VoiceCaptureFixture {
         try await runner.run(id:id, vault:vault, audio:managed, version:version, transcribe:transcribe, save:save)
         precondition(calls == 1)
         let after = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id":id], vault:vault))
+        let model = LibraryModel(vault: vault)
+        let replace = VoiceTranscriptDraft(text: "Revised transcript", original: after.body, id: id,
+                                           path: managed.path, vault: vault, library: model.spaceDragLibrary)
+        let audioBefore = try Data(contentsOf: managed)
+        let draftResult = try await replace.save(to: model)
+        precondition(draftResult == "Revised transcript")
+        let changed = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("read", ["id": id], vault: vault))
+        precondition(changed.body == draftResult && changed.file == managed.path)
+        precondition((try? Data(contentsOf: managed)) == audioBefore)
+        do {
+            _ = try await replace.save(to: model)
+            preconditionFailure("A stale proposed transcript must not overwrite the current transcript")
+        } catch {}
+        let sound = try await VaultRPC.call("save", ["title": "Audio file", "kind": "audio", "body": "Existing note", "file": audio.path], vault: vault)
+        let standalone = try JSONDecoder().decode(Capture.self, from: sound)
+        let append = VoiceTranscriptDraft(text: "Transcribed audio", original: standalone.body, id: standalone.id,
+                                          path: standalone.file!, vault: vault, library: model.spaceDragLibrary)
+        let appended = try await append.save(to: model)
+        precondition(appended == "Existing note\n\nTranscribed audio")
+        let latest = try await VoiceTranscriptDraft.readRecording(id: standalone.id, path: standalone.file!, vault: vault)
+        let appendAgain = VoiceTranscriptDraft(text: "More speech", original: latest.body, id: latest.id,
+                                               path: latest.file!, vault: vault, library: model.spaceDragLibrary)
+        let appendedAgain = try await appendAgain.save(to: model)
+        precondition(appendedAgain == appended + "\n\nMore speech")
+        _ = try await VaultRPC.call("update", ["id": id, "trashed": true], vault: vault)
+        do {
+            _ = try await VoiceTranscriptDraft.readRecording(id: id, path: managed.path, vault: vault)
+            preconditionFailure("A trashed recording must be rejected before transcription")
+        } catch {}
+        print("Manual transcripts: replaced Voice Note, rejected stale draft, preserved audio, and appended standalone Audio")
         precondition(after.kind == "voiceNote" && after.body == "Synthetic transcript" && after.file == managed.path)
 
         let second = try await VaultRPC.call("save_voice", ["title":"Edited voice", "kind":"audio", "file":audio.path], vault:vault)
