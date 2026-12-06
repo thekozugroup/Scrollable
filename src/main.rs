@@ -1962,9 +1962,6 @@ fn list_rows(
     if options.remove("all_states").is_some() {
         options.insert("scope".into(), json!("any_state"));
     }
-    if precise_search && !browse_search {
-        options.insert("find_sample".into(), json!(true));
-    }
     if let Some(ids) = meaning_ids.filter(|_| cursor.is_none() || expected_result.is_some()) {
         options.insert("meaning_ids".into(), ids);
     }

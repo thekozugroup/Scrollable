@@ -486,7 +486,13 @@ fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
     ] {
         let folder = source.join("Library/2026/12").join(id);
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("capture.json"), json!({"schemaVersion":1,"id":id,"type":"link","title":title,"createdAt":created,"source":{"url":"https://example.invalid/"},"state":{},"organization":{},"content":{},"files":[]}).to_string()).unwrap();
+        let mut capture = json!({"schemaVersion":1,"id":id,"type":"link","title":title,"createdAt":created,"source":{"url":"https://example.invalid/"},"state":{},"organization":{},"content":{},"files":[]});
+        if id == "cap_A" {
+            capture["description"] = json!("Cobalt gradient source");
+        } else if id == "cap_Z" {
+            capture["userNote"] = json!("Cobalt gradient rationale");
+        }
+        fs::write(folder.join("capture.json"), capture.to_string()).unwrap();
     }
     let vault = root.path().join("candidate");
     let store = scrollable::Store::open(&vault).unwrap();
@@ -496,6 +502,15 @@ fn grouped_created_sort_preserves_imported_subsecond_dates_and_ties() {
             .unwrap()["imported"],
         3
     );
+    let find_args = ["find", "cobalt", "--words-only", "--json", "--limit", "1"];
+    let first = success(&vault, &find_args);
+    assert_eq!(first["data"]["items"][0]["capture"]["id"], "cap_A");
+    let mut next = find_args.to_vec();
+    next.extend(["--cursor", first["page"]["nextCursor"].as_str().unwrap()]);
+    let second = success(&vault, &next);
+    assert_eq!(second["data"]["items"][0]["capture"]["id"], "cap_Z");
+    assert_eq!(second["data"]["items"][0]["rank"], 2);
+    assert!(second["page"]["nextCursor"].is_null());
     for (order, expected) in [
         ("asc", ["cap_Z", "cap_A", "cap_B"]),
         ("desc", ["cap_A", "cap_B", "cap_Z"]),

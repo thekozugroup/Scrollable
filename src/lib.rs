@@ -1022,7 +1022,8 @@ impl Store {
                     values.push(ids.into());
                     order.push_str(&format!("CASE WHEN ({words}) THEN -1 ELSE (SELECT key FROM json_each(?) WHERE value=c.id) END, "));
                 }
-                if args.get("find_literal_rank") == Some(&Value::Bool(true)) {
+                let find_literal_rank = args.get("find_literal_rank") == Some(&Value::Bool(true));
+                if find_literal_rank {
                     let mut terms = query_terms(query);
                     if let (Some(term), None) = (terms.next(), terms.next()) {
                         if !term.quoted {
@@ -1038,7 +1039,7 @@ impl Store {
                     order.push_str("(SELECT updated_at FROM capture_history WHERE capture_id = c.id) DESC, ");
                 }
                 order.push_str("c.created_at DESC, ");
-                if args.get("find_sample") == Some(&Value::Bool(true)) {
+                if find_literal_rank {
                     order.push_str(IMPORTED_CREATION);
                     order.push_str(" DESC, ");
                 }
@@ -1473,7 +1474,6 @@ impl Store {
         }
         unfiltered.insert("limit".into(), Value::from(3));
         unfiltered.remove("sort");
-        unfiltered.insert("find_sample".into(), Value::Bool(true));
         if optional(&unfiltered, "query")?.is_none_or(|query| query.trim().is_empty()) {
             let ids = self.imported_find_sample_ids(&unfiltered)?;
             if !ids.is_empty() {
