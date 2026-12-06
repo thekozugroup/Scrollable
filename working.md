@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 318, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Verify native saves for four core media types across a restart and fresh MCP process |
+| Core inspiration workflow | Preview 318, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Isolate capture counts for a single Finder drop and verify the Media review route |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2963,3 +2963,9 @@ Six universal executables, packaged 50-image MCP retrieval, and same-Mac replica
 Release commit `cb928c5` removes the repeated quote title and renders the saved quote with a serif opening mark and an inset column when its personal note opens. The comparison uses the retained Build 144 quote and foreground replays in Preview 317 and Preview 318. The downloaded build restored Info and the selected Library card. A fresh MCP process returned the original quote, its separate personal note, and its Like. Font metrics, toolbar controls, and Info layout still differ. The private comparison crop occupies 36 KiB at `qa-private/comparison/preview318-expanded-quote-reader.png`. The historical behavior sample remains 39/47 (83%). [Quote reader QA](docs/qa/user-note.md#expanded-quote-presentation-in-preview-318)
 
 The 16,360,406-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `228b4461f446d5f12627a75484af2756c86674e7264d80659b86da54b5d41d9b`. Six universal executables, the packaged 50-image MCP project replay, and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,888 KiB. CleanOS removed and verified the temporary builds, profiles, vaults, scripts, archives and orchestration files. Available space increased by 1,054,288 KiB. The two older Chrome scratch paths remain held by Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.318)
+
+### Preview 318 native capture restart and MCP readback
+
+The packaged foreground app saved one standalone note and one loopback link through the native editors. Capture Info saved a separate personal note on the link. Finder drags into the native Library saved a synthetic PNG and PDF across several attempts. After Command–Q, an independent process reopened the same vault and displayed all four formats. Fresh MCP Get calls recovered the exact note body, source URL, and separate personal note. MCP Read with `size: 0` returned the byte-identical 698-byte PNG and 3,669-byte PDF. The source SHA-256 digests were `b1234c5a03d564698ded20e8f31a7cbd915d798a34058efccf4a45f9eb8ce7c1` and `2c27bfae69700b49e79cda02babafb66cd50ac4e7885666b08a58cb629ea29ea`.
+
+The test vault contained four PNG captures and three PDF captures after the drag attempts, alongside the note and link. Controlled single-file Finder replays into fresh vaults produced zero captures. The test establishes persistence and readback for the four formats. Single-drop multiplicity and the Media review file-picker path need separate verification. No product code or acceptance denominator changed. CleanOS removed the disposable vaults, loopback server files, app copy, automation tools, and temporary registrations. Available space increased by 281,584 KiB during cleanup.
