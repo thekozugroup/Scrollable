@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 239 | Next verification |
+| Area | Preview 240 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2391,3 +2391,5 @@ The downloaded app's foreground **Copy MCP Link** action passed with two synthet
 ## Preview 240 handoff link recovery
 
 Made the shared Rust resolver explain possible vault mismatch and 30-day expiry and tell the reader how to recover. Six CLI cases agreed with Build 144 on exit status, error classification, and URI details. Two paired MCP cases agreed on resource error codes, Read tool error status and recovery information. The native reference reopened through Launch Services. Go → Starred showed zero items, Go → Spaces reached the directory, and Go → Inbox exited on the same duplicate capture ID. No reference vault records or settings changed in the preflight. All 61 targeted Rust tests and strict Clippy passed. The fixed sample stays 39/47 (83%). [Paired recovery QA](docs/qa/reference-handoff.md#preview-240-missing-and-malformed-link-recovery)
+
+The public archive at source commit `331dea2` matched the independent GitHub and production updater downloads. It contains 17,037,343 bytes with SHA-256 `2e2154e6c1a1e5caeb66f750c095c9e69b302ec153396ff086b138713d249d4d`. The downloaded bundle passed all eight paired cases, packaged MCP, local replicas and strict verification of seven universal executables. The canonical bundle at `dist/Scrollable.app` occupies 62,240 KiB and registers all three extensions. CleanOS verified removal of the task's builds, scripts, test vaults, archives, superseded app and orchestration journal, estimated at 1,783,050,240 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.240)
