@@ -17,8 +17,8 @@ struct MediaCaptureFixtures {
         try writePDF(pdf)
         try writePNG(png)
         try await checkReceipt(directory, png: png)
-        try checkSocialDraft()
-        try await checkSocialLinkChoice(directory)
+        try await checkSocialPermalink(directory)
+        try await checkBatchReceipt(directory)
 
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
         try await checkLibraryImport(directory, png: png, pdf: pdf)
@@ -154,82 +154,48 @@ struct MediaCaptureFixtures {
         try await AgentSelectionFixtures.run(in: directory)
     }
 
-    private static func checkSocialDraft() throws {
-        let source = "https://x.com/qa/status/144"
-        let first = "https://pbs.twimg.com/media/first.jpg"
-        let second = "https://pbs.twimg.com/media/second?format=png&name=orig"
-        func draft(_ fields: [URLQueryItem], path: String = "") -> SocialCapture? {
-            var parts = URLComponents()
-            parts.scheme = "scrollable"
-            parts.host = "social"
-            parts.path = path
-            parts.queryItems = fields
-            return SocialCapture(route: parts.url!)
-        }
-        let post = URLQueryItem(name: "url", value: source)
-        let image = URLQueryItem(name: "image", value: first)
-        let valid = try requireSocialDraft(draft([post, image, .init(name: "image", value: second)]))
-        precondition(valid.url.absoluteString == source && valid.handle == "@qa")
-        precondition(valid.photos.map(\.absoluteString) == [first, second])
-        precondition(draft([post, image], path: "/chrome")?.url == valid.url)
-        precondition(draft([post, image], path: "/unknown") == nil)
-        for invalid in [
-            "https://elsewhere.invalid/media/test.jpg", "file:///tmp/example.png",
-            "https://pbs.twimg.com:444/media/test.jpg", "https://pbs.twimg.com/media/%2e%2e/test.jpg",
-            "https://pbs.twimg.com/media/test.jpg?token=secret", "https://pbs.twimg.com/media/test.jpg#fragment",
-            "https://pbs.twimg.com/media/test?format=png&format=jpg"
-        ] {
-            precondition(draft([post, .init(name: "image", value: invalid)]) == nil)
-        }
-        precondition(draft([post, image, image]) == nil)
-        precondition(draft([post, image, .init(name: "body", value: "unexpected")]) == nil)
-        print("Social capture draft passed: bounded ordered photos and disallowed origins, parameters and paths.")
-    }
+    @MainActor
+    private static func checkSocialPermalink(_ directory: URL) async throws {
+        let model = LibraryModel()
+        let vault = directory.appendingPathComponent("Social Permalink Vault")
+        try model.switchVault(vault)
+        let url = "https://x.com/qa/status/144?tracking=1"
+        let fields: [String: Any] = [
+            "url": url, "kind": "link", "title": "Post title", "body": "Keep this text",
+            "tags": ["test"], "space": "Research", "triage": "archive"
+        ]
+        var receipt: CaptureReceipt?
+        model.presentCaptureReceipt = { receipt = $0 }
 
-    private static func requireSocialDraft(_ draft: SocialCapture?) throws -> SocialCapture {
-        guard let draft else { throw LibraryFailure("The synthetic social capture draft was rejected.") }
-        return draft
+        let saved = try await model.saveNewCapture(fields, keepReceipt: true)
+        let first = receipt!
+        precondition(saved && first.persistent && !first.reused && first.savedCount == 1)
+        let id = first.captureID
+
+        func read() async throws -> Capture {
+            let data = try await VaultRPC.call("agent_read", ["id": id], vault: vault)
+            return try JSONDecoder().decode(Capture.self, from: data)
+        }
+        let capture = try await read()
+        precondition(capture.kind == "link" && capture.url == url && capture.title == "Post title")
+        precondition(capture.body == "Keep this text" && capture.tags == ["test"])
+        precondition(capture.spaces == ["Research"] && capture.triage == "archive")
+        precondition(capture.reader_article == nil && capture.file == nil && capture.attachments?.isEmpty != false)
+
+        _ = try await VaultRPC.call("save_reader_article", [
+            "id": id, "source_url": url, "final_url": url, "text": "Previously stored article"
+        ], vault: vault)
+        let reopened = try await model.saveNewCapture(fields)
+        let duplicate = try await read()
+        precondition(reopened && receipt?.captureID == id && receipt?.reused == true)
+        precondition(duplicate.reader_article?.text == "Previously stored article")
+        print("Social permalink saves as one ordinary link and preserves stored article data on reuse.")
     }
 
     @MainActor
-    private static func checkSocialLinkChoice(_ directory: URL) async throws {
+    private static func checkBatchReceipt(_ directory: URL) async throws {
         let model = LibraryModel()
-        let vault = directory.appendingPathComponent("Social Link Choice Vault")
-        let otherVault = directory.appendingPathComponent("Switched Social Vault")
-        try model.switchVault(vault)
-        let suite = "Scrollable.SocialFixture.\(UUID())"
-        let preferences = UserDefaults(suiteName: suite)!
-        defer { preferences.removePersistentDomain(forName: suite) }
-
-        let canonical = URL(string: "https://x.com/qa/status/144")!
-        let url = "https://www.twitter.com/qa/status/144/?tracking=1"
-        let fields: [String: Any] = ["url": url, "kind": "link", "title": url, "body": "Keep this text",
-                                           "tags": ["test"], "space": "Research", "triage": "archive"]
-        func discover(_ source: URL) async -> [String] {
-            precondition(source == canonical)
-            return ["https://pbs.twimg.com/media/social-fixture.jpg?name=orig"]
-        }
-        let canceled = try await model.saveNewCapture(
-            fields, preferences: preferences, discover: discover, choose: { _ in .back }
-        )
-        precondition(!canceled && preferences.string(forKey: SocialLinkPreference.key) == nil)
-        let discarded = try await model.saveNewCapture(
-            fields, preferences: preferences, discover: discover, choose: { _ in .discard }
-        )
-        precondition(discarded && preferences.string(forKey: SocialLinkPreference.key) == nil)
-        let afterCancel = try await VaultRPC.call("count", [:], vault: vault)
-        let count = try JSONDecoder().decode(Int.self, from: afterCancel)
-        precondition(count == 0)
-
-        do {
-            _ = try await model.saveNewCapture(fields, preferences: preferences, discover: { source in
-                try model.switchVault(otherVault)
-                return await discover(source)
-            }, choose: { _ in preconditionFailure("Stale review was presented") })
-            preconditionFailure("A vault switch should invalidate discovery")
-        } catch let error as LibraryFailure {
-            precondition(error.localizedDescription.contains("library changed"))
-        }
+        let vault = directory.appendingPathComponent("Batch Receipt Vault")
         try model.switchVault(vault)
 
         func seedPhoto(_ title: String) async throws -> String {
@@ -241,20 +207,9 @@ struct MediaCaptureFixtures {
         let anotherID = try await seedPhoto("Another new photo")
         var receipt: CaptureReceipt?
         model.presentCaptureReceipt = { receipt = $0 }
-        let simulatedSave = { (capture: SocialCapture, destination: URL, metadata: [String: Any]) async throws -> SocialCapture.SaveResult in
-            precondition(capture.url == canonical && destination == vault)
-            precondition(metadata["title"] == nil && metadata["body"] as? String == "Keep this text")
-            precondition(metadata["tags"] as? [String] == ["test"])
-            precondition(metadata["spaces"] as? [String] == ["Research"])
-            precondition(metadata["triage"] as? String == "archive")
-            return SocialCapture.SaveResult(capture_ids: [reusedID, newID, anotherID], added: 2, reused: 1,
-                                          first_added_id: newID, added_ids: [newID, anotherID])
-        }
-        let accepted = try await model.saveNewCapture(
-            fields, preferences: preferences, discover: discover,
-            choose: { _ in .save(.photos, remember: true) }, savePhotos: simulatedSave
-        )
-        precondition(accepted && preferences.string(forKey: SocialLinkPreference.key) == SocialLinkPreference.photos.rawValue)
+        let data = try await VaultRPC.call("read", ["id": newID], vault: vault)
+        model.didCapture(data, in: vault, library: model.spaceDragLibrary,
+                         persistent: true, batchIDs: [newID, anotherID])
         precondition(receipt?.captureID == newID && receipt?.reused == false)
         precondition(receipt?.savedCount == 2 && receipt?.savedMessage(destination: "Later") == "2 saved to Inbox")
         let batch = CaptureReceiptSession(receipt!, model: model)
@@ -269,12 +224,7 @@ struct MediaCaptureFixtures {
         let undone = await batch.undo()
         let restoredTags = try await tags()
         precondition(undone && restoredTags == [[], [], []])
-        let remembered = try await model.saveNewCapture(
-            fields, preferences: preferences, discover: discover,
-            choose: { _ in preconditionFailure("Remembered photo choice should skip the prompt") }, savePhotos: simulatedSave
-        )
-        precondition(remembered)
-        print("Native social capture choice passed: cancel, vault change, draft metadata and remembered photos.")
+        print("Batch receipt applied and undid tags on newly saved items.")
     }
 
     @MainActor
@@ -284,16 +234,8 @@ struct MediaCaptureFixtures {
         model.presentCaptureReceipt = { published.append($0) }
         let root = directory.appendingPathComponent("Receipt Library")
         try model.switchVault(root)
-        let library = model.spaceDragLibrary
-        await model.saveSampledColor("#B46E42", in: root, library: library)
-        let firstColor = published.last.flatMap { $0 }!
-        precondition(firstColor.title == "#B46E42" && !firstColor.reused)
-        await model.saveSampledColor("#b46e42", in: root, library: library)
-        let repeatedColor = published.last.flatMap { $0 }!
-        precondition(repeatedColor.captureID == firstColor.captureID && repeatedColor.reused)
-        precondition(repeatedColor.savedMessage(destination: nil) == "Already saved")
-        _ = try await VaultRPC.call("update", ["id": firstColor.captureID, "title": "Copper sample"], vault: root)
-        let colorData = try await VaultRPC.call("read", ["id": firstColor.captureID], vault: root)
+        let colorData = try await VaultRPC.call("save", ["title": "Copper sample", "kind": "color",
+                                                          "body": "#B46E42"], vault: root)
         let colorCapture = try JSONDecoder().decode(Capture.self, from: colorData)
         precondition(colorCapture.title == "Copper sample" && colorCapture.swatch?.hex == "#B46E42")
         let display = NSColor(colorCapture.swatch!.color).usingColorSpace(.sRGB)!
@@ -336,9 +278,7 @@ struct MediaCaptureFixtures {
         precondition(!overwritten && conflicts.title == "Newer title")
         let tags = CaptureReceiptSession.Input.parse(" #pencil #paper ", spaces: [])
         precondition(tags == .tags(["pencil", "paper"]))
-        let clock = Date()
-        let relativeDay = Calendar.current.date(byAdding: .weekOfYear, value: 2, to: clock)!
-        precondition(CaptureReceiptSession.Input.parse("in 2 weeks", spaces: [], now: clock) == .reminder(relativeDay))
+        precondition(CaptureReceiptSession.Input.parse("in 2 weeks", spaces: []) == .note("in 2 weeks"))
         var success = await session.apply(tags!)
         precondition(success)
         success = await session.apply(.newSpace("Inspiration"))
@@ -350,14 +290,12 @@ struct MediaCaptureFixtures {
         precondition(success && session.isPinned && session.canUndo)
         success = await session.undo()
         precondition(success && !session.isPinned)
-        let reminder = Date().addingTimeInterval(3600)
-        success = await session.apply(.reminder(reminder))
-        saved = try await current()
-        precondition(success && saved.triage == "later" && saved.due_at == Int(reminder.timeIntervalSince1970))
+        success = await session.apply(.note("Previous context"))
+        precondition(success)
         _ = try await VaultRPC.call("update", ["id": id, "body": "Concurrent edit"], vault: root)
         success = await session.undo()
         saved = try await current()
-        precondition(!success && saved.body == "Concurrent edit" && saved.triage == "later")
+        precondition(!success && saved.body == "Concurrent edit" && saved.user_note == "Previous context")
 
         success = await session.apply(.note("Context for my agent"))
         saved = try await current()
@@ -382,13 +320,10 @@ struct MediaCaptureFixtures {
         success = await session.apply(.pin)
         precondition(!success)
         try model.switchVault(directory.appendingPathComponent("Other Receipt Library"))
-        await model.saveSampledColor("#FEDCBA", in: root, library: library)
-        let colors = try await VaultRPC.call("count", ["kind": "color"], vault: root)
-        precondition(String(decoding: colors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "1")
         success = await replacement.apply(.pin)
         saved = try await current()
         precondition(!success && !saved.favorite && (published.last ?? nil) == nil)
-        print("Capture receipt passed: same-vault actions, versioned undo, tags, Spaces, reminder, context and Trash.")
+        print("Capture receipt passed: same-vault actions, versioned undo, tags, Spaces, context and Trash.")
     }
 
     @MainActor

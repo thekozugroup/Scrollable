@@ -4,40 +4,6 @@ import Foundation
 @main
 struct AIProviderFixtures {
     static func main() async throws {
-        let audio = Data([0, 13, 10, 255])
-        let voice = try AIProvider.voiceRequest(audio: audio, language: "fr", key: "fixture-key")
-        let multipart = voice.httpBody!
-        precondition(voice.url?.absoluteString == "https://api.openai.com/v1/audio/transcriptions" && voice.httpMethod == "POST")
-        precondition(voice.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key")
-        precondition(voice.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
-        precondition(multipart.range(of: Data("\r\n\r\ngpt-transcribe\r\n".utf8)) != nil)
-        precondition(multipart.range(of: Data("name=\"language\"\r\n\r\nfr\r\n".utf8)) != nil)
-        precondition(multipart.range(of: audio) != nil && multipart.range(of: Data("fixture-key".utf8)) == nil)
-        let auto = try AIProvider.voiceRequest(audio: audio, language: "en\r\n", key: "fixture-key")
-        precondition(auto.httpBody?.range(of: Data("name=\"language\"".utf8)) == nil)
-        precondition((try? AIProvider.voiceRequest(audio: Data(), language: nil, key: "fixture-key")) == nil)
-        precondition((try? AIProvider.voiceRequest(audio: audio, language: nil, key: "bad\r\nkey")) == nil)
-        let files = FileManager.default
-        let vault = files.temporaryDirectory.appendingPathComponent("voice-provider-fixture-\(UUID())")
-        let managed = vault.appendingPathComponent("files")
-        try files.createDirectory(at: managed, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: vault) }
-        let recording = managed.appendingPathComponent("recording.m4a")
-        try audio.write(to: recording)
-        let outside = vault.appendingPathComponent("outside.m4a")
-        try audio.write(to: outside)
-        let linked = managed.appendingPathComponent("linked.m4a")
-        try files.linkItem(at: outside, to: linked)
-        let symlink = managed.appendingPathComponent("symlink.m4a")
-        try files.createSymbolicLink(at: symlink, withDestinationURL: outside)
-        precondition((try? AIProvider.managedVoiceAudio(recording, vault: vault)) == audio)
-        for invalid in [linked, outside, symlink] {
-            precondition((try? AIProvider.managedVoiceAudio(invalid, vault: vault)) == nil)
-        }
-        do {
-            _ = try await AIProvider.transcribeVoice(outside, vault: vault, language: nil) { throw CancellationError() }
-            preconditionFailure("Expected consent check before accessing credentials or the recording")
-        } catch is CancellationError {}
         precondition(AIProvider.anthropic.displayName == "Claude")
         var models = AIProviderModels(data: Data())
         let verified = [AIProvider.anthropic.rawValue: "verified-claude"]

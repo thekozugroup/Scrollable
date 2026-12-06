@@ -2,13 +2,12 @@ import AppKit
 import SwiftUI
 
 enum GlobalCaptureAction: String, CaseIterable {
-    case note, quote, link, media, voice, screenshot, search, openApp
+    case note, quote, link, media, screenshot, search, openApp
 
     var title: String { self == .openApp ? "Open App" : rawValue.capitalized }
 
     var key: Character {
         switch self {
-        case .voice: "v"
         case .screenshot: "s"
         case .search: "f"
         case .openApp: "o"
@@ -22,7 +21,6 @@ enum GlobalCaptureAction: String, CaseIterable {
         case .quote: "quote.opening"
         case .link: "link"
         case .media: "photo.on.rectangle"
-        case .voice: "mic"
         case .screenshot: "screenshot"
         case .search: "magnifyingglass"
         case .openApp: "macwindow"
@@ -30,14 +28,13 @@ enum GlobalCaptureAction: String, CaseIterable {
     }
 
     enum Destination: Equatable {
-        case draft(String), media, voice, screenshot, search, library
+        case draft(String), media, screenshot, search, library
     }
 
     var destination: Destination {
         switch self {
         case .note, .quote, .link: .draft(rawValue)
         case .media: .media
-        case .voice: .voice
         case .screenshot: .screenshot
         case .search: .search
         case .openApp: .library
@@ -51,7 +48,6 @@ final class GlobalCapturePanel: NSPanel {
     var onDismiss: (() -> Void)?
     var onEscape: (() -> Bool)?
     var onUpArrow: (() -> Bool)?
-    var onCommandReturn: (() -> Void)?
     var onPickerKey: ((Character) -> Bool)?
     init(content: NSView, isDraft: Bool = false) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: isDraft ? 510 : 380, height: isDraft ? 480 : 213),
@@ -84,10 +80,6 @@ final class GlobalCapturePanel: NSPanel {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if event.keyCode == 53 && flags.isEmpty && onEscape?() == true { return }
             if event.keyCode == 126 && flags.subtracting([.numericPad, .function]).isEmpty && onUpArrow?() == true { return }
-            if event.keyCode == 36, flags == .command, let onCommandReturn {
-                onCommandReturn()
-                return
-            }
             if onBack != nil && ((event.keyCode == 53 && flags.isEmpty) || (event.charactersIgnoringModifiers == "[" && flags == .command)) {
                 onBack?()
                 return
@@ -129,7 +121,6 @@ final class GlobalCaptureController {
             panel?.onDismiss = { [weak self] in self?.discardDrafts() }
             panel?.onPickerKey = { [weak self] key in
                 guard let self else { return false }
-                if key == "c" { self.panel?.orderOut(nil); self.discardDrafts(); QuickCaptureMenu.color(model: self.model); return true }
                 guard let action = Self.pickerAction(for: key) else { return false }
                 self.choose(action)
                 return true
@@ -185,7 +176,6 @@ final class GlobalCaptureController {
         case .media:
             NSApp.activate(ignoringOtherApps: true)
             model.reviewMediaCapture()
-        case .voice: QuickCaptureMenu.recordVoice(model: model)
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
         case .search: openQuickSearch()
         case .library: openLibrary()
@@ -230,7 +220,8 @@ private final class GlobalCapturePicker: NSView {
         close.keyEquivalentModifierMask = []
         addSubview(close)
 
-        let width = bounds.width / 3
+        let topWidth = bounds.width / 3
+        let bottomWidth = bounds.width / 2
         for (index, action) in GlobalCaptureAction.allCases.enumerated() {
             let button = GlobalCaptureButton(title: action.title, target: self, action: #selector(selectAction(_:)))
             button.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
@@ -239,13 +230,14 @@ private final class GlobalCapturePicker: NSView {
             button.keyEquivalentModifierMask = []
             button.toolTip = "Press \(String(action.key).uppercased())"
             button.setAccessibilityLabel(action.title)
-            button.isFooter = index >= 6
+            button.isFooter = index >= 5
             if button.isFooter {
-                let center: CGFloat = index == 6 ? 98 : 288
+                let center: CGFloat = index == 5 ? 98 : 288
                 button.frame = NSRect(x: center - 92, y: 177, width: 184, height: 36)
+            } else if index < 3 {
+                button.frame = NSRect(x: CGFloat(index) * topWidth, y: 40, width: topWidth, height: 68)
             } else {
-                button.frame = NSRect(x: CGFloat(index % 3) * width,
-                                      y: 40 + CGFloat(index / 3) * 68, width: width, height: 68)
+                button.frame = NSRect(x: CGFloat(index - 3) * bottomWidth, y: 108, width: bottomWidth, height: 68)
             }
             buttons.append(button)
             addSubview(button)
@@ -263,8 +255,9 @@ private final class GlobalCapturePicker: NSView {
             NSRect(x: 0, y: y, width: bounds.width, height: 0.5).fill()
         }
         for column in 1...2 {
-            NSRect(x: CGFloat(column) * bounds.width / 3, y: 40, width: 0.5, height: 136).fill()
+            NSRect(x: CGFloat(column) * bounds.width / 3, y: 40, width: 0.5, height: 68).fill()
         }
+        NSRect(x: bounds.midX, y: 108, width: 0.5, height: 68).fill()
     }
 
     override func viewDidMoveToWindow() {
@@ -281,8 +274,23 @@ private final class GlobalCapturePicker: NSView {
     @objc private func closePicker() { window?.cancelOperation(nil) }
 
     override func cancelOperation(_ sender: Any?) { closePicker() }
-    override func moveUp(_ sender: Any?) { select(index >= 6 ? index - 4 : max(0, index - 3)) }
-    override func moveDown(_ sender: Any?) { select(index < 3 ? index + 3 : index < 6 ? (index == 3 ? 6 : 7) : index) }
+    override func moveUp(_ sender: Any?) {
+        switch index {
+        case 3: select(0)
+        case 4: select(2)
+        case 5, 6: select(index - 2)
+        default: break
+        }
+    }
+
+    override func moveDown(_ sender: Any?) {
+        switch index {
+        case 0, 1: select(3)
+        case 2: select(4)
+        case 3, 4: select(index + 2)
+        default: break
+        }
+    }
     override func moveLeft(_ sender: Any?) { select(max(0, index - 1)) }
     override func moveRight(_ sender: Any?) { select(min(buttons.count - 1, index + 1)) }
     override func insertNewline(_ sender: Any?) { choose(GlobalCaptureAction.allCases[index]) }

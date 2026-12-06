@@ -1,5 +1,9 @@
 # Safari host availability
 
+## Browser capture in Preview 311
+
+The Chromium popup saves ordinary link drafts, including social post URLs. Context menus still pass pages, links, selected text, and image URLs to Scrollable. The Chromium fixture verifies the draft URL and note text. The Safari and Chrome menu fixture checks routing, and the native media fixture verifies that saving a social permalink creates one link capture. The earlier social-photo extraction comparisons below describe previous previews.
+
 ## Capture extension controls in Preview 259
 
 Build 144 showed a Chrome switch and Safari button in Capture settings. The reference switch moved from On to Off and back without changing Safari. Scrollable exposes those controls in the same pane. The Chrome switch controls drafts and social reviews from the updated Chromium extension's app links. The Safari action opens the existing extension-preferences flow and provides instructions if Safari cannot open it. Previously loaded unpacked copies need to be reloaded. Generic app links and Safari's own native and fallback routes continue to work independently. The app-link path identifies the route and carries no browser authentication. Build 144 describes a local port, while Scrollable uses its macOS app URL handler.

@@ -1,6 +1,6 @@
 # Scrollable
 
-A local inspiration library for macOS. Save references, group them into spaces, record what you like or dislike, and let an agent retrieve that context over MCP.
+A local inspiration library for macOS. Save images, source links, files, and notes. Use Spaces as project groups, and add the same reference to multiple Spaces. Each reference has one general note and a Like or Dislike preference. Search the library by meaning or image similarity and give development agents the matching context over MCP.
 
 The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The Rust helper owns the SQLite vault and full-text index. Imported files are copied into the vault. This is an independent implementation in development. The [working log](working.md) records tested features and the remaining differences from Resurf 2.16.0 (144).
 
@@ -8,7 +8,7 @@ The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The
 
 ## Build and open
 
-On macOS, install a Rust toolchain, Xcode, and CMake, then run the build script.
+On macOS, install a Rust toolchain and Xcode, then run the build script.
 
 ```sh
 ./scripts/build-mac.sh
@@ -16,8 +16,6 @@ open dist/Scrollable.app
 ```
 
 The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_UNIVERSAL=1` with both Apple Rust targets installed to build Apple silicon and Intel slices. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
-
-In Settings → Voice, choose and download an On-device model. Scrollable stores the model on this Mac and runs it locally. The model and its downloads stay outside the vault. English models always transcribe English. Base multilingual can auto-detect the language. The local engine currently accepts recordings up to 30 minutes. [Model and library notices](docs/voice-model-notices.txt)
 
 From a stable bundle location, run `Scrollable.app/Contents/Helpers/scrollable install cli --dry-run` to preview a link in `~/.local/bin`. Run without `--dry-run` to create it. Run `scrollable install completions --shell zsh` for zsh, or choose `bash` or `fish`. Both commands print any shell setup required. [Installer QA](docs/qa/cli.md#install-commands)
 
@@ -35,21 +33,17 @@ Preview 148 upgrades vaults to schema 31 to remember imported Smart Spaces acros
 
 To sync between Macs with iCloud Drive, keep a separate local Scrollable vault on each Mac. In **Settings → Sync**, turn on **Sync using a shared folder** and select the same dedicated iCloud Drive folder on each Mac. Your local vault stays available when the shared folder is offline. **Local exchange completed** means Scrollable finished exchanging changes with the selected folder on this Mac. iCloud Drive handles uploads and downloads separately.
 
-In **Settings → AI**, enable **Suggest as you capture** and review the provider and model. New captures then send a bounded title and text excerpt with Space names to the approved provider. Review the result in the capture inspector or open **AI Actions** to apply several suggestions together.
-
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. Preview 10 upgrades the vault to schema 15 and preserves existing stacks. New stacks support names, ordered members, and drag or paste from the library. [Stack migration tests](docs/qa/stack-upgrade.md)
 
 Preview 17 upgrades the vault to schema 17 using a full-text index rebuild. It preserves existing capture data and adds a dedicated capture note. Upgrade helpers and replica peers before editing or syncing the upgraded vault. Schema 16 introduced multiple Spaces with the same display name. Use the Space ID returned by MCP or the CLI to address a particular Space. Opening a schema 16 database requires an updated helper. A Space keeps its identity when you rename it or move it into an Area. Empty Spaces and their colors and icons can sync between vaults. Upgrade every peer before exchanging new revisions. With schema 15, empty Areas sync too. Deleting an Area returns its Spaces to the top level and keeps their captures. A new Area with the same name starts empty. [Space upgrade and backup tests](docs/qa/space-upgrade.md)
 
-Press **⌘⇧C** in another app to open the capture panel. **⌘N** in the Library opens the five-action picker. The global panel also offers Screenshot, Search and Open App.
-
-Save a supported public X permalink to choose between its photos and the link. Multiple photos become one ordered Stack. Change the default in **Settings → General → Social link capture**. [Native capture QA](docs/qa/reference-social.md)
+Press **⌘⇧C** in another app to open the capture panel, or **⌘N** in the Library to start a capture. Select multiple files to import them as individual references. Select the resulting captures and use **Add to Spaces** to file them in one or more projects. Open a capture's Info panel to edit its general note and preference.
 
 ## Search the Library by meaning
 
 Library search matches words by default. To also find related concepts, turn on **Settings → Experiments → Use in library search**. Best Match keeps word matches first and adds up to 200 locally ranked meaning matches. The Library still applies your current filters and sort. If local embeddings are unavailable, search falls back to words. Turn the setting off to use words only. [Library search QA](docs/qa/library-meaning.md)
 
-After saving one capture, use its receipt to file it into a Space, add a dedicated capture note or tags, pin it, or set a reminder. A repeated link save adds tags and Spaces to the existing capture. The existing title and saved article stay with that capture. [Duplicate link QA](docs/qa/link-duplicate.md)
+After saving a capture, use its receipt to file it into a Space, add a general note or tags, or pin it. A repeated link save adds tags and Spaces to the existing capture and preserves its saved context. [Duplicate link QA](docs/qa/link-duplicate.md)
 
 For a link card, open **Cover image** to choose saved artwork, upload your own image, refresh the page image, or take a website screenshot. Set the default cover and title visibility in **Settings → Appearance → Link previews**. That pane also controls whether saving or refreshing can fetch a declared cover from another website. [Link cover QA](docs/qa/web-reader-redirect.md#link-cover-workflow)
 
@@ -68,7 +62,7 @@ Open **Scrollable → Connect AI Agents…** for the paths to the running app an
 }
 ```
 
-**Settings → MCP** shows whether an external client has initialized a session for this library. **Test connection** checks the bundled helper independently.
+**Settings → MCP** provides setup for Claude Code, Codex, Antigravity, and other clients. For a project-specific Antigravity connection, add the server to `.agents/mcp_config.json` in that project. **Test connection** checks the bundled helper independently. [Antigravity MCP configuration](https://antigravity.google/docs/cli/mcp/)
 
 Use `scrollable://connect-agents` to open MCP settings from a launcher. `scrollable://settings/sync` opens the Sync pane, and `scrollable://inbox` opens the active library's Inbox.
 
@@ -86,7 +80,7 @@ For visual inspiration, call `scrollable_get` with capture IDs and `include_imag
 
 To compare a saved image with the active library, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Vision is the default. For layout comparison, pass `mode: "composition"` to MCP or `--mode composition` to the CLI. Results include a capture URI, the comparison model and its distance. Lower distances indicate closer matches within a model. [Image similarity QA](docs/qa/similar-inspector.md)
 
-For layout references, choose **Composition** in the Library's Similar inspector or the image reader. Save the Library result as a Smart Space to reopen it with the same comparison. Agents can pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
+For layout references, choose **Composition** in the Library's Similar inspector or the image preview. Agents can pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode. [Composition evaluation](docs/qa/similar-inspector.md#composition-relevance-in-preview-88)
 
 Select captures and choose **Send to Agent…**. Add an optional question, choose a recipient, then click **Open in** to prepare a draft. A recognized recipient connected to this library defaults to an MCP link. Other recipients default to capture text. Claude Desktop, Cursor and VS Code receive editable drafts on supported installations. Codex and ChatGPT copy the draft for pasting. ChatGPT opens its home page with an empty URL query. **More ways to send** offers Markdown and file export. Use the recipient menu to copy an MCP link or change the draft format. **Connect** opens MCP settings. [Native comparison](docs/qa/reference-handoff.md)
 
@@ -100,6 +94,6 @@ Run `cargo test --locked` for the Rust store, CLI, and MCP integration checks. T
 
 **Safari on macOS:** Choose **Scrollable → Settings → Capture → Safari**, or open **Safari → Settings → Extensions**. Enable **Save to Scrollable** if Safari offers it. The toolbar opens a draft for the current page. The context menu also handles links and selected text. Review and save the draft in Scrollable. The extension requests access to the active tab on use and declares no host permissions. Safari may require a distribution-signed build for normal enablement. [Apple Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
 
-**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to review an ordinary link. On a supported X permalink, choose **Check post images** and **Review post images in Scrollable** to choose between photos and the link. Scrollable's **Settings → Capture → Chrome** switch controls these requests. Reload any previously loaded unpacked copy to apply the new route. [Browser QA](browser/QA.md)
+**Chromium:** Load the `browser` directory as an unpacked extension. Use the toolbar or context menu to save a page, link, selected text, or image URL. Drag or import an image file to retain its bytes. Scrollable's **Settings → Capture → Chrome** switch controls extension requests. [Browser QA](browser/QA.md)
 
 See the [macOS coverage ledger](docs/coverage.md) for remaining feature and screen comparisons.

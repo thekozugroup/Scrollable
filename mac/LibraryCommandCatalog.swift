@@ -2,7 +2,7 @@ import Foundation
 
 enum LibraryCommand: Equatable {
     case search(String), kind(String), youtube, pinned
-    case note, link, record, media, screenshot, mediaWidget
+    case note, link, media, screenshot, mediaWidget
     case go(String), settings(String), space
 
     struct Entry: Identifiable {
@@ -15,8 +15,8 @@ enum LibraryCommand: Equatable {
 
     static let settingsSections = [
         ("", [("general", "General", "gearshape"), ("appearance", "Appearance", "circle.lefthalf.filled")]),
-        ("CAPTURE", [("capture", "Capture", "square.and.arrow.down"), ("shortcuts", "Shortcuts", "command"), ("voice", "Voice", "record.circle")]),
-        ("AI", [("ai", "AI", "sparkles"), ("providers", "Providers", "sparkles"), ("agents", "MCP", "point.3.connected.trianglepath.dotted"), ("experiments", "Experiments", "flask")]),
+        ("CAPTURE", [("capture", "Capture", "square.and.arrow.down"), ("shortcuts", "Shortcuts", "command")]),
+        ("SEARCH & MCP", [("agents", "MCP", "point.3.connected.trianglepath.dotted"), ("experiments", "Experiments", "flask")]),
         ("DATA", [("sync", "Sync", "arrow.triangle.2.circlepath"), ("backup", "Backup", "clock.arrow.circlepath"), ("data", "Data", "externaldrive")])
     ]
 
@@ -34,7 +34,6 @@ enum LibraryCommand: Equatable {
         let capture = [
             Entry(title: "New note", icon: "square.and.pencil", action: .note),
             Entry(title: "Save link", icon: "link.badge.plus", action: .link),
-            Entry(title: "Record", icon: "mic", action: .record, keywords: "audio voice"),
             Entry(title: "Add media", icon: "photo.on.rectangle", action: .media, keywords: "import files"),
             Entry(title: "Screenshot", icon: "camera.viewfinder", action: .screenshot),
             Entry(title: "Open media widget", icon: "photo.stack", action: .mediaWidget)
@@ -46,8 +45,7 @@ enum LibraryCommand: Equatable {
         let extras = [
             Entry(title: "Pinned filter", icon: "pin", action: .pinned, keywords: "star starred favorite"),
         ] + settingsSections.flatMap(\.1).map { (id, title, icon) in
-            Entry(title: title + " settings", icon: icon, action: .settings(id),
-                  keywords: id == "general" ? "start startup" : "")
+            Entry(title: title + " settings", icon: icon, action: .settings(id))
         } + [
             Entry(title: "Create space", icon: "folder.badge.plus", action: .space, keywords: "start new")
         ]

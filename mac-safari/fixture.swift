@@ -18,6 +18,12 @@ enum SafariCaptureFixture {
             precondition(SafariCaptureHandler.draftURL(["action": "openDraft", "url": source]) == nil)
         }
         precondition(SafariCaptureHandler.draftURL(["action": "save", "url": "https://example.invalid"]) == nil)
+        let image = "https://example.invalid/image.png"
+        let imageDraft = SafariCaptureHandler.draftURL(["action": "openDraft", "url": image, "body": "Image note"])!
+        let imageFields = URLComponents(url: imageDraft, resolvingAgainstBaseURL: false)?.queryItems
+        precondition(imageDraft.host == "capture" && imageFields == [
+            .init(name: "url", value: image), .init(name: "body", value: "Image note")
+        ])
         let bundle = URL(fileURLWithPath: "/tmp/Scrollable.app/Contents/PlugIns/ScrollableSafari.appex")
         precondition(SafariCaptureHandler.containingApp(bundle)?.path == "/tmp/Scrollable.app")
         precondition(SafariCaptureHandler.containingApp(bundle.deletingLastPathComponent()) == nil)

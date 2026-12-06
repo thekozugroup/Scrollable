@@ -179,7 +179,7 @@ enum VaultRPC {
             process.standardError = stdout
             process.executableURL = helper
             process.arguments = ["rpc", "--vault", vault.path]
-            if ["save", "save_voice", "save_social_post", "save_or_organize_link", "save_sampled_color"].contains(operation) {
+            if ["save", "save_or_organize_link"].contains(operation) {
                 process.environment = captureEnvironment
             }
             if let cancellation { try cancellation.launch(process) } else { try process.run() }
@@ -241,9 +241,7 @@ final class LibraryModel: ObservableObject {
     private(set) var spaceDragLibrary = UUID()
     @Published var tags: [String] = []
     @Published var areas: [String] = []
-    @Published private(set) var automaticAIInProgress: Set<String> = []
-    private var automaticAIJob: Task<Void, Never>?
-    private var automaticAIQueue: [String] = []
+
     @Published var useMeaningInLibrary = UserDefaults.standard.bool(forKey: "search.libraryMeaning") {
         didSet {
             guard oldValue != useMeaningInLibrary else { return }
@@ -484,10 +482,6 @@ final class LibraryModel: ObservableObject {
         if vault != url { resetSortForNavigation() }
         presentCaptureReceipt?(nil)
         incomingReceipt = nil
-        automaticAIJob?.cancel()
-        automaticAIJob = nil
-        automaticAIQueue.removeAll()
-        automaticAIInProgress.removeAll()
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -513,7 +507,6 @@ final class LibraryModel: ObservableObject {
     func refresh() {
         guard reminderTimer != nil else { return }
         scheduleRefresh(delay: false)
-        LaterNotifications.shared.reconcile()
         WidgetBridge.shared.refresh(model: self)
     }
 
@@ -752,11 +745,10 @@ final class LibraryModel: ObservableObject {
         return try JSONDecoder().decode([Capture].self, from: data).first
     }
 
-    func save(_ fields: [String: Any], detectSocial: Bool = true) {
+    func save(_ fields: [String: Any], detectSocial _: Bool = true) {
         Task {
             do {
-                if detectSocial { _ = try await saveNewCapture(fields) }
-                else { try await persistDraft(fields, id: nil) }
+                try await persistDraft(fields, id: nil)
             }
             catch { self.error = error.localizedDescription }
         }
@@ -782,80 +774,8 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func saveSampledColor(_ color: String, in target: URL, library: UUID) async {
-        guard target == vault, library == spaceDragLibrary else { return }
-        do {
-            struct Result: Decodable { let outcome: String; let capture: Capture }
-            let data = try await VaultRPC.call("save_sampled_color", ["color": color], vault: target)
-            let result = try JSONDecoder().decode(Result.self, from: data)
-            didCapture(result.capture, in: target, library: library, persistent: false,
-                       reused: result.outcome == "reused", batchIDs: [])
-        } catch {
-            if target == vault, library == spaceDragLibrary { self.error = error.localizedDescription }
-        }
-    }
-
-    // False keeps the editor open. A discarded media choice closes it without writing.
-    func saveNewCapture(
-        _ fields: [String: Any], keepReceipt: Bool = false,
-        preferences: UserDefaults = .standard,
-        discover: (URL) async throws -> [String] = SocialPostDiscovery.find,
-        choose: (@MainActor (SocialCapture) -> SocialLinkChoice)? = nil,
-        savePhotos: (SocialCapture, URL, [String: Any]) async throws -> SocialCapture.SaveResult = {
-            try await $0.saveMedia(to: $1, metadata: $2)
-        }
-    ) async throws -> Bool {
-        let target = vault, identity = spaceDragLibrary
-        let preference = preferences.string(forKey: SocialLinkPreference.key)
-            .flatMap(SocialLinkPreference.init(rawValue:)) ?? .ask
-        guard preference != .link, fields["file"] == nil, fields["attachments"] == nil,
-              (fields["kind"] as? String ?? "link") == "link",
-              let raw = fields["url"] as? String, let url = SocialCapture.permalink(raw) else {
-            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
-            return true
-        }
-
-        let photos = try? await discover(url)
-        try Task.checkCancellation()
-        guard vault == target, spaceDragLibrary == identity else {
-            throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
-        }
-        guard let photos, let capture = SocialCapture(permalink: url, photos: photos) else {
-            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
-            return true
-        }
-
-        let selection: (SocialLinkPreference, remember: Bool)
-        if preference == .ask {
-            switch (choose ?? chooseSocialLink)(capture) {
-            case .back: return false
-            case .discard: return true
-            case .save(let destination, let remember): selection = (destination, remember)
-            }
-        } else {
-            selection = (.photos, false)
-        }
-        guard vault == target, spaceDragLibrary == identity else {
-            throw LibraryFailure("The active library changed. Return to the original library before saving this draft.")
-        }
-        if selection.0 == .photos {
-            var metadata = fields.filter { ["title", "body", "tags", "spaces", "triage"].contains($0.key) }
-            if metadata["title"] as? String == raw { metadata["title"] = nil }
-            if let space = fields["space"] as? String, metadata["spaces"] == nil { metadata["spaces"] = [space] }
-            let result = try await savePhotos(capture, target, metadata)
-            if vault == target, spaceDragLibrary == identity {
-                refreshStacks()
-                if let id = result.first_added_id ?? result.capture_ids.first,
-                   let data = try? await VaultRPC.call("read", ["id": id], vault: target) {
-                    didCapture(data, in: target, library: identity, persistent: keepReceipt,
-                               reused: result.added == 0, batchIDs: result.added_ids ?? [])
-                }
-                else if let added = result.added_ids { queueAutomaticAI(added, in: target, library: identity) }
-            }
-        } else {
-            try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
-        }
-        if selection.remember { preferences.set(selection.0.rawValue, forKey: SocialLinkPreference.key) }
+    func saveNewCapture(_ fields: [String: Any], keepReceipt: Bool = false) async throws -> Bool {
+        try await persistDraft(fields, id: nil, keepReceipt: keepReceipt)
         return true
     }
 
@@ -865,33 +785,12 @@ final class LibraryModel: ObservableObject {
         if id == nil, let raw = fields["url"] as? String, let url = URL(string: raw),
            ContentExtraction.isWebURL(url) {
             let kind = (fields["kind"] as? String ?? "link").lowercased()
-            var imageURL: URL?
-            if ["link", "url", "article", "web"].contains(kind),
-               let article = try? await ContentExtraction.webArticle(from: url), !article.body.isEmpty {
-                imageURL = LinkCoverSource.automaticImage(for: article)
-                values["kind"] = fields["kind"] ?? "link"
-                values["reader_article"] = article.readerFields(source: raw)
-                let title = fields["title"] as? String ?? ""
-                if title.isEmpty || title == raw { values["title"] = article.title }
-            }
             if kind == "link", values["file"] == nil, values["attachments"] == nil {
                 struct LinkResult: Decodable { let outcome: String; let capture: Capture }
                 values.removeValue(forKey: "kind")
                 let data = try await VaultRPC.call("save_or_organize_link", values, vault: target)
                 let link = try JSONDecoder().decode(LinkResult.self, from: data)
                 didCapture(link.capture, in: target, library: library, persistent: keepReceipt, reused: link.outcome == "reused")
-                let prefersScreenshot = UserDefaults.standard.string(forKey: LinkCoverSource.preference) == LinkCoverSource.screenshot.rawValue
-                if link.outcome == "saved", imageURL != nil || prefersScreenshot {
-                    Task {
-                        if let imageURL, let image = try? await ContentExtraction.webImage(from: imageURL) {
-                            try? await saveLinkCover(link.capture, images: [.page: image], in: target, library: library)
-                        }
-                        if prefersScreenshot, target == vault, library == spaceDragLibrary,
-                           let image = try? await LiveWebSurface.screenshot(of: url) {
-                            try? await saveLinkCover(link.capture, images: [.screenshot: image], in: target, library: library)
-                        }
-                    }
-                }
                 return
             }
         }
@@ -901,15 +800,15 @@ final class LibraryModel: ObservableObject {
         else if target == vault { refresh() }
     }
 
-    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false, batchIDs: [String] = [], suggest: Bool = true) {
+    func didCapture(_ data: Data, in target: URL, library: UUID, persistent: Bool = false, reused: Bool = false, batchIDs: [String] = []) {
         guard let capture = try? JSONDecoder().decode(Capture.self, from: data) else {
             if target == vault, library == spaceDragLibrary { refresh() }
             return
         }
-        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs, suggest: suggest)
+        didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs)
     }
 
-    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = [], suggest: Bool = true) {
+    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = []) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard !capture.trashed else { return }
@@ -920,56 +819,6 @@ final class LibraryModel: ObservableObject {
             vault: target, library: library, persistent: persistent, reused: reused,
             pinned: capture.favorite, batchIDs: batchIDs.count > 1 ? batchIDs : []
         ))
-        if suggest && !reused { queueAutomaticAI(batchIDs.isEmpty ? [capture.id] : batchIDs, in: target, library: library) }
-    }
-
-    func queueAutomaticAI(_ ids: [String], in target: URL, library: UUID) {
-        guard target == vault, library == spaceDragLibrary,
-              let approval = AutomaticCaptureAI.approved() else { return }
-        for id in ids where automaticAIInProgress.insert(id).inserted { automaticAIQueue.append(id) }
-        guard !automaticAIQueue.isEmpty, automaticAIJob == nil else { return }
-        automaticAIJob = Task {
-            defer {
-                if library == spaceDragLibrary {
-                    automaticAIJob = nil
-                    automaticAIQueue.removeAll()
-                    automaticAIInProgress.removeAll()
-                }
-            }
-            let isCurrent = { !Task.isCancelled && target == self.vault && library == self.spaceDragLibrary && AutomaticCaptureAI.approved() == approval }
-            while isCurrent(), let id = automaticAIQueue.first {
-                automaticAIQueue.removeFirst()
-                do {
-                    let data = try await VaultRPC.call("read", ["id": id], vault: target)
-                    let item = try JSONDecoder().decode(Capture.self, from: data)
-                    if !item.trashed && (!["audio", "voiceNote"].contains(item.kind) || !item.body.isEmpty) {
-                        let state = try await CaptureAIReviewState.read(item, vault: target)
-                        if state.same_source && state.review == nil && isCurrent() {
-                            let known = try await VaultRPC.call("spaces", [:], vault: target)
-                            let names = try JSONDecoder().decode([String].self, from: known)
-                            let instructions = UserDefaults.standard.data(forKey: "capture.writingPreferences") ?? Data()
-                            let request = CaptureAIRequest(id: id, title: item.title, body: item.body, spaces: names,
-                                                           writingPreferences: .decode(instructions))
-                            guard isCurrent() else { break }
-                            let claim = try await VaultRPC.call("claim_automatic_ai", ["id": id, "if_version": state.version], vault: target)
-                            if try JSONDecoder().decode(Bool.self, from: claim) {
-                                let review = try await CaptureAIReviewState.generate(request, provider: approval.provider,
-                                    model: approval.model, captureID: id, version: state.version, vault: target, isCurrent: isCurrent)
-                                if review != nil && isCurrent() && statusFilters.contains(.unenriched) { refresh() }
-                            }
-                        }
-                    }
-                } catch {
-                    // Saving succeeded; Capture AI Actions can retry a suggestion request.
-                }
-                if library == spaceDragLibrary { automaticAIInProgress.remove(id) }
-            }
-        }
-    }
-
-    func refreshStacks() {
-        stackChanges &+= 1
-        refresh()
     }
 
     func update(_ id: String, _ fields: [String: Any]) {
@@ -1191,9 +1040,6 @@ final class LibraryModel: ObservableObject {
                     if filePickerSource { fields["file_picker_source"] = true }
                     let data = try await VaultRPC.call("save", fields, vault: target)
                     if urls.count == 1 { didCapture(data, in: target, library: library) }
-                    else if let capture = try? JSONDecoder().decode(Capture.self, from: data) {
-                        queueAutomaticAI([capture.id], in: target, library: library)
-                    }
                 } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
             }
             if target == vault, urls.count > 1 { refresh() }

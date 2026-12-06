@@ -53,9 +53,7 @@ struct LibraryView: View {
     @ObservedObject private var shortcuts = ShortcutBindings.shared
     @AppStorage("libraryLayouts") private var savedLayouts = Data()
     @AppStorage("libraryDefaultLayout") private var defaultLayout = ""
-    @AppStorage("library.videoHover") private var videoHover = VideoHoverMode.scrub
     @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
-    @AppStorage(LibraryLinkOpening.preference) private var linkOpening = LibraryLinkOpening.reader
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
     @Environment(\.colorScheme) private var colorScheme
@@ -108,7 +106,6 @@ struct LibraryView: View {
     @State private var spaceToDelete: String?
     @State private var smartSpaceToDelete: SmartSpace?
     @State private var smartSpaceEditor: SmartSpaceEditor.Draft?
-    @State private var smartSpaceSave: SmartSpaceEditor.Draft?
     @State private var smartSpaceID: String?
     @State private var editingDates = false
     @State private var dateCascade: DateCascade?
@@ -135,7 +132,6 @@ struct LibraryView: View {
     @State private var stackDetails: [StackDetail] = []
     @State private var openStack: StackDetail?
     @State private var stackSelectionOrder: [String] = []
-    @State private var stackDropTarget: String?
     @State private var stackToTrash: StackDetail?
     @State private var stackToRename: StackDetail?
     @State private var stackName = ""
@@ -146,8 +142,6 @@ struct LibraryView: View {
     @State private var captureToRename: Capture?
     @State private var captureTitle = ""
     @State private var selectingCaptures = false
-    @State private var aiCapture: Capture?
-    @State private var showingAISetup = false
     @State private var inboxPreviewVisible = true
     @State private var opensBesideLibrary = false
     @State private var libraryContentWidth: CGFloat = 0
@@ -166,7 +160,6 @@ struct LibraryView: View {
     @State private var editor: CaptureDraft?
     @State private var showingNoteShortcuts = false
     @State private var showingNoteInfo = false
-    @State private var showingNoteAI = false
     @State private var reader: Capture?
     @State private var readerPageRequest: UUID?
     @State private var nameAction: NameAction?
@@ -274,7 +267,6 @@ struct LibraryView: View {
 
     private struct OrganizationAction: Identifiable {
         let item: Capture
-        let later: Bool
         var batchIDs: [String] = []
         var id: String { item.id }
     }
@@ -354,7 +346,6 @@ struct LibraryView: View {
             .alert("Load External Page Image?", isPresented: externalCoverPresented,
                    presenting: pendingExternalLinkCover, actions: externalCoverActions,
                    message: externalCoverMessage)
-            .sheet(isPresented: $showingNoteAI) { noteAISetup }
     }
 
     private var libraryContent: some View {
@@ -530,7 +521,7 @@ struct LibraryView: View {
             }
             }
         }
-        .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil && aiCapture == nil ? goActions : nil)
+        .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil ? goActions : nil)
         .overlayPreferenceValue(AddFilterAnchor.self) { anchor in
             GeometryReader { geometry in
                 if showingAddFilters, let anchor {
@@ -606,9 +597,6 @@ struct LibraryView: View {
         } message: { stack in
             Text("All \(stack.members.count) captures in this stack will move to Trash.")
         }
-        .sheet(item: $aiCapture) { item in
-            CaptureAIActionView(item: item, model: model)
-        }
         .alert("Add Tag", isPresented: Binding(
             get: { !newTagIDs.isEmpty }, set: { if !$0 { newTagIDs = [] } }
         )) {
@@ -626,18 +614,7 @@ struct LibraryView: View {
                 .disabled(captureTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .sheet(item: $organization) { action in
-            if action.later {
-                LaterEditor(dueAt: action.item.due_at) { date in
-                    if !action.batchIDs.isEmpty {
-                        let dueAt: Any = date.map { Int($0.timeIntervalSince1970) as Any } ?? NSNull()
-                        mutate("bulk_organize", ["action": "schedule", "ids": action.batchIDs, "due_at": dueAt])
-                    } else if let date {
-                        triage(action.item, ["triage": "later", "due_at": Int(date.timeIntervalSince1970)])
-                    } else {
-                        triage(action.item, ["triage": "inbox", "due_at": NSNull()])
-                    }
-                }
-            } else if !action.batchIDs.isEmpty {
+            if !action.batchIDs.isEmpty {
                 SpaceAssignment(spaces: model.spaceRows, selected: [], additive: true) { spaces in
                     mutate("bulk_organize", ["action": "add_spaces", "ids": action.batchIDs, "spaces": spaces])
                 }
@@ -837,7 +814,6 @@ struct LibraryView: View {
             stackToTrash = nil
             stackToRename = nil
             imageMetadata = [:]
-            aiCapture = nil
             pendingExternalLinkCover = nil
             reader = nil
             newTagIDs = []
@@ -852,7 +828,6 @@ struct LibraryView: View {
             showingMeaningFilter = false
             smartSpaceID = nil
             smartSpaceEditor = nil
-            smartSpaceSave = nil
             smartSpaceToDelete = nil
             editingDates = false
             showingFilterColor = false
@@ -880,16 +855,14 @@ struct LibraryView: View {
                     Spacer()
                     Menu {
                         Button("New Space") { editName(.space) }
-                        Button("New Smart Space") { editSmartSpace() }
-                        Button("New Area") { editName(.area) }
                     } label: {
-                        Label("Add Space or Area", systemImage: "plus")
+                        Label("Add Space", systemImage: "plus")
                     }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Add Space or Area")
+                    .help("Add Space")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
@@ -1242,18 +1215,11 @@ struct LibraryView: View {
                 Spacer()
                 if let selected {
                     if !model.spaces.isEmpty {
-                        Button("Assign") { organization = OrganizationAction(item: selected, later: false) }
+                        Button("Assign") { organization = OrganizationAction(item: selected) }
                     }
                     if model.scope != "archive" {
                         Button("Archive") { archive(selected) }
                     }
-                    Button {
-                        organization = OrganizationAction(item: selected, later: true)
-                    } label: {
-                        Label("Later", systemImage: "clock")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help("Save for Later")
                     Button(role: .destructive) {
                         trash(selected)
                     } label: {
@@ -1445,7 +1411,6 @@ struct LibraryView: View {
             model.pinnedOnly = true
         case .note: newCapture(prefill: ["kind": "note"])
         case .link: newCapture(prefill: ["kind": "link"])
-        case .record: QuickCaptureMenu.recordVoice(model: model)
         case .media, .mediaWidget: model.reviewMediaCapture()
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
         case let .go(name): openDestination(name)
@@ -1625,17 +1590,6 @@ struct LibraryView: View {
                 }
                 .padding(.bottom, 6)
             }
-        } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
-            HStack {
-                Spacer()
-                Button("Save as Smart Space…") {
-                    smartSpaceSave = SmartSpaceEditor.Draft(viewID: nil, name: "", filters: smartFilters)
-                }
-                .popover(item: $smartSpaceSave) { draft in
-                    SmartSpaceEditor(draft: draft, model: model, nameOnly: true, onSave: showSavedSmartSpace)
-                }
-            }
-            .padding(.bottom, 6)
         }
     }
 
@@ -1894,42 +1848,6 @@ struct LibraryView: View {
             if let selected, directory == nil {
                 captureActionsMenu(selected)
             }
-            Button {
-                if let selected, !selected.trashed {
-                    aiCapture = selected
-                } else {
-                    showingAISetup.toggle()
-                }
-            } label: {
-                Label("AI Actions", systemImage: "bolt.fill")
-            }
-            .frame(width: 34)
-            .modifier(LibraryToolbarCapsule())
-            .help("AI Actions")
-            .popover(isPresented: $showingAISetup, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Label("AI Actions", systemImage: "bolt.fill").font(.headline)
-                        Spacer()
-                        Button { showingAISetup = false } label: {
-                            Label("Close AI setup", systemImage: "xmark").labelStyle(.iconOnly)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Text("Review suggested titles, tags, and Spaces for saved captures.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Set Up AI") {
-                        showingAISetup = false
-                        UserDefaults.standard.set("ai", forKey: "settingsPane")
-                        model.openSettings?()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                }
-                .padding(14)
-                .frame(width: 255)
-            }
             if directory == nil {
                 Button(action: toggleInfo) {
                     Label("Inspector", systemImage: "info.circle")
@@ -1948,10 +1866,6 @@ struct LibraryView: View {
 
     private var noteToolbar: AnyView {
         AnyView(HStack(spacing: 10) {
-            Button("AI actions", systemImage: "bolt.fill") { showingNoteAI = true }
-                .frame(width: 28)
-                .modifier(LibraryToolbarCapsule(height: 28))
-                .help("AI actions")
             Button(showingNoteInfo ? "Hide info" : "Show info", systemImage: "info.circle") {
                 showingNoteInfo.toggle()
             }
@@ -1961,40 +1875,6 @@ struct LibraryView: View {
         }
         .labelStyle(.iconOnly)
         .foregroundStyle(.secondary))
-    }
-
-    private var noteAISetup: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("AI actions").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Close", systemImage: "xmark.circle.fill") { showingNoteAI = false }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(18)
-            Divider()
-            Spacer()
-            Image(systemName: "bolt.fill")
-                .font(.system(size: 33))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-                .padding(.bottom, 14)
-            Text("Title, tag and file captures as you save them")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-            Button("Set up AI") {
-                showingNoteAI = false
-                UserDefaults.standard.set("ai", forKey: "settingsPane")
-                model.openSettings?()
-            }
-            .buttonStyle(.borderedProminent)
-            Spacer()
-        }
-        .frame(width: 400, height: 560)
     }
 
     private var filterBarVisible: Bool {
@@ -2317,8 +2197,6 @@ struct LibraryView: View {
                     }
                     if let smartSpaceID, let view = model.smartSpaces.first(where: { $0.id == smartSpaceID }) {
                         Button("Edit Smart Space…") { closeAddFilters(); editSmartSpace(view) }
-                    } else if hasCaptureFilters || !model.query.isEmpty || model.space != nil || !model.activeTags.isEmpty {
-                        Button("Save as Smart Space…") { closeAddFilters(); editSmartSpace() }
                     }
                 } label: { filterMenuRow("More filters", icon: "ellipsis", submenu: true) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden)
@@ -3023,7 +2901,7 @@ struct LibraryView: View {
 
     private var handlesLibraryKeys: Bool {
         resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && !editingDates && !showingAddFilters && editor == nil && reader == nil && organization == nil
-            && aiCapture == nil && captureToRename == nil && newTagIDs.isEmpty
+            && captureToRename == nil && newTagIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
 
@@ -3199,38 +3077,11 @@ struct LibraryView: View {
                 Button("Move to Inbox") { organize("inbox", ids: ids) }
                 Button("Archive") { organize("archive", ids: ids) }
                 Divider()
-                Button("Create Stack") {
-                    mutate("create_stack", ["ids": ids])
-                }
-                .disabled(ids.count < 2 || ids.contains { stacks[$0] != nil })
-                stackMembershipActions(ids)
                 Button("Move to Trash", role: .destructive) { organize("trash", ids: ids) }
             }
             .disabled(bulkBusy)
         }
         Button("Send to Agent…") { sendToAgent(ids) }
-    }
-
-    @ViewBuilder
-    private func stackMembershipActions(_ ids: [String]) -> some View {
-        let ungrouped = ids.filter { stacks[$0] == nil }
-        if !ids.isEmpty && ungrouped.count == ids.count && !stackDetails.isEmpty {
-            Menu("Add to Stack") {
-                ForEach(Array(stackDetails.enumerated()), id: \.element.id) { index, stack in
-                    let loadedTitle = model.items.first { $0.id == stack.members.first }?.title
-                    let title = stack.name ?? loadedTitle.map { "Stack · \($0)" } ?? "Stack \(index + 1)"
-                    Button("\(title) (\(stack.members.count))") {
-                        mutate("append_stack", ["stack": stack.id, "ids": ids])
-                    }
-                }
-            }
-        }
-        let members = ids.filter { stacks[$0] != nil }
-        if !members.isEmpty {
-            Button(members.count == 1 ? "Remove from Stack" : "Remove Selected from Stacks") {
-                mutate("remove_stack_members", ["ids": members])
-            }
-        }
     }
 
     @ViewBuilder
@@ -3537,7 +3388,7 @@ struct LibraryView: View {
     private func openLibraryCapture(_ item: Capture, stackCount: Int) {
         if stackCount > 1 {
             showStack(item)
-        } else if let url = linkOpening.browserURL(kind: item.kind, source: item.url) {
+        } else if let url = LibraryLinkOpening.browser.browserURL(kind: item.kind, source: item.url) {
             openLinkInBrowser(url, captureID: item.id)
         } else {
             reader = item
@@ -3711,21 +3562,18 @@ struct LibraryView: View {
             return .handled
         }
         if !extending, !repeating, !bulkBusy, model.scope != "trash",
-           ["p", "s", "t", "l", "r"].contains(key),
+           ["p", "s", "t", "r"].contains(key),
            let current = items.first(where: { $0.id == selection }), !current.trashed {
             let ids = selectionIDsForCopy
             let batch = ids.count > 1 ? ids : []
             switch key {
             case "p": organize("star", ids: ids); return .handled
             case "s" where !model.spaceRows.isEmpty:
-                organization = OrganizationAction(item: current, later: false, batchIDs: batch)
+                organization = OrganizationAction(item: current, batchIDs: batch)
                 return .handled
             case "t":
                 newTag = ""
                 newTagIDs = ids
-                return .handled
-            case "l":
-                organization = OrganizationAction(item: current, later: true, batchIDs: batch)
                 return .handled
             case "r" where batch.isEmpty:
                 captureTitle = current.title
@@ -3906,24 +3754,7 @@ struct LibraryView: View {
                     let ids = selectedIDs.contains(item.id) ? orderedStackSelection : [item.id]
                     return LibraryStackTransfer.provider(ids: ids, library: model.spaceDragLibrary)
                 }
-                .onDrop(of: [LibraryStackTransfer.type], isTargeted: Binding(
-                    get: { stackDropTarget == item.id },
-                    set: { targeted in
-                        if targeted { stackDropTarget = item.id }
-                        else if stackDropTarget == item.id { stackDropTarget = nil }
-                    }
-                )) {
-                    dropStackCaptures($0, into: .capture(item.id))
-                }
-                .overlay {
-                    if stackDropTarget == item.id {
-                        Text(stacks[item.id] == nil ? "Create Stack" : "Add to Stack")
-                            .font(.callout.weight(.semibold))
-                            .padding(8)
-                            .background(.regularMaterial, in: Capsule())
-                            .allowsHitTesting(false)
-                    }
-                }
+
         }
     }
 
@@ -4044,9 +3875,9 @@ struct LibraryView: View {
                       let icon = item.attachments?.first(where: { $0.kind == "link_favicon" })?.fileURL?.path {
                 CaptureThumbnail(path: icon, version: nil).frame(width: 32, height: 32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if item.kind == "video", let path = item.file {
-                LibraryVideoPreview(file: URL(fileURLWithPath: path), mode: videoHover, attachments: item.attachments ?? [])
-                    .id(path)
+            } else if item.kind == "video",
+                      let thumbnail = item.attachments?.first(where: { $0.kind == "video_thumbnail" }) {
+                CaptureThumbnail(path: thumbnail.path, version: nil)
             } else if item.kind == "image", let file = item.file {
                 CaptureThumbnail(path: file, version: imageMetadata[file]?.version)
             } else if let swatch = item.swatch {
@@ -4356,10 +4187,6 @@ struct LibraryView: View {
                 }
                 .font(.callout)
             }
-            CaptureInfoComments(item: item, vault: model.vault, refresh: model.refresh)
-            if !item.trashed {
-                InspectorAISuggestions(item: item, model: model) { aiCapture = item }
-            }
             if item.kind == "image", let path = item.file {
                 ReaderImageInsights(itemID: item.id, file: URL(fileURLWithPath: path), vault: model.vault)
             }
@@ -4439,9 +4266,7 @@ struct LibraryView: View {
                 if showStacks { Button("Open Stack") { showStack(item) } }
                 stackManagementActions(stack)
             }
-            stackMembershipActions([item.id])
         }
-        if !item.trashed { Button("AI Actions…") { aiCapture = item } }
         if let url = webURL(item) {
             Button("Open Source") { openURL(url) }
         }
@@ -4468,9 +4293,8 @@ struct LibraryView: View {
             if item.triage != "archive" {
                 Button("Archive") { archive(item) }
             }
-            Button("Later…") { organization = OrganizationAction(item: item, later: true) }
             if !model.spaces.isEmpty || !item.spaces.isEmpty {
-                Button("Assign Spaces…") { organization = OrganizationAction(item: item, later: false) }
+                Button("Assign Spaces…") { organization = OrganizationAction(item: item) }
             }
             Button("Move to Trash", role: .destructive) { trash(item) }
 
@@ -4525,11 +4349,6 @@ struct LibraryView: View {
         Button("Refresh cover") {
             refreshPageCover(item, source: source)
         }
-        Button(LinkCoverSource.screenshot.image(in: item) == nil ? "Take screenshot" : "Retake screenshot") {
-            model.changeLinkCover(item, selection: .screenshot, image: .screenshot, clearCustom: true) {
-                try await LiveWebSurface.screenshot(of: source)
-            }
-        }
     }
 
     private var externalCoverPresented: Binding<Bool> {
@@ -4575,12 +4394,11 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Create capture").font(.headline).padding(.bottom, 4)
             ForEach([("Note","note.text","n"), ("Quote","quote.opening","q"), ("Link","link","l"),
-                     ("Media","photo.on.rectangle","m"), ("Record","mic","r")], id: \.0) { choice in
+                     ("Media","photo.on.rectangle","m")], id: \.0) { choice in
                 Button {
                     createPicker = false
                     switch choice.0 {
                     case "Media": model.reviewMediaCapture()
-                    case "Record": QuickCaptureMenu.recordVoice(model: model)
                     default: newCapture(prefill: ["kind": choice.0.lowercased()])
                     }
                 } label: {
@@ -5055,51 +4873,6 @@ private struct SpaceAssignment: View {
         }
         .padding(20)
         .frame(width: 320)
-    }
-}
-
-private struct LaterEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var date: Date
-    @State private var choosingDate = false
-    let dueAt: Int?
-    let save: (Date?) -> Void
-
-    init(dueAt: Int?, save: @escaping (Date?) -> Void) {
-        self.dueAt = dueAt
-        self.save = save
-        _date = State(initialValue: dueAt.map { Date(timeIntervalSince1970: Double($0)) } ?? LaterPreset.choices().first?.date ?? .now)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Save for Later").font(.headline)
-            ForEach(LaterPreset.choices(), id: \.key) { preset in
-                Button { save(preset.date); dismiss() } label: {
-                    HStack {
-                        Text(preset.title)
-                        Spacer()
-                        Text(preset.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                        Text(preset.key).foregroundStyle(.secondary)
-                    }
-                }
-                .keyboardShortcut(KeyEquivalent(Character(preset.key)), modifiers: [])
-            }
-            Button("Pick a date…") { choosingDate = true }
-            if choosingDate {
-                DatePicker("Due Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                Button("Schedule") { save(date); dismiss() }
-                    .disabled(date <= .now)
-                    .keyboardShortcut(.defaultAction)
-            }
-            HStack {
-                if dueAt != nil { Button("Return Now") { save(nil); dismiss() } }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 390)
     }
 }
 

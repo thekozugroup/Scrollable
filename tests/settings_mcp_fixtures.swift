@@ -19,20 +19,16 @@ enum SettingsMCPFixtures {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         NSApplication.shared.setActivationPolicy(.prohibited)
-        precondition(AppVisibility.dock.activationPolicy(hasWindow: false) == .regular)
-        precondition(AppVisibility.menuBar.activationPolicy(hasWindow: true) == .regular)
-        precondition(AppVisibility.menuBar.activationPolicy(hasWindow: false) == .accessory)
-        precondition(AppVisibility.background.activationPolicy(hasWindow: true) == .accessory)
         let model = LibraryModel()
         precondition(model.vault.standardizedFileURL == expectedVault)
         let rows = LibraryCommand.settingsSections.flatMap(\.1).map(\.1)
-        precondition(rows == ["General", "Appearance", "Capture", "Shortcuts", "Voice", "AI", "Providers",
+        precondition(rows == ["General", "Appearance", "Capture", "Shortcuts",
                               "MCP", "Experiments", "Sync", "Backup", "Data"])
 
         let before = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         let general = try render(pane: "general", model: model, defaults: defaults)
         let generalText = try recognize(general)
-        precondition(has(generalText, "App visibility") && has(generalText, "Open links in"), "\(generalText)")
+        precondition(has(generalText, "Show Inbox count") && has(generalText, "Library folder"), "\(generalText)")
         precondition(!has(generalText, "Choose assistant"))
 
         let sync = try render(pane: "sync", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
@@ -45,13 +41,11 @@ enum SettingsMCPFixtures {
         let capture = try render(pane: "capture", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let captureText = try recognize(capture)
         precondition(["Extension", "Chrome", "Safari"].allSatisfy { has(captureText, $0) }, "\(captureText)")
-        for host in ["capture", "social"] {
-            let chrome = URL(string: "scrollable://\(host)/chrome")!
-            let generic = URL(string: "scrollable://\(host)")!
-            precondition(CaptureService.allowsBrowserCapture(chrome, chromeEnabled: true))
-            precondition(!CaptureService.allowsBrowserCapture(chrome, chromeEnabled: false))
-            precondition(CaptureService.allowsBrowserCapture(generic, chromeEnabled: false))
-        }
+        let chrome = URL(string: "scrollable://capture/chrome")!
+        let generic = URL(string: "scrollable://capture")!
+        precondition(CaptureService.allowsBrowserCapture(chrome, chromeEnabled: true))
+        precondition(!CaptureService.allowsBrowserCapture(chrome, chromeEnabled: false))
+        precondition(CaptureService.allowsBrowserCapture(generic, chromeEnabled: false))
 
         let data = try render(pane: "data", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let dataText = try recognize(data)
@@ -60,59 +54,11 @@ enum SettingsMCPFixtures {
         }
         precondition(!has(dataText, "Duplicates"))
 
-        let voice = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
-        let voiceText = try recognize(voice)
-        for label in ["Transcription", "Transcribe with", "On-device", "Cloud", "Language", "Auto detect",
-                      "Base English", "Not downloaded", "Download", "Audio stays on this Mac"] {
-            precondition(has(voiceText, label), "Missing \(label) in \(voiceText)")
+        for removedPane in ["voice", "ai", "providers"] {
+            let fallback = try render(pane: removedPane, model: model, defaults: defaults)
+            let text = try recognize(fallback, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
+            precondition(has(text, "General"), "\(text)")
         }
-        precondition(!has(voiceText, "Automatically transcribe"))
-        let darkVoice = try render(pane: "voice", model: model, defaults: defaults,
-                                   size: CGSize(width: 660, height: 660), scheme: .dark, showCloudHint: true)
-        let darkVoiceText = try recognize(darkVoice)
-        for label in ["to use cloud transcription", "On-device", "Auto detect",
-                      "Base English", "Audio stays on this Mac"] {
-            precondition(has(darkVoiceText, label), "Missing \(label) in \(darkVoiceText)")
-        }
-        defaults.set(true, forKey: VoiceTranscription.preference)
-        precondition(LocalVoiceModel.selection(in: defaults) == .appleSpeech)
-        let enabledVoice = try render(pane: "voice", model: model, defaults: defaults,
-                                      size: CGSize(width: 660, height: 660))
-        let enabledVoiceText = try recognize(enabledVoice)
-        precondition(has(enabledVoiceText, "Automatically transcribe"), "\(enabledVoiceText)")
-        defaults.set(LocalVoiceModel.baseMultilingual.rawValue, forKey: LocalVoiceModel.preference)
-        precondition(LocalVoiceModel.selection(in: defaults) == .baseMultilingual)
-        precondition(LocalVoiceModel.baseMultilingual.language("") == "auto")
-        precondition(LocalVoiceModel.baseMultilingual.language("fr") == "fr")
-        precondition(LocalVoiceModel.baseEnglish.language("fr") == "en")
-        defaults.removeObject(forKey: VoiceTranscription.preference)
-        defaults.removeObject(forKey: LocalVoiceModel.preference)
-
-        let modelDirectory = output.deletingLastPathComponent().appendingPathComponent("voice-weights")
-        let weights = LocalVoiceModel.Weights(filename: "fixture.bin", bytes: 3,
-                                              sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-        let download = output.deletingLastPathComponent().appendingPathComponent("fixture-download")
-        try Data("bad".utf8).write(to: download)
-        do {
-            try LocalVoiceModels.installVerified(download, weights: weights, in: modelDirectory)
-            preconditionFailure("Expected a model digest mismatch")
-        } catch is LibraryFailure {}
-        precondition(!FileManager.default.fileExists(atPath: modelDirectory.path))
-        try Data("abc".utf8).write(to: download)
-        try LocalVoiceModels.installVerified(download, weights: weights, in: modelDirectory)
-        let installedWeight = try Data(contentsOf: modelDirectory.appendingPathComponent(weights.filename))
-        precondition(installedWeight == Data("abc".utf8))
-        defaults.set(VoiceTranscriptionMode.cloud.rawValue, forKey: VoiceTranscriptionMode.preference)
-        defaults.set("fr", forKey: VoiceTranscriptionMode.cloudLanguagePreference)
-        defaults.set(try JSONEncoder().encode([AIProvider.openAI.rawValue: "fixture"]), forKey: "assistant.providerConfigurations")
-        let cloud = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
-        let cloudText = try recognize(cloud)
-        for label in ["French", "gpt-transcribe", "sends new recordings", "Automatically transcribe"] {
-            precondition(has(cloudText, label), "Missing \(label) in \(cloudText)")
-        }
-        defaults.removeObject(forKey: VoiceTranscriptionMode.preference)
-        defaults.removeObject(forKey: VoiceTranscriptionMode.cloudLanguagePreference)
-        defaults.removeObject(forKey: "assistant.providerConfigurations")
 
         let mcp = try render(pane: "agents", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let strings = try recognize(mcp)
@@ -133,9 +79,7 @@ enum SettingsMCPFixtures {
 
         // Crop past the sidebar symbols so OCR tests the actual rendered labels.
         let sidebar = try recognize(mcp, region: CGRect(x: 0.052, y: 0, width: 0.20, height: 1))
-        // Vision does not reliably distinguish the two-letter AI label from its icon.
-        let ocrRows = Array(rows.prefix(10)).filter { $0 != "AI" }
-        for pair in zip(ocrRows, ocrRows.dropFirst()) {
+        for pair in zip(rows, rows.dropFirst()) {
             let first = sidebar.firstIndex(of: pair.0)
             let second = sidebar.firstIndex(of: pair.1)
             precondition(first != nil && second != nil && first! < second!, "\(sidebar)")
@@ -143,7 +87,7 @@ enum SettingsMCPFixtures {
 
         let returned = try render(pane: "general", model: model, defaults: defaults)
         let returnedText = try recognize(returned)
-        precondition(has(returnedText, "App visibility"))
+        precondition(has(returnedText, "Show Inbox count"))
         let after = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         precondition(before == after, "Rendering mutated the fixture vault")
         if let helper = ProcessInfo.processInfo.environment["SCROLLABLE_MCP_TEST_HELPER"] {
@@ -158,25 +102,21 @@ enum SettingsMCPFixtures {
             print("Read-only MCP server \(diagnostic.version) advertised \(diagnostic.tools) tools.")
         }
         try mcp.write(to: output, options: .atomic)
-        print("Voice render OCR (on-device): \(voiceText.joined(separator: " | "))")
-        print("Voice render OCR (cloud): \(cloudText.joined(separator: " | "))")
-        print("Voice render OCR (dark, disconnected Cloud): \(darkVoiceText.joined(separator: " | "))")
         print("General → MCP → General routing passed. MCP render OCR:")
         print(strings.joined(separator: " | "))
     }
 
     @MainActor
     private static func render(pane: String, model: LibraryModel, defaults: UserDefaults,
-                               size: CGSize = CGSize(width: 820, height: 700), scheme: ColorScheme = .light,
-                               showCloudHint: Bool = false) throws -> Data {
+                               size: CGSize = CGSize(width: 820, height: 700)) throws -> Data {
         defaults.set(pane, forKey: "settingsPane")
         let rect = CGRect(origin: .zero, size: size)
-        let host = NSHostingView(rootView: ScrollableSettings(model: model, startsWithDisconnectedVoiceCloudHint: showCloudHint)
-            .defaultAppStorage(defaults).environment(\.colorScheme, scheme)
+        let host = NSHostingView(rootView: ScrollableSettings(model: model)
+            .defaultAppStorage(defaults).environment(\.colorScheme, .light)
             .background(Color(nsColor: .windowBackgroundColor)))
         host.frame = rect
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        window.appearance = NSAppearance(named: .aqua)
         window.contentView = host
         // The window stays unordered. Run the local view lifecycle before drawing its backing view.
         for _ in 0..<5 {

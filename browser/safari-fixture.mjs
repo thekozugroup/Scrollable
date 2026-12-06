@@ -36,14 +36,18 @@ const context = vm.createContext({
 });
 for (const script of manifest.background.scripts) vm.runInContext(read(script), context);
 callbacks.install();
-assert.deepEqual(Array.from(registration.contexts), ["page", "link", "selection"]);
+assert.deepEqual(Array.from(registration.contexts), ["page", "link", "selection", "image"]);
+const image = "https://example.invalid/image.jpg?size=large";
 callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", selectionText: "Selected" },
                 { title: "Page title" });
 callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", linkUrl: "https://example.invalid/target" });
+callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", linkUrl: "https://example.invalid/target",
+                  mediaType: "image", srcUrl: image });
 callbacks.click({ menuItemId: "save", pageUrl: "file:///tmp/no" });
 assert.deepEqual(sent, [
   { action: "openDraft", url: "https://example.invalid/", title: "Page title", body: "Selected" },
-  { action: "openDraft", url: "https://example.invalid/target", title: "", body: "" }
+  { action: "openDraft", url: "https://example.invalid/target", title: "", body: "" },
+  { action: "openDraft", url: image, title: "", body: "" }
 ]);
 nativeAvailable = false;
 callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", selectionText: "Safari fallback" });
@@ -59,4 +63,7 @@ callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", select
 assert.equal(opened[1].host, "capture");
 assert.equal(opened[1].pathname, "/chrome");
 assert.equal(opened[1].searchParams.get("body"), "Chrome draft");
-console.log("Safari native/fallback and Chrome menu routing passed");
+callbacks.click({ menuItemId: "save", pageUrl: "https://example.invalid", mediaType: "image", srcUrl: image });
+assert.equal(opened[2].host, "capture");
+assert.equal(opened[2].searchParams.get("url"), image);
+console.log("Safari native/fallback and Chrome menu routing passed for links, selection, and image URLs");

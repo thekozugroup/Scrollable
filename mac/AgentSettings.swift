@@ -82,7 +82,7 @@ struct AgentSettings: View {
                         Text("Assistant")
                         Spacer()
                         Picker("Choose assistant", selection: $client) {
-                            ForEach(["Codex", "Claude Code", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
+                            ForEach(["Codex", "Claude Code", "Antigravity", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -122,6 +122,10 @@ struct AgentSettings: View {
                     .padding(.horizontal, 16).frame(minHeight: 54)
                     Divider()
                     disclosure("Manual setup", expanded: $showManualSetup) {
+                        if client == "Antigravity" {
+                            Text("Add this server to your project's .agents/mcp_config.json.")
+                                .foregroundStyle(.secondary)
+                        }
                         Text(setup).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)

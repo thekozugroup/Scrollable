@@ -34,10 +34,10 @@ enum GlobalCaptureFixture {
         precondition(shortcuts.binding(for: .inbox) == nil)
 
         let actions = GlobalCaptureAction.allCases
-        precondition(actions.map(\.title) == ["Note", "Quote", "Link", "Media", "Voice", "Screenshot", "Search", "Open App"])
+        precondition(actions.map(\.title) == ["Note", "Quote", "Link", "Media", "Screenshot", "Search", "Open App"])
         precondition(Set(actions.map(\.key)).count == actions.count)
         precondition(actions.map(\.destination) == [
-            .draft("note"), .draft("quote"), .draft("link"), .media, .voice, .screenshot,
+            .draft("note"), .draft("quote"), .draft("link"), .media, .screenshot,
             .search, .library
         ])
         var draft = CaptureDraft()
@@ -68,11 +68,11 @@ enum GlobalCaptureFixture {
         precondition(controls.first?.keyEquivalent == "\u{1b}")
         precondition(controls.first?.frame == NSRect(x: 343.5, y: 5.5, width: 29, height: 29))
         let tileWidth = 380.0 / 3
-        for (index, tile) in buttons.prefix(6).enumerated() {
-            precondition(tile.frame == NSRect(x: CGFloat(index % 3) * tileWidth,
-                                             y: 40 + CGFloat(index / 3) * 68,
-                                             width: tileWidth, height: 68))
+        for (index, tile) in buttons.prefix(3).enumerated() {
+            precondition(tile.frame == NSRect(x: CGFloat(index) * tileWidth, y: 40, width: tileWidth, height: 68))
         }
+        precondition(buttons[3].frame == NSRect(x: 0, y: 108, width: 190, height: 68))
+        precondition(buttons[4].frame == NSRect(x: 190, y: 108, width: 190, height: 68))
         precondition(buttons.suffix(2).map { $0.frame.midX } == [98, 288])
         precondition(buttons.suffix(2).allSatisfy { $0.frame.minY == 177 && $0.frame.midY == 195 })
         precondition(panel.initialFirstResponder === view)
@@ -88,19 +88,31 @@ enum GlobalCaptureFixture {
         precondition(chosen.last == .quote)
         view.moveDown(nil)
         view.insertNewline(nil)
-        precondition(chosen.last == .voice)
-        precondition(buttons[4].isAccessibilitySelected() && !buttons[0].isAccessibilitySelected())
+        precondition(chosen.last == .media)
+        precondition(buttons[3].isAccessibilitySelected() && !buttons[0].isAccessibilitySelected())
+        view.moveDown(nil)
+        view.insertNewline(nil)
+        precondition(chosen.last == .search)
+        view.moveUp(nil)
+        view.moveRight(nil)
+        view.moveUp(nil)
+        view.insertNewline(nil)
+        precondition(chosen.last == .link)
         for (key, action) in [("n", GlobalCaptureAction.note), ("f", .search), ("o", .openApp)] {
             precondition(view.performKeyEquivalent(with: keyEvent(key)))
             precondition(chosen.last == action)
         }
         precondition(view.performKeyEquivalent(with: keyEvent("\u{1b}")))
         var routed: [Character] = []
-        panel.onPickerKey = { key in routed.append(key); return GlobalCaptureController.pickerAction(for: key) != nil || key == "c" }
+        panel.onPickerKey = { key in
+            guard GlobalCaptureController.pickerAction(for: key) != nil else { return false }
+            routed.append(key)
+            return true
+        }
         for key in ["n", "q", "l", "m", "v", "s", "f", "o", "c"] {
             panel.sendEvent(keyEvent(key))
         }
-        precondition(routed == Array("nqlmvsfoc"))
+        precondition(routed == Array("nqlmsfo"))
         precondition(GlobalCaptureController.pickerAction(for: "n") == .note)
         var backCount = 0
         var closeCount = 0

@@ -2,14 +2,15 @@ if (typeof importScripts === "function") importScripts("draft.js");
 const captureBrowser = globalThis.browser ?? chrome;
 captureBrowser.runtime.onInstalled.addListener(() => {
   captureBrowser.contextMenus.create({
-    id: "save", title: "Save to Scrollable", contexts: ["page", "link", "selection"],
+    id: "save", title: "Save to Scrollable", contexts: ["page", "link", "selection", "image"],
     documentUrlPatterns: ["http://*/*", "https://*/*"]
   });
 });
 captureBrowser.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "save") return;
-  const raw = info.linkUrl || info.pageUrl;
-  const title = info.linkUrl ? "" : tab?.title || "";
+  const target = info.mediaType === "image" ? info.srcUrl : info.linkUrl;
+  const raw = target || info.pageUrl;
+  const title = target ? "" : tab?.title || "";
   const note = info.selectionText || "";
   if (captureBrowser.runtime.getManifest().permissions.includes("nativeMessaging")) {
     const draft = captureDraft(raw, title, note);

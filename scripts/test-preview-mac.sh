@@ -83,10 +83,6 @@ run_fixture() {
 }
 run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
 "$work/command_bar_fixtures"
-run_fixture social_post_discovery_fixture "$src/ContentExtraction.swift" "$src/SocialPostDiscovery.swift"
-"$work/social_post_discovery_fixture"
-run_fixture launch_at_login_fixture "$src/LaunchAtLogin.swift"
-"$work/launch_at_login_fixture"
 run_fixture ai_provider_fixtures "$src/AIProvider.swift"
 "$work/ai_provider_fixtures"
 run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
@@ -102,8 +98,6 @@ mkdir "$work/share-pdf"
     -o "$fixture_app/Contents/MacOS/share_pdf_fixture"
 "$fixture_app/Contents/MacOS/share_pdf_fixture" "$work/share-pdf"
 
-"${swift[@]}" "${sources[@]}" "$tests/movie_resume.swift" -o "$fixture_app/Contents/MacOS/movie_resume"
-SCROLLABLE_VAULT="$work/movie-vault" "$fixture_app/Contents/MacOS/movie_resume" "$work/movie.mp4" "$work/movie-vault"
 
 "${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
@@ -135,8 +129,6 @@ run_fixture screenshot_permission_fixture "$src/ScreenshotPermission.swift"
 run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/ScreenshotSource.swift"
 "$work/screenshot_source_fixture"
 
-run_fixture capture_tutorial_fixture "${sources[@]}"
-SCROLLABLE_VAULT="$work/tutorial-vault" "$work/capture_tutorial_fixture"
 run_fixture widget_resurface_fixture "${sources[@]}"
 "$work/widget_resurface_fixture" "$work/widget-fixture"
 run_fixture duplicate_space_native_fixture "${sources[@]}"
@@ -193,27 +185,7 @@ start_server() {
     cat "$work/server.log" >&2
     return 1
 }
-run_fixture web_reader_fixtures "${sources[@]}"
-start_server "$tests/web_reader_server.py" "$work/web-port"
-web_url="http://127.0.0.1:$(cat "$work/web-port")/start"
-"$work/web_reader_fixtures" online "$web_url" "$helper" "$work/web-vault"
-SCROLLABLE_VAULT="$work/link-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" online "$web_url" "$work/link-vault"
-SCROLLABLE_VAULT="$work/default-cover-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" \
-    external "${web_url%/start}/default-image" "$work/default-cover-vault" yes
-for state in disabled enabled; do
-    if [ "$state" = enabled ]; then opt_in=YES; expected=yes; else opt_in=NO; expected=no; fi
-    SCROLLABLE_VAULT="$work/$state-cover-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" \
-        external "${web_url%/start}/$state-image" "$work/$state-cover-vault" "$expected" \
-        -library.downloadExternalLinkCovers "$opt_in"
-done
-if grep -q 'GET /disabled-cover.png ' "$work/server.log"; then
-    echo "Disabled external cover was requested" >&2; exit 1
-fi
-[ "$(grep -c 'GET /enabled-cover.png ' "$work/server.log")" -eq 1 ]
-[ "$(grep -c 'GET /default-cover.png ' "$work/server.log")" -eq 1 ]
-stop_server
-"$work/web_reader_fixtures" offline "$web_url" "$helper" "$work/web-vault"
-"$fixture_app/Contents/MacOS/link_draft_fixtures" offline "$web_url" "$work/link-vault"
+SCROLLABLE_VAULT="$work/link-vault" "$fixture_app/Contents/MacOS/link_draft_fixtures" "$work/link-vault"
 
 cat > "$work/update-server.py" <<'PY'
 import sys

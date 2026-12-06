@@ -110,10 +110,7 @@ struct AnnotatedReader<Surface: View>: View {
     let vault: URL
     let surface: ([ReaderAnnotation], ReaderAnnotationJump?, @escaping (ReaderAnchor?) -> Void) -> Surface
     @State private var annotations: [ReaderAnnotation] = []
-    @State private var selection: ReaderAnchor?
     @State private var jump: ReaderAnnotationJump?
-    @State private var draft: String?
-    @State private var draftAnchor: ReaderAnchor?
     @State private var showAnnotations = false
     @State private var ready = false
     @State private var busy = false
@@ -122,20 +119,6 @@ struct AnnotatedReader<Surface: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button("Highlight", systemImage: "highlighter") {
-                    if let selection { add(kind: "highlight", text: "", anchor: selection) }
-                }
-                .disabled(selection == nil || !ready || busy)
-                .help("Select text to highlight it")
-
-                Button("Add Note", systemImage: "note.text.badge.plus") {
-                    error = nil
-                    draftAnchor = selection
-                    draft = ""
-                }
-                .disabled(!ready || busy)
-                .help("Select text to attach a note, or add a note for the whole capture")
-
                 Button("Annotations (\(annotations.count))", systemImage: "list.bullet") {
                     showAnnotations.toggle()
                 }
@@ -150,37 +133,9 @@ struct AnnotatedReader<Surface: View>: View {
                 }
                 .font(.callout)
             }
-            surface(annotations, jump) { selection = $0 }
-                .environment(\.readerHighlightAction, ready && !busy ? { anchor in
-                    add(kind: "highlight", text: "", anchor: anchor)
-                } : nil)
+            surface(annotations, jump) { _ in }
         }
         .task { await load() }
-        .sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 && !busy { draft = nil } })) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Add Note").font(.headline)
-                if let quote = draftAnchor?.quote {
-                    Text(quote).foregroundStyle(.secondary).lineLimit(3)
-                }
-                TextEditor(text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
-                    .frame(minHeight: 100)
-                    .accessibilityLabel("Annotation note")
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { draft = nil }.keyboardShortcut(.cancelAction).disabled(busy)
-                    Button("Save") {
-                        let text = (draft ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !text.isEmpty else { return }
-                        add(kind: "comment", text: text, anchor: draftAnchor)
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(busy || (draft ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding()
-            .frame(width: 360)
-        }
     }
 
     private var annotationList: some View {
@@ -243,21 +198,6 @@ struct AnnotatedReader<Surface: View>: View {
         } catch is CancellationError {
         } catch {
             self.error = "Could not load annotations. \(error.localizedDescription)"
-        }
-    }
-
-    private func add(kind: String, text: String, anchor: ReaderAnchor?) {
-        var args: [String: Any] = ["id": itemID, "kind": kind, "text": text]
-        if let anchor {
-            args["page"] = anchor.page
-            args["start"] = anchor.range?.location
-            args["length"] = anchor.range?.length
-            args["quote"] = anchor.quote
-        }
-        mutate(errorPrefix: "Could not save annotation.") {
-            let data = try await VaultRPC.call("add_annotation", args, vault: vault)
-            annotations.append(try JSONDecoder().decode(ReaderAnnotation.self, from: data))
-            if kind == "comment" { draft = nil }
         }
     }
 

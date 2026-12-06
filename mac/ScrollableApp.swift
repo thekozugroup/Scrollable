@@ -6,22 +6,16 @@ struct ScrollableApp: App {
     @StateObject private var model = LibraryModel()
     @ObservedObject private var shortcutBindings = ShortcutBindings.shared
     @AppStorage("finishedWelcome") private var finishedWelcome = false
-    @State private var startedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
-    @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
-    @State private var appVisibility = UserDefaults.standard.string(forKey: AppVisibility.preference)
-        .flatMap(AppVisibility.init(rawValue:)) ?? .dock
-    @State private var showMenuInboxCount = UserDefaults.standard.object(forKey: AppVisibility.menuCountPreference) as? Bool ?? true
-    @State private var showDockInboxCount = UserDefaults.standard.bool(forKey: AppVisibility.dockBadgePreference)
+    @State private var showMenuInboxCount = UserDefaults.standard.object(forKey: "showMenuInboxCount") as? Bool ?? true
     @State private var captureService: CaptureService?
     @State private var sharedPDFFailure: String?
     @State private var shortcuts: CaptureShortcuts?
     @State private var globalCapture: GlobalCaptureController?
     @State private var quickSearch = QuickSearchController()
     @State private var receipt = CaptureReceiptController()
-    @State private var socialCapture: SocialCapture?
     @State private var settings = SettingsWindow()
     @State private var cliReader: CLIReader?
     @State private var cliReaderLoad: Task<Void, Never>?
@@ -43,12 +37,9 @@ struct ScrollableApp: App {
                         .frame(minWidth: 760, minHeight: 500)
                         .onAppear { model.refresh() }
                 } else {
-                    WelcomeView(model: model, startAtCapture: startedWelcome,
-                                openCapture: { globalCapture?.show() },
-                                startTutorial: { startedWelcome = true }) { finishedWelcome = true }
+                    WelcomeView(model: model) { finishedWelcome = true }
                         .frame(width: 820, height: 548, alignment: .top)
                         .ignoresSafeArea(.container, edges: .top)
-                        .background(OnboardingLibraryBackdrop(showing: startedWelcome, model: model))
                 }
             }
             .environmentObject(model)
@@ -72,9 +63,7 @@ struct ScrollableApp: App {
                     }
                 }
                 recoverSharedPDFs()
-                updateVisibility()
-                dockIcon.apply()
-                LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
+                NSApp.setActivationPolicy(.regular)
                 if shortcuts == nil {
                     let capture = GlobalCaptureController(model: model, openLibrary: { showLibrary(nil) },
                                                           openQuickSearch: showQuickSearch)
@@ -94,15 +83,6 @@ struct ScrollableApp: App {
                 }
             }
             .onChange(of: finishedWelcome) { _, finished in if finished { recoverSharedPDFs() } }
-            .onChange(of: appVisibility) { _, _ in updateVisibility() }
-            .onChange(of: showDockInboxCount) { _, _ in updateDockBadge() }
-            .onChange(of: model.scopeCounts["inbox"]) { _, _ in updateDockBadge() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-                updateVisibility()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-                updateVisibility(excluding: notification.object as? NSWindow)
-            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 recoverSharedPDFs()
                 if finishedWelcome { model.refresh() }
@@ -155,11 +135,6 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                     NotificationCenter.default.post(name: .init("ScrollableReviewShare"), object: nil)
-                } else if url.host == "social" {
-                    guard finishedWelcome, let capture = SocialCapture(route: url) else { return }
-                    guard socialCapture == nil else { return }
-                    socialCapture = capture
-                    showLibrary(nil)
                 } else if url.host == "capture" {
                     let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                     var draft: [String: String] = [:]
@@ -190,9 +165,6 @@ struct ScrollableApp: App {
                         .frame(minWidth: 640, minHeight: 420)
                 }
                 .frame(idealWidth: 850, idealHeight: 650)
-            }
-            .sheet(item: $socialCapture) { capture in
-                SocialCaptureReview(capture: capture, model: model)
             }
             .alert("Shared PDF Still Pending", isPresented: Binding(
                 get: { sharedPDFFailure != nil }, set: { if !$0 { sharedPDFFailure = nil } }
@@ -254,7 +226,7 @@ struct ScrollableApp: App {
         }
         .defaultSize(width: 620, height: 500)
 
-        MenuBarExtra(isInserted: Binding(get: { appVisibility != .background }, set: { _ in })) {
+        MenuBarExtra {
             QuickCaptureMenu(model: model, openQuickSearch: showQuickSearch)
         } label: {
             let count = model.scopeCounts["inbox", default: 0]
@@ -267,25 +239,9 @@ struct ScrollableApp: App {
         }
     }
 
-    private func updateVisibility(excluding closing: NSWindow? = nil) {
-        let hasWindow = NSApp.windows.contains {
-            $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel)
-        }
-        let policy = appVisibility.activationPolicy(hasWindow: hasWindow)
-        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
-        updateDockBadge()
-    }
-
-    private func updateDockBadge() {
-        let count = model.scopeCounts["inbox", default: 0]
-        NSApp.dockTile.badgeLabel = showDockInboxCount && count > 0 ? String(count) : nil
-    }
-
     private func loadGeneralSettings() {
         let defaults = UserDefaults.standard
-        appVisibility = defaults.string(forKey: AppVisibility.preference).flatMap(AppVisibility.init(rawValue:)) ?? .dock
-        showMenuInboxCount = defaults.object(forKey: AppVisibility.menuCountPreference) as? Bool ?? true
-        showDockInboxCount = defaults.bool(forKey: AppVisibility.dockBadgePreference)
+        showMenuInboxCount = defaults.object(forKey: "showMenuInboxCount") as? Bool ?? true
     }
 
     private func showSettings() {

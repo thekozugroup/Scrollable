@@ -6,10 +6,10 @@ struct CommandBarFixtures {
         let defaults = LibraryCommand.matches("").map(\.action)
         precondition(defaults == [
             .kind("note"), .kind("quote"), .kind("color"), .kind("link"), .youtube,
-            .note, .link, .record, .media, .screenshot, .mediaWidget
+            .note, .link, .media, .screenshot, .mediaWidget
         ] + LibraryCommand.destinations.map(LibraryCommand.go))
         precondition(LibraryCommand.matches("  STAR ").map(\.action) == [
-            .search("STAR"), .go("Starred"), .pinned, .settings("general"), .space
+            .search("STAR"), .go("Starred"), .pinned, .space
         ])
         for (id, title, _) in LibraryCommand.settingsSections.flatMap(\.1) {
             precondition(LibraryCommand.matches(title + " settings").contains { $0.action == .settings(id) })

@@ -14,8 +14,6 @@ struct QuickCaptureMenu: View {
         Button("Note") { note() }
         Button("Link") { link() }
         Button("Media") { media() }
-        Button("Voice") { Self.recordVoice(model: model) }
-        Button("Color") { color() }
         Divider()
         Button("Open App") { openLibrary() }
         Button("Search", action: openQuickSearch)
@@ -85,19 +83,6 @@ struct QuickCaptureMenu: View {
         }
     }
 
-    static func recordVoice(model: LibraryModel) {
-        VoiceCaptureWindow.open(model: model)
-    }
-
-    private func color() { Self.color(model: model) }
-
-    static func color(model: LibraryModel) {
-        let target = model.vault, library = model.spaceDragLibrary
-        NSColorSampler().show { color in
-            guard let color, let hex = CaptureSwatch.hex(for: color) else { return }
-            Task { @MainActor in await model.saveSampledColor(hex, in: target, library: library) }
-        }
-    }
 }
 
 @MainActor
@@ -213,7 +198,6 @@ final class CaptureShortcuts {
         case .quickNote: choose(.note)
         case .quickLink: choose(.link)
         case .quickMedia: choose(.media)
-        case .quickVoice: choose(.voice)
         default: break
         }
     }

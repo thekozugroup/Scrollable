@@ -1,4 +1,4 @@
-// Compile with LibraryModel.swift, ContentExtraction.swift, LaterNotifications.swift,
+// Compile with LibraryModel.swift, ContentExtraction.swift,
 // ReaderAnnotations.swift, and ReaderAnnotationSurfaces.swift. Run the executable
 // with the Scrollable helper path and a new disposable scratch directory.
 import AppKit

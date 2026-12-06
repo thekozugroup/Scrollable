@@ -1,9 +1,7 @@
 import AppKit
-import AVKit
 import Carbon.HIToolbox
 import PDFKit
 import SwiftUI
-import WebKit
 
 struct CaptureReader: View {
     @EnvironmentObject private var model: LibraryModel
@@ -83,8 +81,7 @@ private struct ReaderArrowKeys: NSViewRepresentable {
         private static func usesArrows(_ responder: NSResponder?) -> Bool {
             var view = responder as? NSView
             while let current = view {
-                if current is NSText || current is NSTextField || current is WKWebView || current is PDFView
-                    || current is AVPlayerView || current is NSSlider { return true }
+                if current is NSText || current is NSTextField || current is PDFView || current is NSSlider { return true }
                 view = current.superview
             }
             return false
@@ -150,12 +147,7 @@ private struct CaptureReaderContent: View {
                 .font(.callout)
             }
 
-            if isArticle, let source {
-                LinkArticleReader(item: item, source: source, vault: model.vault)
-                    .id(source)
-            } else {
-                content
-            }
+            content
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -174,8 +166,8 @@ private struct CaptureReaderContent: View {
         case "pdf":
             if let file, let document = PDFDocument(url: file) {
                 AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
-                    PDFReader(document: document, annotations: annotations, jump: jump,
-                              selectionChanged: selectionChanged, vault: model.vault)
+                    CapturePDFView(document: document, annotations: annotations, jump: jump,
+                                   selectionChanged: selectionChanged, vault: model.vault)
                 }
                 .id(model.vault)
             } else {
@@ -192,42 +184,32 @@ private struct CaptureReaderContent: View {
                 savedText(emptyMessage: "Image unavailable.")
             }
         case "audio", "voicenote", "video":
-            let audioOnly = kind != "video"
             if let file, FileManager.default.isReadableFile(atPath: file.path) {
-                if peeking && audioOnly {
-                    PeekAudioWaveform(file: file)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ReaderMedia(file: file, audioOnly: audioOnly, vault: model.vault,
-                                    captureID: item.id, loopMuted: peeking)
-                        if kind == "voicenote" {
-                            Picker("Voice Note", selection: $showingVoiceNotes) {
-                                Text("Transcript").tag(false)
-                                Text("Notes").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            if showingVoiceNotes {
-                                CaptureNoteEditor(item: item, model: model)
-                            } else {
-                                AudioTranscript(item: item, model: model)
-                            }
-                        } else if audioOnly {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button("Open Original", systemImage: "arrow.up.forward.app") {
+                        NSWorkspace.shared.open(file)
+                    }
+                    if kind == "voicenote" {
+                        Picker("Voice Note", selection: $showingVoiceNotes) {
+                            Text("Transcript").tag(false)
+                            Text("Notes").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if showingVoiceNotes {
+                            CaptureNoteEditor(item: item, model: model)
+                        } else {
                             AudioTranscript(item: item, model: model)
                         }
+                    } else if kind == "audio" {
+                        AudioTranscript(item: item, model: model)
                     }
                 }
             } else {
                 savedText(emptyMessage: "Media unavailable.")
             }
         case "link", "url", "web", "article":
-            if item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                savedText(emptyMessage: "No offline article text was saved.")
-            } else {
-                AnnotatedReader(itemID: item.id, vault: model.vault) { annotations, jump, selectionChanged in
-                    CaptureArticleView(text: item.body, annotations: annotations, jump: jump,
-                                       selectionChanged: selectionChanged)
-                }
-                .id(model.vault)
+            if source == nil {
+                Text("Source URL unavailable.").foregroundStyle(.secondary)
             }
         case "note", "markdown", "md":
             let text = item.body.isEmpty && kind != "note"
@@ -290,7 +272,9 @@ private struct CaptureReaderContent: View {
                     Text("Image unavailable.")
                 }
             case "audio", "video":
-                ReaderMedia(file: file, audioOnly: attachment.kind == "audio", vault: model.vault, captureID: item.id)
+                Button("Open Original", systemImage: "arrow.up.forward.app") {
+                    NSWorkspace.shared.open(file)
+                }
             case "markdown", "text", "code":
                 if let text = try? ContentExtraction.readText(file) {
                     ScrollView {
@@ -314,8 +298,6 @@ private struct CaptureReaderContent: View {
         guard let raw = item.url, let url = URL(string: raw), ContentExtraction.isWebURL(url) else { return nil }
         return url
     }
-
-    private var isArticle: Bool { ["link", "url", "web", "article"].contains(kind) }
 
     private var kind: String {
         let kind = item.kind.lowercased()

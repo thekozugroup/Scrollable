@@ -82,7 +82,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case library, inbox, starred, tags, trash, spaces
     case createCapture, back, forward, search
     case toggleSidebar, toggleInfo, showSimilar, filters, layoutAndSorting
-    case quickCapture, spotlightSearch, quickScreenshot, quickNote, quickLink, quickMedia, quickVoice
+    case quickCapture, spotlightSearch, quickScreenshot, quickNote, quickLink, quickMedia
 
     static let groups: [(String, [Self])] = [
         ("Navigation", destinations),
@@ -91,7 +91,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         ("Global capture", globals)
     ]
     static let destinations: [Self] = [.library, .inbox, .starred, .tags, .trash, .spaces]
-    static let globals: [Self] = [.quickCapture, .spotlightSearch, .quickScreenshot, .quickNote, .quickLink, .quickMedia, .quickVoice]
+    static let globals: [Self] = [.quickCapture, .spotlightSearch, .quickScreenshot, .quickNote, .quickLink, .quickMedia]
 
     var id: Self { self }
 
@@ -118,7 +118,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .quickNote: return "Quick note"
         case .quickLink: return "Quick link"
         case .quickMedia: return "Quick media"
-        case .quickVoice: return "Quick voice"
         }
     }
 
@@ -142,7 +141,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .quickCapture: return ShortcutBinding(kVK_ANSI_C, "c", cmdKey | shiftKey)
         case .spotlightSearch: return ShortcutBinding(kVK_ANSI_F, "f", cmdKey | shiftKey)
         case .quickScreenshot: return ShortcutBinding(kVK_ANSI_2, "2", cmdKey | shiftKey)
-        case .quickNote, .quickLink, .quickMedia, .quickVoice: return nil
+        case .quickNote, .quickLink, .quickMedia: return nil
         }
     }
 }

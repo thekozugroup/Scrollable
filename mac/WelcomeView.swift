@@ -240,15 +240,14 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 7)
                 action("Get started", primary: true) {
-                    step = .capture
-                    startTutorial()
+                    screenCaptureAllowed = screenAccess.preflight()
+                    step = .screenCapture
                 }
                     .keyboardShortcut(.defaultAction)
             case .capture:
                 Text("Try one now. It becomes your first capture.")
                     .font(.system(size: 12))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                LaunchAtLoginControl(onboarding: true)
                 action("Skip", primary: false, perform: openLibrary)
                 action("Next", primary: true) {
                     screenCaptureAllowed = screenAccess.preflight()
@@ -272,7 +271,7 @@ struct WelcomeView: View {
                         }
                     }
                 }
-                action(screenCaptureAllowed ? "Continue" : "Continue without access", primary: true) { step = .ai }
+                action(screenCaptureAllowed ? "Continue" : "Continue without access", primary: true) { step = .location }
                     .keyboardShortcut(.defaultAction)
             case .ai:
                 Text(providerError ?? "Text from the captures you ask about goes to the provider you pick. Ollama runs on this Mac.")
@@ -423,7 +422,7 @@ struct WelcomeView: View {
 
     private func finishProviderSetup() {
         setupCredential = ""
-        step = .community
+        step = .location
     }
 
     private var screenCapturePreview: some View {
@@ -507,7 +506,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Save notes, links, and files", systemImage: "square.and.pencil")
                 Label("Search your local library", systemImage: "magnifyingglass")
-                Label("Connect AI when you choose", systemImage: "sparkles")
+                Label("Connect your agents through MCP", systemImage: "link")
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)

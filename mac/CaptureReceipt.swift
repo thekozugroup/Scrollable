@@ -42,9 +42,9 @@ struct CaptureReceipt: Equatable {
 @MainActor
 final class CaptureReceiptSession: ObservableObject {
     enum Input: Equatable {
-        case pin, tags([String]), space(String), newSpace(String), reminder(Date), note(String), rename(String)
+        case pin, tags([String]), space(String), newSpace(String), note(String), rename(String)
 
-        static func parse(_ text: String, spaces: [LibraryModel.SpaceAppearance], now: Date = .now) -> Self? {
+        static func parse(_ text: String, spaces: [LibraryModel.SpaceAppearance]) -> Self? {
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
             if text.caseInsensitiveCompare("pin") == .orderedSame { return .pin }
@@ -56,30 +56,10 @@ final class CaptureReceiptSession: ObservableObject {
             if !matches.isEmpty {
                 return matches.count == 1 ? .space(matches[0].selector) : nil
             }
-            if let reminder = LaterPreset.choices(now: now).first(where: {
-                $0.title.caseInsensitiveCompare(text) == .orderedSame
-            }) { return .reminder(reminder.date) }
-            if let relative = relativeReminder(text, now: now) { return .reminder(relative) }
             return .note(text)
         }
 
-        private static func relativeReminder(_ text: String, now: Date) -> Date? {
-            let parts = text.lowercased().split(whereSeparator: \.isWhitespace)
-            if parts.count == 3, parts[0] == "in", let amount = Int(parts[1]), (1...365).contains(amount) {
-                let components: [Substring: Calendar.Component] = [
-                    "minute": .minute, "minutes": .minute, "hour": .hour, "hours": .hour,
-                    "day": .day, "days": .day, "week": .weekOfYear, "weeks": .weekOfYear
-                ]
-                if let unit = components[parts[2]] {
-                    return Calendar.current.date(byAdding: unit, value: amount, to: now)
-                }
-            }
-            let range = NSRange(text.startIndex..<text.endIndex, in: text)
-            guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-                  let result = detector.firstMatch(in: text, range: range), result.range == range,
-                  let date = result.date, date > now else { return nil }
-            return date
-        }
+
     }
 
     let receipt: CaptureReceipt
@@ -143,10 +123,6 @@ final class CaptureReceiptSession: ObservableObject {
                     if capture.inbox { fields["triage"] = "archive"; fields["due_at"] = NSNull() }
                     return (fields, ["spaces": capture.space_ids ?? [], "triage": capture.triage,
                                      "due_at": capture.due_at as Any? ?? NSNull()])
-                case .reminder(let date):
-                    guard date > .now else { throw LibraryFailure("Choose a future reminder.") }
-                    return (["triage": "later", "due_at": Int(date.timeIntervalSince1970)],
-                            ["triage": capture.triage, "due_at": capture.due_at as Any? ?? NSNull()])
                 case .note(let text):
                     return (["user_note": text], ["user_note": capture.user_note as Any? ?? NSNull()])
                 case .rename(let name):
@@ -362,11 +338,6 @@ private struct CaptureReceiptView: View {
                         }
                     }
                     Button(session.isPinned ? "Unpin" : "Pin", systemImage: session.isPinned ? "bookmark.fill" : "bookmark") { apply(.pin) }
-                    Menu("Remind…", systemImage: "clock") {
-                        ForEach(LaterPreset.choices(), id: \.key) { later in
-                            Button(later.title) { apply(.reminder(later.date)) }
-                        }
-                    }
                     Spacer()
                     if session.canUndo {
                         Button("Undo", action: undo).keyboardShortcut("z")

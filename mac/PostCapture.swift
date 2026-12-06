@@ -41,7 +41,6 @@ extension LibraryModel {
                     self.didCapture(capture, in: draft.vault, library: library, persistent: draft.persistentReceipt)
                 } else {
                     self.refresh()
-                    self.queueAutomaticAI(draft.savedIDs, in: draft.vault, library: library)
                 }
             }
         ))
@@ -60,7 +59,6 @@ final class MediaCaptureReview: ObservableObject {
     let destination: String?
     let persistentReceipt: Bool
     private(set) var savedCapture: Data?
-    private(set) var savedIDs: [String] = []
     @Published var takingScreenshot = false
     @Published var sourceText = ""
     var hasScreenshots: Bool { !temporaryFiles.isEmpty }
@@ -73,7 +71,7 @@ final class MediaCaptureReview: ObservableObject {
         self.vault = vault
         self.destination = destination
         self.persistentReceipt = persistentReceipt
-        grouped = screenshot == nil && UserDefaults.standard.bool(forKey: "capture.groupFiles")
+        grouped = false
         if let screenshot {
             sourceText = source?.absoluteString ?? ""
             addScreenshot(screenshot)
@@ -98,19 +96,17 @@ final class MediaCaptureReview: ObservableObject {
                                         destination: destination, vault: vault,
                                         screenshots: temporaryFiles, source: source)
         savedCapture = result.capture
-        savedIDs = result.ids
         for file in result.saved { remove(file) }
         if !result.errors.isEmpty { message = result.errors.joined(separator: "\n") }
         return result.errors.isEmpty
     }
 
     static func persist(files: [URL], grouped: Bool, title: String, destination: String?, vault: URL,
-                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?, ids: [String]) {
-        guard !files.isEmpty else { return ([], [], nil, []) }
+                        screenshots: Set<URL> = [], source: URL? = nil) async -> (saved: [URL], errors: [String], capture: Data?) {
+        guard !files.isEmpty else { return ([], [], nil) }
         var saved: [URL] = []
         var failures: [String] = []
         var receipt: Data?
-        var ids: [String] = []
         if grouped {
             do {
                 let attachments = try PostAttachment.ordered(files)
@@ -159,12 +155,11 @@ final class MediaCaptureReview: ObservableObject {
                     }
                     let data = try await VaultRPC.call("save", fields, vault: vault)
                     if files.count == 1 { receipt = data }
-                    if let item = try? JSONDecoder().decode(Capture.self, from: data) { ids.append(item.id) }
                     saved.append(file)
                 } catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
             }
         }
-        return (saved, failures, receipt, ids)
+        return (saved, failures, receipt)
     }
 
     func add(_ urls: [URL]) {
@@ -285,7 +280,6 @@ private struct MediaCaptureReviewView: View {
                 }
                 List {
                     ForEach(draft.files, id: \.self) { file in
-                        if let index = draft.files.firstIndex(of: file) {
                             HStack {
                                 if let image = draft.previews[file] {
                                     Image(nsImage: image).resizable().scaledToFit().frame(width: 48, height: 36)
@@ -294,27 +288,15 @@ private struct MediaCaptureReviewView: View {
                                 }
                                 Text(file.lastPathComponent).lineLimit(1)
                                 Spacer()
-                                if draft.grouped {
-                                    Button("Move Up", systemImage: "chevron.up") { move(index, by: -1) }.disabled(index == 0)
-                                    Button("Move Down", systemImage: "chevron.down") { move(index, by: 1) }
-                                        .disabled(index + 1 == draft.files.count)
-                                }
                                 Button("Remove", systemImage: "xmark.circle") {
                                     draft.remove(file)
                                 }
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
-                        }
                     }
                 }
-                Toggle("Group as one post", isOn: $draft.grouped)
-                if draft.grouped {
-                    TextField("Post title", text: $draft.title)
-                    if draft.files.count > 64 {
-                        Text("A post can contain up to 64 files.").foregroundStyle(.secondary)
-                    }
-                }
+
             }
             if draft.hasScreenshots {
                 TextField("Source URL", text: $draft.sourceText, prompt: Text("Optional HTTP or HTTPS URL"))
@@ -326,7 +308,7 @@ private struct MediaCaptureReviewView: View {
                 Button("Add Files", systemImage: "plus") { draft.addFiles() }
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button(draft.grouped ? "Create Post" : "Save") {
+                Button("Save") {
                     Task {
                         let finished = await draft.save()
                         didSave()
@@ -347,8 +329,4 @@ private struct MediaCaptureReviewView: View {
         }
     }
 
-    private func move(_ index: Int, by offset: Int) {
-        guard draft.files.indices.contains(index), draft.files.indices.contains(index + offset) else { return }
-        draft.files.swapAt(index, index + offset)
-    }
 }
