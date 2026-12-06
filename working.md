@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 226 | Next verification |
+| Area | Preview 227 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2277,3 +2277,9 @@ The 16,892,729-byte archive matched the independent GitHub and production update
 ### Quick Search result order
 
 Build 144's observed multi-hit text results agreed with descending modification time in 16 distinct queries on seven existing synthetic captures. Its empty overlay agreed with descending creation time. The Rust Quick Search path now uses modification time within each existing literal relevance group before applying its limit. The local native build matched the reference order for the four imported images in 16 of 16 observations. All 62 focused Rust tests passed. Title-versus-body priority and exact ties still need controlled comparisons. The one-Mac sample remains 39/47 (83%). [Ranking QA](docs/qa/capture-comparison.md#modification-time-ordering-for-text-queries)
+
+## Preview 227 release
+
+Preview 227 includes the Quick Search ordering fix from `bb80cb0` and tags `7cd274c`. Preview 226 reproduced the order mismatch for `qa date`. The downloaded Preview 227 matched all 16 recorded Build 144 observations in a disposable vault containing the same four images. All 62 focused Rust tests, packaged MCP tests, and local replica checks passed. The one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.227)
+
+The 16,892,980-byte archive matched the independent GitHub and production updater downloads. SHA-256 `4a4cf4b4d5f182bb745b8b4421c804bf76d0b08ef1da794fd8b1fdcbfdd14074`. The bundle passed signature and architecture checks for seven universal executables. The ad-hoc signed canonical app occupies 61,452 KiB and has all three extensions registered. CleanOS verified removal of the temporary worktree, compiler outputs, test vaults, downloaded archives, and superseded app. The cleanup plan measured an estimated 1,578,815,488 allocated bytes.
