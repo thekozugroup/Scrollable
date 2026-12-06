@@ -6,7 +6,7 @@ Build Scrollable in independent Swift and Rust. Compare screen design and workfl
 
 The fixed acceptance sample counts paired Build 144 behavior checks. The current one-Mac scope excludes four physical iCloud checks and the trial and license screen. The earlier 48-check and 52-check counts remain available for comparison. The CLI row tracks the 31 help leaves in the reference inventory. App interface and native workflows combine First launch, Library navigation, Capture, Menu bar and voice, Organization, Library presentation, and Readers. The counts measure the listed behavior and leave full screen coverage, CLI response details, and MCP schema equivalence open. Update the counts at each verified release. [Acceptance sample](docs/qa/acceptance.md) · [CLI inventory](docs/reference-cli-inventory.md) · [Paired performance measurements](docs/qa/performance.md)
 
-| Area | Preview 246 | Next verification |
+| Area | Preview 247 | Next verification |
 | --- | --- | --- |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
@@ -2437,3 +2437,5 @@ The public archive at source commit `bd09da1` matched the independent GitHub and
 ## Preview 247 Quick Search copied Markdown
 
 Preview 246 replaced a note's copied `note.md` when the next Copy action copied a quote. Preview 247 keys the temporary folder by the Markdown body digest while preserving the `note.md` filename and the file URL format previously measured in Build 144. The native Accessibility Copy test confirmed exact bytes at two separate URLs after the second copy and dismissal. The app also checks file readability before replacing the pasteboard. Sequential reference copies and missing-file feedback remain unverified. The fixed one-Mac sample remains 39/47 (83%). [Quick Search QA](docs/qa/capture-comparison.md#quick-search-copied-markdown-in-preview-247)
+
+The public archive at source commit `d30311f` matched the independent GitHub and production updater downloads. It contains 17,044,873 bytes with SHA-256 `fe44d462619167015241bb70901d7f79da63f993990cb524c5b0c7caf5a69a5e`. The downloaded app repeated both native copies and retained the exact bytes after quitting. All seven universal executables passed strict verification, packaged MCP and local replicas passed, and the canonical app occupies 62,004 KiB with three registered extensions. The initially empty clipboard was restored and the two owned files under the system temporary directory were removed. CleanOS verified removal of build outputs, probes, archive copies, test vault, superseded app, and orchestration journal, estimated at 1,136,865,280 allocated bytes. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.247)
