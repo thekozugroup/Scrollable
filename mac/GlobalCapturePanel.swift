@@ -30,7 +30,7 @@ enum GlobalCaptureAction: String, CaseIterable {
     }
 
     enum Destination: Equatable {
-        case draft(String), media, voice, screenshot, library(String?)
+        case draft(String), media, voice, screenshot, search, library
     }
 
     var destination: Destination {
@@ -39,8 +39,8 @@ enum GlobalCaptureAction: String, CaseIterable {
         case .media: .media
         case .voice: .voice
         case .screenshot: .screenshot
-        case .search: .library("ScrollableSearch")
-        case .openApp: .library(nil)
+        case .search: .search
+        case .openApp: .library
         }
     }
 }
@@ -101,7 +101,8 @@ final class GlobalCapturePanel: NSPanel {
 @MainActor
 final class GlobalCaptureController {
     private let model: LibraryModel
-    private let openLibrary: (String?) -> Void
+    private let openLibrary: () -> Void
+    private let openQuickSearch: () -> Void
     private var panel: GlobalCapturePanel?
     private var draftWindows: [String: GlobalCapturePanel] = [:]
     private var draftVault: URL?
@@ -111,9 +112,10 @@ final class GlobalCaptureController {
         GlobalCaptureAction.allCases.first { $0.key == key }
     }
 
-    init(model: LibraryModel, openLibrary: @escaping (String?) -> Void) {
+    init(model: LibraryModel, openLibrary: @escaping () -> Void, openQuickSearch: @escaping () -> Void) {
         self.model = model
         self.openLibrary = openLibrary
+        self.openQuickSearch = openQuickSearch
     }
 
     func show() {
@@ -185,7 +187,8 @@ final class GlobalCaptureController {
             model.reviewMediaCapture()
         case .voice: QuickCaptureMenu.recordVoice(model: model)
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
-        case let .library(notification): openLibrary(notification)
+        case .search: openQuickSearch()
+        case .library: openLibrary()
         }
     }
 

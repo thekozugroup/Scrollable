@@ -19,6 +19,7 @@ struct ScrollableApp: App {
     @State private var sharedPDFFailure: String?
     @State private var shortcuts: CaptureShortcuts?
     @State private var globalCapture: GlobalCaptureController?
+    @State private var quickSearch = QuickSearchController()
     @State private var receipt = CaptureReceiptController()
     @State private var socialCapture: SocialCapture?
     @State private var settings = SettingsWindow()
@@ -75,10 +76,11 @@ struct ScrollableApp: App {
                 dockIcon.apply()
                 LaterNotifications.shared.attach(model: model) { openWindow(id: "library"); NSApp.activate(ignoringOtherApps: true) }
                 if shortcuts == nil {
-                    let capture = GlobalCaptureController(model: model, openLibrary: showLibrary)
+                    let capture = GlobalCaptureController(model: model, openLibrary: { showLibrary(nil) },
+                                                          openQuickSearch: showQuickSearch)
                     globalCapture = capture
                     let controller = CaptureShortcuts(model: model, openCapture: capture.show,
-                                                      activate: showLibrary, choose: capture.choose)
+                                                      openQuickSearch: showQuickSearch, choose: capture.choose)
                     shortcuts = controller
                     shortcutBindings.attach(controller)
                 }
@@ -125,8 +127,8 @@ struct ScrollableApp: App {
                     openWindow(id: "library")
                     NSApp.activate(ignoringOtherApps: true)
                 } else if url.host == "search" {
-                    model.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
-                    openWindow(id: "library")
+                    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
+                    showQuickSearch(query: query)
                 } else if url.host == "share" {
                     guard let attachment = try? SharedAttachment.resolve(url) else { return }
                     if attachment.directPDF {
@@ -242,7 +244,7 @@ struct ScrollableApp: App {
         .defaultSize(width: 620, height: 500)
 
         MenuBarExtra(isInserted: Binding(get: { appVisibility != .background }, set: { _ in })) {
-            QuickCaptureMenu(model: model)
+            QuickCaptureMenu(model: model, openQuickSearch: showQuickSearch)
         } label: {
             let count = model.scopeCounts["inbox", default: 0]
             if showMenuInboxCount && count > 0 {
@@ -331,6 +333,17 @@ struct ScrollableApp: App {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .init(notification), object: nil)
             }
+        }
+    }
+
+    private func showQuickSearch() { showQuickSearch(query: "") }
+
+    private func showQuickSearch(query: String) {
+        quickSearch.show(model: model, query: query) { id in
+            model.incomingID = id
+            showLibrary(nil)
+        } openLibrary: {
+            showLibrary(nil)
         }
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct QuickCaptureMenu: View {
     @ObservedObject var model: LibraryModel
+    let openQuickSearch: () -> Void
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -17,7 +18,8 @@ struct QuickCaptureMenu: View {
         Button("Color") { color() }
         Divider()
         Button("Open App") { openLibrary() }
-        Button("Search") { openLibrary("ScrollableSearch") }
+        Button("Search", action: openQuickSearch)
+        Button("Settings…") { model.openSettings?() }
         Divider()
         Button("Quit Scrollable") { NSApp.terminate(nil) }
     }
@@ -113,15 +115,15 @@ final class CaptureShortcuts {
     private var nextID: UInt32 = 0
     private var isRecording = false
     private var eventGeneration: UInt64 = 0
-    private let activate: (String) -> Void
+    private let openQuickSearch: () -> Void
     private let openCapture: () -> Void
     private let choose: (GlobalCaptureAction) -> Void
     private let model: LibraryModel
 
-    init(model: LibraryModel, openCapture: @escaping () -> Void, activate: @escaping (String) -> Void,
+    init(model: LibraryModel, openCapture: @escaping () -> Void, openQuickSearch: @escaping () -> Void,
          choose: @escaping (GlobalCaptureAction) -> Void) {
         self.openCapture = openCapture
-        self.activate = activate
+        self.openQuickSearch = openQuickSearch
         self.choose = choose
         self.model = model
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -206,7 +208,7 @@ final class CaptureShortcuts {
         case .quickCapture:
             NotificationCenter.default.post(name: .init("ScrollableGlobalCapture"), object: nil)
             openCapture()
-        case .spotlightSearch: activate("ScrollableSearch")
+        case .spotlightSearch: openQuickSearch()
         case .quickScreenshot: QuickCaptureMenu.screenshot(model: model)
         case .quickNote: choose(.note)
         case .quickLink: choose(.link)

@@ -38,7 +38,7 @@ enum GlobalCaptureFixture {
         precondition(Set(actions.map(\.key)).count == actions.count)
         precondition(actions.map(\.destination) == [
             .draft("note"), .draft("quote"), .draft("link"), .media, .voice, .screenshot,
-            .library("ScrollableSearch"), .library(nil)
+            .search, .library
         ])
         var draft = CaptureDraft()
         draft.body = " \n  "
