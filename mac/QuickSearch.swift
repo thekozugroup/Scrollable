@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
 @MainActor
@@ -794,14 +795,17 @@ private struct QuickSearchTile: View {
         if let file = capture.file {
             fileURL = URL(fileURLWithPath: file)
         } else if capture.kind == "note" || capture.kind == "quote" {
+            let body = Data(capture.body.utf8)
+            let digest = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ScrollablePasteboard", isDirectory: true)
+                .appendingPathComponent(digest, isDirectory: true)
             fileURL = directory.appendingPathComponent("note.md")
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                         attributes: [.posixPermissions: 0o700])
-                // The pasteboard stores a URL, so the file must outlive the search panel.
-                try Data(capture.body.utf8).write(to: fileURL, options: .atomic)
+                // A consumer may still need an earlier URL after the next copy.
+                try body.write(to: fileURL, options: .atomic)
             } catch {
                 NSSound.beep()
                 return
@@ -810,6 +814,11 @@ private struct QuickSearchTile: View {
             clipboard.clearContents()
             copied = clipboard.setString(capture.url ?? (capture.body.isEmpty ? capture.displayTitle : capture.body),
                                          forType: .string)
+            return
+        }
+        guard FileManager.default.isReadableFile(atPath: fileURL.path) else {
+            copied = false
+            NSSound.beep()
             return
         }
         clipboard.clearContents()

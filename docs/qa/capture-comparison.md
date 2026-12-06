@@ -226,3 +226,7 @@ The retained Build 144 window captures have zero alpha at the outer corners and 
 ### Quick Search light material in Preview 246
 
 The paired foreground comparison used the same unmatched query, display scale, and window capture path. At three empty 8 × 8 pixel sample blocks, Build 144 and Preview 246 measured 254/255 JPEG luminance. Preview 245 measured 185/255 at all three points. The light panel uses a near-white tint over macOS material. The foreground candidate retained search-field focus, displayed the no-matches state, and closed on an outside click. At two exterior sample blocks, Preview 246 measured 237 and 255, compared with 227 and 251 in Build 144. The shadow falloff, dark foreground, varied backgrounds, and full hover states need separate comparisons.
+
+### Quick Search copied Markdown in Preview 247
+
+The native Accessibility Copy action published a Markdown file for a synthetic local note and an attributed quote. Preview 246 reused a single `note.md` URL, so the quote replaced the bytes at the earlier note URL. Preview 247 stores each distinct body in a temporary folder keyed by its SHA-256 digest. Both copied URLs had the `note.md` filename and contained the expected bytes after the second copy and panel dismissal. A repeated body reuses its path. The existing Build 144 pointer evidence establishes the file URL format. The reference behavior for sequential copies and the candidate's missing-file feedback remain unverified in this pass.
