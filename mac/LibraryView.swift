@@ -160,6 +160,7 @@ struct LibraryView: View {
     @State private var inspectorDragStart: Double?
     @State private var createPicker = false
     @State private var editor: CaptureDraft?
+    @State private var showingNoteShortcuts = false
     @State private var reader: Capture?
     @State private var readerPageRequest: UUID?
     @State private var nameAction: NameAction?
@@ -327,6 +328,18 @@ struct LibraryView: View {
     var body: some View {
         libraryContent
             .overlayPreferenceValue(SidebarTagsAnchor.self, sidebarTagsOverlay)
+            .disabled(showingNoteShortcuts)
+            .accessibilityHidden(showingNoteShortcuts)
+            .overlay {
+                if showingNoteShortcuts {
+                    ZStack {
+                        Color.black.opacity(0.18).ignoresSafeArea()
+                            .onTapGesture { showingNoteShortcuts = false }
+                            .accessibilityHidden(true)
+                        NoteShortcutHelp { showingNoteShortcuts = false }
+                    }
+                }
+            }
             .alert("Load External Page Image?", isPresented: externalCoverPresented,
                    presenting: pendingExternalLinkCover, actions: externalCoverActions,
                    message: externalCoverMessage)
@@ -382,6 +395,7 @@ struct LibraryView: View {
             if let draft = editor {
                 CaptureEditor(draft: draft, spaces: model.spaceRows,
                               libraryComposer: draft.kind == "note" && draft.captureID == nil && draft.attachment == nil,
+                              showNoteShortcuts: { showingNoteShortcuts = true },
                               close: {
                     if let attachment = draft.attachment {
                         do { try attachment.discard() }
@@ -4486,6 +4500,7 @@ struct CaptureEditor: View {
     @State var draft: CaptureDraft
     let spaces: [LibraryModel.SpaceAppearance]
     var libraryComposer = false
+    var showNoteShortcuts: () -> Void = {}
     let close: () -> Void
     let save: ([String: Any]) async throws -> Bool
 
@@ -4570,6 +4585,7 @@ struct CaptureEditor: View {
                                 if !draft.url.isEmpty {
                                     TextField("URL", text: $draft.url).accessibilityLabel("URL")
                                 }
+                                Toggle("Show formatting tools", isOn: $showingNoteFormatting)
                             }
                             .padding(16)
                             .frame(width: 290)
@@ -4586,14 +4602,21 @@ struct CaptureEditor: View {
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
-            Button("Formatting", systemImage: "keyboard") { showingNoteFormatting.toggle() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Formatting and Markdown preview")
-                .accessibilityAddTraits(showingNoteFormatting ? .isSelected : [])
-                .padding(16)
+            Button(action: showNoteShortcuts) {
+                Text("M↓")
+                    .font(.system(size: 8, weight: .bold))
+                    .padding(2)
+                    .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(lineWidth: 1) }
+                    .frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Markdown shortcuts")
+            .help("Markdown shortcuts")
+            .padding(.trailing, 18)
+            .padding(.bottom, 18)
         }
     }
 

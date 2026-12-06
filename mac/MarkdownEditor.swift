@@ -175,6 +175,7 @@ struct MarkdownEditor: View {
 }
 
 private struct MarkdownField: NSViewRepresentable {
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var text: String
     @Binding var editor: InlineMarkdownTextView?
     let onImage: ((Data?) -> Void)?
@@ -214,6 +215,7 @@ private struct MarkdownField: NSViewRepresentable {
         let scroll = InlineMarkdownTextView.scrollablePlainDocumentContentTextView()
         guard let view = scroll.documentView as? InlineMarkdownTextView else { return scroll }
         view.isRichText = false
+        view.isEditable = isEnabled
         view.font = .systemFont(ofSize: 14)
         view.textContainerInset = pageStyle ? .zero : NSSize(width: 9, height: 9)
         if pageStyle {
@@ -234,11 +236,24 @@ private struct MarkdownField: NSViewRepresentable {
         if onImage != nil { view.registerForDraggedTypes([.png, .tiff, .fileURL]) }
         if slashChanged != nil {
             context.coordinator.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak view] event in
-                guard let view, view.window?.firstResponder === view, !view.hasMarkedText(),
-                      event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return event }
-                switch event.charactersIgnoringModifiers?.lowercased() {
-                case "b": view.toggleEmphasis(delimiter: "**")
-                case "i": view.toggleEmphasis(delimiter: "*")
+                guard let view, view.isEditable, view.window?.firstResponder === view, !view.hasMarkedText(),
+                      let key = event.charactersIgnoringModifiers?.lowercased() else { return event }
+                let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+                switch (modifiers, key) {
+                case (.command, "b"): view.toggleEmphasis(delimiter: "**")
+                case (.command, "i"): view.toggleEmphasis(delimiter: "*")
+                case (.command, "e") where pageStyle: view.wrapSelection(with: "`")
+                case ([.command, .option], "x") where pageStyle: view.wrapSelection(with: "~~")
+                case ([.command, .option], "0") where pageStyle: view.replaceBlockPrefix(with: "")
+                case ([.command, .option], "1") where pageStyle: view.replaceBlockPrefix(with: "# ")
+                case ([.command, .option], "2") where pageStyle: view.replaceBlockPrefix(with: "## ")
+                case ([.command, .option], "3") where pageStyle: view.replaceBlockPrefix(with: "### ")
+                case ([.command, .shift], "b") where pageStyle: view.replaceBlockPrefix(with: "> ")
+                case ([.command, .option], "7") where pageStyle: view.replaceBlockPrefix(with: "1. ")
+                case ([.command, .option], "8") where pageStyle: view.replaceBlockPrefix(with: "- ")
+                case ([.command, .option], "c") where pageStyle:
+                    view.format(view.selectedRange(), prefix: "```\n", suffix: "\n```")
+                case (.shift, "\r") where pageStyle: view.insertNewline(nil)
                 default: return event
                 }
                 return nil
@@ -261,6 +276,9 @@ private struct MarkdownField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         if let view = scroll.documentView as? InlineMarkdownTextView {
+            let restoreFocus = pageStyle && isEnabled && !view.isEditable
+            view.isEditable = isEnabled
+            if restoreFocus { view.window?.makeFirstResponder(view) }
             view.imagePaste = onImage
             view.pendingImage = pendingImage
             view.imageRejected = imageRejected
@@ -269,6 +287,82 @@ private struct MarkdownField: NSViewRepresentable {
                 view.updateMarkdownPresentation()
             }
         }
+    }
+}
+
+struct NoteShortcutHelp: View {
+    let close: () -> Void
+    @FocusState private var closeFocused: Bool
+
+    private let sections: [(String, [(String, String, String)])] = [
+        ("Text style", [("Bold", "**text**", "⌘B"), ("Italic", "*text*", "⌘I"),
+                        ("Strikethrough", "~~text~~", "⌘⌥X"), ("Inline code", "`code`", "⌘E"),
+                        ("Highlight", "==text==", "")]),
+        ("Headings", [("Paragraph", "", "⌘⌥0"), ("Heading 1", "#", "⌘⌥1"),
+                      ("Heading 2", "##", "⌘⌥2"), ("Heading 3", "###", "⌘⌥3")]),
+        ("Blocks", [("Quote", ">", "⌘⇧B"), ("Code block", "```", "⌘⌥C"), ("Divider", "---", "")]),
+        ("Lists", [("Bullet list", "-", "⌘⌥8"), ("Numbered list", "1.", "⌘⌥7"),
+                   ("Checklist", "- [ ]", "")]),
+        ("Editing", [("Undo", "", "⌘Z"), ("Redo", "", "⌘⇧Z"), ("Line break", "", "⇧↩")])
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Markdown shortcuts").font(.system(size: 13, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Close", systemImage: "xmark.circle.fill", action: close)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+                    .focusable()
+                    .focused($closeFocused)
+                    .focusEffectDisabled()
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 46)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sections, id: \.0) { section in
+                        if section.0 != sections[0].0 { Divider().padding(.vertical, 16) }
+                        Text(section.0)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.bottom, 6)
+                        ForEach(section.1, id: \.0) { row in
+                            HStack(spacing: 10) {
+                                Text(row.0).font(.system(size: 13)).foregroundStyle(.primary)
+                                Spacer()
+                                if !row.1.isEmpty { Text(row.1).font(.system(size: 11, design: .monospaced)) }
+                                if !row.2.isEmpty {
+                                    Text(row.2).font(.system(size: 11, weight: .medium))
+                                        .padding(.horizontal, 5).padding(.vertical, 4)
+                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                                }
+                            }
+                            .foregroundStyle(.secondary)
+                            .accessibilityElement(children: .combine)
+                            .frame(height: 39)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+            }
+        }
+        .frame(maxWidth: 420, maxHeight: 546)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.18), radius: 28, y: 10)
+        .padding(16)
+        .padding(.bottom, 32)
+        .accessibilityElement(children: .contain)
+        .onAppear { closeFocused = true }
+        .onExitCommand(perform: close)
     }
 }
 
@@ -336,6 +430,48 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
             }
         }
         format(selection, prefix: delimiter, suffix: delimiter)
+    }
+
+    func wrapSelection(with delimiter: String) {
+        let selection = selectedRange()
+        let source = string as NSString
+        let width = delimiter.utf16.count
+        if selection.location >= width, NSMaxRange(selection) + width <= source.length {
+            let opening = NSRange(location: selection.location - width, length: width)
+            let closing = NSRange(location: NSMaxRange(selection), length: width)
+            if source.substring(with: opening) == delimiter, source.substring(with: closing) == delimiter {
+                let span = NSUnionRange(opening, closing)
+                let content = source.substring(with: selection)
+                guard shouldChangeText(in: span, replacementString: content) else { return }
+                textStorage?.replaceCharacters(in: span, with: content)
+                setSelectedRange(NSRange(location: opening.location, length: selection.length))
+                didChangeText()
+                return
+            }
+        }
+        if selection.length == 0, NSMaxRange(selection) + width <= source.length,
+           source.substring(with: NSRange(location: selection.location, length: width)) == delimiter {
+            setSelectedRange(NSRange(location: selection.location + width, length: 0))
+            return
+        }
+        format(selection, prefix: delimiter, suffix: delimiter)
+    }
+
+    func replaceBlockPrefix(with prefix: String) {
+        let selection = selectedRange()
+        let source = string as NSString
+        guard NSMaxRange(selection) <= source.length else { return }
+        let line = source.lineRange(for: NSRange(location: selection.location, length: 0))
+        let marker = source.range(of: #"^(?:#{1,6}|>|[-+*](?: \[[ xX]\])?|[0-9]+[.)])[ \t]+"#,
+                                  options: [.regularExpression, .anchored], range: line)
+        let current = marker.location == NSNotFound ? NSRange(location: line.location, length: 0) : marker
+        guard source.substring(with: current) != prefix,
+              shouldChangeText(in: current, replacementString: prefix) else { return }
+        let caret = max(NSMaxRange(current), selection.location)
+        let end = max(caret, NSMaxRange(selection))
+        textStorage?.replaceCharacters(in: current, with: prefix)
+        setSelectedRange(NSRange(location: caret - current.length + prefix.utf16.count, length: end - caret))
+        didChangeText()
     }
 
     override func becomeFirstResponder() -> Bool {

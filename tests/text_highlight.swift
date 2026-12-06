@@ -106,6 +106,17 @@ struct TextHighlightFixture {
         noteEditor.toggleEmphasis(delimiter: "*")
         noteEditor.insertText(" plain", replacementRange: noteEditor.selectedRange())
         precondition(noteEditor.string == "Café*More* plain")
+        noteEditor.string = "One\n## Café 🌊"
+        let styledLine = (noteEditor.string as NSString).range(of: "Café 🌊")
+        noteEditor.setSelectedRange(styledLine)
+        noteEditor.replaceBlockPrefix(with: "1. ")
+        precondition(noteEditor.string == "One\n1. Café 🌊" && noteEditor.selectedRange() == styledLine)
+        noteEditor.replaceBlockPrefix(with: "")
+        precondition(noteEditor.string == "One\nCafé 🌊")
+        noteEditor.wrapSelection(with: "`")
+        precondition(noteEditor.string == "One\n`Café 🌊`" && noteEditor.selectedRange().length == styledLine.length)
+        noteEditor.wrapSelection(with: "`")
+        precondition(noteEditor.string == "One\nCafé 🌊")
         noteEditor.undoManager?.removeAllActions()
         noteEditor.string = "Café 🌊\nAfter image"
         var pasted: Data?

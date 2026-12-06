@@ -42,6 +42,12 @@ At 1280 × 800 points in light appearance, the writing prompt began at x=426, y=
 
 The right-side toolbar, formatting control position, and dark appearance still require comparison. This replay covered the Library composer.
 
+### Markdown shortcuts panel in Preview 280
+
+Build 144 opens a centered, scrollable Markdown shortcuts panel from the lower-right control in a new Library note. The panel groups text style, headings, blocks, lists, and editing. Scrollable presents the same groups, examples, and key equivalents. The composer keeps its optional formatting tools in Note details. The private light appearance comparison has SHA-256 `f51b702fe54bd3ef3e61e44b168e4dff4cdbe80ea2886b0322f8fb77fa68f73f`.
+
+The 1280 × 800-point comparison showed the same 420 × 546-point panel. Some section spacing and glyph widths differ. Escape dismissed the candidate panel and returned focus to the draft. The native replay applied Heading 2, Paragraph, and Numbered list, saved the note, and verified its exact Markdown with the Rust helper. The AppKit fixture also checked Unicode selection through a block change and inline code wrapping and removal. The reference's rich text rendering, exact shortcut behavior for other blocks, composer AI controls, and dark appearance remain open.
+
 ## Native note title
 
 With no AI model selected, Build 144 saved a level-one starting heading as the card title. A level-three starting heading and a plain first paragraph each left the card titled **Untitled**. The reader preserved the three original bodies. The synthetic notes went to recoverable Trash.
