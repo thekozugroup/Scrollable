@@ -8,6 +8,7 @@ struct ReaderAnnotation: Codable, Identifiable, Equatable {
     let start: Int?
     let length: Int?
     let quote: String?
+    var created_at: Int?
     var sourceId: String?
     var textPrefix: String?
     var textSuffix: String?

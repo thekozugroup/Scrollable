@@ -4368,23 +4368,29 @@ struct LibraryView: View {
                     }
                     CaptureDateControl(item: item, inspector: true) { model.setCaptureDate(item, to: $0) }
                         .padding(.vertical, 10)
+                    if let updated = item.updated_at {
+                        Divider()
+                        HStack {
+                            Text("Updated").foregroundStyle(.secondary)
+                            Spacer()
+                            let date = Date(timeIntervalSince1970: Double(updated) / 1_000)
+                            Text(date.formatted(date: .abbreviated, time: .omitted))
+                                .help(date.formatted(date: .complete, time: .shortened))
+                        }
+                        .padding(.vertical, 10)
+                    }
                     if let due = item.due_at, item.triage == "later" {
                         Divider()
                         LabeledContent("Due", value: Date(timeIntervalSince1970: Double(due)).formatted(date: .abbreviated, time: .shortened))
                             .padding(.vertical, 10)
                     }
-                    if let url = webURL(item) {
-                        Divider()
-                        LabeledContent("URL") {
-                            Link(destination: url) {
-                                Label(url.host ?? url.absoluteString, systemImage: "arrow.up.right").lineLimit(1)
-                            }
-                        }
+                    Divider()
+                    CaptureInfoSource(item: item, vault: model.vault, save: model.saveCaptureSource)
                         .padding(.vertical, 10)
-                    }
                 }
                 .font(.callout)
             }
+            CaptureInfoComments(item: item, vault: model.vault, refresh: model.refresh)
             if !item.trashed {
                 InspectorAISuggestions(item: item, model: model) { aiCapture = item }
             }

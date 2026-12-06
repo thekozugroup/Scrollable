@@ -49,6 +49,7 @@ struct Capture: Codable, Identifiable, Equatable {
     let trashed: Bool
     var trash_expires_at: Int?
     let created_at: Int
+    var updated_at: Int?
     let file: String?
     var attachments: [PostAttachment]?
 
@@ -961,6 +962,17 @@ final class LibraryModel: ObservableObject {
             if spaceDragLibrary == library { self.error = error.localizedDescription }
             return false
         }
+    }
+
+    func saveCaptureSource(_ url: URL?, for item: Capture, in target: URL) async throws {
+        let current = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call(
+            "agent_read", ["id": item.id], vault: target))
+        guard !current.trashed, current.url == item.url, let version = current.version else {
+            throw LibraryFailure("The capture changed. Close the URL editor and try again.")
+        }
+        _ = try await VaultRPC.call("agent_update", ["id": item.id, "if_version": version,
+            "url": url?.absoluteString as Any? ?? NSNull()], vault: target)
+        if target == vault { refresh() }
     }
 
     func setCaptureDate(_ item: Capture, to date: Date) {
