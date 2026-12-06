@@ -406,68 +406,75 @@ struct ScrollableSettings: View {
         let hasCloudProvider = configurations?[AIProvider.openAI.rawValue] != nil
         let local = LocalVoiceModel(rawValue: voiceLocalModel)
             ?? LocalVoiceModel.selection()
-        return Form {
-            Section {
-                appearanceChoices("Transcribe with", choices: [
-                    (VoiceTranscriptionMode.onDevice, "On-device", "desktopcomputer"),
-                    (VoiceTranscriptionMode.cloud, "Cloud", "cloud")
-                ], selection: Binding(get: { voiceMode }, set: { mode in
-                    if mode == .cloud && !hasCloudProvider {
-                        voiceCloudHelp = true
-                    } else if voiceMode != mode {
-                        autoVoiceTranscription = false
-                        voiceMode = mode
-                    }
-                }))
-                if voiceCloudHelp && !hasCloudProvider {
-                    Button("Connect OpenAI to use cloud transcription") { pane = "providers" }
-                }
-                if voiceMode == .cloud || local != .appleSpeech {
-                    Picker("Language", selection: voiceMode == .cloud ? $voiceCloudLanguage : $voiceLocalLanguage) {
-                        Text("Auto detect").tag("")
-                        ForEach(VoiceTranscriptionMode.cloudLanguages, id: \.self) { code in
-                            Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
-                        }
-                    }
-                } else {
-                    Picker("Language", selection: $voiceLocale) {
-                        Text("System language").tag("")
-                        ForEach(SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted(), id: \.self) { id in
-                            Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
-                        }
-                    }
-                }
-                if voiceMode == .cloud {
-                    LabeledContent("Model", value: "OpenAI · gpt-transcribe")
-                } else {
-                    voiceLocalModelRow(local)
-                    if let failure = voiceModels.failure {
-                        Text(failure).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Transcription")
-            } footer: {
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 16)
+                    .accessibilityAddTraits(.isHeader)
+                voiceCard {
+                    appearanceChoices("Transcribe with", choices: [
+                        (VoiceTranscriptionMode.onDevice, "On-device", "laptopcomputer"),
+                        (VoiceTranscriptionMode.cloud, "Cloud", "cloud")
+                    ], selection: Binding(get: { voiceMode }, set: { mode in
+                        if mode == .cloud && !hasCloudProvider {
+                            voiceCloudHelp = true
+                        } else if voiceMode != mode {
+                            autoVoiceTranscription = false
+                            voiceMode = mode
+                        }
+                    }))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    if voiceCloudHelp && !hasCloudProvider {
+                        Divider()
+                        Button("Connect OpenAI to use cloud transcription") { pane = "providers" }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                    }
+                    Divider()
+                    voiceLanguageRow(local).padding(.horizontal, 16).frame(minHeight: 60)
+                    Divider()
+                    Group {
+                        if voiceMode == .cloud {
+                            LabeledContent("Model", value: "OpenAI · gpt-transcribe")
+                        } else {
+                            voiceLocalModelRow(local)
+                        }
+                    }.padding(.horizontal, 16).frame(minHeight: 60)
+                    if voiceMode == .onDevice, let failure = voiceModels.failure {
+                        Text(failure).font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding([.horizontal, .bottom], 16)
+                    }
+                }
                 Text(voiceMode == .cloud
                      ? "Cloud transcription sends new recordings to OpenAI when enabled."
                      : "Audio stays on this Mac.")
-            }
-            Section {
-                Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
-                    if voiceLocalModel.isEmpty { voiceLocalModel = local.rawValue }
-                    if enabled && voiceMode == .cloud {
-                        if hasCloudProvider { confirmVoiceUpload = true }
-                        else { voiceCloudHelp = true }
-                    } else {
-                        autoVoiceTranscription = enabled
-                    }
-                })).toggleStyle(.switch)
-            } footer: {
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                voiceCard {
+                    Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
+                        if voiceLocalModel.isEmpty { voiceLocalModel = local.rawValue }
+                        if enabled && voiceMode == .cloud {
+                            if hasCloudProvider { confirmVoiceUpload = true }
+                            else { voiceCloudHelp = true }
+                        } else {
+                            autoVoiceTranscription = enabled
+                        }
+                    })).toggleStyle(.switch)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 46)
+                }
+                .padding(.top, 8)
                 if voiceMode == .onDevice && local == .appleSpeech {
                     Text("macOS may ask for Speech Recognition permission.")
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
                 }
-            }
-        }.formStyle(.grouped).scrollContentBackground(.hidden)
+            }.padding(16)
+        }.font(.system(size: 13))
             .confirmationDialog("Send new recordings to OpenAI?", isPresented: $confirmVoiceUpload) {
                 Button("Enable Cloud Transcription") {
                     if voiceMode == .cloud && hasCloudProvider { autoVoiceTranscription = true }
@@ -484,6 +491,49 @@ struct ScrollableSettings: View {
                 } message: { model in
                     Text("Download \(model.title) again to use it for on-device transcription.")
                 }
+    }
+
+    private func voiceCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16)
+        return VStack(spacing: 0, content: content)
+            .frame(maxWidth: .infinity)
+            .background(Color(white: colorScheme == .dark ? 0.17 : 0.97), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.10)).allowsHitTesting(false) }
+    }
+
+    private func voiceLanguageRow(_ local: LocalVoiceModel) -> some View {
+        let modern = voiceMode == .cloud || local != .appleSpeech
+        let selection = voiceMode == .cloud ? $voiceCloudLanguage : (modern ? $voiceLocalLanguage : $voiceLocale)
+        let automatic = modern ? "Auto detect" : "System language"
+        let choices = modern ? VoiceTranscriptionMode.cloudLanguages : SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted()
+        func name(_ id: String) -> String {
+            if id.isEmpty { return automatic }
+            return (modern ? Locale.current.localizedString(forLanguageCode: id) : Locale.current.localizedString(forIdentifier: id)) ?? id
+        }
+        return HStack {
+            Text("Language")
+            Spacer()
+            Menu {
+                ForEach([""] + choices, id: \.self) { id in
+                    Button {
+                        selection.wrappedValue = id
+                    } label: {
+                        if selection.wrappedValue == id { Label(name(id), systemImage: "checkmark") }
+                        else { Text(name(id)) }
+                    }
+                }
+            } label: {
+                voiceMenuLabel(name(selection.wrappedValue))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Language, \(name(selection.wrappedValue))")
+        }
+    }
+
+    private func voiceMenuLabel(_ value: String) -> some View {
+        let chevron = Text(Image(systemName: "chevron.down"))
+            .font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+        return Text("\(Text(value).fontWeight(.regular))  \(chevron)")
     }
 
     private func voiceLocalModelRow(_ local: LocalVoiceModel) -> some View {
@@ -522,11 +572,14 @@ struct ScrollableSettings: View {
                     }
                 }
             } label: {
-                Text(local.title)
+                voiceMenuLabel(local.title)
             }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden)
             .accessibilityLabel("Model, \(local.title)")
             .fixedSize()
         }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
         .accessibilityElement(children: .contain)
     }
 }
