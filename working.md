@@ -10,12 +10,12 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The current
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 312, 5/5 · 100% | Keep the 50-image, shared-note, retrieval and agent replay in release verification |
+| Core inspiration workflow | Preview 313, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification |
 | One-Mac scoped sample | 39/47 · 83% | Check remaining workflows and screen states on this Mac |
 | Historical one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
 | App interface and native workflows | Preview 310, 24/27 · 89% | Compare the retained screens under the reduced scope |
-| MCP | 4/4 · 100%. Actual Codex Get, Find, and handoff Read also passed on Preview 312 | Verify a successful Build 144 selection link, the other client handoffs, and remaining response differences |
+| MCP | 4/4 · 100%. Actual Codex resolved a copied Space ID on Preview 313 | Replay project queries in Claude Desktop and Antigravity and check remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% | Resolve the meaning-search mismatch, then compare style ranks under controlled subject, palette, and publisher changes |
 | Optional AI enrichment | Preview 310, 3/4 · 75% | Historical comparison. AI enrichment was removed from the Preview 311 app |
@@ -2915,3 +2915,11 @@ The actual Codex client discovered the packaged MCP tools and returned the expec
 The 16,708,329-byte archive matched independent GitHub and production updater downloads by SHA-256 `68c5aed1c66614fe5129dd16ef49edb10d655737030aeca72cf28bd5ad659f31`. All seven universal executables and three extension registrations verified. The canonical local bundle at `dist/Scrollable.app` occupies 61,768 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.312)
 
 CleanOS verified removal of the build and test vaults, client configs, scripts, caches, archives, and orchestration files. Available space increased by 1,105,648 KiB during cleanup. The earlier 8 KiB browser fixture is still held by Notification Center.
+
+## Preview 313 direct project queries and native capture
+
+Release commit `d217c84` replaces the native handoff composer with **Copy Space ID** in the Space context menu. Users paste the ID into their connected client's chat or project instructions. The foreground native menu copied the exact ID, and the real Codex client used it to find the synthetic project capture, its saved note, and its Like. The packaged replay queried 50 references across two Spaces by ID, including after a rename. Duplicate Space labels remained isolated. Existing selection links kept their CLI and MCP behavior. [Agent guide](docs/agent-guide.md)
+
+Safari and Chromium extension surfaces are deferred. Settings retains Copy Hint and MCP setup. The final candidate saved a direct native link with its exact URL. The old Chrome extension URL opened no draft. The browser probe stopped when the scope changed. The native media fixture passed file capture, screenshot review, and ordinary clipboard context. The historical paired sample stays at 39/47 (83%). [Browser QA](browser/QA.md)
+
+The 16,341,184-byte archive matched independent GitHub and native updater downloads by SHA-256 `7bc0dc3a468d94500a8c178f2803467703b77c17a0745f3c9d2cc740fd9b74ba`. Six universal executables, packaged MCP, and same-Mac replicas passed. Share and WidgetKit registered from `dist/Scrollable.app`, which occupies 59,836 KiB. Task-owned builds, profiles, caches, fixtures, and processes were removed. macOS Notification Center holds one 96-byte localization in the new Chrome scratch tree at `/private/tmp/ai-development/scrollable-browser-and-menu-1796595449614918000-67738-0`, which now occupies 8 KiB including its ownership manifest. The older 8 KiB Chrome scratch tree is also still held. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.313)
