@@ -59,3 +59,5 @@ Build 144's local model downloads, service-backed Cloud workflow, reader re-tran
 The Transcript tab uses the selected transcription mode for Voice Notes. Cloud asks for approval before sending the selected recording. After recognition, the reader previews the proposed text with Replace Transcript and Discard. Replacing a transcript checks the active library, managed attachment path, original text and current capture revision. The reader displays the committed body, including when opened through the CLI. Standalone Audio keeps its on-device append behavior. [Resurf Voice notes and AI guide](https://resurf.so/guides/voice-ai)
 
 The native fixture used synthetic audio and the packaged Rust helper. It verified replacement, rejection of a stale proposal, preservation of the recording bytes, and standalone Audio append. Live recognition, the reference reader's confirmation and a paired reader screen comparison remain open.
+
+The Build 144 public CLI imported a synthetic M4A in a disposable native vault. It listed one Audio capture and zero Voice Notes. That route leaves the reference Voice Note reader unverified. No microphone was used.
