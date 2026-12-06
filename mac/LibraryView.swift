@@ -353,22 +353,24 @@ struct LibraryView: View {
                 VStack(spacing: 0) {
                     HStack {
                         Spacer(minLength: 78)
-                        HStack(spacing: 10) {
-                            Button { createPicker = true } label: { Label("Create Capture", systemImage: "plus") }
-                                .popover(isPresented: $createPicker) { capturePicker }
+                        HStack(spacing: 0) {
+                            Button { createPicker = true } label: {
+                                libraryToolbarLabel("Create Capture", systemImage: "plus")
+                            }
+                            .popover(isPresented: $createPicker) { capturePicker }
+                            toolbarDivider
                             Button {
                                 closeTagBrowser()
                                 sidebarVisible = false
-                            } label: { Label("Hide Sidebar", systemImage: "sidebar.left") }
-                                .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
+                            } label: {
+                                libraryToolbarLabel("Hide Sidebar", systemImage: "sidebar.left")
+                            }
+                            .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(.quaternary.opacity(0.4), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.quaternary))
+                        .modifier(LibraryToolbarCapsule())
                     }
                     .padding(.trailing, 8)
                     .frame(height: 52)
@@ -1619,16 +1621,12 @@ struct LibraryView: View {
     private var historyControls: some View {
         HStack(spacing: 0) {
             Button(action: goBack) {
-                Label("Back", systemImage: "chevron.left")
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+                libraryToolbarLabel("Back", systemImage: "chevron.left")
             }
             .disabled(backStack.isEmpty)
             toolbarDivider
             Button(action: goForward) {
-                Label("Forward", systemImage: "chevron.right")
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+                libraryToolbarLabel("Forward", systemImage: "chevron.right")
             }
             .disabled(forwardStack.isEmpty)
         }
@@ -1638,6 +1636,11 @@ struct LibraryView: View {
         .modifier(LibraryToolbarCapsule())
     }
 
+    private func libraryToolbarLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+    }
     private var toolbarDivider: some View {
         Divider().frame(height: 16).accessibilityHidden(true)
     }
@@ -1825,10 +1828,9 @@ struct LibraryView: View {
             HStack(spacing: 0) {
                 if directory == nil {
                     Button { filterBarOverride = !filterBarVisible } label: {
-                        Label("Filter", systemImage: "line.3.horizontal.decrease")
+                        libraryToolbarLabel("Filter", systemImage: "line.3.horizontal.decrease")
                             .foregroundStyle(filterBarVisible ? Color.accentColor : Color.secondary)
                     }
-                    .frame(width: 31)
                     .keyboardShortcut(shortcuts.keyboardShortcut(for: .filters))
                     .accessibilityAddTraits(filterBarVisible ? .isSelected : [])
                     .help("Filter Captures")
@@ -1836,20 +1838,18 @@ struct LibraryView: View {
                 }
                 if directory == nil && (selectingCaptures || model.scope == "trash") {
                     Button(action: toggleCaptureSelection) {
-                        Label(selectingCaptures ? "Done Selecting" : "Select Items",
-                              systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
+                        libraryToolbarLabel(selectingCaptures ? "Done Selecting" : "Select Items",
+                                            systemImage: selectingCaptures ? "checkmark.circle.fill" : "checkmark.circle")
                     }
-                    .frame(width: 28)
                     toolbarDivider
                 }
                 Button {
                     showingSearch = true
                     searchFocused = true
                 } label: {
-                    Label("Search", systemImage: "magnifyingglass")
+                    libraryToolbarLabel("Search", systemImage: "magnifyingglass")
                         .foregroundStyle(showingSearch ? Color.accentColor : Color.secondary)
                 }
-                .frame(width: 31)
                 .help("Search")
             }
             .modifier(LibraryToolbarCapsule())
@@ -1858,10 +1858,9 @@ struct LibraryView: View {
             }
             if directory == nil {
                 Button(action: toggleInfo) {
-                    Label("Inspector", systemImage: "info.circle")
+                    libraryToolbarLabel("Inspector", systemImage: "info.circle")
                         .foregroundStyle(inspectorVisible ? Color.primary : Color.secondary)
                 }
-                .frame(width: 31)
                 .modifier(LibraryToolbarCapsule())
                 .help(inspectorVisible ? "Hide Inspector" : "Show Inspector")
                 .accessibilityAddTraits(inspectorVisible ? .isSelected : [])
