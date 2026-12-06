@@ -62,10 +62,34 @@ enum SettingsMCPFixtures {
 
         let voice = try render(pane: "voice", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let voiceText = try recognize(voice)
-        for label in ["Transcription", "Transcribe with", "On-device", "Cloud", "Language", "System language",
-                      "macOS Speech Recognition", "Audio stays on this Mac"] {
+        for label in ["Transcription", "Transcribe with", "On-device", "Cloud", "Language", "Auto detect",
+                      "Base English", "Not downloaded", "Download", "Audio stays on this Mac"] {
             precondition(has(voiceText, label), "Missing \(label) in \(voiceText)")
         }
+        defaults.set(true, forKey: VoiceTranscription.preference)
+        precondition(LocalVoiceModel.selection(in: defaults) == .appleSpeech)
+        defaults.set(LocalVoiceModel.baseMultilingual.rawValue, forKey: LocalVoiceModel.preference)
+        precondition(LocalVoiceModel.selection(in: defaults) == .baseMultilingual)
+        precondition(LocalVoiceModel.baseMultilingual.language("") == "auto")
+        precondition(LocalVoiceModel.baseMultilingual.language("fr") == "fr")
+        precondition(LocalVoiceModel.baseEnglish.language("fr") == "en")
+        defaults.removeObject(forKey: VoiceTranscription.preference)
+        defaults.removeObject(forKey: LocalVoiceModel.preference)
+
+        let modelDirectory = output.deletingLastPathComponent().appendingPathComponent("voice-weights")
+        let weights = LocalVoiceModel.Weights(filename: "fixture.bin", bytes: 3,
+                                              sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        let download = output.deletingLastPathComponent().appendingPathComponent("fixture-download")
+        try Data("bad".utf8).write(to: download)
+        do {
+            try LocalVoiceModels.installVerified(download, weights: weights, in: modelDirectory)
+            preconditionFailure("Expected a model digest mismatch")
+        } catch is LibraryFailure {}
+        precondition(!FileManager.default.fileExists(atPath: modelDirectory.path))
+        try Data("abc".utf8).write(to: download)
+        try LocalVoiceModels.installVerified(download, weights: weights, in: modelDirectory)
+        let installedWeight = try Data(contentsOf: modelDirectory.appendingPathComponent(weights.filename))
+        precondition(installedWeight == Data("abc".utf8))
         defaults.set(VoiceTranscriptionMode.cloud.rawValue, forKey: VoiceTranscriptionMode.preference)
         defaults.set("fr", forKey: VoiceTranscriptionMode.cloudLanguagePreference)
         defaults.set(try JSONEncoder().encode([AIProvider.openAI.rawValue: "fixture"]), forKey: "assistant.providerConfigurations")

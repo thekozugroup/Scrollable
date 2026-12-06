@@ -5,6 +5,13 @@ cd "$root"
 if ! command -v cargo >/dev/null && [ -x /opt/homebrew/opt/rustup/bin/cargo ]; then
     export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 fi
+if ! command -v cmake >/dev/null && [ -x /Applications/CMake.app/Contents/bin/cmake ]; then
+    export PATH="/Applications/CMake.app/Contents/bin:$PATH"
+fi
+if ! command -v cmake >/dev/null; then
+    echo "CMake is required to build the local speech engine." >&2
+    exit 1
+fi
 work="${SCROLLABLE_BUILD_DIR:-$root/.build}"
 out="${1:-$root/dist/Scrollable.app}"
 mkdir -p "$work" "$(dirname "$out")"
@@ -19,6 +26,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$work/cargo}"
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export MACOSX_DEPLOYMENT_TARGET=14.0
+export WHISPER_DONT_GENERATE_BINDINGS=1
+export GGML_NATIVE=OFF
+CMAKE_BUILD_PARALLEL_LEVEL="${SCROLLABLE_JOBS:-2}"
+export CMAKE_BUILD_PARALLEL_LEVEL
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
@@ -81,6 +92,7 @@ cp browser/capture.html browser/capture.js browser/draft.js browser/menu.js "$sa
 cp browser/manifest.safari.json "$safari/Contents/Resources/manifest.json"
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp mac/AppIcon.icns "$app/Contents/Resources/"
+cp docs/voice-model-notices.txt "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-meaning"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-preview"

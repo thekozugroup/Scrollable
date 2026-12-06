@@ -7,6 +7,8 @@ struct AudioTranscript: View {
     @AppStorage("voice.locale") private var voiceLocale = ""
     @AppStorage(VoiceTranscriptionMode.preference) private var voiceMode = VoiceTranscriptionMode.onDevice
     @AppStorage(VoiceTranscriptionMode.cloudLanguagePreference) private var cloudLanguage = ""
+    @AppStorage(LocalVoiceModel.preference) private var localModelName = ""
+    @AppStorage(LocalVoiceModel.languagePreference) private var localLanguage = ""
     @State private var confirmUpload = false
     @State private var transcriptionTask: Task<Void, Never>?
     @State private var recognition: SFSpeechRecognitionTask?
@@ -91,6 +93,7 @@ struct AudioTranscript: View {
         let target = model.vault
         let library = model.spaceDragLibrary
         let recording = URL(fileURLWithPath: path)
+        let localModel = LocalVoiceModel(rawValue: localModelName) ?? LocalVoiceModel.selection()
 
         @MainActor func checkSession() throws {
             guard session == token, model.vault == target, model.spaceDragLibrary == library else {
@@ -125,6 +128,10 @@ struct AudioTranscript: View {
                         guard UserDefaults.standard.string(forKey: VoiceTranscriptionMode.preference) == mode.rawValue
                         else { throw CancellationError() }
                     }
+                    try checkSession()
+                    finish(text, original: saved.body)
+                } else if isVoiceNote && localModel != .appleSpeech {
+                    let text = try await mode.transcribe(recording, vault: target, localeName: localLanguage, localModel: localModel) {}
                     try checkSession()
                     finish(text, original: saved.body)
                 } else {

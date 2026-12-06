@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Speech
 
@@ -8,14 +9,65 @@ enum VoiceTranscriptionMode: String {
     case onDevice, cloud
 
     @MainActor func transcribe(_ url: URL, vault: URL, localeName: String,
+                               localModel: LocalVoiceModel = .appleSpeech,
                                checkCloudConsent: @escaping @MainActor () async throws -> Void) async throws -> String {
         if self == .cloud {
             let language = Self.cloudLanguages.contains(localeName) ? localeName : nil
             return try await AIProvider.transcribeVoice(url, vault: vault, language: language,
                                                        checkConsent: checkCloudConsent)
         }
+        if localModel != .appleSpeech {
+            guard let weights = LocalVoiceModels.shared.installed(localModel) else {
+                throw LibraryFailure("Download \(localModel.title) in Voice settings.")
+            }
+            return try await LocalVoiceInference.transcribe(url, weights: weights, language: localModel.language(localeName))
+        }
         let locale = localeName.isEmpty ? Locale.current : Locale(identifier: localeName)
         return try await OnDeviceVoiceTranscriber().transcribe(url, locale: locale)
+    }
+}
+
+enum LocalVoiceInference {
+    static func transcribe(_ audio: URL, weights: URL, language: String, helper: URL = VaultRPC.helper) async throws -> String {
+        let cancellation = VaultRPC.ProcessCancellation()
+        let job = Task.detached(priority: .userInitiated) {
+            let recording = try AVAudioFile(forReading: audio)
+            guard recording.length > 0, recording.fileFormat.sampleRate > 0,
+                  Double(recording.length) / recording.fileFormat.sampleRate <= 30 * 60 else {
+                throw LibraryFailure("Local model transcription requires a recording of up to 30 minutes.")
+            }
+            let files = FileManager.default
+            let work = files.temporaryDirectory.appendingPathComponent("scrollable-transcription-\(UUID().uuidString)", isDirectory: true)
+            try files.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? files.removeItem(at: work) }
+            let wave = work.appendingPathComponent("speech.wav")
+            try run(URL(fileURLWithPath: "/usr/bin/afconvert"),
+                    [audio.path, wave.path, "-f", "WAVE", "-d", "LEI16@16000", "-c", "1"], cancellation: cancellation)
+            return try run(helper, ["voice-local", weights.path, wave.path, language], cancellation: cancellation)
+        }
+        return try await withTaskCancellationHandler {
+            let text = try await job.value
+            try Task.checkCancellation()
+            return text
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
+
+    @discardableResult
+    private static func run(_ executable: URL, _ arguments: [String], cancellation: VaultRPC.ProcessCancellation) throws -> String {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = executable
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try cancellation.launch(process)
+        let bytes = try output.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw LibraryFailure("On-device transcription could not read this recording or model.") }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
 

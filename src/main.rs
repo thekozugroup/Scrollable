@@ -8,6 +8,8 @@ mod cli_ui;
 mod image_similarity;
 mod mcp;
 mod mcp_connections;
+#[cfg(target_os = "macos")]
+mod voice_local;
 use anyhow::{bail, ensure, Context, Result};
 use scrollable::Store;
 use serde_json::{json, Map, Value};
@@ -25,6 +27,13 @@ fn main() {
     }
 }
 fn run() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut args = env::args_os().skip(1);
+        if args.next().is_some_and(|arg| arg == "voice-local") {
+            return voice_local::run(&args.collect::<Vec<_>>());
+        }
+    }
     let mut argv = env::args().skip(1).collect::<Vec<_>>();
     if argv.first().is_some_and(|arg| arg == "capture")
         && argv.get(1).is_some_and(|arg| arg == "submit")

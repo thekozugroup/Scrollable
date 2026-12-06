@@ -70,6 +70,8 @@ struct ScrollableSettings: View {
     @AppStorage(CaptureService.chromeCapturePreference) private var acceptChromeCapture = true
     @AppStorage(SocialLinkPreference.key) private var socialLinks = SocialLinkPreference.ask
     @AppStorage("voice.locale") private var voiceLocale = ""
+    @AppStorage(LocalVoiceModel.preference) private var voiceLocalModel = ""
+    @AppStorage(LocalVoiceModel.languagePreference) private var voiceLocalLanguage = ""
     @AppStorage(VoiceTranscriptionMode.cloudLanguagePreference) private var voiceCloudLanguage = ""
     @AppStorage(VoiceTranscription.preference) private var autoVoiceTranscription = false
     @AppStorage(VoiceTranscriptionMode.preference) private var voiceMode = VoiceTranscriptionMode.onDevice
@@ -80,6 +82,8 @@ struct ScrollableSettings: View {
     @State private var query = ""
     @State private var voiceCloudHelp = false
     @State private var confirmVoiceUpload = false
+    @State private var confirmVoiceModelRemoval: LocalVoiceModel?
+    @ObservedObject private var voiceModels = LocalVoiceModels.shared
     @State private var safariSetupUnavailable = false
 
 
@@ -400,6 +404,8 @@ struct ScrollableSettings: View {
     private var voiceSettings: some View {
         let configurations = try? JSONDecoder().decode([String: String].self, from: voiceProviderConfigurations)
         let hasCloudProvider = configurations?[AIProvider.openAI.rawValue] != nil
+        let local = LocalVoiceModel(rawValue: voiceLocalModel)
+            ?? LocalVoiceModel.selection()
         return Form {
             Section {
                 appearanceChoices("Transcribe with", choices: [
@@ -416,8 +422,8 @@ struct ScrollableSettings: View {
                 if voiceCloudHelp && !hasCloudProvider {
                     Button("Connect OpenAI to use cloud transcription") { pane = "providers" }
                 }
-                if voiceMode == .cloud {
-                    Picker("Language", selection: $voiceCloudLanguage) {
+                if voiceMode == .cloud || local != .appleSpeech {
+                    Picker("Language", selection: voiceMode == .cloud ? $voiceCloudLanguage : $voiceLocalLanguage) {
                         Text("Auto detect").tag("")
                         ForEach(VoiceTranscriptionMode.cloudLanguages, id: \.self) { code in
                             Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
@@ -431,7 +437,14 @@ struct ScrollableSettings: View {
                         }
                     }
                 }
-                LabeledContent("Model", value: voiceMode == .cloud ? "OpenAI · gpt-transcribe" : "macOS Speech Recognition")
+                if voiceMode == .cloud {
+                    LabeledContent("Model", value: "OpenAI · gpt-transcribe")
+                } else {
+                    voiceLocalModelRow(local)
+                    if let failure = voiceModels.failure {
+                        Text(failure).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             } header: {
                 Text("Transcription")
             } footer: {
@@ -441,6 +454,7 @@ struct ScrollableSettings: View {
             }
             Section {
                 Toggle("Automatically transcribe new voice recordings", isOn: Binding(get: { autoVoiceTranscription }, set: { enabled in
+                    if voiceLocalModel.isEmpty { voiceLocalModel = local.rawValue }
                     if enabled && voiceMode == .cloud {
                         if hasCloudProvider { confirmVoiceUpload = true }
                         else { voiceCloudHelp = true }
@@ -449,7 +463,7 @@ struct ScrollableSettings: View {
                     }
                 })).toggleStyle(.switch)
             } footer: {
-                if voiceMode == .onDevice {
+                if voiceMode == .onDevice && local == .appleSpeech {
                     Text("macOS may ask for Speech Recognition permission.")
                 }
             }
@@ -462,6 +476,58 @@ struct ScrollableSettings: View {
             } message: {
                 Text("Scrollable will send new saved voice recordings to api.openai.com for transcription using your connected OpenAI account.")
             }
+            .confirmationDialog("Remove downloaded model?", isPresented: Binding(
+                get: { confirmVoiceModelRemoval != nil }, set: { if !$0 { confirmVoiceModelRemoval = nil } }),
+                presenting: confirmVoiceModelRemoval) { model in
+                    Button("Remove \(model.title)", role: .destructive) { voiceModels.remove(model) }
+                    Button("Cancel", role: .cancel) {}
+                } message: { model in
+                    Text("Download \(model.title) again to use it for on-device transcription.")
+                }
+    }
+
+    private func voiceLocalModelRow(_ local: LocalVoiceModel) -> some View {
+        let installed = voiceModels.installed(local) != nil
+        let isDownloading = voiceModels.active == local
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Model")
+                if local != .appleSpeech {
+                    Text(isDownloading ? "Downloading… \(Int(voiceModels.progress * 100))%" :
+                         (installed ? "Downloaded" : "Not downloaded"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 6)
+            if isDownloading {
+                Button("Cancel") { voiceModels.cancel() }
+                    .accessibilityLabel("Cancel \(local.title) download")
+            } else if installed {
+                Button("Remove…") { confirmVoiceModelRemoval = local }
+                    .accessibilityLabel("Remove \(local.title)")
+            } else if local != .appleSpeech {
+                Button("Download") { voiceModels.install(local) }
+                    .disabled(voiceModels.active != nil)
+                    .accessibilityLabel("Download \(local.title)")
+            }
+            Menu {
+                ForEach(LocalVoiceModel.allCases) { model in
+                    let label = model.weights.map { "\(model.title) · \($0.menuSize)" } ?? model.title
+                    Button {
+                        voiceLocalModel = model.rawValue
+                        voiceModels.install(model)
+                    } label: {
+                        if model == local { Label(label, systemImage: "checkmark") }
+                        else { Text(label) }
+                    }
+                }
+            } label: {
+                Text(local.title)
+            }
+            .accessibilityLabel("Model, \(local.title)")
+            .fixedSize()
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 

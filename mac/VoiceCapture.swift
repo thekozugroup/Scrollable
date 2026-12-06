@@ -74,7 +74,9 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
             let auto = UserDefaults.standard.bool(forKey: VoiceTranscription.preference)
             let mode = UserDefaults.standard.string(forKey: VoiceTranscriptionMode.preference)
                 .flatMap(VoiceTranscriptionMode.init(rawValue:)) ?? .onDevice
-            let languagePreference = mode == .cloud ? VoiceTranscriptionMode.cloudLanguagePreference : "voice.locale"
+            let localModel = LocalVoiceModel.selection()
+            let languagePreference = mode == .cloud ? VoiceTranscriptionMode.cloudLanguagePreference :
+                (localModel == .appleSpeech ? LocalVoiceModel.legacyPreference : LocalVoiceModel.languagePreference)
             let localeName = UserDefaults.standard.string(forKey: languagePreference) ?? ""
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let version = object?["version"] as? Int
@@ -88,7 +90,7 @@ final class VoiceCaptureSession: NSObject, ObservableObject, AVAudioRecorderDele
                 do {
                     try await VoiceTranscription().run(id: saved.id, vault: vault, audio: URL(fileURLWithPath: file), version: version,
                         transcribe: { audio in
-                            try await mode.transcribe(audio, vault: vault, localeName: localeName) {
+                            try await mode.transcribe(audio, vault: vault, localeName: localeName, localModel: localModel) {
                                 guard model.spaceDragLibrary == library,
                                       UserDefaults.standard.bool(forKey: VoiceTranscription.preference),
                                       UserDefaults.standard.string(forKey: VoiceTranscriptionMode.preference) == mode.rawValue

@@ -8,7 +8,7 @@ The native interface uses SwiftUI, AppKit, Vision, PDFKit, and AVFoundation. The
 
 ## Build and open
 
-On macOS, install a Rust toolchain and Xcode, then run:
+On macOS, install a Rust toolchain, Xcode, and CMake, then run the build script.
 
 ```sh
 ./scripts/build-mac.sh
@@ -16,6 +16,8 @@ open dist/Scrollable.app
 ```
 
 The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_UNIVERSAL=1` with both Apple Rust targets installed to build Apple silicon and Intel slices. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
+
+In Settings → Voice, choose and download an On-device model. Scrollable stores the model on this Mac and runs it locally. The model and its downloads stay outside the vault. English models always transcribe English. Base multilingual can auto-detect the language. The local engine currently accepts recordings up to 30 minutes. [Model and library notices](docs/voice-model-notices.txt)
 
 From a stable bundle location, run `Scrollable.app/Contents/Helpers/scrollable install cli --dry-run` to preview a link in `~/.local/bin`. Run without `--dry-run` to create it. Run `scrollable install completions --shell zsh` for zsh, or choose `bash` or `fish`. Both commands print any shell setup required. [Installer QA](docs/qa/cli.md#install-commands)
 

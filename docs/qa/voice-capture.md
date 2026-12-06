@@ -61,3 +61,11 @@ The Transcript tab uses the selected transcription mode for Voice Notes. Cloud a
 The native fixture used synthetic audio and the packaged Rust helper. It verified replacement, rejection of a stale proposal, preservation of the recording bytes, and standalone Audio append. Live recognition, the reference reader's confirmation and a paired reader screen comparison remain open.
 
 The Build 144 public CLI imported a synthetic M4A in a disposable native vault. It listed one Audio capture and zero Voice Notes. That route leaves the reference Voice Note reader unverified. No microphone was used.
+
+## Local Voice models in Preview 263
+
+In Build 144, the Voice model menu listed Tiny English (39 MB), Base English (142 MB), Small English (466 MB), and Base multilingual (142 MB), with Base English selected. The language menu listed Auto detect, English, Spanish, French, German, and Hindi. Opening and closing each menu left the selected values in place.
+
+Scrollable presents the four choices, offers download, progress, cancellation and removal, and verifies each downloaded size and SHA-256 before installation. The weights are pinned to an upstream Whisper model revision. Tiny English uses the upstream Q8 file and shows 42 MB in the menu. The build also offers an Apple Speech option for existing settings. English models use English. The Base multilingual model accepts the selected language or auto-detects it. [Whisper model sources](https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1)
+
+A native fixture downloaded and verified Tiny English, converted a synthetic M4A to 16 kHz mono PCM, transcribed it through the Rust helper on Apple silicon, and removed the test model. It recognized “Design inspiration starts with a quiet moment and a clearer idea.” The input said “clear idea.” The settings fixture verified the initial model row, language, legacy selection, and rejection of a bad checksum. Live microphone, paired speech accuracy, the larger downloads and Intel inference remain open. The local engine currently limits recordings to 30 minutes.
