@@ -2,7 +2,7 @@
 
 The published Mac guide describes immediate recording, Pause and Resume, a checkmark or Command-Return to save, and discard via X or closing the widget. Those are the reference behaviors for this change. [Resurf voice notes](https://resurf.so/guides/voice-notes)
 
-Scrollable routes existing Voice and Record actions into a nonmodal panel. Opening Voice again brings the existing session forward. The session holds its recorder and delegate until finalization, shows elapsed recorded time, and preserves the paused duration. Save waits for successful audio finalization before handing the file to the existing temporary import path. Discard and window close stop and remove an unsaved file. After explicit Save, closing is disabled until import completes. A changed target vault discards the recording and reports why.
+Scrollable routes existing Voice and Record actions into a nonmodal panel. Opening Voice again brings the existing session forward. The session holds its recorder and delegate until finalization, shows elapsed recorded time, and preserves the paused duration. Save waits for successful audio finalization before handing the file to the existing temporary import path. Discard and window close stop and remove an unsaved file. After explicit Save, closing is disabled until import completes. Save and Retry retain the vault and Space selected when the recording started.
 
 If microphone access is denied, the panel offers a link to macOS Microphone settings and a Retry action. Recording setup, resume, encoding, and finalization errors are visible. Existing transcription behavior is outside this change.
 
@@ -81,3 +81,9 @@ Build 144 listed Connect for OpenAI in Providers. Clicking Cloud kept On-device 
 Scrollable shows the disconnected message in that position and clears it on an On-device selection or when leaving Voice settings. The existing automatic Cloud consent remains separate. The dark render checks the hint, the local model controls and the local privacy line. No provider connection was made, and no recording was opened. Live connected Cloud, exact dark color matching and the microphone acceptance checks remain open.
 
 In the downloaded Preview 265 app, a clean test library opened in dark appearance. A foreground Cloud click kept On-device selected, exposed the message as text and left the local privacy line visible. Clicking On-device cleared the message. The fixture rendered dark and light states and packaged MCP and local replica checks passed.
+
+## Default Voice controls in Preview 267
+
+The retained light Build 144 Voice pane showed Base English as not downloaded, with no automatic-transcription row. The 660 × 660-point Scrollable render now matches that control hierarchy. The mode symbols are closer in size, with a different laptop outline. The comparison uses a retained foreground reference and an offscreen candidate. The private side-by-side image has SHA-256 `d0a18bb18b1b5d4bd6aba2f36be75541cb87d0d8a1b226753bba8c70fc862450`.
+
+The native fixture verified that the switch is hidden before configuring local transcription. Its dark render with the disconnected Cloud hint also omitted the switch. The fixture checked an existing automatic-transcription preference and a synthetic configured Cloud mode. The switch is available when a local model is installed or macOS Speech Recognition is selected. Existing opt-ins stay visible so the user can turn them off after removing a model. Cloud continues to require explicit upload consent. A paired configured Voice pane and microphone approval and denial recovery remain open.
