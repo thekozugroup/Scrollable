@@ -69,12 +69,12 @@ struct AgentSelection: Identifiable {
         let stage = parent.appendingPathComponent(".scrollable-export-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: stage) }
-        let index = stage.appendingPathComponent("Captures.md")
+        let index = stage.appendingPathComponent(ExportReceipt.contextFilename)
         try Data((Self.header + "\n").utf8).write(to: index)
         let writer = try FileHandle(forWritingTo: index)
         defer { try? writer.close() }
         try writer.seekToEnd()
-        let manifest = stage.appendingPathComponent("Manifest.json")
+        let manifest = stage.appendingPathComponent(ExportReceipt.sourcesFilename)
         try Data("[".utf8).write(to: manifest)
         let manifestWriter = try FileHandle(forWritingTo: manifest)
         defer { try? manifestWriter.close() }
@@ -114,7 +114,6 @@ struct AgentSelection: Identifiable {
                 captureIndex += 1
             }
         }
-        try writer.write(contentsOf: Data(Self.questionFooter(question).utf8))
         try writer.close()
         try manifestWriter.write(contentsOf: Data("\n]\n".utf8))
         try manifestWriter.close()
@@ -122,7 +121,7 @@ struct AgentSelection: Identifiable {
         let task = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let receipt = ExportReceipt(captureIDs: ids, preparedAt: Date().ISO8601Format(),
                                     task: task.isEmpty ? nil : task, vaultID: identity.id)
-        try encoder.encode(receipt).write(to: stage.appendingPathComponent("Handoff.json"))
+        try encoder.encode(receipt).write(to: stage.appendingPathComponent("handoff.json"))
         try Task.checkCancellation()
         try files.moveItem(at: stage, to: destination)
     }
@@ -230,10 +229,13 @@ struct AgentSelection: Identifiable {
     }
 
     private struct ExportReceipt: Encodable {
+        static let contextFilename = "context.md"
+        static let sourcesFilename = "sources.json"
+
         let version = 1
         let captureIDs: [String]
-        let contextPath = "Captures.md"
-        let sourcesPath = "Manifest.json"
+        let contextPath = Self.contextFilename
+        let sourcesPath = Self.sourcesFilename
         let preparedAt: String
         let task: String?
         let vaultID: String
