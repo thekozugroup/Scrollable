@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import libxml2
+import OSLog
 import PDFKit
 import UniformTypeIdentifiers
 import Vision
@@ -44,7 +45,16 @@ enum ContentExtraction {
             }
             body = pages.joined(separator: "\n\n")
         case "image":
+            #if SCROLLABLE_PREVIEW_HELPER || SCROLLABLE_FIXTURE
             body = try recognizeText(in: file)
+            #else
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 64
+                  ] as CFDictionary) != nil else { throw CocoaError(.fileReadCorruptFile) }
+            body = boundedImageText(in: file)
+            #endif
         case "markdown", "text", "code":
             body = try readText(file)
         default:
@@ -182,6 +192,7 @@ enum ContentExtraction {
         return decode(try handle.read(upToCount: byteLimit) ?? Data(), encoding: nil)
     }
 
+    #if SCROLLABLE_PREVIEW_HELPER || SCROLLABLE_FIXTURE
     private static func recognizeText(in file: URL) throws -> String {
         // shortcut: OCR the first frame at up to 4096 pixels, revisit for multipage images or tiny text.
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
@@ -192,10 +203,37 @@ enum ContentExtraction {
               ] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
 
         let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
+        // Vision's accurate model stalled while compiling on macOS 27.2.
+        request.recognitionLevel = .fast
+        request.revision = VNRecognizeTextRequestRevision1
         try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
+    #else
+    private static func boundedImageText(in file: URL) -> String {
+        let logger = Logger(subsystem: "org.thekozugroup.Scrollable", category: "CaptureOCR")
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable-preview")
+        // Match the text-extraction budget for agent submissions.
+        process.arguments = ["--extract-text", "image", file.path, "3000"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() }
+        catch {
+            logger.error("Unable to start the image text helper.")
+            return ""
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            logger.error("Image text extraction stopped with status \(process.terminationStatus).")
+            return ""
+        }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+    #endif
 
     private static func decode(_ data: Data, encoding: String?) -> String {
         if let encoding {
