@@ -1,5 +1,11 @@
 # Native visual comparison
 
+## Library toolbar material in Preview 327
+
+Build 144 and the downloaded Preview 327 showed the empty Starred view with Inspector closed at 1280 × 800 points. The reference theme was changed to Dark for the capture and restored to System afterward. The new Preview uses native glass for the Library toolbar capsules on macOS 26 and later. The macOS 14 deployment target still type-checks with the existing material fallback.
+
+On the light History capsule, the root-mean-square red-channel error fell from 13.36 to 0.50 across a 9 × 75 pixel strip clear of the glyphs. On the sidebar sample it fell from 26.50 to 24.01 across a 17 × 75 pixel strip that intersects the Create glyph. The downloaded Preview toggled Inspector and opened the Create picker by clicking the glass controls. The dark pair still shows different base colors, glyphs, and window-control placement. The 60 KiB private comparison has SHA-256 `8cc7fb4a1e5c812124cd1c2bb6bcd459014e59f6206a3d0701030ad8122ed18c`.
+
 ## Starred toolbar with Inspector open and closed in Preview 326
 
 On the same Mac, both apps showed an empty Starred view in a 1280 × 800-point window at 2× in light appearance. The window position was held constant. Toggling Inspector moved the title 125 points to the left in both apps. With Inspector closed, the title and count occupied about 61 points in Build 144 and 66 points in Scrollable at the center scan line. The retained group widths are close, but the reference uses a brighter rim and different glyphs. The two apps also place the macOS window controls differently. With Inspector open, Build 144 leaves the toolbar band above it blank and Scrollable shows the panel title and close control there. The right-side grouping still reflects the excluded AI controls.

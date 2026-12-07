@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 326, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare repeated native imports and drops with Build 144 |
+| Core inspiration workflow | Preview 327, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare repeated native imports and drops with Build 144 |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -3025,3 +3025,9 @@ Rust Anything 5.1.1 matched four of four selected CLI read projections against B
 The 16,404,637-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `5236fe2055356478c021c74e0649c401b6412b05edfe8a7e1f72190bbf480a5d`. The downloaded bundle passed strict ad-hoc verification for six universal executables, the 50-image MCP replay and local replica smoke tests. CleanOS removed and verified the checkpoint’s temporary builds, archives, scripts, caches, app registrations and vaults. Available space increased by 1,936,324 KiB between the before and after checks. The canonical app at `dist/Scrollable.app` occupies 60,040 KiB. The private synthetic receipt is `qa-private/comparison/preview326-existing-image-receipt.png` (40 KiB, SHA-256 `e3da7205a88e744830a1e613bbded0e8f5dd18c2da1d21c971bf7d485e87628c`). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.326)
 
 A same-size follow-up paired the Build 144 and Preview 326 light Starred toolbar with Inspector open and closed. Opening Inspector moved the title 125 points in both apps. The title width, chrome, glyphs, and Inspector header still differ. The 116 KiB comparison is retained at `qa-private/comparison/preview326-paired-library-toolbars.png`. [Visual measurements](docs/qa/visual-comparison.md#starred-toolbar-with-inspector-open-and-closed-in-preview-326)
+
+## Preview 327 Library toolbar material
+
+Release commit `cad79a0` uses SwiftUI glass on the retained Library toolbar groups on macOS 26 and later. The downloaded preview rendered the empty Starred screen in both appearances and passed native Inspector and Create actions. The light History capsule sample is closer to Build 144. Dark base colors, glyphs and window-control placement still differ. The Reference appearance was restored to System. [Paired toolbar measurements](docs/qa/visual-comparison.md#library-toolbar-material-in-preview-327)
+
+The 16,407,416-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `02686f5fd7730009f661e7d736e429096644e98aa2ee468d7cbe5e0fa59651a3`. Six universal executables, the 50-image MCP replay and same-Mac replicas passed. CleanOS verified removal of the checkpoint’s builds, caches, test vaults and downloads. Available space increased by 1,104,444 KiB during cleanup. The canonical bundle at `dist/Scrollable.app` occupies 60,044 KiB. Private QA evidence occupies 28,484 KiB at `qa-private`. The two previously logged 8 KiB browser scratch directories are still in use by macOS Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.327)
