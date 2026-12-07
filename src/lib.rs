@@ -1224,7 +1224,10 @@ impl Store {
                     CASE WHEN lower(c.kind) = 'pdf' AND length(c.body) > 1920
                          THEN substr(c.body,1,2097152) END,
                     CASE WHEN length(a.text) > 3840 THEN substr(a.text,1,2097152) END,
-                    substr(c.user_note,1,3840)
+                    substr(c.user_note,1,3840),
+                    CASE WHEN lower(c.kind) != 'pdf' AND length(c.body) > 3840
+                         THEN substr(c.body,1,2097152) END,
+                    CASE WHEN length(c.user_note) > 3840 THEN substr(c.user_note,1,2097152) END
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order}{pagination}"
@@ -1238,7 +1241,12 @@ impl Store {
                 "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?,
                 "user_note": row.get::<_, Option<String>>(10)?
             });
-            for (index, field) in [(8, "pdf_passages"), (9, "article_passages")] {
+            for (index, field) in [
+                (8, "pdf_passages"),
+                (9, "article_passages"),
+                (11, "body_passages"),
+                (12, "user_note_passages"),
+            ] {
                 if let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(index)? {
                     let text = std::str::from_utf8(bytes).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(

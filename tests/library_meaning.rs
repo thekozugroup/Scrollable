@@ -12,9 +12,10 @@ fn pdf_passages_cover_later_text_in_both_semantic_projections() -> Result<()> {
         "ending 🪴 ".repeat(200)
     );
     let saved_note = "private introduction ".repeat(250);
+    let late_rationale = format!("{saved_note}Design rationale at the end.");
     let pdf = store.call(
         "save",
-        &json!({"title":"PDF","kind":"pdf","body":body,"user_note":saved_note}),
+        &json!({"title":"PDF","kind":"pdf","body":body,"user_note":late_rationale}),
     )?;
     let note = store.call("save", &json!({"title":"Note","body":body}))?;
     let short = store.call(
@@ -53,6 +54,22 @@ fn pdf_passages_cover_later_text_in_both_semantic_projections() -> Result<()> {
         .iter()
         .all(|text| text.as_str().unwrap().chars().count() <= 480));
     assert!(document(&note)["pdf_passages"].is_null());
+    assert!(document(&pdf)["body_passages"].is_null());
+    assert!(document(&note)["body_passages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|text| text.as_str().unwrap().contains("late target")));
+    assert!(projected["user_note_passages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .ends_with("Design rationale at the end."));
+    assert!(document(&short)["body_passages"].is_null());
+    assert!(document(&note)["user_note_passages"].is_null());
     assert!(document(&short)["pdf_passages"].is_null());
     let long_passages = document(&long)["pdf_passages"].as_array().unwrap();
     assert_eq!(long_passages.len(), 24);

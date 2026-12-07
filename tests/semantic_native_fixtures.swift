@@ -150,6 +150,17 @@ enum SemanticNativeFixtures {
             if let score = try ranker.score(control) {
                 precondition(!ranker.includes(score), "Unrelated control matched bike")
             }
+
+            let tail = "A mechanic fixes a bicycle with a broken chain."
+            let lateData = try await VaultRPC.call("save", [
+                "title": "Long image rationale", "kind": "image", "body": "An ink study.",
+                "user_note": rationale + "\n\n" + tail, "preference": "like"
+            ], vault: vault)
+            let lateImage = try JSONDecoder().decode(Capture.self, from: lateData)
+            for query in ["bike", "bike repair"] {
+                let result = try await native.search(query: query, vault: vault, preference: "like")
+                precondition(result.results.contains { $0.id == lateImage.id }, "Missing long rationale for \(query)")
+            }
         }
 
         let pdfQuery = "bike"

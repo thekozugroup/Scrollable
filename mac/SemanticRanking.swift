@@ -20,6 +20,8 @@ struct SemanticDocument: Decodable {
     let body: String
     let user_note: String?
     let article: String?
+    let body_passages: [String]?
+    let user_note_passages: [String]?
     let article_passages: [String]?
     let pdf_passages: [String]?
     let preference: String?
@@ -37,6 +39,8 @@ struct SemanticDocument: Decodable {
         self.body = body
         self.user_note = user_note
         self.article = article
+        body_passages = nil
+        user_note_passages = nil
         self.article_passages = article_passages
         self.pdf_passages = pdf_passages
         self.preference = preference
@@ -144,7 +148,8 @@ final class SemanticRanker {
         }
         let passages = Self.passages(for: document)
         let combined = similarity(passages.flatMap(Self.words))
-        guard document.user_note != nil || document.pdf_passages != nil || document.article_passages != nil else {
+        guard document.user_note != nil || document.body_passages != nil ||
+                document.pdf_passages != nil || document.article_passages != nil else {
             return combined
         }
         // A relevant passage can disappear in the centroid of unrelated text.
@@ -221,15 +226,20 @@ final class SemanticRanker {
                 start = end
             }
         }
-        if let windows = capture.article_passages {
-            var seen = Set(passages)
+        var seen = Set(passages)
+        for (source, splitParagraphs) in [(capture.body_passages, true), (capture.user_note_passages, true),
+                                          (capture.article_passages, false)] {
+            guard let windows = source else { continue }
             for window in windows.prefix(24) {
-                let passage = String(window.prefix(480)).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !passage.isEmpty && seen.insert(passage).inserted { passages.append(passage) }
+                let text = String(window.prefix(480))
+                let paragraphs = splitParagraphs ? text.components(separatedBy: "\n\n") : []
+                for paragraph in [text] + paragraphs.suffix(4) {
+                    let passage = paragraph.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !passage.isEmpty && seen.insert(passage).inserted { passages.append(passage) }
+                }
             }
         }
         if let windows = capture.pdf_passages {
-            var seen = Set(passages)
             var pdfPassages: [String] = []
             for window in windows.prefix(24) {
                 let text = String(window.prefix(480))
