@@ -122,6 +122,17 @@ fn built_in_suggestions(query: &str) -> Vec<Value> {
         .collect()
 }
 
+pub(super) fn color_filters(filters: &Map<String, Value>, query: &str) -> Option<(Map<String, Value>, bool)> {
+    let (color_query, explicit) = color_search::quick_search_query(query);
+    if !color_query.contains_key("query_colors") {
+        return None;
+    }
+    let mut colored = filters.clone();
+    colored.remove("query");
+    colored.extend(color_query);
+    Some((colored, explicit))
+}
+
 impl Store {
     pub(super) fn quick_search(&self, args: &Map<String, Value>) -> Result<Value> {
         let query = optional(args, "query")?.unwrap_or_default().trim();
@@ -192,11 +203,7 @@ impl Store {
         let mut captures = Vec::new();
         let mut include_literal = true;
         if !query.is_empty() && !legacy_collection {
-            let (color_query, explicit) = color_search::quick_search_query(&capture_query);
-            if color_query.contains_key("query_colors") {
-                let mut colored = filters.clone();
-                colored.remove("query");
-                colored.extend(color_query);
+            if let Some((colored, explicit)) = color_filters(&filters, &capture_query) {
                 captures = self.list(&colored)?;
                 include_literal = !explicit;
             }

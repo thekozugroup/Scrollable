@@ -224,13 +224,32 @@ struct ImageSimilarityStyleFixture {
         library.meaningFilter = "fixture design mood"
         try await waitForRanks(library, expected: [target.id])
         let saved = SmartSpace.Filters(meaning: "fixture design mood", like_this: anchor.id)
-        let filters = try await library.quickSearchFilters(saved, vault: vault)
-        precondition(filters["related_ids"] as? [String] == [target.id])
-        let quick = try await VaultRPC.call("quick_search", ["filters": filters], vault: vault)
+        let savedFilters = try await library.quickSearchFilters(saved, vault: vault)
+        let filters = try await library.rankQuickSearchImages([savedFilters], query: "", vault: vault)
+        precondition(filters[0]["related_ids"] as? [String] == [target.id])
         struct QuickResults: Decodable { let captures: [Capture] }
+        let quick = try await VaultRPC.call("quick_search", ["chips": filters], vault: vault)
         let results = try JSONDecoder().decode(QuickResults.self, from: quick)
         precondition(results.captures.map(\.id) == [target.id])
         print("Library and Quick Search rank only images that satisfy an explicit Meaning filter.")
+
+        _ = try await VaultRPC.call("update", ["id": target.id, "space": "Outside the top five",
+            "tags": ["Fixture tag"], "favorite": true, "preference": "like"], vault: vault)
+        let imageFilter: [String: Any] = ["like_this": anchor.id]
+        let space: [String: Any] = ["space": "Outside the top five"]
+        let tag: [String: Any] = ["tag": "Fixture tag"]
+        let pinned: [String: Any] = ["pinned": true]
+        let like: [String: Any] = ["preference": "like"]
+        for (chips, query) in [([imageFilter, space], ""), ([tag, imageFilter], ""),
+                               ([imageFilter, pinned], ""), ([like, imageFilter], ""),
+                               ([imageFilter], "Distant style fixture"),
+                               ([space, imageFilter, pinned, tag, like], "Distant style fixture")] {
+            let ranked = try await library.rankQuickSearchImages(chips, query: query, vault: vault)
+            let data = try await VaultRPC.call("quick_search", ["chips": ranked, "query": query], vault: vault)
+            let response = try JSONDecoder().decode(QuickResults.self, from: data)
+            precondition(response.captures.map(\.id) == [target.id])
+        }
+        print("Quick Search applies Space, tag, pin, preference, and typed words before image ranking.")
     }
 
     @MainActor private static func waitForRanks(_ library: LibraryModel, expected: [String]) async throws {

@@ -513,7 +513,7 @@ private struct QuickSearchView: View {
                     filters.append(["query": chip.title, "quick_search_space_names": true])
                 }
             }
-            args["chips"] = filters
+            args["chips"] = try await model.rankQuickSearchImages(filters, query: request.query, vault: request.vault)
             args["selected_suggestions"] = request.chips.compactMap { $0.destination?.id }
             let data = try await VaultRPC.call("quick_search", args, vault: request.vault)
             let results = try JSONDecoder().decode(Response.self, from: data)

@@ -1595,7 +1595,25 @@ impl Store {
     ) -> Result<Vec<ImageCandidate>> {
         let mut filters = filters.clone();
         filters.insert("image_search_anchor".into(), anchor.into());
-        let (filter, values) = self.capture_filter(&filters)?;
+        let (filter, values) = if let Some(query) = optional(&filters, "quick_search_rank_query")? {
+            let query = query.trim().to_owned();
+            filters.insert("query".into(), query.clone().into());
+            filters.insert("quick_search_space_names".into(), true.into());
+            if let Some((colored, explicit)) = quick_search::color_filters(&filters, &query) {
+                let (color_filter, mut values) = self.capture_filter(&colored)?;
+                if explicit {
+                    (color_filter, values)
+                } else {
+                    let (literal, literal_values) = self.capture_filter(&filters)?;
+                    values.extend(literal_values);
+                    (format!("WHERE ({}) OR ({})", &color_filter[6..], &literal[6..]), values)
+                }
+            } else {
+                self.capture_filter(&filters)?
+            }
+        } else {
+            self.capture_filter(&filters)?
+        };
         let mut query = self.db.prepare(&format!(
             "SELECT c.id, c.file FROM captures c {filter}
              ORDER BY c.created_at, c.seq"

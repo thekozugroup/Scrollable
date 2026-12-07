@@ -724,15 +724,23 @@ final class LibraryModel: ObservableObject {
             search["query"] = meaning
             filters["meaning_filter_ids"] = try await libraryMeaningIDs(search, vault: vault)
         }
-        if let related = saved.relatedCaptureFilter {
-            if let anchor = try await relatedCapture(related.id, vault: vault) {
-                filters["related_ids"] = try await SimilarCaptureSearch.matches(for: anchor, vault: vault,
-                    threshold: meaningThreshold, mode: related.mode, imageFilters: filters).items.map(\.id)
-            } else {
-                filters["related_ids"] = [String]()
-            }
-        }
         return filters
+    }
+
+    func rankQuickSearchImages(_ filters: [[String: Any]], query: String, vault: URL) async throws -> [[String: Any]] {
+        var ranked = filters
+        for (index, filter) in filters.enumerated() {
+            guard let id = filter["like_this"] as? String else { continue }
+            guard let anchor = try await relatedCapture(id, vault: vault) else {
+                ranked[index]["related_ids"] = [String]()
+                continue
+            }
+            let mode = filter["like_this_mode"] as? String == "composition" ? ImageSimilarityMode.composition : .visual
+            let context: [String: Any] = ["quick_search_filters": filters, "quick_search_rank_query": query]
+            ranked[index]["related_ids"] = try await SimilarCaptureSearch.matches(for: anchor, vault: vault,
+                threshold: meaningThreshold, mode: mode, imageFilters: context).items.map(\.id)
+        }
+        return ranked
     }
 
     private func relatedCapture(_ id: String, vault: URL) async throws -> Capture? {
