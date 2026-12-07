@@ -428,7 +428,26 @@ struct MediaCaptureFixtures {
             let response = try helperJSON(["capture", "get", capture.id, "--json"], vault: vault)
             verifyFileSource(response, id: capture.id, filename: filename)
         }
-        print("Library import preserves picked basenames and leaves unmarked imports without picker provenance.")
+        let original = imported.first { $0.kind == "image" }!
+        _ = try await VaultRPC.call("update", ["id": original.id, "add_spaces": ["First Space"],
+            "title": "Edited title", "user_note": "Strong typography", "preference": "like",
+            "triage": "archive"], vault: vault)
+        let repeatImage = directory.appendingPathComponent("Renamed reference.png")
+        try FileManager.default.copyItem(at: image, to: repeatImage)
+        var receipt: CaptureReceipt?
+        model.presentCaptureReceipt = { receipt = $0 }
+        model.space = "Second Space"
+        await model.importFiles([repeatImage]).value
+        let afterRepeat = try await captures(vault: vault)
+        let reused = afterRepeat.first { $0.id == original.id }!
+        precondition(afterRepeat.count == imported.count && model.error == nil)
+        precondition(reused.file == original.file && reused.title == "Edited title")
+        precondition(reused.user_note == "Strong typography" && reused.preference == "like" && reused.triage == "archive")
+        precondition(reused.spaces == ["First Space", "Second Space"])
+        precondition(receipt?.captureID == original.id && receipt?.reused == true)
+        let source = try helperJSON(["capture", "get", reused.id, "--json"], vault: vault)
+        verifyFileSource(source, id: reused.id, filename: image.lastPathComponent)
+        print("Library import preserves picker provenance and reuses the original image across Spaces.")
     }
 
     private static func captures(vault: URL) async throws -> [Capture] {

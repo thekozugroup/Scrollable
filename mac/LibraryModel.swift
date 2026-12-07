@@ -1033,8 +1033,18 @@ final class LibraryModel: ObservableObject {
                     fields["space"] = destination
                     if inInbox { fields["triage"] = "inbox" }
                     if filePickerSource { fields["file_picker_source"] = true }
-                    let data = try await VaultRPC.call("save", fields, vault: target)
-                    if urls.count == 1 { didCapture(data, in: target, library: library) }
+                    if fields["kind"] as? String == "image" {
+                        struct ImageImport: Decodable { let capture: Capture; let outcome: String }
+                        let data = try await VaultRPC.call("import_image", fields, vault: target)
+                        if urls.count == 1 {
+                            let result = try JSONDecoder().decode(ImageImport.self, from: data)
+                            didCapture(result.capture, in: target, library: library,
+                                       persistent: false, reused: result.outcome == "existing")
+                        }
+                    } else {
+                        let data = try await VaultRPC.call("save", fields, vault: target)
+                        if urls.count == 1 { didCapture(data, in: target, library: library) }
+                    }
                 } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
             }
             if target == vault, urls.count > 1 { refresh() }

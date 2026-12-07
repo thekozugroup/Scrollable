@@ -585,6 +585,10 @@ impl Store {
             "submit_once" => self.submit_once(args),
             "save_social_post" => self.save_social_post(args),
             "save_or_organize_link" => self.save_or_organize_link(args),
+            "import_image" => {
+                ensure!(string(args, "kind")? == "image", "expected an image");
+                self.save_or_reuse_file(args, false, true)
+            }
             "set_link_cover" => self.set_link_cover(args),
             "save_sampled_color" => self.save_sampled_color(args),
             "set_capture_date" => {
@@ -1621,6 +1625,15 @@ impl Store {
     }
 
     pub fn save_or_reuse_local_file(&self, fields: &Map<String, Value>, enrich: bool) -> Result<Value> {
+        self.save_or_reuse_file(fields, enrich, false)
+    }
+
+    fn save_or_reuse_file(
+        &self,
+        fields: &Map<String, Value>,
+        enrich: bool,
+        library_import: bool,
+    ) -> Result<Value> {
         let source = Path::new(required(fields, "file")?);
         let file = self.copy_attachment(source)?;
         let mut fields = fields.clone();
@@ -1632,7 +1645,9 @@ impl Store {
                 .unwrap_or("Attachment")
                 .into()
         });
-        if let Some(name) = attachments::source_name(source) {
+        if let Some(name) = attachments::source_name(source).filter(|_| {
+            !library_import || fields.get("file_picker_source") == Some(&Value::Bool(true))
+        }) {
             fields.insert("source_file_name".into(), name.into());
         }
         if enrich && !fields.contains_key("body") {
@@ -1654,19 +1669,27 @@ impl Store {
             None => None,
         };
         let capture = if let Some(id) = existing.as_ref() {
-            let mut update = Map::from_iter([
-                ("id".into(), serde_json::json!(id)),
-                ("triage".into(), "inbox".into()),
-            ]);
-            if let Some(title) = explicit_title {
-                update.insert("title".into(), title.into());
-            }
-            for (source, target) in [("spaces", "add_spaces"), ("tags", "add_tags")] {
-                if let Some(value) = fields.get(source) {
-                    update.insert(target.into(), value.clone());
+            let mut update = Map::from_iter([("id".into(), serde_json::json!(id))]);
+            if library_import {
+                if let Some(space) = optional(&fields, "space")? {
+                    update.insert("add_spaces".into(), serde_json::json!([space]));
+                }
+            } else {
+                update.insert("triage".into(), "inbox".into());
+                if let Some(title) = explicit_title {
+                    update.insert("title".into(), title.into());
+                }
+                for (source, target) in [("spaces", "add_spaces"), ("tags", "add_tags")] {
+                    if let Some(value) = fields.get(source) {
+                        update.insert(target.into(), value.clone());
+                    }
                 }
             }
-            self.write_capture(&tx, "update", &update, None, None)?
+            if update.len() > 1 {
+                self.write_capture(&tx, "update", &update, None, None)?
+            } else {
+                self.read(&tx, id)?
+            }
         } else {
             let capture = self.write_capture(&tx, "save", &fields, Some(&file), None)?;
             if let Some(hash) = image_digest.as_ref() {
@@ -1674,8 +1697,12 @@ impl Store {
             }
             capture
         };
-        agent_write::patch_source_metadata(&tx, &capture.id, &fields)?;
-        let capture = self.read(&tx, &capture.id)?;
+        let capture = if library_import {
+            capture
+        } else {
+            agent_write::patch_source_metadata(&tx, &capture.id, &fields)?;
+            self.read(&tx, &capture.id)?
+        };
         tx.commit()?;
         if existing.is_none() {
             let mut file = file;

@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 324, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare imported image search and repeated native drops with Build 144 |
+| Core inspiration workflow | Preview 325, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare repeated native imports and drops with Build 144 |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -3009,3 +3009,9 @@ The 16,370,156-byte ZIP matched independent GitHub and production updater downlo
 Release commit `ee8d90d` samples later passages of saved content and personal notes for local meaning search. The Rust projection and native Swift ranker recovered text after character 3,840. The downloaded package verified single-word and phrase searches, Space scoping, preference filters, and refresh after editing the late paragraph. Eight targeted Rust tests and the native semantic fixture passed. The fixed Build 144 replay remains 11/11 complete and 5/6 recovered. The one recovered `bike` match remains open. [Meaning QA](docs/qa/semantic-corpus.md#late-passages-in-saved-content-and-personal-notes-in-preview-324)
 
 The 16,374,522-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `59a4af767ba333391f1cbba31da5cd8d1cd1f6563eeebaaab0f70bee888e8471`. The download passed checks for six universal executables, 50-image MCP retrieval and same-Mac replicas. The canonical app at `dist/Scrollable.app` occupies 59,980 KiB. CleanOS removed and verified task builds, logs, vaults, caches, temporary bundles and archives. Available space increased by 1,466,008 KiB. The historical one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.324)
+
+## Preview 325 repeated image files and submissions
+
+Release commit `25815c6` shares image identity between `file` and `capture submit`. Both the Build 144 helper and the downloaded Scrollable preview reused one active capture when given identical PNG bytes under a second filename. They added memberships and stored separately a file with different bytes. Scrollable kept the first original, the general note and Like through the second `file` call and a later `capture submit`. Read-only MCP returned the three Space memberships and original bytes. Six parallel submissions in a disposable Scrollable vault produced one capture, six memberships and one original. A subsequent save of a trashed original created a new active capture.
+
+The 16,393,514-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `6a6cbf5c30991431ff51a727ee7c4cbba7a63e81568cc8374352e503404d2ea9`. Six universal executables passed strict signature verification. The 72 targeted Rust tests, packaged 50-image MCP replay and same-Mac replicas passed. A foreground replay through Scrollable’s File → Import Files saved two captures for the same bytes. This records a separate native intake gap. The paired toolbar review confirmed differences in control grouping. Build 144 opened in light appearance under the launch override, so dark-mode matching remains open. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.325)
