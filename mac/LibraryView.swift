@@ -370,9 +370,9 @@ struct LibraryView: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
-                        .modifier(LibraryToolbarCapsule())
+                        .modifier(LibraryToolbarCapsule(libraryFill: 236, horizontalPadding: 3.5))
                     }
-                    .padding(.trailing, 8)
+                    .padding(.trailing, 3.5)
                     .frame(height: 52)
                     sidebar
                 }
@@ -1633,16 +1633,21 @@ struct LibraryView: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
-        .modifier(LibraryToolbarCapsule())
+        .modifier(LibraryToolbarCapsule(libraryFill: 239, horizontalPadding: 3.5))
     }
 
     private func libraryToolbarLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
+            .font(.system(size: 15, weight: .medium))
             .frame(width: 28, height: 28)
             .contentShape(Rectangle())
     }
     private var toolbarDivider: some View {
-        Divider().frame(height: 16).accessibilityHidden(true)
+        Rectangle()
+            .fill(Color.primary.opacity(0.05))
+            .frame(width: 1 / displayScale, height: 16)
+            .frame(width: 1)
+            .accessibilityHidden(true)
     }
 
     private var searchField: some View {
@@ -1852,7 +1857,7 @@ struct LibraryView: View {
                 }
                 .help("Search")
             }
-            .modifier(LibraryToolbarCapsule())
+            .modifier(LibraryToolbarCapsule(libraryFill: 239, horizontalPadding: 3.5))
             if let selected, directory == nil {
                 captureActionsMenu(selected)
             }
@@ -1861,7 +1866,7 @@ struct LibraryView: View {
                     libraryToolbarLabel("Inspector", systemImage: "info.circle")
                         .foregroundStyle(inspectorVisible ? Color.primary : Color.secondary)
                 }
-                .modifier(LibraryToolbarCapsule())
+                .modifier(LibraryToolbarCapsule(libraryFill: 239, horizontalPadding: 3.5))
                 .help(inspectorVisible ? "Hide Inspector" : "Show Inspector")
                 .accessibilityAddTraits(inspectorVisible ? .isSelected : [])
             }
@@ -4868,13 +4873,32 @@ private struct SpaceAssignment: View {
 }
 
 private struct LibraryToolbarCapsule: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     var height: CGFloat = 34
+    var libraryFill: Double? = nil
+    var horizontalPadding: CGFloat = 0
 
     func body(content: Content) -> some View {
+        let lightFill = colorScheme == .light ? libraryFill : nil
         content
+            .padding(.horizontal, horizontalPadding)
             .frame(height: height)
-            .background(.quaternary.opacity(0.4), in: Capsule())
-            .overlay { Capsule().strokeBorder(.quaternary).allowsHitTesting(false) }
+            .background {
+                if let lightFill {
+                    Capsule().fill(Color(white: lightFill / 255))
+                } else {
+                    Capsule().fill(.quaternary.opacity(0.4))
+                }
+            }
+            .overlay {
+                if lightFill != nil {
+                    Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1 / displayScale)
+                        .allowsHitTesting(false)
+                } else {
+                    Capsule().strokeBorder(.quaternary).allowsHitTesting(false)
+                }
+            }
     }
 }
 
