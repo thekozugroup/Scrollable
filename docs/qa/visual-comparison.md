@@ -10,6 +10,20 @@ Build 144 measured 28 × 28 pt for Create capture, Collapse sidebar, Filter and 
 
 The retained Build 144 and foreground Scrollable Starred screenshots both measure 1280 × 800 pt at 2×. The sidebar's Create and Collapse icons occupy similar positions. The two toolbar groups still differ in border treatment. Scrollable uses macOS traffic lights and retains the narrower right-side group after removal of the AI and Assistant controls. The private two-row toolbar crop occupies 52 KiB. SHA-256 `3445fd2c0cdc8f1d3e65c2b6144561e7926a36899c6b1b09bd1b1d56d3a47bcf`.
 
+## Library toolbar chrome in Preview 322
+
+The retained Build 144 image and both downloaded Scrollable builds show Starred in a 1280 × 800 pt window at 2×, with the inspector closed. Widths were measured on the horizontal centerline. Fill values are neutral 8-bit sRGB.
+
+| Measurement | Build 144 | Preview 321 | Preview 322 |
+| --- | ---: | ---: | ---: |
+| Sidebar group width | 64.5 pt | 57 pt | 64 pt |
+| History group width | 64 pt | 57 pt | 64 pt |
+| Sidebar fill | 236 | 229 | 236 |
+| History fill | 239 | 237 | 239 |
+| Group top stroke | 1 px | 2 px | 1 px |
+
+The top strokes are 1 pixel lower in Scrollable. Clicks three points inside the measured targets opened Capture, Filter and Search, collapsed the sidebar, and navigated back and forward. A center click opened and closed Inspector. The downloaded app also rendered the revised geometry in dark appearance. Right-side control placement still differs. The private 52 KiB light comparison is `qa-private/comparison/preview322-library-toolbar.png`, SHA-256 `94af2f0148fe8bab79ed7272d90d5a0b982c1cba08f790ffde1cee06f8a8459d`.
+
 ## Evidence and limits
 
 Compared window-scoped screenshots of Resurf 2.16.0 build 144 and Scrollable, both showing an empty Starred view. The reference window is 2560 × 1600 pixels (1280 × 800 points at 2×); Scrollable is 1640 × 1224 pixels (820 × 612 points at 2×). Measurements below are approximate screenshot coordinates in points, not pixel-match targets. Window sizes, sidebar contents, and library counts differ. Neither image establishes behavior during resizing or interaction. The reference screenshots remain outside the repository.

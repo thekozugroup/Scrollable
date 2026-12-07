@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 321, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare imported image search and repeated native drops with Build 144 |
+| Core inspiration workflow | Preview 322, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare imported image search and repeated native drops with Build 144 |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -2989,3 +2989,9 @@ Release commit `a10a7a3` includes a saved image body in the bounded MCP Get cont
 A second Build 144 file-ingestion check left default enrichment enabled. The original and colors sidecar were present, with no text section. Scrollable recognized the same fixture text. CleanOS verified removal of the disposable reference vault and fixture.
 
 The 16,356,561-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `cd97c1d519f292514e92d41cffe9588f6ebf8c8b68368b8e09bd18d2eed412ad`. Six universal executables, the 50-image packaged MCP replay and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,888 KiB. CleanOS verified removal of the builds, synthetic inputs and vaults, registrations, scripts, archives and run files. Available space increased by 1,431,240 KiB during cleanup. The historical paired sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.321)
+
+## Preview 322 Library toolbar chrome
+
+Release commit `aa30dbd` brings the sidebar and history groups from 57 to 64 points wide, matches the two measured light fills, and changes their top outlines from two pixels to one at 2×. Build 144 measured 64.5 and 64 points. The downloaded build passed native toolbar actions and rendered in light and dark appearance. The light top outlines sit half a point lower than Build 144. The right-side control placement and paired dark appearance still need comparison. [Native visual QA](docs/qa/visual-comparison.md#library-toolbar-chrome-in-preview-322)
+
+The 16,370,071-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `1f57b97ac101a9903abfdfabccc9737506b8d4fa5c954436f0f4b12778e93996`. Six universal executables, packaged 50-image MCP retrieval and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,964 KiB. CleanOS verified removal of builds, registrations, temporary scripts, archives, fixtures and orchestration files. Available space increased by 924,720 KiB. There is no new acceptance sample pass. The historical paired sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.322)
