@@ -278,7 +278,12 @@ impl Store {
                     Some(path) => {
                         match self.stage_local_asset(&asset, Path::new(path), &mut total_bytes) {
                             Ok((file, hash)) => {
-                                let fields = json!({"kind":file.0,"title":title.or(file.2.as_deref()).unwrap_or("Attachment")});
+                                let mut fields = json!({"kind":file.0,"title":title.or(file.2.as_deref()).unwrap_or("Attachment")});
+                                if file.0 == "image" {
+                                    if let Some(name) = file.2.as_deref() {
+                                        fields["source_file_name"] = json!(name);
+                                    }
+                                }
                                 files.push(file);
                                 digest = Some(hash);
                                 Ok(fields)
@@ -336,7 +341,12 @@ impl Store {
             });
             let state = match fields {
                 Ok(mut fields) => {
-                    let existing: Option<String> = if let Some(hash) = &digest {
+                    let image = fields["kind"] == "image";
+                    let existing: Option<String> = if image {
+                        let hash = digest.as_ref().context("image digest is missing")?;
+                        let size = files[0].1.as_file().metadata()?.len();
+                        self.existing_image(&tx, hash, size)?
+                    } else if let Some(hash) = &digest {
                         tx.query_row(
                             "SELECT c.id FROM cli_submission_assets a JOIN captures c ON c.id = a.capture_id
                              WHERE a.digest = ? AND NOT c.trashed AND c.file IS NOT NULL",
@@ -351,7 +361,7 @@ impl Store {
                     } else {
                         None
                     };
-                    let existing = if digest.is_some() {
+                    let existing = if digest.is_some() && !image {
                         existing.filter(|id| {
                             self.read(&tx, id).is_ok_and(|capture| {
                                 let mut originals = capture.original_attachments();
@@ -379,9 +389,17 @@ impl Store {
                             "rejected"
                         } else {
                             revision += 2;
+                            if image {
+                                update.insert("triage".into(), "inbox".into());
+                            }
                             if !update.is_empty() {
                                 update.insert("id".into(), json!(id));
                                 self.write_capture(&tx, "edit", &update, None, None)?;
+                            }
+                            if image {
+                                super::agent_write::patch_source_metadata(
+                                    &tx, &id, fields.as_object().unwrap(),
+                                )?;
                             }
                             result["captureID"] = json!(id);
                             "reused"
@@ -409,10 +427,17 @@ impl Store {
                         )?;
                         if let Some(hash) = digest {
                             self.write_attachment_set(&tx, &saved.id, &files, false)?;
-                            tx.execute(
-                                "INSERT OR REPLACE INTO cli_submission_assets VALUES (?,?)",
-                                params![hash.as_slice(), saved.id],
-                            )?;
+                            if image {
+                                let file = &files[0].1;
+                                Self::record_image_digest(
+                                    &tx, file.path(), file.as_file().metadata()?.len(), &hash,
+                                )?;
+                            } else {
+                                tx.execute(
+                                    "INSERT OR REPLACE INTO cli_submission_assets VALUES (?,?)",
+                                    params![hash.as_slice(), saved.id],
+                                )?;
+                            }
                             retained.extend(files.into_iter().map(|(_, file, _)| file));
                         }
                         result["captureID"] = json!(saved.id);

@@ -1,9 +1,17 @@
 use super::*;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 pub(super) type StagedAttachment = (String, NamedTempFile, Option<String>);
 
 pub(super) const MAX_ATTACHMENTS: usize = 64;
+
+pub(super) fn file_digest(path: &Path) -> Result<[u8; 32]> {
+    let mut file = replica::regular_file(path)?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash)?;
+    Ok(hash.finalize().into())
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +31,81 @@ pub(super) fn validate_kind(kind: &str) -> Result<()> {
 }
 
 impl Store {
+    pub(super) fn existing_image(
+        &self,
+        tx: &Transaction<'_>,
+        digest: &[u8; 32],
+        size: u64,
+    ) -> Result<Option<String>> {
+        // Managed filenames change when an original is replaced. This cache can be rebuilt from the vault.
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS image_file_digests (
+                file TEXT PRIMARY KEY, size INTEGER NOT NULL, digest BLOB
+             ) WITHOUT ROWID;",
+        )?;
+        let mut query = tx.prepare(
+            "SELECT c.id, c.file FROM captures c
+             LEFT JOIN image_file_digests d ON d.file = c.file
+             WHERE c.kind = 'image' AND NOT c.trashed AND c.file IS NOT NULL
+             AND (d.file IS NULL OR (d.size = ? AND (d.digest IS NULL OR d.digest = ?)))
+             ORDER BY c.seq",
+        )?;
+        let candidates = query
+            .query_map(params![size, digest.as_slice()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(query);
+        for (id, name) in candidates {
+            if Path::new(&name).file_name().and_then(|part| part.to_str()) != Some(name.as_str()) {
+                continue;
+            }
+            let path = self.files.join(&name);
+            let Ok(info) = path.symlink_metadata() else { continue };
+            if !info.is_file() {
+                continue;
+            }
+            let length = info.len();
+            let hash = if length == size {
+                let Ok(hash) = file_digest(&path) else { continue };
+                Some(hash)
+            } else {
+                None
+            };
+            tx.execute(
+                "INSERT OR REPLACE INTO image_file_digests(file, size, digest) VALUES (?, ?, ?)",
+                params![name, length, hash.as_ref().map(|value| value.as_slice())],
+            )?;
+            if hash.as_ref() == Some(digest) {
+                let capture = self.read(tx, &id)?;
+                let mut originals = capture.original_attachments();
+                if originals.next().is_some_and(|file| file.path == path && file.kind == "image")
+                    && originals.next().is_none()
+                {
+                    return Ok(Some(id));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    pub(super) fn record_image_digest(
+        tx: &Transaction<'_>,
+        path: &Path,
+        size: u64,
+        digest: &[u8; 32],
+    ) -> Result<()> {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("invalid managed filename")?;
+        tx.execute(
+            "INSERT OR REPLACE INTO image_file_digests(file, size, digest) VALUES (?, ?, ?)",
+            params![name, size, digest.as_slice()],
+        )?;
+        Ok(())
+    }
+
     pub(super) fn write_attachment_set(
         &self,
         tx: &Transaction<'_>,

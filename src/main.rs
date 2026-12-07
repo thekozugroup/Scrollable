@@ -383,7 +383,7 @@ fn compatibility_command(args: &[String]) -> Option<Result<(&'static str, usize)
 fn compatibility_usage(command: &str) -> &str {
     match command {
         "link.read" => "read LINK [--md | --format pretty|md|json]",
-        "capture.create" => "file PATH [--title TITLE] [--tag TAG]... [--space NAME]... [--create-spaces] [--no-enrich]",
+        "capture.create" => "file PATH [--title TITLE] [--description TEXT] [--tag TAG]... [--space NAME]... [--create-spaces] [--no-enrich]",
         "capture.note" => "capture create [--title TITLE] (--body TEXT | --stdin) [--description TEXT] [--source-url URL] [--source-app NAME] [--tag TAG]... [--space NAME]...",
         "capture.find" => "find [QUERY] [--words-only] [--include context|--include-context] [--compact] [--type KIND]... [--tag NAME]... [--space NAME]... [--tag-match all|any] [--space-match all|any] [--triage STATE] [--pinned|--not-pinned] [--not-deleted|--deleted|--all-states] [--sort relevance|created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN|--offset N] [--paths | --md | --format md|json]",
         "capture.list" => "capture list [--type KIND]... [--tag TAG]... [--space NAME]... [--triage STATE] [--pinned | --not-pinned] [--deleted | --all-states] [--sort created|updated|opened] [--order asc|desc] [--limit N] [--cursor TOKEN | --offset N] [--paths | --md | --format md|json] [--compact]",
@@ -652,7 +652,7 @@ fn run_compat_inner(command: &str, skip: usize, argv: &[String]) -> Result<()> {
             "--no-enrich" if command == "capture.create" => "no_enrich",
             "--stdin" if creates_note => "stdin",
             "--body" if creates_note => "markdown",
-            "--description" if creates_note || command == "capture.update" => "description",
+            "--description" if creates_note || matches!(command, "capture.create" | "capture.update") => "description",
             "--source-app" if creates_note || command == "capture.update" => "source_app",
             "--source-url" if creates_note => "source_url",
             "--create-spaces" if command == "capture.create" => "create_spaces",
@@ -1351,18 +1351,20 @@ fn execute_compat(
                 path.metadata()?.is_file(),
                 "attachment must be a regular file"
             );
-            let title = path
-                .file_name()
+            path.file_name()
                 .and_then(|name| name.to_str())
                 .context("attachment needs a filename")?;
-            options.entry("title").or_insert_with(|| json!(title));
             options.insert("file".into(), json!(path));
             options.insert("kind".into(), json!(attachment_kind(path)));
             let create_spaces = options.remove("create_spaces").is_some();
             resolve_spaces(&store, options.get_mut("spaces"), create_spaces)?;
             let enrich = options.remove("no_enrich").is_none();
-            let capture = store.save_local_file(&options, enrich)?;
-            json!({"capture": capture_output(capture, false), "outcome": "created"})
+            let mut result = store.save_or_reuse_local_file(&options, enrich)?;
+            let mut capture = capture_output(result["capture"].take(), false);
+            cli_find::add_space_ids(capture.as_object_mut().unwrap())?;
+            cli_find::add_source_fields(capture.as_object_mut().unwrap(), None);
+            result["capture"] = capture;
+            result
         }
         "capture.find" => {
             return cli_find::execute(

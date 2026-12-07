@@ -3,6 +3,93 @@ use serde_json::{json, Value};
 use std::{fs, process::Command};
 
 #[test]
+fn file_and_submit_reuse_the_active_single_image_and_merge_organization() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let vault = root.path().join("vault");
+    let first = root.path().join("first.png");
+    let renamed = root.path().join("renamed.png");
+    let original = b"synthetic original image bytes";
+    fs::write(&first, original)?;
+    fs::write(&renamed, original)?;
+    let store = scrollable::Store::open(&vault)?;
+    let cli = |file: &std::path::Path, space: &str, title: Option<&str>| -> Result<Value> {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_scrollable"));
+        child
+            .arg("file")
+            .arg(file)
+            .args([
+                "--space",
+                space,
+                "--create-spaces",
+                "--no-enrich",
+                "--json",
+                "--vault",
+            ])
+            .arg(&vault);
+        if let Some(title) = title {
+            child.args(["--title", title]);
+        }
+        let output = child.output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        Ok(serde_json::from_slice::<Value>(&output.stdout)?["data"].clone())
+    };
+    let initial = cli(&first, "First Space", Some("Initial title"))?;
+    assert_eq!(initial["outcome"], "created");
+    let id = &initial["capture"]["id"];
+    store.call(
+        "update",
+        &json!({"id":id,"user_note":"Keep this rationale",
+        "preference":"like","triage":"archive","favorite":true}),
+    )?;
+    let reused = cli(&renamed, "Second Space", Some("Updated title"))?;
+    assert_eq!(reused["outcome"], "existing");
+    assert_eq!(&reused["capture"]["id"], id);
+    assert_eq!(reused["capture"]["source"]["fileName"], "first.png");
+    let request = json!({"requestID":"cross-entry-image","items":[{"id":"asset",
+        "content":{"kind":"asset","asset":{"attachmentID":"a","filename":"new.png","mimeType":"image/png"}},
+        "metadata":{"title":"Ignored replacement", "description":"New description"},
+        "organization":{"spaceIDs":["Third Space"],"tags":["ink"]}}]});
+    let paths =
+        std::collections::BTreeMap::from([("a".to_owned(), renamed.to_str().unwrap().to_owned())]);
+    let submitted =
+        store.submit_local(scrollable::LocalSubmission::parse(request.clone())?, &paths)?;
+    assert_eq!(submitted["items"][0]["state"], "reused");
+    assert_eq!(&submitted["items"][0]["captureID"], id);
+    let capture = store.call("read", &json!({"id":id}))?;
+    assert_eq!(capture["title"], "Updated title");
+    assert_eq!(capture["user_note"], "Keep this rationale");
+    assert_eq!(capture["preference"], "like");
+    assert_eq!(capture["description"], "New description");
+    assert_eq!(capture["triage"], "inbox");
+    assert_eq!(capture["favorite"], true);
+    assert_eq!(
+        capture["spaces"],
+        json!(["First Space", "Second Space", "Third Space"])
+    );
+    assert_eq!(capture["tags"], json!(["ink"]));
+    assert_eq!(fs::read(capture["file"].as_str().unwrap())?, original);
+    assert_eq!(fs::read_dir(vault.join("files"))?.count(), 1);
+    let replay = store.submit_local(scrollable::LocalSubmission::parse(request)?, &paths)?;
+    assert_eq!(replay["items"], submitted["items"]);
+    fs::write(capture["file"].as_str().unwrap(), b"replacement image file")?;
+    let fresh = cli(&renamed, "First Space", None)?;
+    assert_eq!(fresh["outcome"], "created");
+    assert_ne!(&fresh["capture"]["id"], id);
+    store.call(
+        "update",
+        &json!({"id":fresh["capture"]["id"],"trashed":true}),
+    )?;
+    let after_trash = cli(&first, "First Space", None)?;
+    assert_eq!(after_trash["outcome"], "created");
+    assert_ne!(after_trash["capture"]["id"], fresh["capture"]["id"]);
+    Ok(())
+}
+
+#[test]
 fn submit_sequence_includes_direct_captures_but_keeps_replays() -> Result<()> {
     use scrollable::{LocalSubmission, Store};
 

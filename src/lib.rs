@@ -1620,6 +1620,72 @@ impl Store {
         Ok(serde_json::to_value(self.write("save", fields, enrich)?)?)
     }
 
+    pub fn save_or_reuse_local_file(&self, fields: &Map<String, Value>, enrich: bool) -> Result<Value> {
+        let source = Path::new(required(fields, "file")?);
+        let file = self.copy_attachment(source)?;
+        let mut fields = fields.clone();
+        let explicit_title = optional(&fields, "title")?.map(str::to_owned);
+        fields.entry("title").or_insert_with(|| {
+            source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Attachment")
+                .into()
+        });
+        if let Some(name) = attachments::source_name(source) {
+            fields.insert("source_file_name".into(), name.into());
+        }
+        if enrich && !fields.contains_key("body") {
+            let kind = fields.get("kind").and_then(Value::as_str).unwrap_or("file");
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            if let Some(body) = attachment_text::read(file.path(), kind, deadline) {
+                fields.insert("body".into(), body.into());
+            }
+        }
+        let image_digest = if fields.get("kind").and_then(Value::as_str) == Some("image") {
+            Some(attachments::file_digest(file.path())?)
+        } else {
+            None
+        };
+        let size = file.as_file().metadata()?.len();
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let existing = match image_digest.as_ref() {
+            Some(hash) => self.existing_image(&tx, hash, size)?,
+            None => None,
+        };
+        let capture = if let Some(id) = existing.as_ref() {
+            let mut update = Map::from_iter([
+                ("id".into(), serde_json::json!(id)),
+                ("triage".into(), "inbox".into()),
+            ]);
+            if let Some(title) = explicit_title {
+                update.insert("title".into(), title.into());
+            }
+            for (source, target) in [("spaces", "add_spaces"), ("tags", "add_tags")] {
+                if let Some(value) = fields.get(source) {
+                    update.insert(target.into(), value.clone());
+                }
+            }
+            self.write_capture(&tx, "update", &update, None, None)?
+        } else {
+            let capture = self.write_capture(&tx, "save", &fields, Some(&file), None)?;
+            if let Some(hash) = image_digest.as_ref() {
+                Self::record_image_digest(&tx, file.path(), size, hash)?;
+            }
+            capture
+        };
+        agent_write::patch_source_metadata(&tx, &capture.id, &fields)?;
+        let capture = self.read(&tx, &capture.id)?;
+        tx.commit()?;
+        if existing.is_none() {
+            let mut file = file;
+            file.disable_cleanup(true);
+        }
+        Ok(serde_json::json!({
+            "capture": capture, "outcome": if existing.is_some() { "existing" } else { "created" }
+        }))
+    }
+
     fn write(&self, op: &str, args: &Map<String, Value>, enrich: bool) -> Result<Capture> {
         let mut inline_image = args
             .contains_key(note_inline_image::KIND)
