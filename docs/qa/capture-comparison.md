@@ -108,6 +108,14 @@ Build 144 showed three columns, with square image art and compact inset text car
 
 Scrollable now keeps the artwork and title visible during selection and hover. Separate light and dark native runs checked the selected trait and opened the synthetic image. A targeted pointer event dismissed Quick Search and opened the matching Library capture. The light-mode fixture showed an imported custom link cover, video poster, and PDF thumbnail. All artwork came from the local vault. A link without a saved cover used its host. Scrollable preserves Copy in the card menu. Copy payloads were previously verified in Preview 220. This pass did not replace the occupied system clipboard. The reference Copy route, broader result ordering, and matching reference link and media-card fixtures remain open.
 
+### Paired link, PDF and video cards in Preview 328
+
+The same synthetic link, PDF and video appeared as single results in Build 144 and in the downloaded Scrollable preview on the same 2× display. Scrollable used a disposable import of the retained fixture. Build 144 showed a chain glyph without a cover for the link, a trailing arrow at the title, and rounded corners on PDF and video previews. Preview 327 showed a host badge in the link card and square fitted PDF corners. Its video poster measured 106 × 60 points. Preview 328 matched the PDF corner treatment and link cues. The video poster measured 188 × 106 points, within half a point of the Build 144 width. Its top edge was one point lower.
+
+Down selected the first result and kept its artwork visible. Return on the selected video closed the downloaded overlay in light and dark appearance. One light selected-card sample measured RGB 214/214/213 in Build 144 and 221/221/221 in Preview 328. The paired dark reference cards and link covers with saved images still need comparison. Picking the link in Build 144 closed the overlay and the reference app then exited on the previously observed duplicate capture ID. The three synthetic reference captures were returned to Trash and checked by ID.
+
+The private 300 KiB light comparison contains the Build 144, Preview 327 and Preview 328 captures in that order. SHA-256 `c64369329c68b4b31234a296c86acd143e3c49e093b9ca43d7d179a26d15590d`.
+
 ## Saved result ordering in Preview 223
 
 Quick Search now applies a saved similarity or meaning order before limiting the result list. Additional filters intersect with that order. If several active chips specify an order, the earliest such chip controls it. An explicit saved sort, including a seeded shuffle, takes precedence over its ranked IDs. Word queries without an ordered chip retain their existing ranking.

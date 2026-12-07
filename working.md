@@ -10,11 +10,11 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 327, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare repeated native imports and drops with Build 144 |
+| Core inspiration workflow | Preview 328, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare repeated native imports and drops with Build 144 |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
-| App interface and native workflows | Historical paired sample, 24/27 · 89% | Compare populated Quick Search, filtered Similar, and the remaining Library states |
+| App interface and native workflows | Historical paired sample, 24/27 · 89% | Compare filtered Similar, dark Quick Search cards, and remaining Library states |
 | MCP | 4/4 · 100%. Actual Codex resolved a copied Space ID on Preview 313 | Replay project queries in Claude Desktop and Antigravity and check remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% paired. Preview 314 also passed 72 Space-scoped image rank comparisons between CLI and MCP | Resolve the meaning-search mismatch and repeat the paired native style comparison |
@@ -3031,3 +3031,9 @@ A same-size follow-up paired the Build 144 and Preview 326 light Starred toolbar
 Release commit `cad79a0` uses SwiftUI glass on the retained Library toolbar groups on macOS 26 and later. The downloaded preview rendered the empty Starred screen in both appearances and passed native Inspector and Create actions. The light History capsule sample is closer to Build 144. Dark base colors, glyphs and window-control placement still differ. The Reference appearance was restored to System. [Paired toolbar measurements](docs/qa/visual-comparison.md#library-toolbar-material-in-preview-327)
 
 The 16,407,416-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `02686f5fd7730009f661e7d736e429096644e98aa2ee468d7cbe5e0fa59651a3`. Six universal executables, the 50-image MCP replay and same-Mac replicas passed. CleanOS verified removal of the checkpoint’s builds, caches, test vaults and downloads. Available space increased by 1,104,444 KiB during cleanup. The canonical bundle at `dist/Scrollable.app` occupies 60,044 KiB. Private QA evidence occupies 28,484 KiB at `qa-private`. The two previously logged 8 KiB browser scratch directories are still in use by macOS Notification Center. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.327)
+
+## Preview 328 populated Quick Search cards
+
+Release commit `4e5f644` aligns the link fallback and title cue, rounds fitted poster corners, and sizes wide video artwork to the measured card. A same-Mac comparison used identical synthetic link, PDF and video fixture IDs. Preview 328’s video poster was 188 × 106 points. Build 144 measured 188.5 × 106 points. The downloaded app preserved artwork on selection and closed Quick Search when Return opened the video in both appearances. Link opening in the reference hit its duplicate capture ID crash. A direct read verified all three temporary reference restorations were returned to Trash. [Quick Search comparison](docs/qa/capture-comparison.md#paired-link-pdf-and-video-cards-in-preview-328)
+
+Independent GitHub and production updater downloads matched the 16,406,604-byte ZIP. SHA-256 `b84f94d441869cea257771bf55c1779525879743fadc29305b761cb6821e60e1`. Six universal executables passed signature checks, the 50-image MCP project replay and local replica tests. CleanOS removed the checkpoint’s builds, scratch vault, scripts, run files and archives. Available space increased by 889,124 KiB during cleanup. The canonical app at `dist/Scrollable.app` occupies 60,044 KiB. Private QA evidence at `qa-private` occupies 28,784 KiB. The historical sample totals stay the same. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.328)
