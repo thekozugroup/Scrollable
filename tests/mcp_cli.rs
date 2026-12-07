@@ -596,6 +596,13 @@ fn mcp_get_hydrates_managed_text_by_default() {
     let note = store
         .call("save", &json!({"title":"Notes","body":"# Saffron\n"}))
         .unwrap();
+    let image = store
+        .call(
+            "save",
+            &json!({"title":"Design reference","kind":"image","body":"Letterpress",
+                "user_note":"Like the texture","preference":"like"}),
+        )
+        .unwrap();
     let save = |name: &str, bytes: &[u8]| {
         let file = sources.path().join(name);
         std::fs::write(&file, bytes).unwrap();
@@ -630,7 +637,7 @@ fn mcp_get_hydrates_managed_text_by_default() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap()["result"].clone()
     };
     let ids: Vec<_> = [
-        &note, &json_file, &binary, &long, &invalid, &removed, &csv_file, &clusters,
+        &note, &json_file, &binary, &long, &invalid, &removed, &csv_file, &clusters, &image,
     ]
     .into_iter()
     .map(|capture| &capture["id"])
@@ -683,6 +690,17 @@ fn mcp_get_hydrates_managed_text_by_default() {
     assert_eq!(section["truncated"], true);
     assert_eq!(section["sizeBytes"], 500_025);
     assert_eq!(section["text"], family.repeat(20_000));
+    let image = &rows[8]["capture"];
+    assert_eq!(image["context"]["complete"], true);
+    assert_eq!(
+        image["context"]["sections"],
+        json!([{
+            "kind":"body","available":true,"mimeType":"text/plain",
+            "sizeBytes":11,"text":"Letterpress","truncated":false
+        }])
+    );
+    assert_eq!(image["user_note"], "Like the texture");
+    assert_eq!(image["preference"], "like");
 
     let ids = vec![&clusters["id"]; 10];
     let batch = call(

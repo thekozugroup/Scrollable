@@ -48,6 +48,7 @@ impl Budget {
             sections.push(section);
         }
         let mut has_reader_markdown = false;
+        let mut has_image_ocr = false;
         for (index, attachment) in capture["attachments"]
             .as_array()
             .into_iter()
@@ -60,7 +61,11 @@ impl Budget {
             let kind = attachment["kind"].as_str().unwrap_or_default();
             let role = attachment_role(kind);
             let mime = match kind {
-                scrollable::IMAGE_OCR_KIND | scrollable::PDF_TEXT_KIND => "text/plain",
+                scrollable::IMAGE_OCR_KIND => {
+                    has_image_ocr = true;
+                    "text/plain"
+                }
+                scrollable::PDF_TEXT_KIND => "text/plain",
                 scrollable::READER_MARKDOWN_KIND => {
                     has_reader_markdown = true;
                     "text/markdown"
@@ -86,6 +91,11 @@ impl Budget {
                 self.attachment(vault, path, role, mime, attachment["sizeBytes"].as_u64());
             section["fileId"] = capture["files"][index]["id"].clone();
             sections.push(section);
+        }
+        if !has_image_ocr && capture["kind"] == "image" {
+            if let Some(body) = capture["body"].as_str().filter(|body| !body.is_empty()) {
+                sections.push(self.excerpt("body", "text/plain", body, body.len() as u64));
+            }
         }
         if !has_reader_markdown {
             if let Some(text) = capture["reader_article"]["text"]
