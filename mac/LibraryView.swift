@@ -4881,24 +4881,27 @@ private struct LibraryToolbarCapsule: ViewModifier {
 
     func body(content: Content) -> some View {
         let lightFill = colorScheme == .light ? libraryFill : nil
-        content
-            .padding(.horizontal, horizontalPadding)
-            .frame(height: height)
-            .background {
-                if let lightFill {
-                    Capsule().fill(Color(white: lightFill / 255))
-                } else {
-                    Capsule().fill(.quaternary.opacity(0.4))
+        let group = content.padding(.horizontal, horizontalPadding).frame(height: height)
+        if #available(macOS 26.0, *), libraryFill != nil {
+            group.glassEffect(.regular, in: Capsule())
+        } else {
+            group
+                .background {
+                    if let lightFill {
+                        Capsule().fill(Color(white: lightFill / 255))
+                    } else {
+                        Capsule().fill(.quaternary.opacity(0.4))
+                    }
                 }
-            }
-            .overlay {
-                if lightFill != nil {
-                    Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1 / displayScale)
-                        .allowsHitTesting(false)
-                } else {
-                    Capsule().strokeBorder(.quaternary).allowsHitTesting(false)
+                .overlay {
+                    if lightFill != nil {
+                        Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1 / displayScale)
+                            .allowsHitTesting(false)
+                    } else {
+                        Capsule().strokeBorder(.quaternary).allowsHitTesting(false)
+                    }
                 }
-            }
+        }
     }
 }
 
