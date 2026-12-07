@@ -1,5 +1,11 @@
 # Native visual comparison
 
+## Starred toolbar with Inspector open and closed in Preview 326
+
+On the same Mac, both apps showed an empty Starred view in a 1280 × 800-point window at 2× in light appearance. The window position was held constant. Toggling Inspector moved the title 125 points to the left in both apps. With Inspector closed, the title and count occupied about 61 points in Build 144 and 66 points in Scrollable at the center scan line. The retained group widths are close, but the reference uses a brighter rim and different glyphs. The two apps also place the macOS window controls differently. With Inspector open, Build 144 leaves the toolbar band above it blank and Scrollable shows the panel title and close control there. The right-side grouping still reflects the excluded AI controls.
+
+The private 116 KiB comparison shows Build 144 closed and open, followed by Preview 326 open and closed. SHA-256 `3f62284624d592ebfed3f1b9fbc41a31309d40679cc06657fdcd88d98900f1f8`. Dark appearance and populated states require separate comparisons.
+
 ## Library history controls in Preview 316
 
 The retained Build 144 accessibility tree shows 28 × 28 pt Back and Forward controls in a 1280 × 800 pt Library window. Preview 315 reported 6.5 × 11.5 pt bounds for each control. Preview 316 reports 28 × 28 pt for both. A disposable foreground run navigated from Library into a Space, clicked inside the top-left corner of Back to return to Library, and clicked inside the corresponding corner of Forward to reopen the Space. Accessibility presses and centered clicks also navigated successfully. The control origins still differ from Build 144 by at most 3 points on either axis in the captured windows.

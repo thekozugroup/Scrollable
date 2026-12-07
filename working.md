@@ -14,7 +14,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
-| App interface and native workflows | Historical paired sample, 24/27 · 89% | Compare the retained screens under the reduced scope |
+| App interface and native workflows | Historical paired sample, 24/27 · 89% | Compare populated Quick Search, filtered Similar, and the remaining Library states |
 | MCP | 4/4 · 100%. Actual Codex resolved a copied Space ID on Preview 313 | Replay project queries in Claude Desktop and Antigravity and check remaining response differences |
 | CLI command availability | 31/31 · 100% | Resolve remaining response and ranking differences |
 | Retrieval | 3/4 · 75% paired. Preview 314 also passed 72 Space-scoped image rank comparisons between CLI and MCP | Resolve the meaning-search mismatch and repeat the paired native style comparison |
@@ -3023,3 +3023,5 @@ Release commit `3500c6b` uses the Rust image matcher for standalone Library impo
 Rust Anything 5.1.1 matched four of four selected CLI read projections against Build 144. Full response equality was zero of four. The reference matched three of four full responses against its own recording. The 72 targeted Rust tests and native media fixture passed. Repository-wide `cargo fmt --check` still reports existing formatting differences. `git diff --check` passed.
 
 The 16,404,637-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `5236fe2055356478c021c74e0649c401b6412b05edfe8a7e1f72190bbf480a5d`. The downloaded bundle passed strict ad-hoc verification for six universal executables, the 50-image MCP replay and local replica smoke tests. CleanOS removed and verified the checkpoint’s temporary builds, archives, scripts, caches, app registrations and vaults. Available space increased by 1,936,324 KiB between the before and after checks. The canonical app at `dist/Scrollable.app` occupies 60,040 KiB. The private synthetic receipt is `qa-private/comparison/preview326-existing-image-receipt.png` (40 KiB, SHA-256 `e3da7205a88e744830a1e613bbded0e8f5dd18c2da1d21c971bf7d485e87628c`). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.326)
+
+A same-size follow-up paired the Build 144 and Preview 326 light Starred toolbar with Inspector open and closed. Opening Inspector moved the title 125 points in both apps. The title width, chrome, glyphs, and Inspector header still differ. The 116 KiB comparison is retained at `qa-private/comparison/preview326-paired-library-toolbars.png`. [Visual measurements](docs/qa/visual-comparison.md#starred-toolbar-with-inspector-open-and-closed-in-preview-326)
