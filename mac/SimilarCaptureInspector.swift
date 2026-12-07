@@ -118,7 +118,7 @@ struct SimilarCaptureInspector: View {
                     }
                 }
             }
-            if visible.isEmpty && notice == nil {
+            if matches.isEmpty && notice == nil {
                 Text("No similar captures found.").foregroundStyle(.secondary)
             }
             ForEach(visible) { match in
