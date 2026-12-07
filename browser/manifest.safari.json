@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Scrollable",
+  "version": "0.1.0",
+  "description": "Open a local Scrollable draft for the current page, a link, an image URL, or selected text.",
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging"],
+  "action": { "default_title": "Save to Scrollable", "default_popup": "capture.html" },
+  "background": { "scripts": ["draft.js", "menu.js"], "persistent": false }
+}

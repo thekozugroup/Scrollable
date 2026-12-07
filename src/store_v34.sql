@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS capture_ai_applied (
+    capture_id TEXT PRIMARY KEY NOT NULL REFERENCES captures(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+PRAGMA user_version = 34;

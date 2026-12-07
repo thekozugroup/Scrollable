@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS tag_catalog (
+    tag TEXT PRIMARY KEY NOT NULL
+) WITHOUT ROWID;
+PRAGMA user_version = 35;

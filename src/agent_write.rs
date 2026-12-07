@@ -1,0 +1,205 @@
+use super::*;
+
+/// Applies a validated agent patch in one write transaction, including related rows.
+impl Store {
+    pub(super) fn agent_write(&self, op: &str, args: &Map<String, Value>) -> Result<Value> {
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let result = self.write_agent_patch(&tx, op, args)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub(super) fn receipt_update_batch(&self, args: &Map<String, Value>) -> Result<Value> {
+        let patches = args["patches"].as_array().context("patches are required")?;
+        ensure!(
+            (1..=16).contains(&patches.len()),
+            "expected 1 to 16 patches"
+        );
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let updated = patches
+            .iter()
+            .map(|patch| {
+                self.write_agent_patch(
+                    &tx,
+                    "receipt_update",
+                    patch.as_object().context("expected a receipt patch")?,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+        tx.commit()?;
+        Ok(Value::Array(updated))
+    }
+
+    fn write_agent_patch(
+        &self,
+        tx: &Transaction<'_>,
+        op: &str,
+        args: &Map<String, Value>,
+    ) -> Result<Value> {
+        if op == "receipt_update" {
+            ensure!(
+                args.get("if_version").and_then(Value::as_i64).is_some(),
+                "capture version is required"
+            );
+            ensure!(
+                args.keys().all(|key| matches!(
+                    key.as_str(),
+                    "id" | "if_version"
+                        | "title"
+                        | "favorite"
+                        | "tags"
+                        | "add_tags"
+                        | "spaces"
+                        | "add_spaces"
+                        | "create_spaces"
+                        | "triage"
+                        | "due_at"
+                        | "trashed"
+                        | "add_comments"
+                        | "user_note"
+                )),
+                "unsupported receipt update"
+            );
+            if args.contains_key("title") {
+                let title = required(args, "title")?;
+                ensure!(
+                    title.len() <= 4096
+                        && !title.chars().any(|character| character.is_control()
+                            || matches!(character, '\u{2028}' | '\u{2029}')),
+                    "receipt title must fit on one line and contain at most 4096 bytes"
+                );
+            }
+        }
+        let create = matches!(op, "agent_create" | "agent_create_receipt");
+        if !create {
+            let id = required(args, "id")?;
+            let version: i64 = tx.query_row(
+                "SELECT revision FROM replica_changes WHERE capture_id = ?",
+                [id],
+                |row| row.get(0),
+            )?;
+            if let Some(expected) = args.get("if_version") {
+                ensure!(
+                    expected.as_i64() == Some(version),
+                    "capture version conflict"
+                );
+            }
+            if args.contains_key("attribution") {
+                ensure!(
+                    self.read(tx, id)?.kind == "quote",
+                    "quote attribution requires a quote capture"
+                );
+            }
+        }
+
+        let mut fields = args.clone();
+        let allow_new = fields
+            .remove("create_spaces")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        for key in ["spaces", "add_spaces", "remove_spaces"] {
+            if let Some(names) = fields.get_mut(key).and_then(Value::as_array_mut) {
+                for name in names {
+                    let supplied = name.as_str().context("space name must be text")?;
+                    *name = Value::String(resolve_space_selector(
+                        tx,
+                        supplied,
+                        allow_new && key != "remove_spaces",
+                    )?);
+                }
+            }
+        }
+
+        let capture = self.write_capture(
+            tx,
+            if create { "save" } else { "update" },
+            &fields,
+            None,
+            None,
+        )?;
+        let id = &capture.id;
+        patch_source_metadata(tx, id, &fields)?;
+        if let Some(items) = fields.get("add_comments").and_then(Value::as_array) {
+            for text in items.iter().filter_map(Value::as_str) {
+                tx.execute(
+                    "INSERT INTO annotations(capture_id,kind,text) VALUES (?,'comment',?)",
+                    params![id, text],
+                )?;
+            }
+        }
+        if let Some(items) = fields.get("update_comments").and_then(Value::as_array) {
+            for item in items {
+                let key = item["id"].as_str();
+                let text = item["text"].as_str();
+                tx.execute(
+                    "UPDATE archive_imports
+                     SET source_dates = json_patch(source_dates,
+                        json_object('annotationProvenance', json_object(?2, json_object('textDigest', NULL))))
+                     WHERE capture_id = ?1
+                       AND EXISTS (SELECT 1 FROM json_each(source_dates, '$.annotationProvenance') WHERE key = ?2)
+                       AND EXISTS (SELECT 1 FROM annotations WHERE capture_id = ?1 AND key = ?2 AND text <> ?3)",
+                    params![id, key, text],
+                )?;
+                ensure!(
+                    tx.execute(
+                        "UPDATE annotations SET text = ? WHERE capture_id = ? AND key = ?",
+                        params![text, id, key]
+                    )? == 1,
+                    "comment does not exist on this capture"
+                );
+            }
+        }
+        if let Some(items) = fields.get("remove_comments").and_then(Value::as_array) {
+            for key in items.iter().filter_map(Value::as_str) {
+                ensure!(
+                    tx.execute(
+                        "DELETE FROM annotations WHERE capture_id = ? AND key = ?",
+                        params![id, key]
+                    )? == 1,
+                    "comment does not exist on this capture"
+                );
+            }
+        }
+        let saved = self.read(tx, id)?;
+        let version = saved.version;
+        let mut result = serde_json::to_value(saved)?;
+        if matches!(op, "receipt_update" | "agent_create_receipt" | "agent_update_receipt") {
+            result["version"] = version.into();
+        }
+        Ok(result)
+    }
+}
+
+pub(super) fn patch_source_metadata(
+    tx: &Transaction<'_>,
+    id: &str,
+    fields: &Map<String, Value>,
+) -> Result<()> {
+    let mut changed = false;
+    for (key, query) in [
+        (
+            "description",
+            "UPDATE capture_source_metadata SET description = ?1 WHERE capture_id = ?2 AND description IS NOT ?1",
+        ),
+        (
+            "source_app",
+            "UPDATE capture_source_metadata SET source_app = ?1 WHERE capture_id = ?2 AND source_app IS NOT ?1",
+        ),
+    ] {
+        if fields.contains_key(key) {
+            let value = optional(fields, key)?.filter(|value| !value.trim().is_empty());
+            tx.execute(
+                "INSERT OR IGNORE INTO capture_source_metadata(capture_id) VALUES (?)",
+                [id],
+            )?;
+            changed |= tx.execute(query, params![value, id])? != 0;
+        }
+    }
+    if changed {
+        tx.execute(
+            "UPDATE capture_history SET updated_at = max(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE capture_id = ?",
+            [id],
+        )?;
+    }
+    Ok(())
+}

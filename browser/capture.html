@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Save to Scrollable</title>
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui; }
+  body { margin: 16px; width: 260px; }
+  label, input, textarea, a { display: block; box-sizing: border-box; width: 100%; }
+  label { margin: .75em 0 .35em; }
+  input, textarea { padding: .5em; font: inherit; }
+  a { margin-top: 1em; padding: .6em; border-radius: 8px; background: CanvasText; color: Canvas; text-align: center; text-decoration: none; }
+  a:not([href]) { opacity: .45; }
+</style>
+<label for="title">Title</label><input id="title" maxlength="512">
+<label for="note">Note</label><textarea id="note" rows="3" maxlength="8000"></textarea>
+<p id="source"></p>
+<a id="send">Open capture in Scrollable</a>
+<script src="draft.js"></script><script src="capture.js"></script>
+</html>
