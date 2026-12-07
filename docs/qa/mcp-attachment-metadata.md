@@ -47,6 +47,12 @@ A new native backup import keeps the listed image OCR and PDF extracted-text sid
 
 Build 144 and Scrollable returned the same 2,789 PDF text bytes and zero-byte OCR text by MCP Get and Read on the synthetic mixed backup. The PDF text SHA-256 was `01c6bc402c233b8ba67be706a6652dbe5598b4b7dba340d2da1f66c6a2256423`. The local regression fixture also read a nonempty OCR sidecar after backup and replication and found its indexed term. The PDF's original and thumbnail remain in their original attachment positions.
 
+### Saved image text in Preview 321
+
+MCP Get includes saved text from an image's body as a bounded plain-text section when there is no managed OCR attachment. The section has no file ID. Imported OCR continues to use its existing file ID and resource URI. A native Finder drop in the downloaded build saved a synthetic PNG containing **Letterpress study**. Fresh tool calls after app exit recovered that text and the exact original bytes. A separate packaged check recovered one reference's body, personal note, Like and Space ID together.
+
+Build 144 accepted the same PNG through its public capture submit command. Its CLI Get and MCP Get each listed the original, with an empty context section list. This records the CLI ingestion route. Native Build 144 Finder capture OCR remains unverified.
+
 ## Find context in Preview 65
 
 The Build 144 helper and Scrollable returned the same projected OCR and extracted-text sections through CLI and MCP Find. The fixture used six images and one PDF from a disposable synthetic backup. One image carried 17 bytes of OCR and the other five carried empty OCR files. The PDF contained 200,000 bytes of synthetic Unicode text. Both helpers returned a 33,334-byte excerpt and marked the section truncated and the context incomplete. The MCP resource links returned identical complete text. Field names for internal attachment IDs, paths and revision metadata still differ.
