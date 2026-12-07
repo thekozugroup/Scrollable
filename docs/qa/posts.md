@@ -39,6 +39,12 @@ Scrollable records the basename when Media Capture saves a picked file as its ow
 
 The Library and File menu's **Import Files** picker uses the same provenance path. A native fixture imported two picked files, including a Unicode basename with a space, and then ran an unmarked import. CLI Get returned each picked basename and left the unmarked import without picker provenance. The same packaged Rust helper preserved the basename through a title edit in CLI Find and Get and MCP Find and Get. Build 144 evidence covers its Media picker. A separate Library import route remains unverified in Build 144.
 
+### Finder drop and image text in Preview 320
+
+The independently downloaded app opened a new disposable vault on macOS 27.2. One drag from Finder saved one image, showed **Saved to Inbox**, and raised the Library count to one. CLI Find returned that image from its recognized **Native Drop** text. A fresh MCP process returned the original 4,056-byte PNG with SHA-256 `4fc2c71b8349633e9e807bcba916370180e773fca3d8b6c4846e417721171179`.
+
+A separate native test source sent one file URL per drag and received two accepted drops after dismissing the first receipt. Scrollable counted one capture after the first and two after the second. Both original files and search hits verified. Build 144's public CLI saved the first submission of those bytes and reused it when the request, item and attachment IDs changed. The Build 144 Finder duplicate behavior remains unverified. The native helper fixture also recognized a generated image within the three-second deadline. Larger images and a wider range of type sizes, languages and layouts remain open for OCR comparison.
+
 ## Build 144 public grouped-ingestion check
 
 The installed bundle reported build 144 and its helper passed strict signature verification. The probe used a disposable copy of the empty synthetic vault and two locally generated 1×1 PNGs. It ran public `capture submit --request PATH --attachment-paths PATH --vault VAULT --json --non-interactive` and inspected the resulting user-visible capture files.
