@@ -718,8 +718,10 @@ private struct QuickSearchTile: View {
     @State private var copied = false
     @State private var preview: CGImage?
 
+    private var isLink: Bool { LinkCoverSource.supported(capture) }
+
     private var artworkPath: String? {
-        if LinkCoverSource.supported(capture) {
+        if isLink {
             return LinkCoverSource.image(in: capture, preferred: preferredCover)
         }
         let poster = capture.attachments?.first { ["pdf_thumbnail", "video_thumbnail"].contains($0.kind) }
@@ -735,14 +737,20 @@ private struct QuickSearchTile: View {
             Button(action: open) {
                 VStack(spacing: 10) {
                     artwork
-                        .frame(width: 106, height: 106)
+                        .frame(width: capture.kind == "video" ? 188 : 106, height: 106)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .accessibilityHidden(true)
-                    Text(verbatim: capture.displayTitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(maxWidth: 192)
+                    HStack(spacing: 4) {
+                        Text(verbatim: capture.displayTitle).lineLimit(1)
+                        if isLink {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 10))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 192)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 4)
@@ -801,20 +809,13 @@ private struct QuickSearchTile: View {
             Image(decorative: preview, scale: 1)
                 .resizable()
                 .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 6))
         } else if let swatch = capture.swatch {
             swatch.color
-        } else if LinkCoverSource.supported(capture), let url = capture.url.flatMap(LibraryClipboard.webURL) {
-            VStack(spacing: 6) {
-                Image(systemName: "link").font(.system(size: 16))
-                Text(verbatim: url.host ?? url.absoluteString)
-                    .font(.system(size: 8))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .foregroundStyle(.secondary)
-            .padding(8)
-            .frame(width: 92, height: 68)
-            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        } else if isLink {
+            Image(systemName: "link")
+                .font(.system(size: 23))
+                .foregroundStyle(.secondary)
         } else if !excerpt.isEmpty {
             Text(verbatim: excerpt)
                 .font(.system(size: 8, design: capture.kind == "quote" ? .serif : .default))
