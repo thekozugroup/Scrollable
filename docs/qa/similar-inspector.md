@@ -179,6 +179,14 @@ The local app opened Similar from an anchor in a regular Space. Two other synthe
 
 Build 144 quit on opening its populated Library during this checkpoint. Its regular Space and Starred views were available. A fresh paired selection comparison remains open.
 
+### Hidden matches and scoped selection in Preview 323
+
+The downloaded app compared a synthetic image to one match inside its Space and one outside. Hide removed the inside row. Select and Actions → Star starred only the outside capture. The anchor stayed selected in its Space. The CLI and MCP each returned only the inside match when using the stable Space ID in both Visual and Composition.
+
+After adding the outside match to the same Space, Preview 322 showed **No similar captures found** when both results were hidden. Preview 323 showed the hidden count and **Show**. Show restored both rows. After both candidates moved to the disposable vault's Trash, a fresh comparison showed the empty results message. The private 52 KiB inspector crop at `qa-private/comparison/preview323-similar-space.png` has SHA-256 `132371d2a2fba72eb79ba8aaed9282e2ba009f0086f0e63aa82cbddb9f6eb317`.
+
+Build 144 opened an existing empty regular QA Space. It exited when the populated QA Like This Smart Space opened. The retest did not add captures to its native vault. Direct Build 144 Hide and Select behavior remains unverified.
+
 ## Save date and Similar labels in Build 144
 
 Four synthetic PNGs used one anchor, two slight shifts of the same geometric composition, and a purple and yellow checkerboard. All were captured in one batch on December 4. With the Text + images model, the anchor's Similar inspector showed Near A, Near B, and Contrast in that order. All three displayed **Saved the same day**. The model reported five captures read, four with images. The fifth active capture was the synthetic quote used in the earlier QA.
