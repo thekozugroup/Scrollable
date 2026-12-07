@@ -51,7 +51,7 @@ Build 144 and Scrollable returned the same 2,789 PDF text bytes and zero-byte OC
 
 MCP Get includes saved text from an image's body as a bounded plain-text section when there is no managed OCR attachment. The section has no file ID. Imported OCR continues to use its existing file ID and resource URI. A native Finder drop in the downloaded build saved a synthetic PNG containing **Letterpress study**. Fresh tool calls after app exit recovered that text and the exact original bytes. A separate packaged check recovered one reference's body, personal note, Like and Space ID together.
 
-Build 144 accepted the same PNG through its public capture submit command. Its CLI Get and MCP Get each listed the original, with an empty context section list. This records the CLI ingestion route. Native Build 144 Finder capture OCR remains unverified.
+Build 144 accepted the same PNG through its public capture submit command. Its CLI Get and MCP Get each listed the original, with an empty context section list. A second synthetic PNG with the same words went through public `resurf file` with enrichment enabled. Get listed the byte-identical original and a colors sidecar, with an empty context section list. Scrollable's packaged OCR helper recognized the exact words in that PNG. These checks cover two CLI ingestion routes. The installed Build 144 GUI has no observed way to select a disposable vault. Native Build 144 Finder capture OCR remains unverified.
 
 ## Find context in Preview 65
 
