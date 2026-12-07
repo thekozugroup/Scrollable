@@ -10,7 +10,7 @@ The fixed acceptance sample counts paired Build 144 behavior checks. The histori
 
 | Area | Last verified | Next verification |
 | --- | --- | --- |
-| Core inspiration workflow | Preview 323, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare imported image search and repeated native drops with Build 144 |
+| Core inspiration workflow | Preview 324, 5/5 · 100% | Keep the 50-image, shared-note and stable Space ID replay in release verification. Compare imported image search and repeated native drops with Build 144 |
 | Historical one-Mac sample | 39/47 · 83% | Retained for comparison with earlier previews |
 | Earlier one-Mac sample | 39/48 · 81% | Retained for comparison with earlier previews |
 | Historical full sample | 39/52 · 75% | Retained for comparison with earlier previews |
@@ -3003,3 +3003,9 @@ Release commit `a694919` keeps Show and the number of hidden matches visible aft
 Claude Code 2.1.311 reported Connected to Preview 322 using an isolated project and synthetic vault. The test removed the configuration afterward. A headless project query stopped at the sign-in prompt. Actual Claude Code and Claude Desktop project responses remain open. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 The 16,370,156-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `67eb20bcabff7fc3f50c6d7547d5802896dfdb1b816ebb5e03d9c8f8b5e53f23`. Six universal executables, packaged 50-image MCP retrieval and same-Mac replicas passed. The canonical app at `dist/Scrollable.app` occupies 59,964 KiB. CleanOS verified removal of this checkpoint's builds, profiles, vaults, archives, scripts and run files. Available space increased by 926,688 KiB. [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.323)
+
+## Preview 324 meaning search in long personal notes
+
+Release commit `ee8d90d` samples later passages of saved content and personal notes for local meaning search. The Rust projection and native Swift ranker recovered text after character 3,840. The downloaded package verified single-word and phrase searches, Space scoping, preference filters, and refresh after editing the late paragraph. Eight targeted Rust tests and the native semantic fixture passed. The fixed Build 144 replay remains 11/11 complete and 5/6 recovered. The one recovered `bike` match remains open. [Meaning QA](docs/qa/semantic-corpus.md#late-passages-in-saved-content-and-personal-notes-in-preview-324)
+
+The 16,374,522-byte ZIP matched independent GitHub and production updater downloads. SHA-256 `59a4af767ba333391f1cbba31da5cd8d1cd1f6563eeebaaab0f70bee888e8471`. The download passed checks for six universal executables, 50-image MCP retrieval and same-Mac replicas. The canonical app at `dist/Scrollable.app` occupies 59,980 KiB. CleanOS removed and verified task builds, logs, vaults, caches, temporary bundles and archives. Available space increased by 1,466,008 KiB. The historical one-Mac sample remains 39/47 (83%). [Universal macOS preview](https://github.com/thekozugroup/Scrollable/releases/tag/v0.1.0-preview.324)
