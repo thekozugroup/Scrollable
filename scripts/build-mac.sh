@@ -38,6 +38,20 @@ if [ -d "$plugins" ]; then swift_options+=(-plugin-path "$plugins"); fi
 # Set SCROLLABLE_UNIVERSAL=1 to package Apple silicon and Intel together.
 archs=("$(uname -m)")
 if [ "${SCROLLABLE_UNIVERSAL:-0}" = 1 ]; then archs=(arm64 x86_64); fi
+if [[ " ${archs[*]} " == *" arm64 "* ]]; then
+    embed_build=(xcrun swift build --package-path "$root/mac-embedding" --scratch-path "$work/embedding"
+        --cache-path "$work/swiftpm-cache" --manifest-cache local --force-resolved-versions
+        --triple arm64-apple-macosx14.0 -c release -j "${SCROLLABLE_JOBS:-2}")
+    "${embed_build[@]}"
+    embed_bin="$("${embed_build[@]}" --show-bin-path)/scrollable-embed"
+    cp "$embed_bin" "$app/Contents/Helpers/scrollable-embed"
+    notices="$app/Contents/Resources/GemmaEmbedLicenses"
+    mkdir -p "$notices"
+    for notice in LICENSE NOTICE THIRD_PARTY_NOTICES; do
+        cp "$work/embedding/checkouts/gemma-embed-swift/$notice" "$notices/"
+    done
+    codesign --force --sign - "$app/Contents/Helpers/scrollable-embed"
+fi
 for arch in "${archs[@]}"; do
     target="$arch-apple-darwin"
     if [ "$arch" = arm64 ]; then target=aarch64-apple-darwin; fi

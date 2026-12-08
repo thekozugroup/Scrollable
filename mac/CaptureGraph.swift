@@ -291,25 +291,31 @@ private struct GraphResult {
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
         let fd = images ? open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) : -1
         defer { if fd >= 0 { close(fd) } }
-        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(ImageSimilarityMode.visual.cacheSuffix)")
+        let styleCache = SearchFeatureCache(vault: vault, namespace: "graph-visual-styles-v1")
         let embedding = NLEmbedding.sentenceEmbedding(for: .english)
-        let themeCache = VisualFeaturePrint.themeCache(vault: vault)
         let vectorCache = embedding.map { SearchFeatureCache(vault: vault, namespace: "graph-theme-en-r\($0.revision)") }
         var included: [Capture] = []
-        var features: [ImageComparisonFeature?] = []
+        var styles: [VisualStyleDescriptors?] = []
         var vectors: [[Float]?] = []
         var labelsByCapture: [[String]] = []
         for capture in captures where !capture.trashed {
             if Task.isCancelled { return Self() }
             var labels = capture.tags
-            var visual: ImageComparisonFeature?
+            var style: VisualStyleDescriptors?
             if capture.kind == "image", fd >= 0, let path = capture.file {
                 let file = URL(fileURLWithPath: path)
                 if file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path {
-                    visual = try? ImageComparisonFeature.managed(id: capture.id, name: file.lastPathComponent,
-                        directory: fd, cache: cache, mode: .visual)
-                    labels += (try? VisualFeaturePrint.themes(id: capture.id, name: file.lastPathComponent,
-                        directory: fd, cache: themeCache)) ?? []
+                    style = try? VisualFeaturePrint.cached(id: capture.id, name: file.lastPathComponent,
+                        directory: fd, cache: styleCache, decode: { data in
+                            guard let value = try? JSONDecoder().decode(VisualStyleDescriptors.self, from: data),
+                                  value.values.count == 12,
+                                  value.values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
+                            return value
+                        }) { bitmap, _ in
+                            let value = try VisualStyleDescriptors.make(bitmap)
+                            return (value, try? JSONEncoder().encode(value))
+                        }
+                    labels = (style?.labels ?? []) + labels
                 }
             }
             var seen = Set<String>()
@@ -325,7 +331,7 @@ private struct GraphResult {
             if labels.isEmpty, capture.kind != "image" {
                 labels = keywords(String(text.prefix(512)))
             }
-            included.append(capture); features.append(visual); vectors.append(vector); labelsByCapture.append(labels)
+            included.append(capture); styles.append(style); vectors.append(vector); labelsByCapture.append(labels)
         }
         let labelSets = labelsByCapture.map(Set.init)
         var neighbors = Array(repeating: [(Int, Double)](), count: included.count)
@@ -335,11 +341,11 @@ private struct GraphResult {
                 for j in (i + 1)..<included.count {
                     let shared = labelSets[i].intersection(labelSets[j]).count
                     let semantic = vectors[i].flatMap { a in vectors[j].flatMap { SemanticRanker.cosine(a, $0) } }
-                    let visual = features[i].flatMap { a in features[j].flatMap { try? a.distance(to: $0) } }
-                    guard shared > 0 || (semantic ?? 0) >= 0.65 || (visual ?? .infinity) < 0.52 else { continue }
+                    let visual = styles[i].flatMap { a in styles[j].map { a.distance(to: $0) } }
+                    guard shared > 0 || (semantic ?? 0) >= 0.65 || (visual ?? .infinity) < 0.20 else { continue }
                     let themeDistance = 1 - max(Double(shared) / Double(max(1, min(labelSets[i].count, labelSets[j].count))),
                                                 semantic ?? 0)
-                    let distance = visual.map { 0.72 * themeDistance + 0.28 * ($0 / (1 + $0)) } ?? themeDistance
+                    let distance = visual.map { 0.8 * $0 + 0.2 * themeDistance } ?? themeDistance
                     neighbors[i].append((j, distance)); neighbors[j].append((i, distance))
                 }
             }
@@ -388,7 +394,10 @@ private struct GraphResult {
         }
         var frequencies: [String: Int] = [:]
         for labels in labelsByCapture { for label in labels { frequencies[label, default: 0] += 1 } }
-        let primary = labelsByCapture.map { labels in labels.max { (frequencies[$0] ?? 0) < (frequencies[$1] ?? 0) } }
+        let primary = labelsByCapture.indices.map { index in
+            let labels = styles[index]?.labels ?? labelsByCapture[index]
+            return labels.max { (frequencies[$0] ?? 0) < (frequencies[$1] ?? 0) }
+        }
         var themeCounts: [String: Int] = [:]
         for theme in primary.compactMap({ $0 }) { themeCounts[theme, default: 0] += 1 }
         let themes = themeCounts.keys.sorted {

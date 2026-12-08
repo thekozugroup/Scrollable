@@ -93,8 +93,13 @@ enum VisualFeaturePrint {
         }
     }
 
-    static func cached<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
-                          decode: (Data) -> T?, generate: (CGImage, Data) throws -> (T, Data?)) throws -> T {
+    enum FeatureInput<T> {
+        case cached(T)
+        case image(CGImage, Data, fingerprint: String)
+    }
+
+    static func input<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
+                         decode: (Data) -> T?) throws -> FeatureInput<T> {
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
             throw CocoaError(.fileReadNoPermission)
         }
@@ -107,7 +112,7 @@ enum VisualFeaturePrint {
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
               info.st_size > 0, info.st_size <= limit else { throw CocoaError(.fileReadUnknown) }
         let fingerprint = SearchFeatureCache.digest("\(name)\u{0}\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)")
-        if let bytes = cache.read(id: id, fingerprint: fingerprint), let value = decode(bytes) { return value }
+        if let bytes = cache.read(id: id, fingerprint: fingerprint), let value = decode(bytes) { return .cached(value) }
         guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit,
               let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -115,10 +120,20 @@ enum VisualFeaturePrint {
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0, width <= 32768, height <= 32768, width <= 100_000_000 / height,
               let bitmap = thumbnail(source) else { throw CocoaError(.fileReadCorruptFile) }
-        let (value, encoded) = try generate(bitmap, bytes)
-        try Task.checkCancellation()
-        if let encoded { cache.write(encoded, id: id, fingerprint: fingerprint) }
-        return value
+        return .image(bitmap, bytes, fingerprint: fingerprint)
+    }
+
+    static func cached<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
+                          decode: (Data) -> T?, generate: (CGImage, Data) throws -> (T, Data?)) throws -> T {
+        switch try input(id: id, name: name, directory: directory, cache: cache, decode: decode) {
+        case .cached(let value):
+            return value
+        case .image(let bitmap, let bytes, let fingerprint):
+            let (value, encoded) = try generate(bitmap, bytes)
+            try Task.checkCancellation()
+            if let encoded { cache.write(encoded, id: id, fingerprint: fingerprint) }
+            return value
+        }
     }
 
     static func thumbnail(_ source: CGImageSource) -> CGImage? {

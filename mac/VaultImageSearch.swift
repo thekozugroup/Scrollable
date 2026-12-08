@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 actor VaultImageSearch {
     #if SCROLLABLE_FIXTURE
@@ -95,27 +97,17 @@ actor VaultImageSearch {
         try Task.checkCancellation()
         var ordered = ranked.values.map(\.candidate)
         if let model {
-            let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-siglip2-r1", root: cacheRoot)
-            func embedding(id: String, name: String) throws -> [Float]? {
-                try Task.checkCancellation()
-                return try? VisualFeaturePrint.cached(id: id, name: name, directory: descriptor, cache: cache,
-                    decode: { data in
-                        guard let vector = try? JSONDecoder().decode([Float].self, from: data),
-                              vector.count == 768, vector.allSatisfy(\.isFinite) else { return nil }
-                        return vector
-                    }) { image, _ in
-                    let vector = try SimilarityModel.embedding(image, using: model)
-                    return (vector, try? JSONEncoder().encode(vector))
-                }
-            }
-            let references = try anchors.compactMap { try embedding(id: $0.id, name: $0.file.lastPathComponent) }
+            let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-gemma2-q8-r1", root: cacheRoot)
+            let inputs = anchors.map { Candidate(id: $0.id, name: $0.file.lastPathComponent) } + ordered
+            let embeddings = try await Self.embeddings(inputs, directory: descriptor, cache: cache, model: model)
+            let references = anchors.compactMap { embeddings[$0.id] }
             if !references.isEmpty {
                 var reranked = RankedSearchResults<Candidate>(limit: limit)
                 for result in ranked.values {
                     let candidate = result.candidate
                     let visual = result.distance / (1 + result.distance)
                     var distance = visual
-                    if let vector = try embedding(id: candidate.id, name: candidate.name) {
+                    if let vector = embeddings[candidate.id] {
                         let cosine = references.reduce(0.0) { total, reference in
                             let dot = zip(reference, vector).reduce(Float(0)) { $0 + $1.0 * $1.1 }
                             return total + Double(min(1, max(-1, dot)))
@@ -159,5 +151,47 @@ actor VaultImageSearch {
                 file: URL(fileURLWithPath: path), createdAt: capture.created_at,
                 spaceSelectors: capture.space_ids ?? capture.spaces)
         }
+    }
+
+    private static func embeddings(_ inputs: [Candidate], directory: Int32, cache: SearchFeatureCache,
+                                   model: EmbeddingGemmaProcess) async throws -> [String: [Float]] {
+        var vectors: [String: [Float]] = [:]
+        for start in stride(from: 0, to: inputs.count, by: 8) {
+            try Task.checkCancellation()
+            var pending: [(id: String, fingerprint: String, image: Data)] = []
+            for candidate in inputs[start..<min(start + 8, inputs.count)] {
+                guard let input = try? VisualFeaturePrint.input(id: candidate.id, name: candidate.name,
+                    directory: directory, cache: cache, decode: { data -> [Float]? in
+                        guard let vector = try? JSONDecoder().decode([Float].self, from: data),
+                              EmbeddingGemmaProcess.valid(vector) else { return nil }
+                        return vector
+                    }) else { continue }
+                switch input {
+                case .cached(let vector):
+                    vectors[candidate.id] = vector
+                case .image(let bitmap, _, let fingerprint):
+                    let data = NSMutableData()
+                    guard let encoder = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString,
+                                                                          1, nil) else { continue }
+                    CGImageDestinationAddImage(encoder, bitmap, nil)
+                    if CGImageDestinationFinalize(encoder) { pending.append((candidate.id, fingerprint, data as Data)) }
+                }
+            }
+            guard !pending.isEmpty else { continue }
+            do {
+                let batch = try await model.embeddings(pending.map(\.image))
+                try Task.checkCancellation()
+                for (entry, vector) in zip(pending, batch) {
+                    vectors[entry.id] = vector
+                    if let bytes = try? JSONEncoder().encode(vector) {
+                        cache.write(bytes, id: entry.id, fingerprint: entry.fingerprint)
+                    }
+                }
+            } catch {
+                try Task.checkCancellation()
+                break
+            }
+        }
+        return vectors
     }
 }

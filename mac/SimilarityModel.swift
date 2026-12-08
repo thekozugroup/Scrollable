@@ -1,7 +1,6 @@
-import CoreML
 import CryptoKit
+import Darwin
 import SwiftUI
-import Vision
 
 @MainActor
 final class SimilarityModel: ObservableObject {
@@ -9,24 +8,45 @@ final class SimilarityModel: ObservableObject {
         case idle, downloading(Int64), preparing, ready, failed
     }
 
+    private struct Weight: Sendable {
+        let name: String
+        let size: Int64
+        let hash: String
+
+        var url: URL {
+            URL(string: "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/\(name)?download=true")!
+        }
+    }
+
     static let shared = SimilarityModel()
-    nonisolated static let size: Int64 = 170_926_288
-    private nonisolated static let url = URL(string: "https://huggingface.co/nodevorg/siglip2-base-patch16-256-coreml/resolve/bb17c8bd6db2961640e0a5551fd8e34171f47082/ImageEncoder.mlpackage.zip?download=true")!
-    private nonisolated static let hash = "406938456c8f8e91f01632cb74131fdfb993064d8d0bc8f6fbbd142709f1ba66"
+    private nonisolated static let weights = [
+        Weight(name: "embeddinggemma-2-Q8_0.gguf", size: 309_855_456,
+               hash: "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"),
+        Weight(name: "mmproj-embeddinggemma-2-Q8_0.gguf", size: 554_821_056,
+               hash: "0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8")
+    ]
+    nonisolated static let size = weights.reduce(Int64(0)) { $0 + $1.size }
+    nonisolated static let dimensions = 768
 
     @Published private(set) var state = State.idle
-    private(set) var model: VNCoreMLModel?
-    private let compiled: URL
+    private(set) var model: EmbeddingGemmaProcess?
+    private let cacheRoot: URL
+    private let executable: URL?
     private var task: Task<Void, Never>?
     private var requestID: UUID?
 
-    init(cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/Models")) {
-        compiled = cacheRoot.appendingPathComponent("SigLIP2-base-patch16-256-r1.mlmodelc")
+    init(cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/Models/EmbeddingGemma2-Q8-r1"),
+         executable: URL? = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/scrollable-embed")) {
+        self.cacheRoot = cacheRoot
+        self.executable = executable
     }
 
     func start() {
         guard task == nil, state != .ready else { return }
-        guard #available(macOS 15, *) else {
+        #if arch(x86_64)
+        state = .ready
+        #else
+        guard let executable, FileManager.default.isExecutableFile(atPath: executable.path) else {
             state = .ready
             return
         }
@@ -36,32 +56,43 @@ final class SimilarityModel: ObservableObject {
         task = Task { [self] in
             defer { if requestID == id { task = nil } }
             do {
-                if FileManager.default.fileExists(atPath: compiled.path),
-                   let cached = try? await Self.load(compiled) {
-                    try Task.checkCancellation()
-                    model = cached
-                    state = .ready
-                    return
+                try FileManager.default.createDirectory(at: cacheRoot, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                var completed: Int64 = 0
+                var assets: [URL] = []
+                for weight in Self.weights {
+                    let destination = cacheRoot.appendingPathComponent(weight.name)
+                    if (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) != Int(weight.size) {
+                        let partial = cacheRoot.appendingPathComponent(".\(id)-\(weight.name)")
+                        defer { try? FileManager.default.removeItem(at: partial) }
+                        let offset = completed
+                        state = .downloading(offset)
+                        try await Self.download(weight, to: partial) { count in
+                            guard self.requestID == id, case .downloading = self.state else { return }
+                            self.state = .downloading(offset + count)
+                        }
+                        try Task.checkCancellation()
+                        if FileManager.default.fileExists(atPath: destination.path) {
+                            _ = try FileManager.default.replaceItemAt(destination, withItemAt: partial)
+                        } else {
+                            try FileManager.default.moveItem(at: partial, to: destination)
+                        }
+                    }
+                    completed += weight.size
+                    assets.append(destination)
                 }
-                state = .downloading(0)
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScrollableModel-\(id)", isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-                defer { try? FileManager.default.removeItem(at: folder) }
-                try await Self.download(to: folder.appendingPathComponent("image-encoder.zip")) { count in
-                    guard self.requestID == id, case .downloading = self.state else { return }
-                    self.state = .downloading(count)
-                }
-                try Task.checkCancellation()
                 state = .preparing
-                let loaded = try await Self.prepare(from: folder, compiled: compiled)
+                let runner = EmbeddingGemmaProcess(executable: executable, weights: assets)
+                try await runner.prepare()
                 try Task.checkCancellation()
-                model = loaded
+                model = runner
                 state = .ready
             } catch {
                 guard !Task.isCancelled, requestID == id else { return }
                 state = .failed
             }
         }
+        #endif
     }
 
     func cancel() {
@@ -72,50 +103,31 @@ final class SimilarityModel: ObservableObject {
         state = .idle
     }
 
-    nonisolated static func embedding(_ image: CGImage, using model: VNCoreMLModel) throws -> [Float] {
-        let request = VNCoreMLRequest(model: model)
-        request.imageCropAndScaleOption = .scaleFill
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        guard let result = request.results?.compactMap({ $0 as? VNCoreMLFeatureValueObservation })
-            .first(where: { $0.featureName == "image_embedding" }),
-              let vector = result.featureValue.multiArrayValue, vector.count == 768 else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        let values = (0..<vector.count).map { vector[$0].floatValue }
-        guard values.allSatisfy(\.isFinite) else { throw CocoaError(.fileReadCorruptFile) }
-        return values
-    }
-
-    private nonisolated static func load(_ file: URL) async throws -> VNCoreMLModel {
-        let config = MLModelConfiguration()
-        config.computeUnits = .cpuAndNeuralEngine
-        return try await VNCoreMLModel(for: MLModel.load(contentsOf: file, configuration: config))
-    }
-
-    private nonisolated static func download(to archive: URL, report: @MainActor (Int64) -> Void) async throws {
+    private nonisolated static func download(_ weight: Weight, to destination: URL,
+                                            report: @MainActor (Int64) -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForResource = 300
+        configuration.timeoutIntervalForResource = 900
         let session = URLSession(configuration: configuration, delegate: ModelRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let (stream, response) = try await session.bytes(from: Self.url)
+        let (stream, response) = try await session.bytes(from: weight.url)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-              response.expectedContentLength < 0 || response.expectedContentLength == Self.size else {
+              response.expectedContentLength < 0 || response.expectedContentLength == weight.size else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        guard FileManager.default.createFile(atPath: archive.path, contents: nil,
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil,
                                              attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        let file = try FileHandle(forWritingTo: archive)
+        let file = try FileHandle(forWritingTo: destination)
         defer { try? file.close() }
-        let chunkSize = 512 * 1024
+        let chunkSize = 2 * 1024 * 1024
         var chunk = Data(capacity: chunkSize)
         var total: Int64 = 0
         var digest = SHA256()
         for try await byte in stream {
-            guard total < Self.size else { throw CocoaError(.fileReadCorruptFile) }
+            guard total < weight.size else { throw CocoaError(.fileReadCorruptFile) }
             total += 1
             chunk.append(byte)
             if chunk.count == chunkSize {
@@ -126,38 +138,13 @@ final class SimilarityModel: ObservableObject {
                 await report(total)
             }
         }
-        guard total == Self.size else { throw CocoaError(.fileReadCorruptFile) }
+        guard total == weight.size else { throw CocoaError(.fileReadCorruptFile) }
         digest.update(data: chunk)
-        guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == Self.hash else {
+        guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == weight.hash else {
             throw CocoaError(.fileReadCorruptFile)
         }
         try file.write(contentsOf: chunk)
-        await report(Self.size)
-    }
-
-    private nonisolated static func prepare(from folder: URL, compiled: URL) async throws -> VNCoreMLModel {
-        let files = FileManager.default
-        let source = folder.appendingPathComponent("ImageEncoder.mlpackage", isDirectory: true)
-        let archive = folder.appendingPathComponent("image-encoder.zip")
-        let unzip = Process()
-        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        unzip.arguments = ["-qq", archive.path, "ImageEncoder.mlpackage/*", "-d", folder.path]
-        unzip.standardOutput = FileHandle.nullDevice
-        unzip.standardError = FileHandle.nullDevice
-        try unzip.run()
-        unzip.waitUntilExit()
-        guard unzip.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
-        try Task.checkCancellation()
-        let staging = try await MLModel.compileModel(at: source)
-        defer { try? files.removeItem(at: staging) }
-        try Task.checkCancellation()
-        try files.createDirectory(at: compiled.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if files.fileExists(atPath: compiled.path) {
-            _ = try files.replaceItemAt(compiled, withItemAt: staging)
-        } else {
-            try files.moveItem(at: staging, to: compiled)
-        }
-        return try await load(compiled)
+        await report(weight.size)
     }
 
     private final class ModelRedirect: NSObject, URLSessionTaskDelegate {
@@ -165,9 +152,108 @@ final class SimilarityModel: ObservableObject {
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             let url = request.url
             let host = url?.host ?? ""
-            let allowed = host == "huggingface.co" || host == "us.aws.cdn.hf.co" || host.hasSuffix(".xethub.hf.co")
+            let allowed = host == "huggingface.co" || host.hasSuffix(".aws.cdn.hf.co") || host.hasSuffix(".xethub.hf.co")
             completionHandler(allowed && url?.scheme == "https" && url?.user == nil && url?.password == nil
                 && url?.port == nil ? request : nil)
+        }
+    }
+}
+
+actor EmbeddingGemmaProcess {
+    private let executable: URL
+    private let weights: [URL]
+    private var session: Session?
+
+    init(executable: URL, weights: [URL]) {
+        self.executable = executable
+        self.weights = weights
+    }
+
+    func prepare() throws {
+        if session?.process.isRunning == true { return }
+        let active = try Session(executable: executable, weights: weights)
+        let ready = try active.read(Ready.self, timeout: 30)
+        guard ready.ready, ready.dimensions == SimilarityModel.dimensions else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        session = active
+    }
+
+    func embeddings(_ images: [Data]) throws -> [[Float]] {
+        try Task.checkCancellation()
+        guard (1...8).contains(images.count) else { throw CocoaError(.fileReadCorruptFile) }
+        try prepare()
+        guard let session else { throw CocoaError(.executableLoad) }
+        do {
+            var bytes = try JSONEncoder().encode(Request(images: images.map { $0.base64EncodedString() }))
+            bytes.append(0x0A)
+            try session.input.write(contentsOf: bytes)
+            let response = try session.read(Response.self, timeout: 15)
+            guard let vectors = response.embeddings, vectors.count == images.count,
+                  vectors.allSatisfy(Self.valid) else { throw CocoaError(.fileReadCorruptFile) }
+            return vectors
+        } catch {
+            self.session = nil
+            throw error
+        }
+    }
+
+    nonisolated static func valid(_ vector: [Float]) -> Bool {
+        vector.count == SimilarityModel.dimensions && vector.allSatisfy(\.isFinite)
+    }
+
+    private struct Request: Encodable { let images: [String] }
+    private struct Ready: Decodable { let ready: Bool; let dimensions: Int }
+    private struct Response: Decodable { let embeddings: [[Float]]? }
+
+    private final class Session {
+        let process = Process()
+        let input: FileHandle
+        private let output: FileHandle
+        private var buffer = Data()
+
+        init(executable: URL, weights: [URL]) throws {
+            let stdin = Pipe(), stdout = Pipe()
+            input = stdin.fileHandleForWriting
+            output = stdout.fileHandleForReading
+            guard fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            process.standardInput = stdin
+            process.standardOutput = stdout
+            process.standardError = FileHandle.nullDevice
+            process.executableURL = executable
+            process.arguments = weights.map(\.path)
+            try process.run()
+        }
+
+        deinit {
+            try? input.close()
+            try? output.close()
+            if process.isRunning { process.terminate() }
+        }
+
+        func read<T: Decodable>(_ type: T.Type, timeout: TimeInterval) throws -> T {
+            let deadline = ProcessInfo.processInfo.systemUptime + timeout
+            var bytes = [UInt8](repeating: 0, count: 8192)
+            while buffer.count < 128 * 1024 {
+                if let end = buffer.firstIndex(of: 0x0A) {
+                    let result = try JSONDecoder().decode(type, from: buffer.prefix(upTo: end))
+                    buffer.removeSubrange(...end)
+                    return result
+                }
+                try Task.checkCancellation()
+                var descriptor = pollfd(fd: output.fileDescriptor, events: Int16(POLLIN), revents: 0)
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                guard remaining > 0 else { throw CocoaError(.fileReadUnknown) }
+                let status = poll(&descriptor, 1, Int32(min(250, remaining * 1000)))
+                if status == 0 || (status < 0 && errno == EINTR) { continue }
+                guard status > 0 else { throw CocoaError(.fileReadUnknown) }
+                let count = Darwin.read(output.fileDescriptor, &bytes, bytes.count)
+                guard count > 0 else { throw CocoaError(.fileReadCorruptFile) }
+                buffer.append(contentsOf: bytes.prefix(count))
+            }
+            throw CocoaError(.fileReadCorruptFile)
         }
     }
 }

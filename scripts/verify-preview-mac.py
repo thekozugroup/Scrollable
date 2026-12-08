@@ -41,6 +41,14 @@ def verify(app, build):
         archs = subprocess.check_output(["/usr/bin/lipo", "-archs", binary], text=True).split()
         if set(archs) != {"arm64", "x86_64"}:
             raise ValueError(f"Expected arm64 and x86_64 in {binary.name}, found {archs}")
+    if int(build) >= 332:
+        embedding = app / "Contents/Helpers/scrollable-embed"
+        if subprocess.check_output(["/usr/bin/lipo", "-archs", embedding], text=True).split() != ["arm64"]:
+            raise ValueError("Expected an Apple silicon embedding helper")
+        for notice in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"):
+            if not (app / "Contents/Resources/GemmaEmbedLicenses" / notice).is_file():
+                raise ValueError(f"Missing embedding notice {notice}")
+        binaries.append(embedding)
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--all-architectures", app],
                    check=True)
     print(f"Build {build} passed verification for {len(binaries)} universal executables.")

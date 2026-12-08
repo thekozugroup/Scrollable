@@ -87,6 +87,8 @@ run_fixture ai_provider_fixtures "$src/AIProvider.swift"
 "$work/ai_provider_fixtures"
 run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
 "$work/library_wall_fixtures" "$work"
+run_fixture visual_style_descriptors "$src/VisualStyleDescriptors.swift"
+"$work/visual_style_descriptors"
 SHARE_FIXTURE_ROOT="$work" SHARE_SWIFT_CACHE="$SCROLLABLE_SWIFT_CACHE" "$tests/run_share_fixtures.sh"
 
 # Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.

@@ -1,0 +1,14 @@
+{
+  "originHash" : "780a12449f0164f1284c96b8a194c163ba76c15d38e34e3f1be4ffc66fe9ca5f",
+  "pins" : [
+    {
+      "identity" : "gemma-embed-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/maralski/gemma-embed-swift.git",
+      "state" : {
+        "revision" : "5d10200c6a6dfd4cece6b34e3707f3972c153ef1"
+      }
+    }
+  ],
+  "version" : 3
+}
