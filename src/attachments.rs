@@ -6,6 +6,14 @@ pub(super) type StagedAttachment = (String, NamedTempFile, Option<String>);
 
 pub(super) const MAX_ATTACHMENTS: usize = 64;
 
+/// The staged path is the stored path. A ".tmp" prefix would remain visible in the vault.
+pub(super) fn stage_managed_file(directory: &Path, suffix: &str) -> Result<NamedTempFile> {
+    Ok(tempfile::Builder::new()
+        .prefix("file-")
+        .suffix(suffix)
+        .tempfile_in(directory)?)
+}
+
 pub(super) fn file_digest(path: &Path) -> Result<[u8; 32]> {
     let mut file = replica::regular_file(path)?;
     let mut hash = Sha256::new();

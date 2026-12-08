@@ -874,9 +874,7 @@ impl Store {
         } else {
             format!(".{}", asset.extension)
         };
-        let mut file = tempfile::Builder::new()
-            .suffix(&suffix)
-            .tempfile_in(&self.files)?;
+        let mut file = super::attachments::stage_managed_file(&self.files, &suffix)?;
         let actual = if validated_png {
             let bytes = note_inline_image::png_bytes(source)?;
             file.write_all(&bytes)?;

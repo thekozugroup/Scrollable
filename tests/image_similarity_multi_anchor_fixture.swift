@@ -1,0 +1,81 @@
+import CoreGraphics
+import Darwin
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+@main
+struct ImageSimilarityMultiAnchorFixture {
+    @MainActor static func main() async throws {
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = root.appendingPathComponent("Library")
+        let search = VaultImageSearch(cacheRoot: root.appendingPathComponent("SearchCache"))
+        var images: [VaultImageSearch.Anchor] = []
+        for index in 0..<6 {
+            let file = root.appendingPathComponent("Image \(index).png")
+            try draw(index, to: file)
+            let data = try await VaultRPC.call("save", ["title": "Image \(index)", "kind": "image",
+                                                       "file": file.path], vault: vault)
+            let capture = try JSONDecoder().decode(Capture.self, from: data)
+            images.append(.init(id: capture.id, file: URL(fileURLWithPath: capture.file!)))
+        }
+
+        let anchors = Array(images.prefix(2))
+        let directory = open(vault.appendingPathComponent("files").path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        precondition(directory >= 0)
+        defer { close(directory) }
+        let cache = SearchFeatureCache(vault: vault, namespace: "oracle", root: root.appendingPathComponent("OracleCache"))
+
+        for mode in [ImageSimilarityMode.visual, .composition] {
+            let features = try images.map { image in
+                try ImageComparisonFeature.managed(id: image.id, name: image.file.lastPathComponent,
+                                                   directory: directory, cache: cache, mode: mode)
+            }
+            let scores = try images.indices.dropFirst(2).map { index in
+                let distance = try (features[0].distance(to: features[index]) +
+                                    features[1].distance(to: features[index])) / 2
+                return (distance, images[index].id)
+            }
+            let expected = scores.sorted { $0 < $1 }.map { $0.1 }
+            let matches = try await search.search(anchors: anchors, vault: vault, mode: mode, limit: 4)
+            precondition(matches.map(\.id) == expected)
+            let reversed = try await search.search(anchors: Array(anchors.reversed()), vault: vault, mode: mode, limit: 2)
+            precondition(reversed.map(\.id) == Array(expected.prefix(2)))
+            let legacy = try await search.search(itemID: anchors[0].id, file: anchors[0].file, vault: vault, mode: mode)
+            let single = try await search.search(anchors: [anchors[0]], vault: vault, mode: mode)
+            precondition(single.map(\.id) == legacy.map(\.id))
+        }
+
+        let stale = VaultImageSearch.Anchor(id: anchors[1].id, file: images[2].file)
+        let staleMatches = try await search.search(anchors: [anchors[0], stale], vault: vault)
+        precondition(staleMatches.isEmpty)
+        _ = try await VaultRPC.call("update", ["id": anchors[1].id, "trashed": true], vault: vault)
+        let trashedAnchorMatches = try await search.search(anchors: anchors, vault: vault)
+        precondition(trashedAnchorMatches.isEmpty)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await search.search(anchors: anchors, vault: vault)
+        }
+        do {
+            _ = try await cancelled.value
+            preconditionFailure("Cancelled multi-anchor search returned results")
+        } catch is CancellationError {}
+    }
+
+    private static func draw(_ index: Int, to file: URL) throws {
+        let context = CGContext(data: nil, width: 160, height: 160, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(gray: CGFloat(index) / 6, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 160, height: 160))
+        context.setFillColor(red: 0.2, green: 0.7, blue: 0.9, alpha: 1)
+        let shape = CGRect(x: CGFloat(10 + index * 12), y: CGFloat(15 + index * 4),
+                           width: CGFloat(100 - index * 9), height: CGFloat(35 + index * 12))
+        if index.isMultiple(of: 2) { context.fillEllipse(in: shape) } else { context.fill(shape) }
+        let writer = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(writer, context.makeImage()!, nil)
+        guard CGImageDestinationFinalize(writer) else { throw CocoaError(.fileWriteUnknown) }
+    }
+}

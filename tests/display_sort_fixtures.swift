@@ -7,10 +7,8 @@ struct DisplaySortFixtures {
     static func main() async throws {
         precondition(ProcessInfo.processInfo.environment["SCROLLABLE_VAULT"] != nil)
 
-        precondition(LibraryCardOpening.singleClick.opens(on: 1, modifiers: []))
-        precondition(!LibraryCardOpening.singleClick.opens(on: 2, modifiers: []))
-        precondition(!LibraryCardOpening.doubleClick.opens(on: 1, modifiers: []))
-        precondition(LibraryCardOpening.doubleClick.opens(on: 2, modifiers: []))
+        precondition(!LibraryCardOpening.opens(on: 1, modifiers: []))
+        precondition(LibraryCardOpening.opens(on: 2, modifiers: []))
         precondition(LibraryCardOpening.opensBeside(modifiers: [.option, .capsLock]))
         precondition(!LibraryCardOpening.opensBeside(modifiers: [.option, .command]))
         precondition(!LibraryCardOpening.opensBeside(modifiers: []))
@@ -29,9 +27,6 @@ struct DisplaySortFixtures {
         precondition(LibraryLinkOpening.browser.browserURL(kind: "image", source: link) == nil)
         precondition(LibraryLinkOpening.browser.browserURL(kind: "link", source: "file:///test") == nil)
         precondition(LibraryLinkOpening.browser.browserURL(kind: "link", source: "https://user@example.com") == nil)
-        precondition(LibraryLayout.inboxLayout(nil) == .list)
-        precondition(LibraryLayout.inboxLayout(.masonry) == .masonry)
-        precondition(LibraryLayout.inboxLayout(.grid) == .list)
         for (kind, path, expected): (String, String?, String?) in [
             ("image", "/library/files/image.pNg", "PNG"),
             ("pdf", "/library/files/document.pdf", "PDF"),
@@ -52,8 +47,7 @@ struct DisplaySortFixtures {
             precondition(item.displayFileType == expected)
         }
         for modifiers: NSEvent.ModifierFlags in [.command, .shift, [.shift, .command], .option, .control] {
-            precondition(!LibraryCardOpening.singleClick.opens(on: 1, modifiers: modifiers))
-            precondition(!LibraryCardOpening.doubleClick.opens(on: 2, modifiers: modifiers))
+            precondition(!LibraryCardOpening.opens(on: 2, modifiers: modifiers))
         }
 
         let model = LibraryModel()

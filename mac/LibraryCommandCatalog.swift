@@ -20,7 +20,7 @@ enum LibraryCommand: Equatable {
         ("DATA", [("sync", "Sync", "arrow.triangle.2.circlepath"), ("backup", "Backup", "clock.arrow.circlepath"), ("data", "Data", "externaldrive")])
     ]
 
-    static let destinations = ["Library", "Inbox", "Starred", "Tags", "Trash", "Spaces"]
+    static let destinations = ["Library", "Starred", "Tags", "Trash", "Spaces"]
 
     static func matches(_ query: String) -> [Entry] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)

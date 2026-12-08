@@ -127,6 +127,12 @@ fn run() -> Result<()> {
                 }
                 vault = Some(args.next().context("--vault requires a path")?.into());
             }
+            "--storage" if command == "import-storage" => {
+                let value = args.next().context("--storage requires a value")?;
+                if fields.insert("storage".into(), json!(value)).is_some() {
+                    bail!("duplicate --storage");
+                }
+            }
             "--allow-write" if command == "mcp" => write = true,
             "--allow-add" if command == "mcp" => add = true,
             "--allow-organize" if command == "mcp" => organize = true,
@@ -187,6 +193,14 @@ fn run() -> Result<()> {
             _ if arg.starts_with('-') => bail!("unknown argument: {arg}"),
             _ => positional.push(arg.clone()),
         }
+    }
+    if command == "import-storage" {
+        if positional.len() != 1 {
+            bail!("import-storage requires one file");
+        }
+        fields.insert("file".into(), json!(positional[0]));
+        println!("{}", scrollable::prepare_import_storage(&fields)?);
+        return Ok(());
     }
     let vault = vault.context("--vault is required")?;
     if stdin && fields.contains_key("body") {

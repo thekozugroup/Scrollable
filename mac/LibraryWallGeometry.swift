@@ -3,6 +3,7 @@ import Foundation
 enum LibraryWallGeometry {
     static let gridAspect: CGFloat = 4 / 3
     static let gridCaptionHeight: CGFloat = 28
+    static let wallCaptionHeight: CGFloat = 36
     static let tilePercentRange = 60.0...220.0
     static let tileGapRange = 8.0...48.0
     private static let defaultWallSize: CGFloat = 220
@@ -104,5 +105,9 @@ enum LibraryWallGeometry {
             start = end
         }
         return result
+    }
+
+    static func visibleIndices(frames: [CGRect], y: Range<CGFloat>) -> [Int] {
+        frames.indices.filter { frames[$0].maxY >= y.lowerBound && frames[$0].minY <= y.upperBound }
     }
 }

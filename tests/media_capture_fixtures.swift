@@ -217,7 +217,7 @@ struct MediaCaptureFixtures {
         model.didCapture(data, in: vault, library: model.spaceDragLibrary,
                          persistent: true, batchIDs: [newID, anotherID])
         precondition(receipt?.captureID == newID && receipt?.reused == false)
-        precondition(receipt?.savedCount == 2 && receipt?.savedMessage(destination: "Later") == "2 saved to Inbox")
+        precondition(receipt?.savedCount == 2 && receipt?.savedMessage(destination: nil) == "2 saved to Library")
         let batch = CaptureReceiptSession(receipt!, model: model)
         let tagged = await batch.apply(.tags(["batch-tag"]))
         precondition(tagged)
@@ -260,7 +260,7 @@ struct MediaCaptureFixtures {
         try await model.persistDraft(["title": "Image only", "body": InlineNoteImage.Width.full.marker,
                                       InlineNoteImage.kind: png.path], id: nil, keepReceipt: true)
         precondition(published.last.flatMap { $0 }?.detail == "Note · 0 words")
-        precondition(receipt.savedMessage(destination: nil) == "Saved to Inbox")
+        precondition(receipt.savedMessage(destination: nil) == "Saved to Library")
         let session = CaptureReceiptSession(receipt, model: model)
         let id = receipt.captureID
         func current() async throws -> Capture {
@@ -417,6 +417,8 @@ struct MediaCaptureFixtures {
         try FileManager.default.copyItem(at: png, to: image)
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
         await model.importFiles([image, text], filePickerSource: true).value
+        precondition(model.fileImportProgress == nil)
+        precondition(model.fileImportCompletion == FileImportCompletion(added: 2, reused: 0, failed: 0))
         await model.importFiles([pdf]).value
         precondition(model.error == nil)
 
@@ -445,6 +447,8 @@ struct MediaCaptureFixtures {
         precondition(reused.user_note == "Strong typography" && reused.preference == "like" && reused.triage == "archive")
         precondition(reused.spaces == ["First Space", "Second Space"])
         precondition(receipt?.captureID == original.id && receipt?.reused == true)
+        await model.importFiles([repeatImage], providerFailures: 1).value
+        precondition(model.fileImportCompletion == FileImportCompletion(added: 0, reused: 1, failed: 1))
         let source = try helperJSON(["capture", "get", reused.id, "--json"], vault: vault)
         verifyFileSource(source, id: reused.id, filename: image.lastPathComponent)
         print("Library import preserves picker provenance and reuses the original image across Spaces.")

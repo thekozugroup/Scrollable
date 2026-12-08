@@ -8,13 +8,17 @@ import Vision
 
 enum ContentExtraction {
     static let byteLimit = 2 * 1024 * 1024
+    static let normalizableImageTypes: Set<String> = [
+        UTType.jpeg.identifier, UTType.png.identifier, UTType.tiff.identifier, UTType.bmp.identifier,
+        UTType.heic.identifier, UTType.heif.identifier, UTType.webP.identifier, UTType.gif.identifier
+    ]
     private static let codeExtensions: Set<String> = [
         "c", "cc", "cpp", "cs", "css", "go", "h", "hpp", "html", "java", "js", "json",
         "jsx", "kt", "php", "py", "rb", "rs", "sh", "sql", "swift", "toml", "ts", "tsx",
         "xml", "yaml", "yml", "zsh"
     ]
 
-    static func fields(for file: URL, forcedKind: String? = nil) async throws -> [String: Any] {
+    static func fields(for file: URL, forcedKind: String? = nil, preserveUnsupportedImage: Bool = false) async throws -> [String: Any] {
         guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
         let access = file.startAccessingSecurityScopedResource()
         defer { if access { file.stopAccessingSecurityScopedResource() } }
@@ -45,15 +49,25 @@ enum ContentExtraction {
             }
             body = pages.joined(separator: "\n\n")
         case "image":
+            let type = values.contentType ?? UTType(filenameExtension: file.pathExtension)
+            let preserve = preserveUnsupportedImage && type.map {
+                !normalizableImageTypes.contains($0.identifier)
+            } == true
             #if SCROLLABLE_PREVIEW_HELPER || SCROLLABLE_FIXTURE
-            body = try recognizeText(in: file)
+            do { body = try recognizeText(in: file) }
+            catch where preserve { body = "" }
             #else
-            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-                  CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            if let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+               CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceThumbnailMaxPixelSize: 64
-                  ] as CFDictionary) != nil else { throw CocoaError(.fileReadCorruptFile) }
-            body = boundedImageText(in: file)
+               ] as CFDictionary) != nil {
+                body = boundedImageText(in: file)
+            } else if preserve {
+                body = ""
+            } else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             #endif
         case "markdown", "text", "code":
             body = try readText(file)

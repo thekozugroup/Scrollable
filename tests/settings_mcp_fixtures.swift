@@ -28,7 +28,7 @@ enum SettingsMCPFixtures {
         let before = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         let general = try render(pane: "general", model: model, defaults: defaults)
         let generalText = try recognize(general)
-        precondition(has(generalText, "Show Inbox count") && has(generalText, "Library folder"), "\(generalText)")
+        precondition(has(generalText, "Show Library count") && has(generalText, "Library folder"), "\(generalText)")
         precondition(!has(generalText, "Choose assistant"))
 
         let sync = try render(pane: "sync", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
@@ -84,7 +84,7 @@ enum SettingsMCPFixtures {
 
         let returned = try render(pane: "general", model: model, defaults: defaults)
         let returnedText = try recognize(returned)
-        precondition(has(returnedText, "Show Inbox count"))
+        precondition(has(returnedText, "Show Library count"))
         let after = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         precondition(before == after, "Rendering mutated the fixture vault")
         if let helper = ProcessInfo.processInfo.environment["SCROLLABLE_MCP_TEST_HELPER"] {

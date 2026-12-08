@@ -38,6 +38,9 @@ struct LibraryWallFixtures {
             precondition(abs(Double(thumb.width) / Double(thumb.height) - expected) < 0.02)
             let cached = await images.thumbnail(for: path.path)!
             precondition(thumb === cached)
+            let small = await images.thumbnail(for: path.path, pixelSize: 80)!
+            let sameSize = await images.thumbnail(for: path.path, pixelSize: 100)!
+            precondition(max(small.width, small.height) == 128 && small === sameSize)
         }
 
         let replaced = directory.appendingPathComponent("sample-0.jpg")
@@ -78,6 +81,8 @@ struct LibraryWallFixtures {
         let masonry = LibraryWallGeometry.frames(width: 460, tileSize: 155, gap: 20, justified: false,
                                                  aspects: [3, 0.5, 1]) { i, w in w / [3, 0.5, 1][i] }
         precondition(masonry[2].minX == masonry[0].minX && abs(masonry[2].minY - masonry[0].maxY - 20) < 0.001)
+        precondition(LibraryWallGeometry.visibleIndices(frames: masonry, y: 100..<110) == [1, 2])
+        precondition(LibraryWallGeometry.visibleIndices(frames: row, y: 220..<250) == [2])
         let grid = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 32)
         precondition(grid.count == 4 && grid.width == 224)
         let sixImages: [CGFloat] = [1.75, 2 / 3, 1.275, 1, 0.6, 2]

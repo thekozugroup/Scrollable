@@ -11,7 +11,6 @@ struct ScrollableSettings: View {
     @AppStorage("showMenuInboxCount") private var showMenuInboxCount = true
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage(SpaceIconStyle.preference) private var spaceIcons = SpaceIconStyle.folders
-    @AppStorage(LibraryCardOpening.preference) private var cardOpening = LibraryCardOpening.singleClick
     @AppStorage(LinkCoverSource.preference) private var preferredLinkCover = LinkCoverSource.page
     @AppStorage(LinkCoverSource.externalImagesPreference) private var downloadExternalLinkCovers = LinkCoverSource.downloadsExternalImagesByDefault
     @AppStorage(LinkTitleVisibility.preference) private var linkTitleVisibility = LinkTitleVisibility.automatic
@@ -25,7 +24,6 @@ struct ScrollableSettings: View {
     @AppStorage(WidgetSnapshot.enabledKey) private var widgetEnabled = false
     @AppStorage(WidgetSnapshot.coversKey) private var widgetCovers = false
     @AppStorage("search.nativeMeaning") private var nativeMeaning = true
-    @AppStorage(SimilarCaptureInspector.visibilityPreference) private var showSimilarInspector = true
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
 
@@ -102,6 +100,8 @@ struct ScrollableSettings: View {
                 case "agents": AgentSettings(model: model)
                 case "capture":
                     Form {
+                        Section("Import") { ImageImportFormatSetting() }
+                        CaptureAITaggingSettings()
                         CopyHintSettings()
                     }.formStyle(.grouped).scrollContentBackground(.hidden)
                 case "experiments":
@@ -120,9 +120,6 @@ struct ScrollableSettings: View {
                         }
                         .help("Adjusts meaning matches. Exact word matches stay available.")
                         Button("Open Search by Meaning…", action: openMeaningSearch)
-                        Section("Similar captures") {
-                            Toggle("Show beside Info", isOn: $showSimilarInspector)
-                        }
                     }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model)
                 case "backup": BackupSettings(model: model)
@@ -190,19 +187,13 @@ struct ScrollableSettings: View {
                             Text("Refreshing a page cover can send an image request to a different website.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.toggleStyle(.switch)
-                        Section("Library interaction") {
-                            appearanceChoices("Open captures", choices: [
-                                (LibraryCardOpening.singleClick, "Single click", "cursorarrow"),
-                                (LibraryCardOpening.doubleClick, "Double click", "cursorarrow.click")
-                            ], selection: $cardOpening)
-                        }
                     }.formStyle(.grouped)
                 case "shortcuts":
                     ShortcutSettings(shortcuts: shortcuts)
                 default:
                     Form {
                         Section("Menu bar") {
-                            Toggle("Show Inbox count", isOn: $showMenuInboxCount)
+                            Toggle("Show Library count", isOn: $showMenuInboxCount)
                         }
                         Section("Updates") {
                             UpdateSettings(openUpdates: openUpdates)

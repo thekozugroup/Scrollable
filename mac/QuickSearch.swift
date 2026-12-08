@@ -368,7 +368,8 @@ private struct QuickSearchView: View {
                         ScrollView {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                                 ForEach(hits) { hit in
-                                    QuickSearchTile(capture: hit, selected: hit.id == selected, open: { open(hit.id) })
+                                    QuickSearchTile(capture: hit, selected: hit.id == selected,
+                                                    select: { selected = hit.id }, open: { open(hit.id) })
                                         .id(hit.id)
                                 }
                             }.padding(8)
@@ -711,6 +712,7 @@ private struct QuickSearchField: NSViewRepresentable {
 private struct QuickSearchTile: View {
     let capture: Capture
     let selected: Bool
+    let select: () -> Void
     let open: () -> Void
     @AppStorage(LinkCoverSource.preference) private var preferredCover = LinkCoverSource.page
     @Environment(\.colorScheme) private var colorScheme
@@ -734,7 +736,7 @@ private struct QuickSearchTile: View {
 
     var body: some View {
         ZStack {
-            Button(action: open) {
+            Button(action: select) {
                 VStack(spacing: 10) {
                     artwork
                         .frame(width: capture.kind == "video" ? 188 : 106, height: 106)
@@ -758,19 +760,20 @@ private struct QuickSearchTile: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                if LibraryCardOpening.opens(on: 2, modifiers: NSApp.currentEvent?.modifierFlags ?? []) { open() }
+            })
             .accessibilityLabel(capture.displayTitle)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAction(named: Text("Open"), open)
             .accessibilityAction(named: Text("Copy"), copy)
-            .contextMenu { Button("Copy", action: copy) }
+            .contextMenu {
+                Button("Open", action: open)
+                Button("Copy", action: copy)
+            }
 
             if hovering {
                 VStack(spacing: 6) {
-                    Button(action: open) {
-                        Text("Open")
-                            .foregroundStyle(.white)
-                            .frame(width: 100, height: 28)
-                            .background(Color.accentColor, in: Capsule())
-                    }
                     Button(action: copy) {
                         Text(copied ? "Copied" : "Copy")
                             .foregroundStyle(.primary)
@@ -785,7 +788,7 @@ private struct QuickSearchTile: View {
         .background {
             let tint = colorScheme == .dark ? Color.white : Color.black
             RoundedRectangle(cornerRadius: 8)
-                .fill(tint.opacity(selected && !hovering ? 0.13 : 0.055))
+                .fill(tint.opacity(selected ? 0.13 : 0.055))
         }
         .onHover {
             hovering = $0

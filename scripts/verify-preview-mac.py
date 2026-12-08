@@ -33,8 +33,10 @@ def verify(app, build):
         raise ValueError(f"Unexpected extensions in {app.name}")
     for identifier, point in expected.items():
         binaries.append(bundle(plugins[identifier], identifier, point))
-    binaries.extend(app / "Contents/Helpers" / name
-                    for name in ("scrollable", "scrollable-preview", "scrollable-meaning"))
+    helper_names = ["scrollable", "scrollable-preview", "scrollable-meaning"]
+    if int(build) >= 330:
+        helper_names.append("scrollable-update")
+    binaries.extend(app / "Contents/Helpers" / name for name in helper_names)
     for binary in binaries:
         archs = subprocess.check_output(["/usr/bin/lipo", "-archs", binary], text=True).split()
         if set(archs) != {"arm64", "x86_64"}:

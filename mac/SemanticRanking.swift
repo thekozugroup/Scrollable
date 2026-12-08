@@ -19,6 +19,8 @@ struct SemanticDocument: Decodable {
     let title: String
     let body: String
     let user_note: String?
+    let description: String?
+    let image_file: String?
     let article: String?
     let body_passages: [String]?
     let user_note_passages: [String]?
@@ -29,7 +31,7 @@ struct SemanticDocument: Decodable {
     let tags: [String]
     let spaces: [String]
 
-    init(id: String, title: String, body: String, user_note: String? = nil,
+    init(id: String, title: String, body: String, user_note: String? = nil, description: String? = nil,
          article: String? = nil, article_passages: [String]? = nil,
          pdf_passages: [String]? = nil,
          preference: String? = nil, created_at: Int? = nil,
@@ -38,6 +40,8 @@ struct SemanticDocument: Decodable {
         self.title = title
         self.body = body
         self.user_note = user_note
+        self.description = description
+        image_file = nil
         self.article = article
         body_passages = nil
         user_note_passages = nil
@@ -75,6 +79,9 @@ final class SemanticRanker {
     private var termScores: [String: Double] = [:]
     private let queryCentroid: [Float]?
     private var wordVectors: [String: [Float]] = [:]
+    private let imageDirectory: Int32
+    private let themeCache: SearchFeatureCache
+    private var imageLabels: [String: [String]] = [:]
 
     var canShortlist: Bool { word == nil && queryCentroid != nil }
 
@@ -90,6 +97,9 @@ final class SemanticRanker {
         // The default anchors the existing Apple word and sentence cutoffs.
         minimumScore = MeaningThreshold.normalized(threshold) - MeaningThreshold.standard
         cache = SearchFeatureCache(vault: vault, namespace: "text-v2-\(language.rawValue)-r\(embedding.revision)", root: cacheRoot)
+        themeCache = VisualFeaturePrint.themeCache(vault: vault, root: cacheRoot)
+        imageDirectory = open(vault.resolvingSymlinksInPath().appendingPathComponent("files", isDirectory: true).path,
+                              O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         let tokens = Self.words(sample)
         let wordModel = NLEmbedding.wordEmbedding(for: language)
         self.wordModel = wordModel
@@ -100,12 +110,32 @@ final class SemanticRanker {
         }
     }
 
+    deinit { if imageDirectory >= 0 { close(imageDirectory) } }
+
+    private func passages(for document: SemanticDocument) -> [String] {
+        var passages = Self.passages(for: document)
+        guard let name = document.image_file, imageDirectory >= 0, !Task.isCancelled else { return passages }
+        let labels: [String]
+        if let known = imageLabels[document.id] {
+            labels = known
+        } else {
+            labels = (try? VisualFeaturePrint.themes(id: document.id, name: name, directory: imageDirectory, cache: themeCache)) ?? []
+            if imageLabels.count < 2_048 { imageLabels[document.id] = labels }
+        }
+        // Classifier labels are short and can be noisy. Favor labels supported by the query.
+        let tokens = Set(queryWords)
+        let relevantLabels = tokens.count > 1 ? labels.filter { !tokens.isDisjoint(with: Self.words($0)) } : labels
+        passages.append(contentsOf: relevantLabels)
+        if relevantLabels.count > 1 { passages.append(relevantLabels.joined(separator: ", ")) }
+        return passages
+    }
+
     func includes(_ score: Double) -> Bool {
         score > minimumScore
     }
 
     func score(_ document: SemanticDocument) throws -> Double? {
-        let passages = Self.passages(for: document)
+        let passages = passages(for: document)
         guard !passages.isEmpty else { return nil }
         if let word, let wordModel {
             let terms = Set(passages.flatMap(Self.words))
@@ -146,10 +176,10 @@ final class SemanticRanker {
             }
             return Self.centroid(vectors).flatMap { Self.cosine(queryCentroid, $0) }
         }
-        let passages = Self.passages(for: document)
+        let passages = passages(for: document)
         let combined = similarity(passages.flatMap(Self.words))
         guard document.user_note != nil || document.body_passages != nil ||
-                document.pdf_passages != nil || document.article_passages != nil else {
+                document.pdf_passages != nil || document.article_passages != nil || document.image_file != nil else {
             return combined
         }
         // A relevant passage can disappear in the centroid of unrelated text.
@@ -186,7 +216,7 @@ final class SemanticRanker {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    private static func vectors(for passages: [String], id: String, cache: SearchFeatureCache,
+    static func vectors(for passages: [String], id: String, cache: SearchFeatureCache,
                                 embedding: NLEmbedding) throws -> [[Float]] {
         let fingerprint = SearchFeatureCache.digest(passages.joined(separator: "\u{0}"))
         if let data = cache.read(id: id, fingerprint: fingerprint),
@@ -213,7 +243,7 @@ final class SemanticRanker {
         var passages = title.isEmpty ? [] : [title]
         let descriptors = (capture.tags + capture.spaces).joined(separator: ", ")
         if !descriptors.isEmpty { passages.append(String(descriptors.prefix(480))) }
-        for field in [capture.body, capture.user_note ?? "", capture.article ?? ""] {
+        for field in [capture.user_note ?? "", capture.description ?? "", capture.body, capture.article ?? ""] {
             let text = String(field.prefix(3_840))
             var start = text.startIndex
             for _ in 0..<8 where start < text.endIndex {
@@ -268,7 +298,7 @@ final class SemanticRanker {
         return vector.map { Float($0 / magnitude) }
     }
 
-    private static func cosine(_ lhs: [Float], _ rhs: [Float]) -> Double? {
+    static func cosine(_ lhs: [Float], _ rhs: [Float]) -> Double? {
         guard lhs.count == rhs.count else { return nil }
         let dot = zip(lhs, rhs).reduce(0.0) { $0 + Double($1.0) * Double($1.1) }
         return dot.isFinite ? min(1, max(-1, dot)) : nil

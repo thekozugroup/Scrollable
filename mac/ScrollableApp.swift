@@ -217,10 +217,10 @@ struct ScrollableApp: App {
         MenuBarExtra {
             QuickCaptureMenu(model: model, openQuickSearch: showQuickSearch)
         } label: {
-            let count = model.scopeCounts["inbox", default: 0]
+            let count = model.scopeCounts["all", default: 0]
             if showMenuInboxCount && count > 0 {
                 Label("\(count)", systemImage: "square.stack.3d.up")
-                    .accessibilityLabel("Scrollable, \(count) in Inbox")
+                    .accessibilityLabel("Scrollable, \(count) in Library")
             } else {
                 Label("Scrollable", systemImage: "square.stack.3d.up").labelStyle(.iconOnly)
             }
@@ -356,11 +356,38 @@ private struct WindowStyle: NSViewRepresentable {
     final class SizingView: NSView {
         var welcome: Bool?
         private var applied: Bool?
+        private var controlsLayoutPending = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             applied = nil
             scheduleSizing()
+        }
+
+        override func layout() {
+            super.layout()
+            scheduleControlsLayout()
+        }
+
+        private func scheduleControlsLayout() {
+            guard !controlsLayoutPending else { return }
+            controlsLayoutPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                controlsLayoutPending = false
+                guard welcome == false, let window, !window.styleMask.contains(.fullScreen),
+                      let content = window.contentView else { return }
+                let controls: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+                let midline = LibraryTitleBar.height / 2
+                let y = content.isFlipped ? content.bounds.minY + midline : content.bounds.maxY - midline
+                for (index, kind) in controls.enumerated() {
+                    guard let button = window.standardWindowButton(kind), let parent = button.superview else { continue }
+                    let x = LibraryTitleBar.windowControlsLeadingCenter + CGFloat(index) * LibraryTitleBar.windowControlsSpacing
+                    let center = parent.convert(NSPoint(x: x, y: y), from: content)
+                    let origin = NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2)
+                    if button.frame.origin != origin { button.setFrameOrigin(origin) }
+                }
+            }
         }
 
         func scheduleSizing() {
@@ -378,6 +405,7 @@ private struct WindowStyle: NSViewRepresentable {
                     window.setContentSize(NSSize(width: 1280, height: 800))
                     window.center()
                 }
+                scheduleControlsLayout()
             }
         }
     }

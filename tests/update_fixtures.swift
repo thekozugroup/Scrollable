@@ -88,6 +88,76 @@ struct UpdateFixtures {
                 precondition(matches(error) && !FileManager.default.fileExists(atPath: target.path))
             }
         }
-        print("Update fixtures passed: release parsing, redirect rules, ZIP and digest checks, and staged file writes.")
+        try await installFixture(in: scratch)
+        print("Update fixtures passed: release checks, signed ZIP staging, atomic replacement, and launch rollback.")
+    }
+
+    private static func installFixture(in scratch: URL) async throws {
+        let manager = FileManager.default
+        let root = scratch.resolvingSymlinksInPath().appendingPathComponent("install-fixture")
+        let app = root.appendingPathComponent("Installed Scrollable.app", isDirectory: true)
+        let source = root.appendingPathComponent("source/Scrollable.app", isDirectory: true)
+        let old = UpdateVersion("0.1.0-preview.2")!
+        let new = UpdateVersion("0.1.0")!
+
+        func run(_ command: String, _ arguments: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: command)
+            process.arguments = arguments
+            try process.run()
+            process.waitUntilExit()
+            precondition(process.terminationStatus == 0)
+        }
+
+        func makeApp(at url: URL, build: String, tag: String? = nil) throws {
+            let directory = url.appendingPathComponent("Contents/MacOS")
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let resources = url.appendingPathComponent("Contents/Resources")
+            try manager.createDirectory(at: resources, withIntermediateDirectories: true)
+            try Data("Original".utf8).write(to: resources.appendingPathComponent("fixture.txt"))
+            try manager.copyItem(at: Bundle.main.executableURL!,
+                                 to: directory.appendingPathComponent("Scrollable"))
+            var info = ["CFBundleIdentifier": UpdateInstaller.identifier, "CFBundlePackageType": "APPL",
+                        "CFBundleExecutable": "Scrollable", "CFBundleShortVersionString": "0.1.0",
+                        "CFBundleVersion": build]
+            info["ScrollableReleaseTag"] = tag
+            let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try plist.write(to: url.appendingPathComponent("Contents/Info.plist"))
+            try run("/usr/bin/codesign", ["--force", "--sign", "-", url.path])
+        }
+
+        try makeApp(at: app, build: "2")
+        try makeApp(at: source, build: "10", tag: "v0.1.0")
+        precondition(UpdateVersion.installed(in: Bundle(url: app)!) == old)
+        precondition(UpdateVersion.installed(in: Bundle(url: source)!) == new)
+        let stage = try UpdateInstaller.staging(for: app)
+        defer { try? manager.removeItem(at: stage) }
+        let archive = stage.appendingPathComponent("Verified.zip")
+        let candidate = stage.appendingPathComponent("Scrollable.app", isDirectory: true)
+        try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", source.path, archive.path])
+        do {
+            try UpdateInstaller.prepare(archive, in: stage, current: app, version: old)
+            preconditionFailure("The signed release must match the expected version")
+        } catch UpdateInstallFailure.bundle {}
+        try manager.removeItem(at: candidate)
+        try UpdateInstaller.prepare(archive, in: stage, current: app, version: new)
+        let plist = "Contents/Info.plist"
+        let oldData = try Data(contentsOf: app.appendingPathComponent(plist))
+        let newData = try Data(contentsOf: candidate.appendingPathComponent(plist))
+        do {
+            try await UpdateInstaller.replace(app, with: candidate) {
+                let installed = try Data(contentsOf: app.appendingPathComponent(plist))
+                precondition(installed == newData)
+                throw CocoaError(.fileReadUnknown)
+            }
+            preconditionFailure("A launch failure must roll back")
+        } catch UpdateInstallFailure.launch {}
+        let restored = try Data(contentsOf: app.appendingPathComponent(plist))
+        precondition(restored == oldData)
+        try Data("Tampered".utf8).write(to: candidate.appendingPathComponent("Contents/Resources/fixture.txt"))
+        do {
+            try UpdateInstaller.validate(candidate, replacing: app, version: new)
+            preconditionFailure("A modified resource must fail signature validation")
+        } catch UpdateInstallFailure.signature {}
     }
 }

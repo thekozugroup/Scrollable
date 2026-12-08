@@ -216,7 +216,7 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     Path(sys.argv[1]).write_text(str(server.server_port))
     server.serve_forever()
 PY
-run_fixture update_fixtures "$src/UpdateRelease.swift"
+run_fixture update_fixtures "$src/UpdateRelease.swift" "$src/UpdateInstall.swift"
 start_server "$work/update-server.py" "$work/update-port"
 "$work/update_fixtures" "http://127.0.0.1:$(cat "$work/update-port")" "$work"
 stop_server

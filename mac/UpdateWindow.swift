@@ -1,6 +1,4 @@
 import AppKit
-import CoreServices
-import UniformTypeIdentifiers
 import SwiftUI
 
 @MainActor
@@ -49,9 +47,9 @@ struct UpdateWindow: View {
     @State private var release: UpdateRelease?
     @State private var checked = false
     @State private var failure: String?
-    @State private var saved: URL?
     @State private var operation: Task<Void, Never>?
     @State private var status: String?
+    @State private var handingOff = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -61,23 +59,15 @@ struct UpdateWindow: View {
             }
             if let status {
                 ProgressView(status)
-            } else if let saved {
-                Text("Verified archive saved.").font(.headline)
-                Text("Quit Scrollable, then extract the ZIP in Finder. Keep your current app in place and move the new Scrollable.app to a separate local folder. Open the new app before removing the old copy. Your library stays in its current folder.")
-                Text("Preview builds are ad-hoc signed and not notarized. macOS may block the new app. If it does, keep using your current copy.")
-                    .foregroundStyle(.secondary)
-                Button("Show Archive in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([saved])
-                }
             } else if let release {
                 Text("Scrollable \(release.version.description) is available.").font(.headline)
                 Text(release.artifact == nil
                      ? "A verified macOS archive is unavailable for this release."
-                     : "Download and verify the GitHub release archive. Preview builds use ad-hoc signing, so macOS may block the new app.")
+                     : "Scrollable will download and verify the update, then quit and reopen.")
                 HStack {
                     Button("Release Notes") { openURL(release.notes) }
                     if let artifact = release.artifact {
-                        Button("Download ZIP…") { startDownload(artifact) }
+                        Button("Update and Relaunch") { install(artifact, version: release.version) }
                             .buttonStyle(.borderedProminent)
                     }
                 }
@@ -90,10 +80,12 @@ struct UpdateWindow: View {
             Divider()
             HStack {
                 Spacer()
-                if operation != nil {
-                    Button("Cancel") { operation?.cancel() }
-                } else {
-                    Button("Check Again", action: check)
+                if !handingOff {
+                    if operation != nil {
+                        Button("Cancel") { operation?.cancel() }
+                    } else {
+                        Button("Check Again", action: check)
+                    }
                 }
             }
         }
@@ -101,14 +93,13 @@ struct UpdateWindow: View {
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: check)
-        .onDisappear { operation?.cancel() }
+        .onDisappear { if !handingOff { operation?.cancel() } }
     }
 
     private func check() {
         guard operation == nil else { return }
         release = nil
         checked = false
-        saved = nil
         failure = nil
         status = "Checking GitHub releases…"
         operation = Task {
@@ -123,39 +114,39 @@ struct UpdateWindow: View {
         }
     }
 
-    private func startDownload(_ artifact: UpdateRelease.Artifact) {
+    private func install(_ artifact: UpdateRelease.Artifact, version: UpdateVersion) {
         guard operation == nil else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = artifact.filename
-        panel.allowedContentTypes = [.zip]
-        panel.message = "Choose where to save the verified ZIP. Scrollable stays open during the download."
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
         failure = nil
         status = "Downloading and verifying…"
         operation = Task {
-            defer { operation = nil; status = nil }
+            defer {
+                operation = nil
+                handingOff = false
+                status = nil
+            }
             do {
-                // Stage on the destination volume so publication is an atomic move or replacement.
-                let manager = FileManager.default
-                let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                                appropriateFor: destination, create: true)
-                defer { try? manager.removeItem(at: directory) }
-                var archive = directory.appendingPathComponent("Verified.zip")
+                guard let installed = UpdateVersion.installed(), version > installed else { throw UpdateFailure.version }
+                let app = try UpdateInstaller.installedApp(Bundle.main.bundleURL)
+                let directory = try UpdateInstaller.staging(for: app)
+                defer { if !handingOff { try? FileManager.default.removeItem(at: directory) } }
+                let archive = directory.appendingPathComponent("Verified.zip")
                 try await UpdateClient().download(artifact, to: archive)
                 try Task.checkCancellation()
-                var properties = URLResourceValues()
-                properties.quarantineProperties = [
-                    kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-                    kLSQuarantineAgentNameKey as String: "Scrollable",
-                    kLSQuarantineDataURLKey as String: artifact.url
-                ]
-                try archive.setResourceValues(properties)
-                if manager.fileExists(atPath: destination.path) {
-                    _ = try manager.replaceItemAt(destination, withItemAt: archive)
-                } else {
-                    try manager.moveItem(at: archive, to: destination)
-                }
-                saved = destination
+                status = "Validating the app…"
+                try await Task.detached(priority: .userInitiated) {
+                    try UpdateInstaller.prepare(archive, in: directory, current: app, version: version)
+                }.value
+                try Task.checkCancellation()
+                let helper = Process()
+                helper.executableURL = app.appendingPathComponent(UpdateInstaller.helperPath)
+                helper.arguments = [app.path, directory.path, String(ProcessInfo.processInfo.processIdentifier),
+                                    installed.description, version.description]
+                try helper.run()
+                handingOff = true
+                status = "Restarting Scrollable…"
+                NSApp.terminate(nil)
+                await Task.detached { helper.waitUntilExit() }.value
+                failure = "The update did not finish. Check again to retry."
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

@@ -1,6 +1,14 @@
 import AppKit
 import SwiftUI
 
+struct FileImportCompletion: Equatable {
+    let added: Int
+    let reused: Int
+    let failed: Int
+
+    var message: String { "\(added) added · \(reused) already saved · \(failed) failed" }
+}
+
 struct CaptureReceipt: Equatable {
     let captureID: String
     let title: String
@@ -13,17 +21,20 @@ struct CaptureReceipt: Equatable {
     let reused: Bool
     let pinned: Bool
     let batchIDs: [String]
+    var importCompletion: FileImportCompletion?
 
     var savedCount: Int { max(1, batchIDs.count) }
+    var canTrash: Bool { !reused && (importCompletion?.reused ?? 0) == 0 }
 
     func openTitle(destination: String?) -> String {
-        batchIDs.isEmpty ? "Open" : "Show \(savedCount) in \(destination ?? "Inbox")"
+        batchIDs.isEmpty ? "Open" : "Show \(savedCount) in \(destination ?? "Library")"
     }
 
     func savedMessage(destination: String?) -> String {
+        if let importCompletion { return importCompletion.message }
         if reused { return "Already saved" }
-        if savedCount > 1 { return "\(savedCount) saved to \(self.destination ?? "Inbox")" }
-        return "Saved to \(destination ?? "Inbox")"
+        if savedCount > 1 { return "\(savedCount) saved to \(self.destination ?? "Library")" }
+        return "Saved to \(destination ?? "Library")"
     }
 
     static func detail(for capture: Capture) -> String? {
@@ -141,7 +152,7 @@ final class CaptureReceiptSession: ObservableObject {
 
     func trash() async -> Bool {
         await run {
-            guard !receipt.reused else { return }
+            guard receipt.canTrash else { return }
             let captures = try await read().filter { !$0.trashed }
             guard !captures.isEmpty else { return }
             try await update(captures.map { try patch(["trashed": true], for: $0) },
@@ -189,8 +200,8 @@ final class CaptureReceiptSession: ObservableObject {
         guard active, isCurrentLibrary else { return }
         if let first = updated.first {
             title = first.title
-            destination = first.triage == "later" ? "Later" : first.space
-            destinationSpace = first.triage == "later" ? nil : first.space_ids?.first
+            destination = first.space
+            destinationSpace = first.space_ids?.first
         }
         isPinned = updated.allSatisfy(\.favorite)
         inTrash = updated.allSatisfy(\.trashed)
@@ -295,7 +306,9 @@ private struct CaptureReceiptView: View {
                 if session.inTrash {
                     Label("Moved to Trash", systemImage: "trash")
                 } else {
-                    Label(session.receipt.savedMessage(destination: session.destination), systemImage: "checkmark.circle")
+                    Label(session.receipt.savedMessage(destination: session.destination),
+                          systemImage: (session.receipt.importCompletion?.failed ?? 0) > 0
+                              ? "exclamationmark.circle" : "checkmark.circle")
                 }
                 Spacer()
                 Button(session.receipt.openTitle(destination: session.destination), systemImage: "arrow.up.right", action: open)
@@ -342,7 +355,7 @@ private struct CaptureReceiptView: View {
                     if session.canUndo {
                         Button("Undo", action: undo).keyboardShortcut("z")
                     }
-                    if !session.receipt.reused {
+                    if session.receipt.canTrash {
                         Button("Move to Trash", systemImage: "trash", role: .destructive) { Task { _ = await session.trash() } }
                             .keyboardShortcut(.delete, modifiers: .command)
                     }

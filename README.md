@@ -17,6 +17,8 @@ open dist/Scrollable.app
 
 The script builds for the current Mac architecture, bundles the Rust helper, and signs the result locally. Set `SCROLLABLE_UNIVERSAL=1` with both Apple Rust targets installed to build Apple silicon and Intel slices. Set `SCROLLABLE_BUILD_DIR` to redirect build caches. Pass the desired output bundle path as the first argument. The deployment target is macOS 14 or newer.
 
+Use **Scrollable → Check for Updates** to install a newer published build. The updater verifies the release archive and replaces the app in its current writable folder. A published macOS release should include `Scrollable-macOS-universal.zip` with `Scrollable.app` at the archive root. Set `SCROLLABLE_RELEASE_TAG` to the release tag when building. The tag must match the version and preview build number in the app’s Info.plist.
+
 From a stable bundle location, run `Scrollable.app/Contents/Helpers/scrollable install cli --dry-run` to preview a link in `~/.local/bin`. Run without `--dry-run` to create it. Run `scrollable install completions --shell zsh` for zsh, or choose `bash` or `fish`. Both commands print any shell setup required.
 
 Import CSV files or compatible extracted library archives from **Settings → Data**. [Library archive import](docs/archive-import.md)
@@ -25,11 +27,23 @@ To sync between Macs with iCloud Drive, keep a separate local Scrollable vault o
 
 On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. New stacks support names, ordered members, and drag or paste from the library.
 
+The vault’s `files` folder contains managed attachments. Files already referenced by the database remain part of the library even when their names begin with `.tmp-`. New managed files use a `file-` prefix. Back up the whole vault to preserve the database and its attachments together.
+
 Press **⌘⇧C** in another app to open the capture panel, or **⌘N** in the Library to start a capture. Select multiple files to import them as individual references. Select the resulting captures and use **Add to Spaces** to file them in one or more projects. Open a capture's Info panel to edit its general note and preference.
+
+Click a capture once to select it in the Library. Double-click to open it. The collapsed sidebar keeps destination icons and Space shortcuts available. Batch imports show progress and report how many files were added, already saved, or failed.
+
+In **Settings → Capture → Import**, choose **Keep Original**, **High Quality**, **Balanced**, or **Smaller**. The built-in [OxiMedia](https://github.com/cool-japan/oximedia) Rust encoder compresses compatible opaque PNGs as JPEG. Other supported media can use locally installed FFmpeg. Scrollable keeps the source format when conversion is unavailable or does not produce a smaller usable file.
+
+Select an image and open **Similar** to compare it with your library. On macOS 15 or newer, the first comparison downloads the 171 MB [SigLIP 2 image encoder](https://huggingface.co/nodevorg/siglip2-base-patch16-256-coreml). The app caches the encoder and computes image embeddings on your Mac. In **Similar** or the reader’s **Find Similar Images** carousel, use a result’s actions menu to add it to a Space, keep it in the current collection, or use it as another search reference. Up to eight images contribute equally to ranking. Use **Add Collection to Space** to file the reference images and kept matches together. Use **Info** in the same sidebar to edit the capture’s general note, tags, authors, and other metadata.
+
+Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Capture → AI tagging**. In a capture’s Info pane, **Suggest AI Tags & Style…** lets you send a thumbnail to the configured endpoint and review the suggested tags and style description.
 
 ## Search the Library by meaning
 
-Library search matches words by default. To also find related concepts, turn on **Settings → Experiments → Use in library search**. Best Match keeps word matches first and adds up to 200 locally ranked meaning matches. The Library still applies your current filters and sort. If local embeddings are unavailable, search falls back to words. Turn the setting off to use words only.
+Library search uses words and on-device meaning by default. Meaning can find related concepts in saved text, notes, tags, and image subjects identified by macOS Vision. Scrollable caches image labels and embeddings locally and reuses them in future searches. Best Match puts word matches first and adds up to 200 locally ranked meaning matches. Use **Settings → Experiments → Use in library search** to switch to words only. If local embeddings are unavailable, search falls back to words.
+
+Open **Similarity Graph** from the sidebar to explore themes across images and text. Filter by Space or capture type. The graph links related captures and groups them visually by theme. Dragging a node pulls its neighbors before they settle.
 
 After saving a capture, use its receipt to file it into a Space, add a general note or tags, or pin it. A repeated link save adds tags and Spaces to the existing capture and preserves its saved context.
 

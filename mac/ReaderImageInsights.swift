@@ -2,6 +2,8 @@ import ImageIO
 import SwiftUI
 
 struct ReaderImageInsights: View {
+    @EnvironmentObject private var model: LibraryModel
+    @ObservedObject private var similarityModel = SimilarityModel.shared
     let itemID: String
     let file: URL
     let vault: URL
@@ -9,9 +11,16 @@ struct ReaderImageInsights: View {
     @State private var matches: [ImageReference]?
     @State private var presented: ImageReference?
     @State private var searching = false
-    @State private var mode: ImageSimilarityMode = .visual
+    @State private var similarActive = false
+    @State private var useBuiltIn = false
     @State private var searchID: UUID?
     @State private var error: String?
+    @State private var curation = ImageCuration()
+
+    private var anchor: ImageCuration.Image {
+        .init(id: itemID, title: "", file: file)
+    }
+    private var modelReady: Bool { useBuiltIn || similarityModel.state == .ready }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -27,28 +36,46 @@ struct ReaderImageInsights: View {
                     }
                 }
                 Spacer()
-                Menu {
-                    Button("Visual similarity") { start(.visual) }
-                    Button("Composition") { start(.composition) }
-                } label: {
-                    Label("Find Similar Images", systemImage: "photo.on.rectangle.angled")
-                } primaryAction: {
-                    start(.visual)
+                Button("Find Similar Images", systemImage: "photo.on.rectangle.angled") {
+                    similarActive = true
+                    if modelReady { start() }
+                    else { similarityModel.start() }
                 }
-                .disabled(searching)
+                .disabled(searching || (similarActive && !modelReady))
                 if searching { Button("Cancel") { searchID = nil } }
                 if searching { ProgressView().controlSize(.small) }
             }
+            if similarActive && !modelReady {
+                SimilarityModelStatus(state: similarityModel.state, cancel: similarityModel.cancel,
+                                      retry: similarityModel.start, useBuiltIn: { useBuiltIn = true })
+            }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            ImageCurationTray(anchor: anchor, curation: $curation, model: model)
             if let matches {
-                if mode == .composition { Text("Composition matches").font(.caption).foregroundStyle(.secondary) }
                 if matches.isEmpty {
                     Text("No other comparable images found.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ForEach(matches) { match in
-                        Button(match.title) { presented = match }
-                            .buttonStyle(.link)
-                            .lineLimit(1)
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(matches) { match in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Button { presented = match } label: {
+                                        ReaderSimilarThumbnail(match: match)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(match.curationImage.name)
+                                    .accessibilityHint("Open image preview")
+                                    HStack(spacing: 4) {
+                                        if curation.picks.contains(where: { $0.id == match.id }) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundStyle(Color.accentColor)
+                                                .accessibilityLabel("In collection")
+                                        }
+                                        ImageCurationMenu(image: match.curationImage, curation: $curation, model: model)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -57,6 +84,8 @@ struct ReaderImageInsights: View {
             let palette = await Task.detached(priority: .utility) { Self.dominantColors(for: file) }.value
             if !Task.isCancelled { colors = palette }
         }
+        .onChange(of: curation.references) { _, _ in if modelReady { start() } }
+        .onChange(of: modelReady) { _, ready in if similarActive && ready { start() } }
         .task(id: searchID) {
             guard searchID != nil else {
                 searching = false
@@ -73,16 +102,18 @@ struct ReaderImageInsights: View {
                 } else {
                     Text("Image unavailable.")
                 }
-                Button("Done") { presented = nil }.keyboardShortcut(.cancelAction)
+                HStack {
+                    ImageCurationMenu(image: match.curationImage, curation: $curation, model: model)
+                    Button("Done") { presented = nil }.keyboardShortcut(.cancelAction)
+                }
             }
             .padding()
             .frame(width: 480, height: 360)
         }
     }
 
-    private func start(_ selectedMode: ImageSimilarityMode) {
+    private func start() {
         matches = nil
-        mode = selectedMode
         searchID = UUID()
     }
 
@@ -91,7 +122,8 @@ struct ReaderImageInsights: View {
         error = nil
         matches = nil
         do {
-            let result = try await VaultImageSearch.shared.search(itemID: itemID, file: file, vault: vault, mode: mode)
+            let anchors = ([anchor] + curation.references).map(\.anchor)
+            let result = try await VaultImageSearch.shared.search(anchors: anchors, vault: vault, limit: 12)
             try Task.checkCancellation()
             matches = result
             searching = false
@@ -109,6 +141,7 @@ struct ReaderImageInsights: View {
         let file: URL
         let createdAt: Int
         let spaceSelectors: [String]
+        var curationImage: ImageCuration.Image { .init(id: id, title: title, file: file) }
     }
 
     nonisolated static func dominantColors(for file: URL) -> [String] {
@@ -146,5 +179,38 @@ struct ReaderImageInsights: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels
         ] as CFDictionary)
+    }
+}
+
+private struct ReaderSimilarThumbnail: View {
+    let match: ReaderImageInsights.ImageReference
+    @State private var thumbnail: CGImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                if let thumbnail {
+                    Image(decorative: thumbnail, scale: 1)
+                        .resizable().scaledToFill()
+                } else {
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 100, height: 72)
+            .clipped()
+            .background(.quaternary)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .accessibilityHidden(true)
+            Text(match.title.isEmpty ? "Untitled image" : match.title)
+                .font(.caption)
+                .lineLimit(1)
+                .frame(width: 100, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .task(id: match.file) {
+            thumbnail = nil
+            let image = await LibraryImages.shared.thumbnail(for: match.file.path)
+            if !Task.isCancelled { thumbnail = image }
+        }
     }
 }

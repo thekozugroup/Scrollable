@@ -352,9 +352,7 @@ impl Store {
                         .map(str::to_owned),
                 ));
             }
-            let mut file = tempfile::Builder::new()
-                .suffix(suffix)
-                .tempfile_in(&self.files)?;
+            let mut file = super::attachments::stage_managed_file(&self.files, suffix)?;
             std::io::Write::write_all(file.as_file_mut(), bytes)?;
             file.as_file().sync_all()?;
             File::open(&self.files)?.sync_all()?;

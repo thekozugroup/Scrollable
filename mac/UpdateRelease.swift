@@ -24,8 +24,10 @@ struct UpdateVersion: Comparable, CustomStringConvertible {
     static func installed(in bundle: Bundle = .main) -> Self? {
         guard let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return nil }
-        // The preview packaging uses the build number as the preview number.
-        return Self("\(version)-preview.\(build)")
+        guard let preview = Self("\(version)-preview.\(build)") else { return nil }
+        guard let tag = bundle.object(forInfoDictionaryKey: "ScrollableReleaseTag") as? String else { return preview }
+        guard let release = Self(tag), release == preview || release.description == version else { return nil }
+        return release
     }
 
     var description: String {
@@ -113,7 +115,7 @@ enum UpdateFailure: LocalizedError {
         case .digest: return "The download failed SHA-256 verification."
         case .zip: return "The downloaded file is not a ZIP archive."
         case .redirect: return "The update server redirected to an unexpected address."
-        case .version: return "The running build has no usable preview version."
+        case .version: return "The running build has no usable release version."
         }
     }
 }

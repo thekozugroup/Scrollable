@@ -1,24 +1,5 @@
 import SwiftUI
 
-struct CaptureInspector<Content: View>: View {
-    let item: Capture
-    let model: LibraryModel
-    @Binding var expanded: Bool
-    let closeInspector: () -> Void
-    @ViewBuilder var content: (CaptureNoteEditor) -> Content
-    @StateObject private var session = CaptureNoteEditor.Session()
-
-    var body: some View {
-        let note = CaptureNoteEditor(item: item, model: model, expansion: $expanded,
-                                     closeInspector: closeInspector, session: session)
-        if expanded {
-            note
-        } else {
-            content(note)
-        }
-    }
-}
-
 struct CaptureNoteEditor: View {
     let item: Capture
     let model: LibraryModel

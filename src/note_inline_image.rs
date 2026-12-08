@@ -59,9 +59,7 @@ pub(super) fn png_bytes(file: File) -> Result<Vec<u8>> {
 impl Store {
     pub(super) fn stage_inline_image(&self, source: &Path) -> Result<NamedTempFile> {
         let bytes = png_bytes(replica::regular_file(source)?)?;
-        let mut staged = tempfile::Builder::new()
-            .suffix(".png")
-            .tempfile_in(&self.files)?;
+        let mut staged = attachments::stage_managed_file(&self.files, ".png")?;
         staged.write_all(&bytes)?;
         staged.as_file().sync_all()?;
         File::open(&self.files)?.sync_all()?;

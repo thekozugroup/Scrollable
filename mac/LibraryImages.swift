@@ -49,8 +49,8 @@ actor LibraryImages {
 
     init() {
         properties.countLimit = 4096
-        thumbnails.countLimit = 96
-        thumbnails.totalCostLimit = 48 * 1024 * 1024
+        thumbnails.countLimit = 384
+        thumbnails.totalCostLimit = 128 * 1024 * 1024
     }
 
     func metadata(for path: String) -> Metadata? {
@@ -75,15 +75,21 @@ actor LibraryImages {
         return value
     }
 
-    func thumbnail(for path: String) -> CGImage? {
+    static func thumbnailSize(for pixels: CGFloat) -> Int {
+        guard pixels.isFinite, pixels > 0 else { return thumbnailLimit }
+        return [128, 256, 384, 512, thumbnailLimit].first { CGFloat($0) >= pixels } ?? thumbnailLimit
+    }
+
+    func thumbnail(for path: String, pixelSize: Int = thumbnailLimit) -> CGImage? {
         guard !Task.isCancelled, let version = Version(path: path) else { return nil }
-        let key = path as NSString
+        let size = Self.thumbnailSize(for: CGFloat(pixelSize))
+        let key = "\(size)\u{0}\(path)" as NSString
         if let cached = thumbnails.object(forKey: key), cached.version == version { return cached.image }
         guard let source = Self.source(path),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: Self.thumbnailLimit,
+                kCGImageSourceThumbnailMaxPixelSize: size,
                 kCGImageSourceShouldCacheImmediately: true
               ] as CFDictionary),
               Version(path: path) == version

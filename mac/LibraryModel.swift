@@ -237,7 +237,7 @@ final class LibraryModel: ObservableObject {
     @Published var tags: [String] = []
     @Published var areas: [String] = []
 
-    @Published var useMeaningInLibrary = UserDefaults.standard.bool(forKey: "search.libraryMeaning") {
+    @Published var useMeaningInLibrary = UserDefaults.standard.object(forKey: "search.libraryMeaning") as? Bool ?? true {
         didSet {
             guard oldValue != useMeaningInLibrary else { return }
             UserDefaults.standard.set(useMeaningInLibrary, forKey: "search.libraryMeaning")
@@ -280,6 +280,7 @@ final class LibraryModel: ObservableObject {
     struct RelatedCaptureFilter: Equatable {
         let id: String
         let mode: ImageSimilarityMode
+        var references: [ImageCuration.Image] = []
     }
 
     @Published var relatedCaptureFilter: RelatedCaptureFilter? {
@@ -429,6 +430,13 @@ final class LibraryModel: ObservableObject {
     @Published var incomingReceipt: ReceiptSelection?
     @Published private(set) var stackChanges = 0
     @Published var incomingDraft: [String: String]?
+    struct FileImportProgress: Equatable {
+        let completed: Int
+        let total: Int
+    }
+    @Published private(set) var fileImportProgress: FileImportProgress?
+    @Published private(set) var fileImportCompletion: FileImportCompletion?
+    private var fileImportTask: Task<Void, Never>?
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
     var openSettings: (() -> Void)?
     @Published var error: String?
@@ -477,6 +485,8 @@ final class LibraryModel: ObservableObject {
         if vault != url { resetSortForNavigation() }
         presentCaptureReceipt?(nil)
         incomingReceipt = nil
+        fileImportProgress = nil
+        fileImportCompletion = nil
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -634,7 +644,7 @@ final class LibraryModel: ObservableObject {
                         }
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
                             threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
-                            imageFilters: imageFilters).items.map(\.id)
+                            imageFilters: imageFilters, references: relatedCaptureFilter.references).items.map(\.id)
                     } catch is CancellationError {
                         return false
                     } catch {
@@ -811,17 +821,20 @@ final class LibraryModel: ObservableObject {
         didCapture(capture, in: target, library: library, persistent: persistent, reused: reused, batchIDs: batchIDs)
     }
 
-    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool, batchIDs: [String] = []) {
+    private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool,
+                            batchIDs: [String] = [], importCompletion: FileImportCompletion? = nil) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard !capture.trashed else { return }
-        presentCaptureReceipt?(CaptureReceipt(
+        var receipt = CaptureReceipt(
             captureID: capture.id, title: capture.title, detail: CaptureReceipt.detail(for: capture),
-            destination: capture.triage == "later" ? "Later" : capture.space,
-            destinationSpace: capture.triage == "later" ? nil : capture.space_ids?.first,
+            destination: capture.space,
+            destinationSpace: capture.space_ids?.first,
             vault: target, library: library, persistent: persistent, reused: reused,
             pinned: capture.favorite, batchIDs: batchIDs.count > 1 ? batchIDs : []
-        ))
+        )
+        receipt.importCompletion = importCompletion
+        presentCaptureReceipt?(receipt)
     }
 
     func update(_ id: String, _ fields: [String: Any]) {
@@ -1030,34 +1043,103 @@ final class LibraryModel: ObservableObject {
         if panel.runModal() == .OK { importFiles(panel.urls, filePickerSource: true) }
     }
 
+    func dismissFileImportCompletion() {
+        fileImportCompletion = nil
+    }
+
     @discardableResult
-    func importFiles(_ urls: [URL], inInbox: Bool = false, filePickerSource: Bool = false) -> Task<Void, Never> {
+    func importFiles(_ urls: [URL], inInbox: Bool = false, filePickerSource: Bool = false,
+                     providerFailures: Int = 0) -> Task<Void, Never> {
         let target = vault, destination = inInbox ? nil : space, library = spaceDragLibrary
-        return Task {
+        let format = ImageImportFormat.current
+        let previous = fileImportTask
+        let total = urls.count + providerFailures
+        let task = Task {
+            await previous?.value
+            guard total > 0 else { return }
+            let batch = total > 1 || providerFailures > 0
+            if batch, library == spaceDragLibrary {
+                fileImportCompletion = nil
+                fileImportProgress = FileImportProgress(completed: providerFailures, total: total)
+            }
+            var added = 0
+            var reused = 0
+            var firstCapture: Capture?
+            var batchIDs: [String] = []
+            var seen: Set<String> = []
             var failures: [String] = []
-            for url in urls {
+            for (index, url) in urls.enumerated() {
                 do {
-                    var fields = try await ContentExtraction.fields(for: url)
-                    fields["space"] = destination
-                    if inInbox { fields["triage"] = "inbox" }
-                    if filePickerSource { fields["file_picker_source"] = true }
-                    if fields["kind"] as? String == "image" {
-                        struct ImageImport: Decodable { let capture: Capture; let outcome: String }
-                        let data = try await VaultRPC.call("import_image", fields, vault: target)
-                        if urls.count == 1 {
-                            let result = try JSONDecoder().decode(ImageImport.self, from: data)
-                            didCapture(result.capture, in: target, library: library,
-                                       persistent: false, reused: result.outcome == "existing")
+                    let result = try await Self.importFile(url, at: target, space: destination, inInbox: inInbox,
+                                                           filePickerSource: filePickerSource, format: format)
+                    if result.reused { reused += 1 } else { added += 1 }
+                    if batch {
+                        if !result.capture.trashed, seen.insert(result.capture.id).inserted {
+                            if firstCapture == nil { firstCapture = result.capture }
+                            batchIDs.append(result.capture.id)
                         }
                     } else {
-                        let data = try await VaultRPC.call("save", fields, vault: target)
-                        if urls.count == 1 { didCapture(data, in: target, library: library) }
+                        didCapture(result.capture, in: target, library: library, persistent: false, reused: result.reused)
                     }
                 } catch { failures.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+                if batch, library == spaceDragLibrary {
+                    fileImportProgress = FileImportProgress(completed: index + 1 + providerFailures, total: total)
+                }
             }
-            if target == vault, urls.count > 1 { refresh() }
+            guard library == spaceDragLibrary else { return }
+            if batch {
+                let completion = FileImportCompletion(added: added, reused: reused, failed: failures.count + providerFailures)
+                fileImportProgress = nil
+                fileImportCompletion = completion
+                if let firstCapture {
+                    didCapture(firstCapture, in: target, library: library, persistent: false, reused: added == 0,
+                               batchIDs: batchIDs, importCompletion: completion)
+                } else {
+                    refresh()
+                }
+            }
+            if providerFailures == 1 {
+                failures.append("Could not read one dropped file.")
+            } else if providerFailures > 1 {
+                failures.append("Could not read \(providerFailures) dropped files.")
+            }
             if !failures.isEmpty { error = failures.joined(separator: "\n") }
         }
+        fileImportTask = task
+        return task
+    }
+
+    private nonisolated static func importFile(_ url: URL, at target: URL, space destination: String?,
+                                               inInbox: Bool, filePickerSource: Bool, format: ImageImportFormat)
+        async throws -> (capture: Capture, reused: Bool) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let prepared = await ImageImportFormat.prepare(url, format: format, vault: target)
+        defer {
+            if let cleanup = prepared.cleanup { try? FileManager.default.removeItem(at: cleanup) }
+        }
+        var fields = try await ContentExtraction.fields(for: prepared.file, preserveUnsupportedImage: format != .original)
+        fields["space"] = destination
+        if inInbox { fields["triage"] = "inbox" }
+        if prepared.cleanup == nil {
+            if filePickerSource { fields["file_picker_source"] = true }
+        } else {
+            fields["file"] = prepared.file.path
+            fields["title"] = url.deletingPathExtension().lastPathComponent
+            if let name = ImageImportFormat.validFilename(url.lastPathComponent) {
+                fields["original_filename"] = name
+                if filePickerSource { fields["source_file_name"] = name }
+            }
+        }
+
+        guard fields["kind"] as? String == "image" else {
+            let data = try await VaultRPC.call("save", fields, vault: target)
+            return (try JSONDecoder().decode(Capture.self, from: data), false)
+        }
+        struct ImageImport: Decodable { let capture: Capture; let outcome: String }
+        let data = try await VaultRPC.call("import_image", fields, vault: target)
+        let result = try JSONDecoder().decode(ImageImport.self, from: data)
+        return (result.capture, result.outcome == "existing")
     }
 }
 

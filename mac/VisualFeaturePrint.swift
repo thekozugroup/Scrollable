@@ -55,6 +55,46 @@ enum ImageComparisonFeature {
 
     static func managed(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
                         mode: ImageSimilarityMode) throws -> Self {
+        try VisualFeaturePrint.cached(id: id, name: name, directory: directory, cache: cache,
+                                      decode: { Self(data: $0, mode: mode) }) { bitmap, bytes in
+            let feature: Self
+            switch mode {
+            case .visual: feature = .visual(try VisualFeaturePrint.observation(bitmap))
+            case .composition:
+                feature = .composition(Composition(features: try ImageComposition.features(bitmap),
+                                                   digest: Data(SHA256.hash(data: bytes))))
+            }
+            return (feature, try? feature.encoded())
+        }
+    }
+}
+
+enum VisualFeaturePrint {
+    static func contextualDistance(_ visual: Double, _ source: Set<String>, _ candidate: Set<String>) -> Double {
+        guard !source.isEmpty, !candidate.isEmpty else { return visual }
+        let overlap = Double(source.intersection(candidate).count) / Double(min(source.count, candidate.count))
+        return visual * (1 - 0.25 * overlap)
+    }
+
+    static func themeCache(vault: URL, root: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures")) -> SearchFeatureCache {
+        SearchFeatureCache(vault: vault, namespace: "image-themes-vision-r2", root: root)
+    }
+
+    static func themes(id: String, name: String, directory: Int32, cache: SearchFeatureCache) throws -> [String] {
+        try cached(id: id, name: name, directory: directory, cache: cache,
+                   decode: { try? JSONDecoder().decode([String].self, from: $0) }) { bitmap, _ in
+            let request = VNClassifyImageRequest()
+            request.revision = VNClassifyImageRequestRevision2
+            try VNImageRequestHandler(cgImage: bitmap).perform([request])
+            let labels = (request.results ?? []).filter { $0.confidence >= 0.18 }
+                .sorted { $0.confidence > $1.confidence }.prefix(8)
+                .map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+            return (labels, try? JSONEncoder().encode(labels))
+        }
+    }
+
+    static func cached<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
+                          decode: (Data) -> T?, generate: (CGImage, Data) throws -> (T, Data?)) throws -> T {
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
             throw CocoaError(.fileReadNoPermission)
         }
@@ -67,29 +107,20 @@ enum ImageComparisonFeature {
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
               info.st_size > 0, info.st_size <= limit else { throw CocoaError(.fileReadUnknown) }
         let fingerprint = SearchFeatureCache.digest("\(name)\u{0}\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)")
-        if let bytes = cache.read(id: id, fingerprint: fingerprint),
-           let feature = Self(data: bytes, mode: mode) { return feature }
+        if let bytes = cache.read(id: id, fingerprint: fingerprint), let value = decode(bytes) { return value }
         guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit,
               let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0, width <= 32768, height <= 32768, width <= 100_000_000 / height,
-              let bitmap = VisualFeaturePrint.thumbnail(source) else { throw CocoaError(.fileReadCorruptFile) }
-        let feature: Self
-        switch mode {
-        case .visual: feature = .visual(try VisualFeaturePrint.observation(bitmap))
-        case .composition:
-            feature = .composition(Composition(features: try ImageComposition.features(bitmap),
-                                               digest: Data(SHA256.hash(data: bytes))))
-        }
+              let bitmap = thumbnail(source) else { throw CocoaError(.fileReadCorruptFile) }
+        let (value, encoded) = try generate(bitmap, bytes)
         try Task.checkCancellation()
-        if let bytes = try? feature.encoded() { cache.write(bytes, id: id, fingerprint: fingerprint) }
-        return feature
+        if let encoded { cache.write(encoded, id: id, fingerprint: fingerprint) }
+        return value
     }
-}
 
-enum VisualFeaturePrint {
     static func thumbnail(_ source: CGImageSource) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

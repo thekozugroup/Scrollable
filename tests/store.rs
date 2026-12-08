@@ -156,6 +156,24 @@ fn attachments_are_managed_and_failed_updates_roll_back() -> Result<()> {
 }
 
 #[test]
+fn managed_images_keep_a_durable_name() -> Result<()> {
+    let vault = tempfile::tempdir()?;
+    let source = vault.path().join(".tmp-photo.jpg");
+    fs::write(&source, b"not a decoded jpeg")?;
+    let saved = Store::open(vault.path())?.call(
+        "save",
+        &json!({"title":"Photo","kind":"image","file":&source}),
+    )?;
+    let managed = Path::new(saved["file"].as_str().unwrap());
+    let name = managed.file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("file-") && name.ends_with(".jpg"), "{name}");
+    assert!(!name.contains(".tmp"), "{name}");
+    assert_eq!(saved["attachments"][0]["original_filename"], ".tmp-photo.jpg");
+    assert_eq!(fs::read(managed)?, b"not a decoded jpeg");
+    Ok(())
+}
+
+#[test]
 fn simultaneous_patches_keep_both_changes() -> Result<()> {
     let vault = tempfile::tempdir()?;
     let store = Store::open(vault.path())?;

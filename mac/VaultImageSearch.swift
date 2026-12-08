@@ -13,6 +13,11 @@ actor VaultImageSearch {
     #endif
     private let cacheRoot: URL
 
+    struct Anchor: Sendable {
+        let id: String
+        let file: URL
+    }
+
     private struct Candidate: Decodable {
         let id: String
         let name: String
@@ -24,51 +29,135 @@ actor VaultImageSearch {
 
     func search(itemID: String, file: URL, vault: URL, mode: ImageSimilarityMode = .visual,
                 limit: Int = 3, filters: [String: Any] = [:]) async throws -> [ReaderImageInsights.ImageReference] {
+        try await search(anchors: [Anchor(id: itemID, file: file)], vault: vault, mode: mode,
+                         limit: limit, filters: filters)
+    }
+
+    func search(anchors: [Anchor], vault: URL, mode: ImageSimilarityMode = .visual,
+                limit: Int = 3, filters: [String: Any] = [:]) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
+        guard let first = anchors.first else { return [] }
+        let anchorIDs = Set(anchors.map(\.id))
+        guard anchorIDs.count == anchors.count else { return [] }
         var candidateFilters = filters
-        candidateFilters["anchor"] = itemID
+        candidateFilters["anchor"] = first.id
         let data = try await VaultRPC.call("image_candidates", candidateFilters, vault: vault)
         let candidates = try JSONDecoder().decode([Candidate].self, from: data)
+        let model = mode == .visual ? await SimilarityModel.shared.model : nil
         try Task.checkCancellation()
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
-        guard file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else {
+        func isManaged(_ file: URL) -> Bool {
+            file.isFileURL &&
+                file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path
+        }
+        guard anchors.allSatisfy({ isManaged($0.file) }) else {
             throw CocoaError(.fileReadNoPermission)
         }
         let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         guard descriptor >= 0 else { throw CocoaError(.fileReadNoPermission) }
         defer { close(descriptor) }
+        func matchesCurrentFile(_ path: String, name: String) -> Bool {
+            let file = URL(fileURLWithPath: path)
+            guard file.lastPathComponent == name, isManaged(file) else { return false }
+            var info = stat()
+            return fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+        }
         let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(mode.cacheSuffix)", root: cacheRoot)
-        let source = try ImageComparisonFeature.managed(id: itemID, name: file.lastPathComponent,
-                                                       directory: descriptor, cache: cache, mode: mode)
-        var ranked = RankedSearchResults<Candidate>(limit: limit)
-        for candidate in candidates {
+        let themeCache = VisualFeaturePrint.themeCache(vault: vault, root: cacheRoot)
+        func themes(id: String, name: String) -> Set<String> {
+            guard mode == .visual else { return [] }
+            return Set((try? VisualFeaturePrint.themes(id: id, name: name, directory: descriptor, cache: themeCache)) ?? [])
+        }
+        let sources = try anchors.map { anchor in
+            try Task.checkCancellation()
+            let name = anchor.file.lastPathComponent
+            let feature = try ImageComparisonFeature.managed(id: anchor.id, name: name,
+                                                             directory: descriptor, cache: cache, mode: mode)
+            return (feature: feature, themes: themes(id: anchor.id, name: name))
+        }
+        var ranked = RankedSearchResults<(candidate: Candidate, distance: Double, preferred: Bool)>(
+            limit: model == nil ? limit : max(limit, min(60, limit * 4)))
+        candidates: for candidate in candidates where !anchorIDs.contains(candidate.id) {
             try Task.checkCancellation()
             guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
-                                                                  directory: descriptor, cache: cache, mode: mode),
-                  let distance = try? source.distance(to: feature) else { continue }
-            ranked.insert(candidate, id: candidate.id, distance: distance,
-                          preferred: source.matchesOriginal(of: feature))
+                directory: descriptor, cache: cache, mode: mode) else { continue }
+            let labels = sources.contains(where: { !$0.themes.isEmpty }) ? themes(id: candidate.id, name: candidate.name) : []
+            var totalDistance = 0.0
+            for source in sources {
+                try Task.checkCancellation()
+                guard let distance = try? source.feature.distance(to: feature) else { continue candidates }
+                totalDistance += VisualFeaturePrint.contextualDistance(distance, source.themes, labels)
+            }
+            let distance = totalDistance / Double(sources.count)
+            let preferred = sources.count == 1 && sources[0].feature.matchesOriginal(of: feature)
+            ranked.insert((candidate, distance, preferred), id: candidate.id, distance: distance, preferred: preferred)
         }
         try Task.checkCancellation()
-        let ordered = ranked.values
+        var ordered = ranked.values.map(\.candidate)
+        if let model {
+            let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-siglip2-r1", root: cacheRoot)
+            func embedding(id: String, name: String) throws -> [Float]? {
+                try Task.checkCancellation()
+                return try? VisualFeaturePrint.cached(id: id, name: name, directory: descriptor, cache: cache,
+                    decode: { data in
+                        guard let vector = try? JSONDecoder().decode([Float].self, from: data),
+                              vector.count == 768, vector.allSatisfy(\.isFinite) else { return nil }
+                        return vector
+                    }) { image, _ in
+                    let vector = try SimilarityModel.embedding(image, using: model)
+                    return (vector, try? JSONEncoder().encode(vector))
+                }
+            }
+            let references = try anchors.compactMap { try embedding(id: $0.id, name: $0.file.lastPathComponent) }
+            if !references.isEmpty {
+                var reranked = RankedSearchResults<Candidate>(limit: limit)
+                for result in ranked.values {
+                    let candidate = result.candidate
+                    let visual = result.distance / (1 + result.distance)
+                    var distance = visual
+                    if let vector = try embedding(id: candidate.id, name: candidate.name) {
+                        let cosine = references.reduce(0.0) { total, reference in
+                            let dot = zip(reference, vector).reduce(Float(0)) { $0 + $1.0 * $1.1 }
+                            return total + Double(min(1, max(-1, dot)))
+                        } / Double(references.count)
+                        distance = 0.55 * visual + 0.45 * ((1 - cosine) / 2)
+                    }
+                    reranked.insert(candidate, id: candidate.id, distance: result.preferred ? 0 : distance,
+                                    preferred: result.preferred)
+                }
+                ordered = reranked.values
+            } else {
+                ordered = Array(ordered.prefix(limit))
+            }
+        }
         guard !ordered.isEmpty else { return [] }
-        let current = try await VaultRPC.call("list", ["kind": "image", "related_ids": [itemID] + ordered.map(\.id),
-                                                       "limit": ordered.count + 1], vault: vault)
-        let captures = try JSONDecoder().decode([Capture].self, from: current)
+        let ids = ordered.map(\.id) + anchors.map(\.id)
+        var captures: [String: Capture] = [:]
+        // The list RPC accepts at most 200 related IDs per call.
+        for start in stride(from: 0, to: ids.count, by: 200) {
+            try Task.checkCancellation()
+            let batch = Array(ids[start..<min(start + 200, ids.count)])
+            let current = try await VaultRPC.call("list", ["kind": "image", "related_ids": batch,
+                                                          "limit": batch.count], vault: vault)
+            try Task.checkCancellation()
+            for capture in try JSONDecoder().decode([Capture].self, from: current) {
+                captures[capture.id] = capture
+            }
+        }
+        guard anchors.allSatisfy({ anchor in
+            guard let path = captures[anchor.id]?.file else { return false }
+            return matchesCurrentFile(path, name: anchor.file.lastPathComponent)
+        }) else { return [] }
         try Task.checkCancellation()
-        guard let anchor = captures.first(where: { $0.id == itemID }), let anchorPath = anchor.file else { return [] }
-        let latestFile = URL(fileURLWithPath: anchorPath)
-        guard latestFile.lastPathComponent == file.lastPathComponent,
-              latestFile.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return [] }
         let preference = filters["preference"] as? String
-        return ordered.compactMap { candidate in
-            guard let capture = captures.first(where: { $0.id == candidate.id }), let path = capture.file,
-                  preference == nil || capture.preference == preference else { return nil }
-            let file = URL(fileURLWithPath: path)
-            guard file.lastPathComponent == candidate.name,
-                  file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path else { return nil }
+        return try ordered.compactMap { candidate in
+            try Task.checkCancellation()
+            guard let capture = captures[candidate.id], let path = capture.file,
+                  preference == nil || capture.preference == preference,
+                  matchesCurrentFile(path, name: candidate.name) else { return nil }
             return ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
-                file: file, createdAt: capture.created_at, spaceSelectors: capture.space_ids ?? capture.spaces)
+                file: URL(fileURLWithPath: path), createdAt: capture.created_at,
+                spaceSelectors: capture.space_ids ?? capture.spaces)
         }
     }
 }

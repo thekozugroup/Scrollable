@@ -90,7 +90,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         ("Panels and layout", [.toggleSidebar, .toggleInfo, .showSimilar, .filters, .layoutAndSorting]),
         ("Global capture", globals)
     ]
-    static let destinations: [Self] = [.library, .inbox, .starred, .tags, .trash, .spaces]
+    static let destinations: [Self] = [.library, .starred, .tags, .trash, .spaces]
     static let globals: [Self] = [.quickCapture, .spotlightSearch, .quickScreenshot, .quickNote, .quickLink, .quickMedia]
 
     var id: Self { self }
@@ -98,7 +98,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .library: return "Library"
-        case .inbox: return "Inbox"
+        case .inbox: return "Library"
         case .starred: return "Starred"
         case .tags: return "Tags"
         case .trash: return "Trash"
@@ -108,7 +108,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .forward: return "Forward"
         case .search: return "Search"
         case .toggleSidebar: return "Toggle sidebar"
-        case .toggleInfo: return "Toggle info"
+        case .toggleInfo: return "Capture details"
         case .showSimilar: return "Show similar"
         case .filters: return "Filters"
         case .layoutAndSorting: return "Layout and sorting"

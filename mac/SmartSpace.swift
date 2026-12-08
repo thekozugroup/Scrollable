@@ -264,7 +264,10 @@ struct SmartSpaceEditor: View {
                 set: { draft.filters.color = $0.isEmpty ? nil : $0 }
             ), prompt: Text("#RRGGBB"))
             Picker("Library view", selection: Binding(get: { draft.filters.scope ?? "all" }, set: { draft.filters.scope = $0 })) {
-                ForEach([("all", "Library"), ("inbox", "Inbox"), ("later", "Later"), ("archive", "Archive"), ("favorites", "Starred"), ("trash", "Trash")], id: \.0) { value, label in
+                let legacyScope = draft.filters.scope.flatMap {
+                    ["inbox", "later", "archive"].contains($0) ? [($0, "Existing status filter")] : nil
+                } ?? []
+                ForEach([("all", "Library"), ("favorites", "Starred"), ("trash", "Trash")] + legacyScope, id: \.0) { value, label in
                     Text(label).tag(value)
                 }
             }

@@ -15,6 +15,16 @@ app="$stage/Scrollable.app"
 share="$app/Contents/PlugIns/ScrollableShare.appex"
 widget="$app/Contents/PlugIns/ScrollableWidget.appex"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS" "$widget/Contents/MacOS"
+cp mac/Info.plist "$app/Contents/Info.plist"
+version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")"
+if [ -n "${SCROLLABLE_RELEASE_TAG:-}" ]; then
+    case "${SCROLLABLE_RELEASE_TAG#v}" in
+        "$version"|"$version-preview.$build") ;;
+        *) echo "SCROLLABLE_RELEASE_TAG does not match version $version and build $build." >&2; exit 1 ;;
+    esac
+    /usr/bin/plutil -replace ScrollableReleaseTag -string "$SCROLLABLE_RELEASE_TAG" "$app/Contents/Info.plist"
+fi
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$work/cargo}"
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -42,6 +52,9 @@ for arch in "${archs[@]}"; do
     xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library \
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
         mac/*.swift -o "$stage/app-$arch"
+    xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -D SCROLLABLE_UPDATE_HELPER \
+        -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
+        mac/UpdateRelease.swift mac/UpdateInstall.swift -o "$stage/update-$arch"
     xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -D SCROLLABLE_PREVIEW_HELPER \
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
         mac/ContentExtraction.swift mac-preview/*.swift -o "$stage/preview-$arch"
@@ -60,22 +73,24 @@ xcrun lipo -create "$stage"/widget-* -output "$widget/Contents/MacOS/ScrollableW
 cp mac-widget/Info.plist "$widget/Contents/Info.plist"
 xcrun lipo -create "$stage"/app-* -output "$app/Contents/MacOS/Scrollable"
 xcrun lipo -create "$stage"/helper-* -output "$app/Contents/Helpers/scrollable"
+xcrun lipo -create "$stage"/update-* -output "$app/Contents/Helpers/scrollable-update"
 xcrun lipo -create "$stage"/share-* -output "$share/Contents/MacOS/ScrollableShare"
 cp mac-share/Info.plist "$share/Contents/Info.plist"
 xcrun lipo -create "$stage"/meaning-* -output "$app/Contents/Helpers/scrollable-meaning"
 xcrun lipo -create "$stage"/preview-* -output "$app/Contents/Helpers/scrollable-preview"
 for extension in "$share" "$widget"; do
-    for key in CFBundleShortVersionString CFBundleVersion; do
-        value="$(/usr/libexec/PlistBuddy -c "Print $key" mac/Info.plist)"
-        /usr/libexec/PlistBuddy -c "Set $key $value" "$extension/Contents/Info.plist"
-    done
+    /usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $version" "$extension/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set CFBundleVersion $build" "$extension/Contents/Info.plist"
 done
-cp mac/Info.plist "$app/Contents/Info.plist"
+# Canonicalize the widget identifier before AMFI evaluates its signed plist.
+/usr/bin/plutil -convert binary1 "$widget/Contents/Info.plist"
 cp mac/AppIcon.icns "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-meaning"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-preview"
-codesign --force --sign - --entitlements mac-widget/Entitlements.plist "$widget"
+codesign --force --sign - "$app/Contents/Helpers/scrollable-update"
+/usr/bin/plutil -convert xml1 -o "$stage/widget-entitlements.plist" mac-widget/Entitlements.plist
+codesign --force --sign - --entitlements "$stage/widget-entitlements.plist" "$widget"
 codesign --verify --strict "$widget"
 codesign --force --sign - --entitlements mac-share/Entitlements.plist "$share"
 codesign --verify --strict "$share"

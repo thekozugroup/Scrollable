@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct SimilarCaptureInspector: View {
-    static let visibilityPreference = "inspector.showSimilar"
-    @AppStorage("inspector.localSimilarity") private var enabled = false
+    @EnvironmentObject private var model: LibraryModel
+    @ObservedObject private var similarityModel = SimilarityModel.shared
     let item: Capture
     let vault: URL
     let threshold: Double
@@ -11,20 +11,20 @@ struct SimilarCaptureInspector: View {
     let space: String?
     let spaceName: String?
     let openCapture: (String) -> Void
-    let showInLibrary: (ImageSimilarityMode) -> Void
+    let showInLibrary: (ImageSimilarityMode, [ImageCuration.Image]) -> Void
     let selectionActions: ([String]) -> AnyView
-    @State private var mode: ImageSimilarityMode = .visual
+    let expanded: Bool
+    let expand: () -> Void
+    @Binding var curation: ImageCuration
     @State private var matches: [SimilarCaptureSearch.Match]?
     @State private var notice: String?
     @State private var error: String?
-    @State private var startingComparison = false
     @State private var cancelled = false
     @State private var retry = 0
     @State private var selection: Set<String>?
     @State private var hidingCurrentSpace = false
+    @State private var useBuiltIn = false
     @Environment(\.calendar) private var calendar
-
-    private var comparisonEnabled: Bool { enabled || startingComparison }
 
     private struct Request: Equatable {
         let item: Capture
@@ -33,49 +33,41 @@ struct SimilarCaptureInspector: View {
         let dateRevision: Int
         let libraryRevision: Int
         let space: String?
-        let mode: ImageSimilarityMode
-        let enabled: Bool
+        let expanded: Bool
         let cancelled: Bool
         let retry: Int
+        let modelReady: Bool
+        let references: [ImageCuration.Image]
     }
 
+    private var needsModel: Bool { item.kind == "image" && item.file != nil && !useBuiltIn }
+    private var canCompare: Bool { !needsModel || similarityModel.state == .ready }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if !comparisonEnabled {
-                    Label("Find related captures", systemImage: "square.stack")
-                        .font(.headline)
-                    Text("Compare images and saved text with captures in this library.")
-                        .foregroundStyle(.secondary)
-                    Button("Turn on") {
-                        startingComparison = true
-                        cancelled = false
-                    }
-                        .buttonStyle(.borderedProminent)
-                    Text("Comparison runs on this Mac.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    if item.kind == "image" {
-                        Picker("Compare images by", selection: $mode) {
-                            Text("Visual").tag(ImageSimilarityMode.visual)
-                            Text("Composition").tag(ImageSimilarityMode.composition)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    results
+        VStack(alignment: .leading, spacing: 10) {
+            if item.kind == "image", let path = item.file {
+                ImageCurationTray(anchor: .init(id: item.id, title: item.displayTitle, file: URL(fileURLWithPath: path)),
+                                  curation: $curation, model: model, showSingleReference: true)
+                    .frame(maxWidth: .infinity)
+            }
+            HStack(alignment: .center) {
+                if !expanded {
+                    Spacer(minLength: 4)
+                    Button("Expand Results", systemImage: "arrow.up.left.and.arrow.down.right", action: expand)
+                        .labelStyle(.iconOnly)
+                        .help("Expand results")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { results }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let matches {
+                let visible = SimilarCaptureSearch.visible(matches, hidingSpace: hidingCurrentSpace ? space : nil)
+                if !visible.isEmpty || selection != nil { footer(visible) }
+            }
         }
-        .onChange(of: mode) { _, _ in
-            cancelled = false
-            matches = nil
-            notice = nil
-            error = nil
-            selection = nil
-        }
+        .padding(14)
         .onChange(of: space) { _, _ in
             hidingCurrentSpace = false
             selection = nil
@@ -85,18 +77,25 @@ struct SimilarCaptureInspector: View {
             selection = nil
             return .handled
         }
+        .onAppear {
+            if needsModel && similarityModel.state == .idle { similarityModel.start() }
+        }
         .task(id: Request(item: item, vault: vault, threshold: threshold, dateRevision: dateRevision,
                           libraryRevision: libraryRevision, space: space,
-                          mode: mode, enabled: comparisonEnabled,
-                          cancelled: cancelled, retry: retry)) {
-            guard comparisonEnabled, !cancelled else { return }
-            await compare(mode: mode)
+                          expanded: expanded,
+                          cancelled: cancelled, retry: retry, modelReady: canCompare,
+                          references: curation.references)) {
+            guard canCompare, !cancelled else { return }
+            await compare()
         }
     }
 
     @ViewBuilder
     private var results: some View {
-        if cancelled {
+        if !canCompare {
+            SimilarityModelStatus(state: similarityModel.state, cancel: similarityModel.cancel,
+                                  retry: similarityModel.start, useBuiltIn: { useBuiltIn = true })
+        } else if cancelled {
             Button("Compare captures") { cancelled = false }
         } else if let error {
             Text(error).foregroundStyle(.secondary)
@@ -104,7 +103,6 @@ struct SimilarCaptureInspector: View {
         } else if let matches {
             let inSpace = matches.filter { $0.isInSpace(space) }.count
             let visible = SimilarCaptureSearch.visible(matches, hidingSpace: hidingCurrentSpace ? space : nil)
-            let selected = visible.map(\.id).filter { selection?.contains($0) == true }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let spaceName, inSpace > 0 {
                 HStack {
@@ -121,29 +119,25 @@ struct SimilarCaptureInspector: View {
             if matches.isEmpty && notice == nil {
                 Text("No similar captures found.").foregroundStyle(.secondary)
             }
-            ForEach(visible) { match in
-                let picked = selection?.contains(match.id) == true
-                Button {
-                    if var ids = selection {
-                        if ids.remove(match.id) == nil { ids.insert(match.id) }
-                        selection = ids
-                    } else {
-                        openCapture(match.id)
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if selection != nil {
-                            Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(picked ? Color.accentColor : .secondary)
-                                .accessibilityHidden(true)
-                        }
-                        SimilarCaptureRow(title: match.title, file: match.image,
-                                          sameDay: match.wasSavedSameDay(as: item.created_at, calendar: calendar))
-                    }
+            if item.kind == "image" {
+                LazyVGrid(columns: expanded ? [GridItem(.adaptive(minimum: 160), spacing: 12)] :
+                            [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                          alignment: .leading, spacing: 10) {
+                    ForEach(visible) { match in matchCard(match) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(picked ? .isSelected : [])
+            } else {
+                ForEach(visible) { match in matchCard(match) }
             }
+        } else {
+            ProgressView("Comparing captures…").controlSize(.small)
+            Button("Cancel") { cancelled = true }
+        }
+    }
+
+    @ViewBuilder
+    private func footer(_ visible: [SimilarCaptureSearch.Match]) -> some View {
+            let selected = visible.map(\.id).filter { selection?.contains($0) == true }
+            Divider()
             if selection != nil {
                 HStack {
                     Text(selected.isEmpty ? "Select captures" : "\(selected.count) selected")
@@ -154,40 +148,68 @@ struct SimilarCaptureInspector: View {
                         Button("Clear") { selection = [] }
                     }
                     if !selected.isEmpty {
-                        Menu("Actions") { selectionActions(selected) }
+                        Menu("Actions") {
+                            if item.kind == "image" {
+                                ImageSpaceMenu(title: "Add Selected to Space", ids: selected, model: model)
+                            }
+                            selectionActions(selected)
+                        }
                     }
                     Button("Done") { selection = nil }
                 }
                 .font(.caption)
-            } else if !visible.isEmpty {
+            } else {
                 HStack {
-                    Button("Show all in library") { showInLibrary(mode) }
+                    Button("Show all in library") { showInLibrary(.visual, curation.references) }
                     Spacer()
                     Button("Select") { selection = [] }
                 }
             }
-        } else {
-            ProgressView("Comparing captures…").controlSize(.small)
-            Button("Cancel") {
-                if startingComparison { startingComparison = false }
-                else { cancelled = true }
+    }
+
+    private func matchCard(_ match: SimilarCaptureSearch.Match) -> some View {
+        let picked = selection?.contains(match.id) == true
+        let button = Button {
+            if var ids = selection {
+                if ids.remove(match.id) == nil { ids.insert(match.id) }
+                selection = ids
+            } else {
+                openCapture(match.id)
+            }
+        } label: {
+            SimilarCaptureRow(title: match.title, file: match.image,
+                              sameDay: match.wasSavedSameDay(as: item.created_at, calendar: calendar),
+                              expanded: match.image != nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        return VStack(alignment: .leading, spacing: 5) {
+            if match.image != nil { button }
+            HStack(spacing: 5) {
+                if selection != nil {
+                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(picked ? Color.accentColor : .secondary)
+                        .accessibilityHidden(true)
+                }
+                if match.image != nil { Spacer(minLength: 0) } else { button }
+                if let image = match.image {
+                    ImageCurationMenu(image: .init(id: match.id, title: match.title, file: image),
+                                      curation: $curation, model: model)
+                }
             }
         }
     }
 
-    private func compare(mode: ImageSimilarityMode) async {
+    private func compare() async {
         matches = nil
         notice = nil
         error = nil
         do {
             let result = try await SimilarCaptureSearch.matches(for: item, vault: vault, threshold: threshold,
-                mode: mode, includeSpaceMembership: space != nil)
+                mode: .visual, includeSpaceMembership: space != nil, references: curation.references,
+                imageLimit: expanded ? 30 : 5)
             try Task.checkCancellation()
-            guard comparisonEnabled, !cancelled else { return }
-            if startingComparison && result.notice == nil {
-                enabled = true
-                startingComparison = false
-            }
+            guard !cancelled else { return }
             matches = result.items
             notice = result.notice
             let visible = SimilarCaptureSearch.visible(result.items, hidingSpace: hidingCurrentSpace ? space : nil)
@@ -225,11 +247,13 @@ enum SimilarCaptureSearch {
 
     static func matches(for item: Capture, vault: URL, threshold: Double,
                         mode: ImageSimilarityMode = .visual, imageFilters: [String: Any] = [:],
-                        includeSpaceMembership: Bool = false) async throws -> (items: [Match], notice: String?) {
+                        includeSpaceMembership: Bool = false,
+                        references: [ImageCuration.Image] = [], imageLimit: Int = 5) async throws -> (items: [Match], notice: String?) {
         guard !item.trashed else { return ([], nil) }
         if item.kind == "image", let path = item.file {
-            let images = try await VaultImageSearch.shared.search(itemID: item.id,
-                file: URL(fileURLWithPath: path), vault: vault, mode: mode, limit: 5, filters: imageFilters)
+            let anchor = VaultImageSearch.Anchor(id: item.id, file: URL(fileURLWithPath: path))
+            let images = try await VaultImageSearch.shared.search(anchors: [anchor] + references.map(\.anchor),
+                vault: vault, mode: mode, limit: imageLimit, filters: imageFilters)
             return (images.map { Match(id: $0.id, title: $0.title, image: $0.file,
                                        createdAt: $0.createdAt, spaceSelectors: $0.spaceSelectors) }, nil)
         }
@@ -258,14 +282,45 @@ private struct SimilarCaptureRow: View {
     let title: String
     let file: URL?
     let sameDay: Bool
+    var expanded = false
     @State private var thumbnail: CGImage?
+    @State private var hovered = false
 
     var body: some View {
+        if expanded {
+            GeometryReader { geometry in
+                ZStack(alignment: .bottomLeading) {
+                    Group {
+                        if let thumbnail {
+                            Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "photo").foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+                    .accessibilityHidden(true)
+                    if hovered {
+                        Text(title.isEmpty ? "Untitled" : title)
+                            .font(.caption).lineLimit(2).foregroundStyle(.white)
+                            .padding(6).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.black.opacity(0.7))
+                    }
+                }
+                .background(Color.primary.opacity(0.035))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .onHover { hovered = $0 }
+            .accessibilityLabel(title.isEmpty ? "Untitled" : title)
+            .help(title.isEmpty ? "Untitled" : title)
+            .task(id: file) { await loadThumbnail() }
+        } else {
         HStack(spacing: 8) {
             Group {
                 if let thumbnail {
                     Image(decorative: thumbnail, scale: 1)
-                        .resizable().scaledToFill()
+                        .resizable().aspectRatio(contentMode: .fill)
                 } else {
                     Image(systemName: file == nil ? "doc" : "photo").foregroundStyle(.secondary)
                 }
@@ -282,10 +337,14 @@ private struct SimilarCaptureRow: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .task(id: file) {
-            guard let file else { return }
-            let image = await LibraryImages.shared.thumbnail(for: file.path)
-            if !Task.isCancelled { thumbnail = image }
+        .task(id: file) { await loadThumbnail() }
         }
+    }
+
+    private func loadThumbnail() async {
+        thumbnail = nil
+        guard let file else { return }
+        let image = await LibraryImages.shared.thumbnail(for: file.path)
+        if !Task.isCancelled { thumbnail = image }
     }
 }

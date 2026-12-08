@@ -87,6 +87,8 @@ mod literal_search;
 pub use literal_search::{collapse_spaces, query_terms, reported_query_terms};
 mod handoffs;
 mod index_maintenance;
+mod import_storage;
+pub use import_storage::prepare as prepare_import_storage;
 mod link_capture;
 mod link_cover;
 pub use link_cover::{
@@ -612,6 +614,7 @@ impl Store {
                 ensure!(string(args, "kind")? == "image", "expected an image");
                 self.save_or_reuse_file(args, false, true)
             }
+            "prepare_import_storage" => import_storage::prepare(args),
             "set_link_cover" => self.set_link_cover(args),
             "save_sampled_color" => self.save_sampled_color(args),
             "set_capture_date" => {
@@ -1260,7 +1263,9 @@ impl Store {
                     substr(c.user_note,1,3840),
                     CASE WHEN lower(c.kind) != 'pdf' AND length(c.body) > 3840
                          THEN substr(c.body,1,2097152) END,
-                    CASE WHEN length(c.user_note) > 3840 THEN substr(c.user_note,1,2097152) END
+                    CASE WHEN length(c.user_note) > 3840 THEN substr(c.user_note,1,2097152) END,
+                    CASE WHEN lower(c.kind) = 'image' THEN c.file END,
+                    (SELECT substr(description,1,1000) FROM capture_source_metadata WHERE capture_id = c.id)
              FROM captures c
              LEFT JOIN reader_articles a ON a.capture_id = c.id AND a.source_url = c.url AND lower(c.kind) IN ('link', 'url', 'web', 'article')
              {filter} ORDER BY {order}{pagination}"
@@ -1272,7 +1277,9 @@ impl Store {
                 "body": row.get::<_, String>(2)?, "article": row.get::<_, Option<String>>(3)?,
                 "tags": json_strings(row, 4)?, "preference": row.get::<_, String>(5)?,
                 "created_at": row.get::<_, i64>(6)?, "spaces": json_strings(row, 7)?,
-                "user_note": row.get::<_, Option<String>>(10)?
+                "user_note": row.get::<_, Option<String>>(10)?,
+                "image_file": row.get::<_, Option<String>>(13)?,
+                "description": row.get::<_, Option<String>>(14)?
             });
             for (index, field) in [
                 (8, "pdf_passages"),
@@ -2243,9 +2250,7 @@ impl Store {
         } else {
             format!(".{extension}")
         };
-        let mut staged = tempfile::Builder::new()
-            .suffix(&suffix)
-            .tempfile_in(&self.files)?;
+        let mut staged = attachments::stage_managed_file(&self.files, &suffix)?;
         std::io::copy(&mut input, staged.as_file_mut())?;
         staged.as_file().sync_all()?;
         File::open(&self.files)?.sync_all()?;
