@@ -101,7 +101,7 @@ struct ScrollableSettings: View {
                 case "capture":
                     Form {
                         Section("Import") { ImageImportFormatSetting() }
-                        CaptureAITaggingSettings()
+                        CaptureAITaggingSettings(library: model)
                         CopyHintSettings()
                     }.formStyle(.grouped).scrollContentBackground(.hidden)
                 case "experiments":

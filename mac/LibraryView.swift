@@ -125,6 +125,15 @@ struct LibraryView: View {
     @State private var areaToDelete: String?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
+    private enum TaggingTarget: Identifiable {
+        case selected([String]), library
+        var id: String { "ai-tagging" }
+        var ids: [String]? {
+            if case .selected(let ids) = self { return ids }
+            return nil
+        }
+    }
+    @State private var taggingTarget: TaggingTarget?
     @State private var trashDeletion: TrashDeletion?
     @State private var loadingTrashDeletion = false
     @State private var anchor: String?
@@ -370,6 +379,12 @@ struct LibraryView: View {
                 }
             }
             .sheet(item: $detailsCapture) { original in captureDetails(original) }
+            .sheet(item: $taggingTarget) { target in
+                CaptureTaggingConfirmation(ids: target.ids, library: model, batch: model.aiTagging)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                CaptureTaggingBatchStatus(batch: model.aiTagging).padding(.bottom, 56)
+            }
             .sheet(item: $similarityWorkspace) { item in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -823,6 +838,7 @@ struct LibraryView: View {
             openStack = nil
             opensBesideLibrary = false
             detailsCapture = nil
+            taggingTarget = nil
             stackSelectionOrder = []
             showingLibraryIconPicker = false
             showingSpaceIconPicker = false
@@ -1966,7 +1982,7 @@ struct LibraryView: View {
                 .help("Search")
             }
             .modifier(LibraryToolbarCapsule(horizontalPadding: 3.5))
-            if let selected, directory == nil {
+            if directory == nil, model.scope != "trash" || selected != nil {
                 captureActionsMenu(selected)
             }
             if canShowInspectorPane {
@@ -3205,6 +3221,8 @@ struct LibraryView: View {
                     }
                 }
                 .disabled(tags.isEmpty)
+                Button("Tag Selection with AI…") { taggingTarget = .selected(ids) }
+                    .disabled(ids.isEmpty)
                 Divider()
                 Button("Move to Trash", role: .destructive) { organize("trash", ids: ids) }
             }
@@ -4497,8 +4515,19 @@ struct LibraryView: View {
         }
     }
 
-    private func captureActionsMenu(_ item: Capture) -> some View {
-        Menu { itemActions(item) } label: {
+    private func captureActionsMenu(_ item: Capture?) -> some View {
+        Menu {
+            if selectedIDs.count > 1 {
+                bulkActions(selectionIDsForCopy)
+            } else if let item {
+                itemActions(item)
+            }
+            if model.scope != "trash" {
+                if item != nil || selectedIDs.count > 1 { Divider() }
+                Button("Tag Entire Library with AI…") { taggingTarget = .library }
+                    .disabled(model.scopeCounts["all", default: 0] == 0)
+            }
+        } label: {
             libraryToolbarLabel("Capture Actions", systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
         }

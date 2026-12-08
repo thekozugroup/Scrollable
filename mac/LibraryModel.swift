@@ -437,6 +437,25 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var fileImportProgress: FileImportProgress?
     @Published private(set) var fileImportCompletion: FileImportCompletion?
     private var fileImportTask: Task<Void, Never>?
+    let aiTagging = CaptureTaggingBatch()
+    private static let automaticAIKey = "captureTagging.automaticByLibrary"
+    var automaticAITaggingEnabled: Bool {
+        get {
+            let saved = UserDefaults.standard.dictionary(forKey: Self.automaticAIKey)
+            return automaticAIProviderIdentity.map { saved?[vault.resolvingSymlinksInPath().path] as? String == $0 } ?? false
+        }
+        set {
+            objectWillChange.send()
+            var saved = UserDefaults.standard.dictionary(forKey: Self.automaticAIKey) ?? [:]
+            saved[vault.resolvingSymlinksInPath().path] = newValue ? automaticAIProviderIdentity : nil
+            UserDefaults.standard.set(saved, forKey: Self.automaticAIKey)
+            if !newValue { aiTagging.disableAutomatic() }
+        }
+    }
+    private var automaticAIProviderIdentity: String? {
+        guard let provider = CaptureTaggingBatch.provider() else { return nil }
+        return "\(provider.preset.rawValue)\n\(provider.endpoint.absoluteString)\n\(provider.model)"
+    }
     var presentCaptureReceipt: ((CaptureReceipt?) -> Void)?
     var openSettings: (() -> Void)?
     @Published var error: String?
@@ -487,6 +506,7 @@ final class LibraryModel: ObservableObject {
         incomingReceipt = nil
         fileImportProgress = nil
         fileImportCompletion = nil
+        aiTagging.reset()
         spaceDragLibrary = UUID()
         vault = url
         UserDefaults.standard.set(url.path, forKey: "libraryPath")
@@ -822,10 +842,11 @@ final class LibraryModel: ObservableObject {
     }
 
     private func didCapture(_ capture: Capture, in target: URL, library: UUID, persistent: Bool, reused: Bool,
-                            batchIDs: [String] = [], importCompletion: FileImportCompletion? = nil) {
+                            batchIDs: [String] = [], newIDs: [String]? = nil, importCompletion: FileImportCompletion? = nil) {
         guard target == vault, library == spaceDragLibrary else { return }
         refresh()
         guard !capture.trashed else { return }
+        aiTagging.enqueue(newIDs ?? (reused ? [] : [capture.id]), in: self)
         var receipt = CaptureReceipt(
             captureID: capture.id, title: capture.title, detail: CaptureReceipt.detail(for: capture),
             destination: capture.space,
@@ -1066,6 +1087,7 @@ final class LibraryModel: ObservableObject {
             var reused = 0
             var firstCapture: Capture?
             var batchIDs: [String] = []
+            var newIDs: [String] = []
             var seen: Set<String> = []
             var failures: [String] = []
             for (index, url) in urls.enumerated() {
@@ -1074,6 +1096,7 @@ final class LibraryModel: ObservableObject {
                                                            filePickerSource: filePickerSource, format: format)
                     if result.reused { reused += 1 } else { added += 1 }
                     if batch {
+                        if !result.reused, !result.capture.trashed { newIDs.append(result.capture.id) }
                         if !result.capture.trashed, seen.insert(result.capture.id).inserted {
                             if firstCapture == nil { firstCapture = result.capture }
                             batchIDs.append(result.capture.id)
@@ -1093,7 +1116,7 @@ final class LibraryModel: ObservableObject {
                 fileImportCompletion = completion
                 if let firstCapture {
                     didCapture(firstCapture, in: target, library: library, persistent: false, reused: added == 0,
-                               batchIDs: batchIDs, importCompletion: completion)
+                               batchIDs: batchIDs, newIDs: newIDs, importCompletion: completion)
                 } else {
                     refresh()
                 }

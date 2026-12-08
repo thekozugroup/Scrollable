@@ -37,7 +37,9 @@ In **Settings → Capture → Import**, choose **Keep Original**, **High Quality
 
 Select an image and open **Similar** to compare it with your library. On Apple silicon, the first comparison downloads about 865 MB of [quantized EmbeddingGemma 2 weights](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF). The app caches the weights and computes image embeddings on your Mac with Metal. Intel Macs use the built-in Vision comparison. In **Similar** or the reader’s **Find Similar Images** carousel, use a result’s actions menu to add it to a Space, keep it in the current collection, or use it as another search reference. Up to eight images contribute equally to ranking. Use **Add Collection to Space** to file the reference images and kept matches together. Use **Info** in the same sidebar to edit the capture’s general note, tags, authors, and other metadata.
 
-Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Capture → AI tagging**. In a capture’s Info pane, **Suggest AI Tags & Style…** lets you send a thumbnail to the configured endpoint and review the suggested tags and style description.
+Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Capture → AI tagging**. **Test Connection** sends a generated image to check the key and model. In a capture’s Info pane, **Suggest AI Tags & Style…** sends one thumbnail or a short saved excerpt for review.
+
+For existing captures, use **Tag Selection with AI…** in the selection menu or **Tag Entire Library with AI…** in the Library’s actions menu. The batch adds tags and reports how many captures it tagged, skipped, or failed to process. Enable **Automatically tag new captures in this library** in Capture settings to apply tags on new app saves and file imports. Each eligible capture can incur a separate provider charge.
 
 ## Search the Library by meaning
 

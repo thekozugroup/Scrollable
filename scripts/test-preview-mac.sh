@@ -95,6 +95,9 @@ SHARE_FIXTURE_ROOT="$work" SHARE_SWIFT_CACHE="$SCROLLABLE_SWIFT_CACHE" "$tests/r
 fixture_app="$work/PreviewRPCFixtures.app"
 mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
 ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
+run_batch="$fixture_app/Contents/MacOS/ai_tagging_batch_fixture"
+"${swift[@]}" "${sources[@]}" "$tests/ai_tagging_batch_fixture.swift" -o "$run_batch"
+"$run_batch" "$work"
 mkdir "$work/share-pdf"
 "${swift[@]}" "${sources[@]}" "$root/mac-share/ShareDraft.swift" "$tests/share_pdf_fixture.swift" \
     -o "$fixture_app/Contents/MacOS/share_pdf_fixture"

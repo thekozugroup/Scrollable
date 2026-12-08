@@ -140,13 +140,46 @@ struct AIProviderFixtures {
         let anonymous = try custom.request(image: thumbnail, key: nil)
         precondition(anonymous.value(forHTTPHeaderField: "Authorization") == nil)
         for preset in [CaptureTaggingProvider.Preset.openAI, .openRouter] {
-            let provider = try CaptureTaggingProvider(preset: preset, endpoint: "https://fixture.invalid", model: "vision-fixture")
+            let provider = try CaptureTaggingProvider(preset: preset, endpoint: "https://fixture.invalid", model: "  ")
             precondition(provider.endpoint.absoluteString == preset.builtInEndpoint)
-            precondition((try? provider.request(image: thumbnail, key: nil)) == nil)
+            precondition(provider.model == (preset == .openAI ? "gpt-4o-mini" : "openai/gpt-4o-mini"))
+            do {
+                _ = try provider.request(image: thumbnail, key: nil)
+                preconditionFailure("A preset requires a key")
+            } catch let failure as CaptureTaggingFailure {
+                precondition(failure.shouldStopBatch)
+            }
         }
+        let router = try CaptureTaggingProvider(preset: .openRouter, endpoint: "", model: " gpt-4.1-mini ")
+        precondition(router.model == "openai/gpt-4.1-mini")
+        precondition((try? CaptureTaggingProvider(preset: .openRouter, endpoint: "", model: "vision-fixture")) == nil)
+        precondition((try? CaptureTaggingProvider(preset: .custom, endpoint: custom.endpoint.absoluteString, model: "")) == nil)
+        precondition((try? custom.request(text: " \n ", key: nil)) == nil)
         let suggestions = try await custom.suggest(image: thumbnail, key: "fixture-only", protocolClasses: [VisionFixture.self])
         precondition(suggestions.tags == ["Editorial", "Cobalt blue"])
         precondition(suggestions.description == "A bold cobalt palette with an editorial layout.")
+        let text = "Synthetic capture excerpt\n" + String(repeating: "🐈", count: 1400)
+        let textOnly = try await router.suggest(text: text, key: "fixture-only", protocolClasses: [VisionFixture.self])
+        precondition(textOnly.tags == suggestions.tags)
+        let combined = try await router.suggest(image: thumbnail, text: text, key: "fixture-only", protocolClasses: [VisionFixture.self])
+        precondition(combined.tags == suggestions.tags)
+        try await router.testConnection(key: "fixture-only", protocolClasses: [VisionFixture.self])
+        for (id, message, stops) in [
+            ("http-auth", "API key", true), ("http-credits", "credits", true), ("http-rate", "rate limiting", true),
+            ("nested-route", "could not route", true), ("body-auth", "denied access", true), ("budget", "credits", true),
+            ("length", "output limit", false), ("filtered", "filtered this capture", false), ("proxy", "network proxy", true),
+            ("policy", "filtered this capture", false),
+            ("redirect", "redirected the request", true), ("invalid-json", "invalid tag response", false)
+        ] {
+            let failing = try CaptureTaggingProvider(preset: .openRouter, endpoint: "", model: "fixture/\(id)")
+            do {
+                _ = try await failing.suggest(image: thumbnail, key: "fixture-only", protocolClasses: [VisionFixture.self])
+                preconditionFailure("\(id) must fail")
+            } catch let failure as CaptureTaggingFailure {
+                precondition(failure.shouldStopBatch == stops && failure.localizedDescription.contains(message))
+                precondition(!failure.localizedDescription.contains("fixture-only"))
+            }
+        }
         precondition(CaptureTaggingProvider.reviewableTags(suggestions.tags, existing: ["EDITORIAL"]) == ["Cobalt blue"])
         let tagsOnly = suggestions.changes(selectedTags: ["Editorial"], appendDescription: false, priorNote: "Keep this.")
         precondition(tagsOnly["add_tags"] as? [String] == ["Editorial"] && tagsOnly["user_note"] == nil)
@@ -157,7 +190,7 @@ struct AIProviderFixtures {
         precondition(both["user_note"] as? String == "Keep this. \n\nA bold cobalt palette with an editorial layout.")
         let long = try CaptureStyleSuggestions.parse(#"{"tags":["fixture"],"summary":""# + String(repeating: "a", count: 501) + #""}"#)
         precondition(long.description == nil && long.tags == ["fixture"])
-        print("AI tagging: mocked multimodal tags and style description, thumbnail bounds, and opt-in note edits passed")
+        print("AI tagging: preset defaults, image and bounded text requests, synthetic connection test, response errors, and review passed")
     }
 }
 
@@ -166,7 +199,7 @@ private final class VisionFixture: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        precondition(request.url?.absoluteString == "https://fixture.invalid/gateway/v1/chat/completions")
+        precondition(["https://fixture.invalid/gateway/v1/chat/completions", "https://openrouter.ai/api/v1/chat/completions"].contains(request.url!.absoluteString))
         precondition(request.httpMethod == "POST" && request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-only")
         var payload = request.httpBody ?? Data()
         if let stream = request.httpBodyStream {
@@ -181,24 +214,67 @@ private final class VisionFixture: URLProtocol {
             }
         }
         let body = try! JSONSerialization.jsonObject(with: payload) as! [String: Any]
-        precondition(body["model"] as? String == "vision-fixture")
+        let model = body["model"] as! String
+        precondition(model == "vision-fixture" || model == "openai/gpt-4.1-mini" || model.hasPrefix("fixture/"))
+        precondition(body["max_tokens"] as? Int == 1536)
         let messages = body["messages"] as! [[String: Any]]
         let instruction = messages[0]["content"] as! String
         precondition(["style", "typography", "layout", "colors", "summary"].allSatisfy(instruction.contains))
-        let content = messages[1]["content"] as! [[String: Any]]
-        precondition(content.compactMap { $0["type"] as? String } == ["text", "image_url"])
-        let url = (content[1]["image_url"] as! [String: String])["url"]!
-        precondition(url.hasPrefix("data:image/jpeg;base64,"))
-        let jpeg = Data(base64Encoded: String(url.dropFirst("data:image/jpeg;base64,".count)))!
-        precondition(jpeg.starts(with: [0xFF, 0xD8]) && jpeg.count <= CaptureTaggingImage.byteLimit)
+        if let content = messages[1]["content"] as? [[String: Any]] {
+            precondition(content.compactMap { $0["type"] as? String } == ["text", "image_url"])
+            let prompt = content[0]["text"] as! String
+            let url = (content[1]["image_url"] as! [String: String])["url"]!
+            precondition(url.hasPrefix("data:image/jpeg;base64,"))
+            let jpeg = Data(base64Encoded: String(url.dropFirst("data:image/jpeg;base64,".count)))!
+            precondition(jpeg.starts(with: [0xFF, 0xD8]) && jpeg.count <= CaptureTaggingImage.byteLimit)
+            if prompt.contains("Capture text:") {
+                checkText(prompt)
+            } else if model == "openai/gpt-4.1-mini" {
+                let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(jpeg as CFData, nil)!, 0, nil)!
+                precondition(image.width == 64 && image.height == 64 && jpeg.count < 4096)
+                precondition(jpeg == CaptureTaggingImage.connectionTestJPEG())
+            }
+        } else {
+            checkText(messages[1]["content"] as! String)
+            precondition(!String(decoding: payload, as: UTF8.self).contains("data:image"))
+        }
 
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": "application/json"])!
         let reply = #"{"tags":["Editorial","editorial","Cobalt blue","line\nbreak","comma,tag"],"summary":"A bold cobalt palette\nwith an editorial layout."}"#
-        let data = try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": reply]]]])
+        var status = 200
+        var bodyReply: [String: Any] = ["choices": [["message": ["content": reply], "finish_reason": "stop"]]]
+        switch model {
+        case "fixture/http-auth": status = 401
+        case "fixture/http-credits": status = 402
+        case "fixture/http-rate": status = 429
+        case "fixture/proxy": status = 407
+        case "fixture/redirect": status = 307
+        case "fixture/nested-route":
+            bodyReply = ["error": NSNull(), "choices": [["message": ["content": reply], "finish_reason": "error",
+                "error": ["code": "model_not_found", "message": "No endpoints found. fixture-only"]]]]
+        case "fixture/body-auth": bodyReply = ["error": ["code": 401, "message": "fixture-only"]]
+        case "fixture/budget":
+            status = 403
+            bodyReply = ["error": ["code": 403, "metadata": ["limit_source": "openrouter_key_limit"]]]
+        case "fixture/policy":
+            status = 403
+            bodyReply = ["error": ["code": 403, "metadata": ["error_type": "content_policy_violation"]]]
+        case "fixture/length": bodyReply = ["choices": [["finish_reason": "length", "message": ["content": reply]]]]
+        case "fixture/filtered": bodyReply = ["choices": [["finish_reason": "content_filter", "message": ["content": NSNull()]]]]
+        case "fixture/invalid-json": bodyReply = ["choices": [["message": ["content": "fixture-only"]]]]
+        default: break
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        let data = try! JSONSerialization.data(withJSONObject: bodyReply)
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private func checkText(_ prompt: String) {
+        let excerpt = prompt.components(separatedBy: "Capture text:\n").last!
+        precondition(excerpt.hasPrefix("Synthetic capture excerpt\n"))
+        precondition(excerpt.utf8.count <= 4096 && excerpt.utf8.count > 4092)
     }
 
     override func stopLoading() {}

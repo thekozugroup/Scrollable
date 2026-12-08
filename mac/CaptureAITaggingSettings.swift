@@ -1,33 +1,52 @@
 import SwiftUI
 
 struct CaptureAITaggingSettings: View {
+    @ObservedObject var library: LibraryModel
     @AppStorage(CaptureTaggingProvider.preference) private var saved = Data()
     @State private var preset = CaptureTaggingProvider.Preset.openAI
     @State private var endpoint = ""
-    @State private var model = ""
+    @State private var model = CaptureTaggingProvider.Preset.openAI.defaultModel ?? ""
     @State private var key = ""
     @State private var status: String?
     @State private var failed = false
+    @State private var testing = false
+
+    private var selectedProvider: Binding<CaptureTaggingProvider.Preset> {
+        Binding(get: { preset }, set: { choice in
+            let previous = CaptureTaggingProvider.decode(saved)
+            preset = choice
+            endpoint = previous?.preset == .custom ? previous?.endpoint.absoluteString ?? "" : ""
+            model = (previous?.preset == choice ? previous?.model : choice.defaultModel) ?? ""
+            key = ""
+            status = nil
+        })
+    }
 
     var body: some View {
         Section {
-            Picker("Provider", selection: $preset) {
-                ForEach(CaptureTaggingProvider.Preset.allCases) { Text($0.rawValue).tag($0) }
+            Group {
+                Picker("Provider", selection: selectedProvider) {
+                    ForEach(CaptureTaggingProvider.Preset.allCases) { Text($0.rawValue).tag($0) }
+                }
+                if preset == .custom {
+                    TextField("HTTPS endpoint", text: $endpoint, prompt: Text("https://example.com/v1/chat/completions"))
+                }
+                TextField("Vision model", text: $model, prompt: Text(preset.defaultModel ?? "Image-capable model ID"))
+                SecureField(preset == .custom ? "API key (optional)" : "API key", text: $key)
             }
-            if preset == .custom {
-                TextField("HTTPS endpoint", text: $endpoint, prompt: Text("https://example.com/v1/chat/completions"))
-            }
-            TextField("Vision model", text: $model, prompt: Text(preset.modelPlaceholder))
-            SecureField(preset == .custom ? "API key (optional)" : "API key", text: $key)
+            .disabled(testing)
             Text("Keys are stored in Keychain. Leave the key blank to reuse a saved key for this endpoint.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Save Provider", action: save)
-                    .disabled(model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Test Connection", action: testConnection)
                 if CaptureTaggingProvider.decode(saved) != nil {
                     Button("Remove Setup", action: remove)
                 }
             }
+            .disabled(testing)
+            Text("Test Connection sends a generated test image and may incur a provider charge.")
+                .font(.caption).foregroundStyle(.secondary)
             if let provider = CaptureTaggingProvider.decode(saved) {
                 Text("Saved provider: \(provider.preset.rawValue) · \(provider.model)")
                     .font(.caption).foregroundStyle(.secondary)
@@ -35,18 +54,16 @@ struct CaptureAITaggingSettings: View {
             if let status {
                 Text(status).foregroundStyle(failed ? Color.red : Color.secondary)
             }
+            Toggle("Automatically tag new captures in this library", isOn: $library.automaticAITaggingEnabled)
+                .disabled(CaptureTaggingProvider.decode(saved) == nil && !library.automaticAITaggingEnabled)
+            Text("When enabled, eligible new captures send a thumbnail or capture text to the saved provider. Requests may incur provider charges.")
+                .font(.caption).foregroundStyle(.secondary)
         } header: {
             Text("AI tagging")
         } footer: {
-            Text("In a capture’s Info tab, choose Suggest AI Tags & Style to send one thumbnail to your provider.")
+            Text("In a capture’s Info tab, choose Suggest AI Tags & Style to get suggestions from your saved provider.")
         }
         .onAppear(perform: load)
-        .onChange(of: preset) {
-            key = ""
-            status = nil
-            let previous = CaptureTaggingProvider.decode(saved)
-            model = previous?.preset == preset ? previous?.model ?? "" : ""
-        }
     }
 
     private func load() {
@@ -67,6 +84,7 @@ struct CaptureAITaggingSettings: View {
                 throw AIError("Enter an API key for this provider.")
             }
             saved = configuration
+            model = provider.model
             key = ""
             failed = false
             status = "Provider saved."
@@ -76,11 +94,33 @@ struct CaptureAITaggingSettings: View {
         }
     }
 
+    private func testConnection() {
+        testing = true
+        failed = false
+        status = "Testing connection…"
+        Task {
+            defer { testing = false }
+            do {
+                let provider = try CaptureTaggingProvider(preset: preset, endpoint: endpoint, model: model)
+                let entered = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                let credential = entered.isEmpty ? try provider.key() : entered
+                try await provider.testConnection(key: credential)
+                let needsSave = !entered.isEmpty || provider != CaptureTaggingProvider.decode(saved)
+                status = "\(provider.preset.rawValue) returned tags for the test image."
+                    + (needsSave ? " Click Save Provider to use these settings." : "")
+            } catch {
+                failed = true
+                status = error.localizedDescription
+            }
+        }
+    }
+
     private func remove() {
         guard let provider = CaptureTaggingProvider.decode(saved) else { return }
         do {
             try provider.removeKey()
             saved = Data()
+            library.automaticAITaggingEnabled = false
             key = ""
             failed = false
             status = "Tagging setup removed."

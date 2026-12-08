@@ -7,7 +7,7 @@ struct CaptureAITaggingButton: View {
     @State private var presenting = false
 
     var body: some View {
-        if !item.trashed, Self.imagePath(for: item) != nil {
+        if CaptureTaggingInput.supports(item) {
             Button("Suggest AI Tags & Style…") { presenting = true }
                 .sheet(isPresented: $presenting) {
                     CaptureAITaggingReview(item: item, model: model)
@@ -17,15 +17,6 @@ struct CaptureAITaggingButton: View {
         }
     }
 
-    fileprivate static func imagePath(for item: Capture) -> String? {
-        if item.kind == "image", let image = item.file { return image }
-        if let inline = InlineNoteImage.path(in: item) { return inline.path }
-        if LinkCoverSource.supported(item) {
-            let preference = UserDefaults.standard.string(forKey: LinkCoverSource.preference)
-            return LinkCoverSource.image(in: item, preferred: preference.flatMap(LinkCoverSource.init(rawValue:)) ?? .page)
-        }
-        return item.attachments?.first { ["image", "pdf_thumbnail", "video_thumbnail"].contains($0.kind) }?.fileURL?.path
-    }
 }
 
 @MainActor
@@ -95,7 +86,7 @@ private struct CaptureAITaggingReview: View {
                         Text("Changes saved to the capture.")
                     } else if let provider {
                         if review != nil { Text("The provider returned no usable suggestions.") }
-                        Text("Send one thumbnail from this capture to \(provider.endpoint.absoluteString).")
+                        Text("Send a thumbnail or a short saved excerpt to \(provider.endpoint.host ?? provider.preset.rawValue).")
                             .textSelection(.enabled)
                         Text("Model: \(provider.model)").font(.caption).foregroundStyle(.secondary)
                     } else {
@@ -124,7 +115,7 @@ private struct CaptureAITaggingReview: View {
                             .keyboardShortcut(.defaultAction)
                             .disabled((selected.isEmpty && !appendDescription) || applying)
                     } else if let provider {
-                        Button(review == nil ? "Send Thumbnail" : "Try Again") {
+                        Button(review == nil && error == nil ? "Get Suggestions" : "Try Again") {
                             confirmedProvider = provider
                             generating = true
                         }
@@ -161,21 +152,19 @@ private struct CaptureAITaggingReview: View {
             let data = try await VaultRPC.call("agent_read", ["id": captureID], vault: vault)
             let current = try JSONDecoder().decode(Capture.self, from: data)
             guard current.id == captureID, !current.trashed, let version = current.version,
-                  let path = CaptureAITaggingButton.imagePath(for: current),
-                  path == CaptureAITaggingButton.imagePath(for: item), path.hasPrefix("/") else {
-                throw AIError("The capture image changed or is unavailable. Reopen Info and try again.")
+                  CaptureTaggingInput.supports(current) else {
+                throw AIError("This capture no longer has supported content. Reopen Info and try again.")
             }
             try Task.checkCancellation()
-            let image = await Task.detached(priority: .userInitiated) {
-                InlineNoteImage.managedData(URL(fileURLWithPath: path), vault: vault).flatMap(CaptureTaggingImage.jpeg)
-            }.value
-            guard let image else { throw AIError("A supported local thumbnail could not be created for this capture.") }
+            let image = await CaptureTaggingInput.image(from: CaptureTaggingInput.imagePath(for: current), in: vault)
+            let text = image == nil ? CaptureTaggingInput.text(for: current) : nil
+            guard image != nil || text != nil else { throw AIError("Scrollable couldn’t read a supported thumbnail or excerpt.") }
             guard model.spaceDragLibrary == library, item.id == captureID,
                   CaptureTaggingProvider.decode(configuration) == provider else {
                 throw AIError("The capture, library, or provider changed. Try again.")
             }
             try Task.checkCancellation()
-            let suggestions = try await provider.suggest(image: image, key: provider.key())
+            let suggestions = try await provider.suggest(image: image, text: text, key: provider.key())
             try Task.checkCancellation()
             guard model.spaceDragLibrary == library, item.id == captureID else { throw CancellationError() }
             let tags = CaptureTaggingProvider.reviewableTags(suggestions.tags, existing: current.tags)

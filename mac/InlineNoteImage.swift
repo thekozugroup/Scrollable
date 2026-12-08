@@ -35,7 +35,7 @@ enum InlineNoteImage {
         capture.attachments?.first { $0.kind == kind }?.fileURL
     }
 
-    static func managedData(_ url: URL, vault: URL) -> Data? {
+    static func managedData(_ url: URL, vault: URL, limit: Int = maxBytes) -> Data? {
         let canonicalVault = vault.resolvingSymlinksInPath()
         let managed = canonicalVault.appendingPathComponent("files", isDirectory: true)
         guard url.isFileURL, url.deletingLastPathComponent().standardizedFileURL.path == managed.path else { return nil }
@@ -44,7 +44,7 @@ enum InlineNoteImage {
         let directory = open(managed.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard directory >= 0 else { return nil }
         defer { close(directory) }
-        return regularData(openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC))
+        return regularData(openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), limit: limit)
     }
 
     static func regularData(_ url: URL) -> Data? {
@@ -52,14 +52,14 @@ enum InlineNoteImage {
         return regularData(open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC))
     }
 
-    private static func regularData(_ descriptor: Int32) -> Data? {
+    private static func regularData(_ descriptor: Int32, limit: Int = maxBytes) -> Data? {
         guard descriptor >= 0 else { return nil }
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? file.close() }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_size > 0, info.st_size <= maxBytes,
-              let bytes = try? file.read(upToCount: maxBytes + 1), bytes.count <= maxBytes else { return nil }
+              info.st_size > 0, info.st_size <= limit,
+              let bytes = try? file.read(upToCount: limit + 1), bytes.count <= limit else { return nil }
         return bytes
     }
 
