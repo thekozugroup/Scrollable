@@ -9,7 +9,10 @@ struct CaptureGraph: View {
 
     @State private var kind = GraphKind.all
     @State private var space: String? = nil
+    @State private var loadedKind: GraphKind?
+    @State private var loadedSpace: String?
     @State private var graph = GraphResult()
+    @State private var retry = 0
     @State private var loading = false
     @State private var error: String?
     @State private var selected: String?
@@ -36,135 +39,68 @@ struct CaptureGraph: View {
         let kind: GraphKind
         let space: String?
         let revision: Int
+        let retry: Int
     }
 
+    private var focus: String? { draggingNode ?? selected ?? hovered }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Capture type", selection: $kind) {
-                    ForEach(GraphKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 140)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
                 Picker("Space", selection: $space) {
                     Text("Entire Library").tag(nil as String?)
                     ForEach(model.spaceRows, id: \.selector) { row in
                         Text(model.spaceMenuLabel(row)).tag(Optional(row.selector))
                     }
-                }.accessibilityLabel("Filter graph by space").frame(maxWidth: 220)
-                Spacer()
-                if loading { ProgressView().controlSize(.small) }
-                Button("Reset View") { resetView() }
+                }.labelsHidden().frame(maxWidth: 220, alignment: .leading).accessibilityLabel("Filter graph by space")
+                Spacer(minLength: 0)
+                Picker("Capture type", selection: $kind) {
+                    ForEach(GraphKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if !graph.nodes.isEmpty {
-                Picker("Selected capture", selection: $selected) {
-                    Text("Select a capture").tag(nil as String?)
-                    ForEach(graph.nodes, id: \.capture.id) { node in
-                        Text(node.capture.displayTitle).tag(Optional(node.capture.id))
+            .padding(.horizontal, 16).frame(height: 46)
+            Divider()
+            if graph.nodes.isEmpty {
+                VStack(spacing: 10) {
+                    if loading { ProgressView("Mapping connections…") }
+                    else {
+                        Image(systemName: "point.3.connected.trianglepath.dotted").font(.title)
+                        Text(error ?? "No captures match these filters.").multilineTextAlignment(.center)
+                        if error != nil { Button("Try Again") { retry += 1 } }
                     }
                 }
-            }
-            HStack(spacing: 12) {
-                ForEach(Array(graph.themes.prefix(4)), id: \.self) { theme in
-                    Label(theme.capitalized, systemImage: "circle.fill")
-                        .foregroundStyle(color(for: theme))
-                        .lineLimit(1)
-                }
-                Spacer()
-                Text("Drag to explore · Pinch to zoom").foregroundStyle(.secondary)
-            }.font(.caption)
-            if let error {
-                Text(error).foregroundStyle(.secondary)
-            } else if !loading && graph.nodes.isEmpty {
-                Text("No comparable captures in this selection.").foregroundStyle(.secondary)
-            }
-            GeometryReader { geometry in
-                Canvas { context, size in
-                    for edge in graph.edges {
-                        let a = point(graph.nodes[edge.0], size: size)
-                        let b = point(graph.nodes[edge.1], size: size)
-                        var path = Path()
-                        path.move(to: a); path.addLine(to: b)
-                        let active = [graph.nodes[edge.0].capture.id, graph.nodes[edge.1].capture.id]
-                            .contains(draggingNode ?? hovered ?? selected ?? "")
-                        context.stroke(path, with: .color(.secondary.opacity(active ? 0.58 : 0.23)), lineWidth: active ? 1.5 : 1)
+                .foregroundStyle(.secondary).padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 12) {
+                    Text(graph.sampled ? "Latest \(graph.nodes.count)" : "\(graph.nodes.count) captures")
+                        .monospacedDigit().fixedSize()
+                    ViewThatFits(in: .horizontal) {
+                        legend(6)
+                        legend(4)
+                        legend(3)
+                        legend(2)
+                        legend(1)
+                        Color.clear.frame(width: 0)
                     }
-                    for node in graph.nodes {
-                        let p = point(node, size: size)
-                        let radius: CGFloat = node.capture.id == selected ? 10 : 7
-                        let rect = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-                        let color = color(for: node.theme)
-                        context.fill(Path(ellipseIn: rect), with: .color(color))
-                        if node.capture.id == selected || node.capture.id == hovered {
-                            context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(color.opacity(0.65)), lineWidth: 2)
-                            context.draw(Text(node.capture.displayTitle).font(.caption), at: CGPoint(x: p.x, y: p.y + 22), anchor: .top)
-                        }
+                    Spacer(minLength: 0)
+                    if loading { ProgressView().controlSize(.small) }
+                    HStack(spacing: 0) {
+                        tool("minus", "Zoom out") { setZoom(zoom / 1.25) }.disabled(zoom <= 0.4)
+                        tool("arrow.up.left.and.arrow.down.right", "Reset View") { resetView() }
+                        tool("plus", "Zoom in") { setZoom(zoom * 1.25) }.disabled(zoom >= 6)
                     }
                 }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    if !dragging {
-                        dragging = true
-                        draggingNode = hit(value.startLocation, size: geometry.size)?.capture.id
-                        nodeOrigin = draggingNode.flatMap { nodeOffsets[$0] } ?? .zero
-                        dragOrigin = offset
-                        if draggingNode != nil && !reduceMotion { motion += 1 }
-                    }
-                    if let id = draggingNode {
-                        nodeOffsets[id] = CGSize(width: nodeOrigin.width + value.translation.width / zoom,
-                                                 height: nodeOrigin.height + value.translation.height / zoom)
-                    } else {
-                        offset = CGSize(width: dragOrigin.width + value.translation.width, height: dragOrigin.height + value.translation.height)
-                    }
-                }.onEnded { value in
-                    if abs(value.translation.width) < 3 && abs(value.translation.height) < 3 {
-                        selected = hit(value.location, size: geometry.size)?.capture.id
-                    }
-                    draggingNode = nil
-                    dragging = false
-                })
-                .simultaneousGesture(MagnificationGesture().onChanged { value in
-                    zoom = min(3, max(0.4, zoomOrigin * value))
-                }.onEnded { _ in zoomOrigin = zoom })
-                .onContinuousHover { phase in
-                    guard !dragging else { return }
-                    switch phase {
-                    case .active(let location): hovered = hit(location, size: geometry.size)?.capture.id
-                    case .ended: hovered = nil
-                    }
-                }
-                .background(Color(nsColor: .controlBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(alignment: .bottomLeading) {
-                    if let node = graph.nodes.first(where: { $0.capture.id == (draggingNode ?? hovered ?? selected) }) {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(node.capture.displayTitle).font(.headline)
-                                if !node.labels.isEmpty {
-                                    Text(node.labels.prefix(4).joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                if let note = node.capture.user_note, !note.isEmpty {
-                                    Text(note).lineLimit(3).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            Button("Open Capture") { openCapture(node.capture.id) }
-                        }
-                        .padding(10)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                        .padding(8)
-                    }
-                }
-            }
-            if graph.sampled {
-                Text("Showing up to \(Self.nodeLimit) recent captures. Filter by space to narrow the graph.")
-                    .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 38)
+                graphCanvas
+                Divider()
+                inspector
             }
         }
-        .padding()
         .onChange(of: model.spaceRows.map(\.selector)) { _, spaces in
             if let space, !spaces.contains(space) { self.space = nil }
         }
-        .task(id: Request(vault: model.vault, kind: kind, space: space, revision: model.overviewRevision)) {
+        .task(id: Request(vault: model.vault, kind: kind, space: space, revision: model.overviewRevision, retry: retry)) {
             await load()
         }
         .task(id: motion) {
@@ -183,12 +119,154 @@ struct CaptureGraph: View {
         }
     }
 
+    private func legend(_ count: Int) -> some View {
+        HStack(spacing: 14) {
+            ForEach(Array(graph.themes.prefix(count)), id: \.self) { theme in
+                HStack(spacing: 5) {
+                    Circle().fill(color(for: theme)).frame(width: 8, height: 8)
+                    Text(theme.capitalized).lineLimit(1)
+                }
+            }
+        }.fixedSize()
+    }
+
+    private func tool(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.body).frame(width: 30, height: 30).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }
+
+    private var inspector: some View {
+        HStack(spacing: 12) {
+            Menu {
+                Picker("Selected capture", selection: $selected) {
+                    Text("Clear selection").tag(nil as String?)
+                    ForEach(graph.nodes, id: \.capture.id) { node in
+                        Text(node.capture.displayTitle).tag(Optional(node.capture.id))
+                    }
+                }.pickerStyle(.inline)
+            } label: {
+                Image(systemName: "list.bullet").frame(width: 30, height: 30)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Select a capture").help("Select a capture")
+            if let node = graph.nodes.first(where: { $0.capture.id == focus }) {
+                if node.capture.kind == "image", let path = node.capture.file {
+                    CaptureThumbnail(path: path, version: nil).id(path)
+                        .frame(width: 50, height: 50).clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(node.capture.displayTitle).font(.headline)
+                    if !node.labels.isEmpty {
+                        Text(node.labels.prefix(4).joined(separator: " · ")).foregroundStyle(.secondary)
+                    }
+                    if let note = node.capture.user_note, !note.isEmpty {
+                        Text(note).foregroundStyle(.secondary).help(note)
+                    }
+                }.lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+                if let selected, selected == node.capture.id {
+                    Button("Open") { openCapture(selected) }.controlSize(.large)
+                    tool("xmark", "Clear selection") { self.selected = nil }
+                }
+            } else {
+                Text("Hover to preview · Click to pin · Drag to explore")
+                    .lineLimit(2).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        }.padding(.horizontal, 16).frame(height: 80)
+    }
+
+    private func setZoom(_ value: CGFloat, pinching: Bool = false) {
+        let next = min(6, max(0.4, value))
+        offset = CGSize(width: offset.width * next / zoom, height: offset.height * next / zoom)
+        zoom = next
+        if !pinching { zoomOrigin = next }
+        hovered = nil
+    }
+
+    private var graphCanvas: some View {
+        GeometryReader { geometry in
+            Canvas { context, size in
+                let points = graph.nodes.map { point($0, size: size) }
+                let active = graph.nodes.firstIndex { $0.capture.id == focus }
+                var neighbors = Set<Int>()
+                for (a, b) in graph.edges {
+                    let linked = a == active || b == active
+                    if linked { neighbors.insert(a); neighbors.insert(b) }
+                    var path = Path()
+                    path.move(to: points[a]); path.addLine(to: points[b])
+                    let ink = linked ? Color.accentColor.opacity(0.68) : .secondary.opacity(active == nil ? 0.20 : 0.07)
+                    context.stroke(path, with: .color(ink), lineWidth: linked ? 1.6 : 0.8)
+                }
+                let radius = max(2.2, min(8, 8 * sqrt(fit(size).height * fit(size).width) * zoom))
+                func draw(_ i: Int) {
+                    let p = points[i]
+                    let r = i == active ? max(5, radius + 2) : radius
+                    let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
+                    let ink = color(for: graph.nodes[i].theme)
+                    let dim = active != nil && active != i && !neighbors.contains(i)
+                    context.fill(Path(ellipseIn: rect), with: .color(ink.opacity(dim ? 0.24 : 1)))
+                    if i == active || graph.nodes[i].capture.id == hovered {
+                        context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(ink), lineWidth: 1.5)
+                    }
+                }
+                for i in points.indices where i != active { draw(i) }
+                if let active { draw(active) }
+            }
+            .overlay {
+                if !reduceMotion, let selected, let node = graph.nodes.first(where: { $0.capture.id == selected }) {
+                    Circle().stroke(color(for: node.theme), lineWidth: 1.5)
+                        .frame(width: 24, height: 24)
+                        .modifier(GraphPulse()).id(selected)
+                        .position(point(node, size: geometry.size))
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                guard hypot(value.translation.width, value.translation.height) >= 4 || dragging else { return }
+                if !dragging {
+                    dragging = true
+                    hovered = nil
+                    draggingNode = hit(value.startLocation, size: geometry.size)?.capture.id
+                    nodeOrigin = draggingNode.flatMap { nodeOffsets[$0] } ?? .zero
+                    dragOrigin = offset
+                    if draggingNode != nil && !reduceMotion { motion += 1 }
+                }
+                if let id = draggingNode {
+                    nodeOffsets[id] = CGSize(width: nodeOrigin.width + value.translation.width / zoom,
+                                             height: nodeOrigin.height + value.translation.height / zoom)
+                } else {
+                    offset = CGSize(width: dragOrigin.width + value.translation.width, height: dragOrigin.height + value.translation.height)
+                }
+            }.onEnded { value in
+                if !dragging {
+                    selected = hit(value.startLocation, size: geometry.size)?.capture.id
+                }
+                draggingNode = nil
+                dragging = false
+                hovered = nil
+            })
+            .simultaneousGesture(MagnificationGesture().onChanged { value in
+                setZoom(zoomOrigin * value, pinching: true)
+            }.onEnded { _ in zoomOrigin = zoom })
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    if !dragging { hovered = hit(location, size: geometry.size)?.capture.id }
+                case .ended: hovered = nil
+                }
+            }
+        }.clipped()
+    }
+
     private func color(for theme: String?) -> Color {
         guard let theme, let index = graph.themes.firstIndex(of: theme) else { return .secondary }
         return Self.themeColors[index % Self.themeColors.count]
     }
 
     private func resetView() {
+        hovered = nil
         offset = .zero; zoom = 1; zoomOrigin = 1
         draggingNode = nil; dragging = false
         nodeOffsets.removeAll(); velocities.removeAll()
@@ -199,42 +277,66 @@ struct CaptureGraph: View {
         let ids = graph.nodes.map(\.capture.id)
         let displacements = ids.map { nodeOffsets[$0] ?? .zero }
         var forces = displacements.map { CGSize(width: -0.037 * $0.width, height: -0.037 * $0.height) }
+        // Limit the total spring force on hubs with many incoming links.
+        var degrees = Array(repeating: 0, count: ids.count)
+        for (a, b) in graph.edges { degrees[a] += 1; degrees[b] += 1 }
         for (a, b) in graph.edges {
             let dx = (displacements[b].width - displacements[a].width) * 0.14
             let dy = (displacements[b].height - displacements[a].height) * 0.14
-            forces[a].width += dx; forces[a].height += dy
-            forces[b].width -= dx; forces[b].height -= dy
+            let left = min(1, 6 / CGFloat(degrees[a]))
+            let right = min(1, 6 / CGFloat(degrees[b]))
+            forces[a].width += dx * left; forces[a].height += dy * left
+            forces[b].width -= dx * right; forces[b].height -= dy * right
         }
         var moving = false
+        var speeds = velocities, offsets = nodeOffsets
         for (index, id) in ids.enumerated() where id != draggingNode {
             let force = forces[index]
             let old = velocities[id] ?? .zero
             let next = CGSize(width: (old.width + force.width) * 0.68, height: (old.height + force.height) * 0.68)
             let delta = CGSize(width: displacements[index].width + next.width, height: displacements[index].height + next.height)
             if hypot(delta.width, delta.height) + hypot(next.width, next.height) > 0.06 { moving = true }
-            velocities[id] = next
-            nodeOffsets[id] = delta
+            speeds[id] = next
+            offsets[id] = delta
         }
+        velocities = speeds
+        nodeOffsets = offsets
         return moving
+    }
+
+    private func fit(_ size: CGSize) -> CGSize {
+        let x = min(2, max(1, size.width - 44) / graph.extent.width)
+        let y = min(2, max(1, size.height - 44) / graph.extent.height)
+        return CGSize(width: x, height: y)
     }
 
     private func point(_ node: GraphNode, size: CGSize) -> CGPoint {
         let delta = nodeOffsets[node.capture.id] ?? .zero
-        let fit = min(1, max(1, size.width - 64) / graph.extent.width, max(1, size.height - 64) / graph.extent.height)
-        return CGPoint(x: size.width / 2 + (node.position.x * fit + delta.width) * zoom + offset.width,
-                       y: size.height / 2 + (node.position.y * fit + delta.height) * zoom + offset.height)
+        let fit = fit(size)
+        return CGPoint(x: size.width / 2 + (node.position.x * fit.width + delta.width) * zoom + offset.width,
+                       y: size.height / 2 + (node.position.y * fit.height + delta.height) * zoom + offset.height)
     }
 
     private func hit(_ location: CGPoint, size: CGSize) -> GraphNode? {
-        graph.nodes.reversed().first { node in
+        var closest: GraphNode?
+        var distance: CGFloat = 14
+        for node in graph.nodes {
             let p = point(node, size: size)
-            return hypot(p.x - location.x, p.y - location.y) < 14
+            let d = hypot(p.x - location.x, p.y - location.y)
+            if d < distance { closest = node; distance = d }
         }
+        return closest
     }
 
     private func load() async {
-        loading = true; error = nil; graph = GraphResult(); selected = nil; hovered = nil
-        resetView()
+        loading = true; error = nil
+        if loadedKind != kind || loadedSpace != space {
+            graph = GraphResult()
+            selected = nil
+            resetView()
+        }
+        loadedKind = kind
+        loadedSpace = space
         let vault = model.vault
         let selectedKind = kind
         let pageSize = Self.nodeLimit + 1
@@ -264,12 +366,27 @@ struct CaptureGraph: View {
                 task.cancel()
             }
             try Task.checkCancellation()
+            hovered = nil
+            if let selected, !result.nodes.contains(where: { $0.capture.id == selected }) { self.selected = nil }
             graph = result; loading = false
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
+            graph = GraphResult()
             self.error = "Could not load graph: \(error.localizedDescription)"; loading = false
         }
+    }
+}
+
+private struct GraphPulse: ViewModifier {
+    @State private var expanded = false
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(expanded ? 1.8 : 0.8)
+            .opacity(expanded ? 0 : 0.8)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.28)) { expanded = true }
+            }
     }
 }
 

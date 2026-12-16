@@ -374,7 +374,7 @@ struct LibraryView: View {
     var body: some View {
         libraryContent
             .overlay(alignment: .bottom) {
-                if pendingFileDrops > 0 || model.fileImportProgress != nil || model.fileImportCompletion != nil {
+                if directory != .graph && showsImportStatus {
                     fileImportStatus.padding(.bottom, 55)
                 }
             }
@@ -383,7 +383,7 @@ struct LibraryView: View {
                 CaptureTaggingConfirmation(ids: target.ids, library: model, batch: model.aiTagging)
             }
             .overlay(alignment: .bottomTrailing) {
-                CaptureTaggingBatchStatus(batch: model.aiTagging).padding(.bottom, 56)
+                if directory != .graph { CaptureTaggingBatchStatus(batch: model.aiTagging).padding(.bottom, 56) }
             }
             .sheet(item: $similarityWorkspace) { item in
                 VStack(alignment: .leading, spacing: 0) {
@@ -512,6 +512,8 @@ struct LibraryView: View {
                     Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
                     CaptureGraph(model: model) { model.incomingID = $0 }
                         .id(model.vault)
+                    if showsImportStatus { fileImportStatus.padding(.vertical, 4) }
+                    CaptureTaggingBatchStatus(batch: model.aiTagging)
                 }
                 .background(librarySurface)
             } else {
@@ -3664,6 +3666,10 @@ struct LibraryView: View {
         let singleLink = detectSocial && urls.count == 1
         for url in links { savePastedCapture(url.absoluteString, url: url, detectSocial: singleLink) }
         return !files.isEmpty || !links.isEmpty
+    }
+
+    private var showsImportStatus: Bool {
+        pendingFileDrops > 0 || model.fileImportProgress != nil || model.fileImportCompletion != nil
     }
 
     private var fileImportStatus: some View {
