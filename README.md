@@ -39,7 +39,7 @@ Select an image and open **Similar** to compare it with your library. On Apple s
 
 Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Capture → AI tagging**. **Test Connection** sends a generated image to check the key and model. In a capture’s Info pane, **Suggest AI Tags & Style…** sends one thumbnail or a short saved excerpt for review.
 
-For existing captures, use **Tag Selection with AI…** in the selection menu or **Tag Entire Library with AI…** in the Library’s actions menu. The batch adds tags and reports how many captures it tagged, skipped, or failed to process. Enable **Automatically tag new captures in this library** in Capture settings to apply tags on new app saves and file imports. Each eligible capture can incur a separate provider charge.
+For existing captures, use **Tag Selection with AI…** in the selection menu or **Tag Entire Library with AI…** in the Library’s actions menu. **New or untagged only** skips captures that already have any tags. **Retag all** reanalyzes the selection or library and adds new suggestions while preserving existing tags and notes. Enable **Automatically tag new captures in this library** in Capture settings to tag new app saves and file imports that have no tags. Each eligible capture can incur a separate provider charge.
 
 ## Search the Library by meaning
 

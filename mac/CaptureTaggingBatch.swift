@@ -35,6 +35,26 @@ enum CaptureTaggingInput {
     }
 }
 
+struct CaptureTaggingPlan {
+    enum Mode: String, CaseIterable {
+        case untagged = "New or untagged only"
+        case all = "Retag all"
+    }
+
+    let vault: URL
+    let mode: Mode
+    let ids: [String]
+
+    static func prepare(selection: [String]?, mode: Mode, vault: URL) async throws -> Self {
+        let data = try await VaultRPC.call("list_ids", ["scope": "all", "untagged": mode == .untagged], vault: vault)
+        let matches = try JSONDecoder().decode([String].self, from: data)
+        guard let selection else { return Self(vault: vault, mode: mode, ids: matches) }
+        var remaining = Set(matches)
+        let ids = selection.filter { remaining.remove($0) != nil }
+        return Self(vault: vault, mode: mode, ids: ids)
+    }
+}
+
 @MainActor
 final class CaptureTaggingBatch: ObservableObject {
     struct Progress {
@@ -64,9 +84,9 @@ final class CaptureTaggingBatch: ObservableObject {
         CaptureTaggingProvider.decode(UserDefaults.standard.data(forKey: CaptureTaggingProvider.preference) ?? Data())
     }
 
-    func start(ids: [String]?, in library: LibraryModel) {
-        guard !running, let provider = Self.provider() else { return }
-        run(ids: ids, provider: provider, automatic: false, in: library)
+    func start(_ plan: CaptureTaggingPlan, in library: LibraryModel) {
+        guard !running, plan.vault == library.vault, !plan.ids.isEmpty, let provider = Self.provider() else { return }
+        run(plan, provider: provider, automatic: false, in: library)
     }
 
     func enqueue(_ ids: [String], in library: LibraryModel) {
@@ -103,15 +123,16 @@ final class CaptureTaggingBatch: ObservableObject {
         let ids = nextAutomatic
         activeAutomaticIDs = Set(ids)
         nextAutomatic = []
-        run(ids: ids, provider: provider, automatic: true, in: library)
+        let plan = CaptureTaggingPlan(vault: library.vault, mode: .untagged, ids: ids)
+        run(plan, provider: provider, automatic: true, in: library)
     }
 
-    private func run(ids: [String]?, provider: CaptureTaggingProvider, automatic: Bool, in library: LibraryModel) {
+    private func run(_ plan: CaptureTaggingPlan, provider: CaptureTaggingProvider, automatic: Bool, in library: LibraryModel) {
         let target = library.vault, identity = library.spaceDragLibrary
         let operation = UUID()
         operationID = operation
         running = true
-        progress = Progress(automatic: automatic, total: ids?.count ?? 0)
+        progress = Progress(automatic: automatic, total: plan.ids.count)
         task = Task { [weak self, weak library] in
             guard let self, let library else { return }
             var terminalError = false
@@ -130,20 +151,14 @@ final class CaptureTaggingBatch: ObservableObject {
                 if key == nil, provider.preset != .custom {
                     throw AIError("Save an API key in Settings → Capture → AI tagging.")
                 }
-                let captures: [String]
-                if let ids { captures = ids }
-                else {
-                    let data = try await VaultRPC.call("list_ids", ["scope": "all"], vault: target)
-                    captures = try JSONDecoder().decode([String].self, from: data)
-                }
-                try check(library: library, identity: identity, provider: provider, automatic: automatic)
-                self.progress?.total = captures.count
-                for id in captures {
+                for id in plan.ids {
                     try check(library: library, identity: identity, provider: provider, automatic: automatic)
                     do {
                         let data = try await VaultRPC.call("agent_read", ["id": id], vault: target)
                         let item = try JSONDecoder().decode(Capture.self, from: data)
-                        guard let version = item.version, CaptureTaggingInput.supports(item) else {
+                        // Tags may have changed while this capture waited in the queue.
+                        guard plan.mode == .all || item.tags.isEmpty,
+                              let version = item.version, CaptureTaggingInput.supports(item) else {
                             self.progress?.skipped += 1
                             continue
                         }
@@ -239,41 +254,79 @@ struct CaptureTaggingConfirmation: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CaptureTaggingProvider.preference) private var configuration = Data()
 
+    @State private var mode = CaptureTaggingPlan.Mode.untagged
+    @State private var plan: CaptureTaggingPlan?
+    @State private var loadFailed = false
+    @State private var retry = 0
+
     var body: some View {
         let provider = CaptureTaggingProvider.decode(configuration)
-        let count = ids?.count ?? library.scopeCounts["all", default: 0]
+        let current = plan?.mode == mode && plan?.vault == library.vault ? plan : nil
         VStack(alignment: .leading, spacing: 14) {
             Text(ids == nil ? "Tag Entire Library with AI" : "Tag Selection with AI").font(.headline)
             if let provider {
-                Text("Scrollable will send a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). New tags are added automatically. Your provider may charge for each request.")
-                Text("\(count) captures · \(provider.model)").font(.callout).foregroundStyle(.secondary)
+                Picker("Captures to tag", selection: $mode) {
+                    ForEach(CaptureTaggingPlan.Mode.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .task(id: mode) {
+                    let requested = mode
+                    loadFailed = false
+                    plan = nil
+                    do {
+                        let result = try await CaptureTaggingPlan.prepare(selection: ids, mode: requested, vault: library.vault)
+                        guard !Task.isCancelled, requested == mode else { return }
+                        plan = result
+                    } catch {
+                        if !Task.isCancelled { loadFailed = true }
+                    }
+                }
+                .id(retry)
+                if let current {
+                    if current.ids.isEmpty {
+                        Text(mode == .untagged ? "No untagged captures found." : "No captures available.")
+                    } else {
+                        Text("\(current.ids.count) \(current.ids.count == 1 ? "capture" : "captures") · \(provider.model)")
+                    }
+                } else if loadFailed {
+                    HStack {
+                        Text("Couldn’t load captures.")
+                        Button("Try Again") { retry += 1 }
+                    }
+                } else {
+                    ProgressView("Checking captures…").controlSize(.small)
+                }
+                Text(mode == .untagged
+                    ? "Only captures with no tags will be sent."
+                    : "Captures with existing tags will also be analyzed. New tags are added alongside existing tags.")
+                Text("Scrollable sends a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). Your provider may charge per request.")
+                    .font(.callout).foregroundStyle(.secondary)
             } else {
                 Text("Choose a tagging provider in Settings → Capture → AI tagging.")
             }
-            buttons(provider: provider, count: count)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                if provider == nil {
+                    Button("Open Settings") {
+                        UserDefaults.standard.set("capture", forKey: "settingsPane")
+                        dismiss()
+                        library.openSettings?()
+                    }
+                } else {
+                    Button("Start Tagging") {
+                        guard let current else { return }
+                        batch.start(current, in: library)
+                        dismiss()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(current?.ids.isEmpty != false || batch.running)
+                }
+            }
         }
         .padding(20)
         .frame(width: 440)
-    }
-
-    private func buttons(provider: CaptureTaggingProvider?, count: Int) -> some View {
-        HStack {
-            Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            if provider == nil {
-                Button("Open Settings") {
-                    UserDefaults.standard.set("capture", forKey: "settingsPane")
-                    dismiss()
-                    library.openSettings?()
-                }
-            } else {
-                Button("Start Tagging") {
-                    batch.start(ids: ids, in: library)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(count == 0 || batch.running)
-            }
-        }
     }
 }

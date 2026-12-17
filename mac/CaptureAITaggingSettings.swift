@@ -56,7 +56,7 @@ struct CaptureAITaggingSettings: View {
             }
             Toggle("Automatically tag new captures in this library", isOn: $library.automaticAITaggingEnabled)
                 .disabled(CaptureTaggingProvider.decode(saved) == nil && !library.automaticAITaggingEnabled)
-            Text("When enabled, eligible new captures send a thumbnail or capture text to the saved provider. Requests may incur provider charges.")
+            Text("Only new captures without tags send a thumbnail or capture text to the saved provider. Requests may incur provider charges.")
                 .font(.caption).foregroundStyle(.secondary)
         } header: {
             Text("AI tagging")
