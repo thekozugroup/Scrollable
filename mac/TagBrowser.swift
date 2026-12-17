@@ -22,6 +22,7 @@ struct TagBrowser: View {
     }
 
     var body: some View {
+        let results = matches
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -33,7 +34,6 @@ struct TagBrowser: View {
                     .accessibilityLabel("Search tags")
                     .focused($searchFocused)
                     .onSubmit {
-                        let results = matches
                         if let tag = highlightedTag.flatMap({ results.contains($0) ? $0 : nil }) ?? results.first {
                             toggle(tag)
                         } else if !searchText.isEmpty {
@@ -55,13 +55,13 @@ struct TagBrowser: View {
                 .fill(dividerColor)
                 .frame(height: 0.5)
                 .accessibilityHidden(true)
-            if matches.isEmpty, !searchText.isEmpty, let create {
+            if results.isEmpty, !searchText.isEmpty, let create {
                 Button("Create tag “\(searchText)”", systemImage: "plus") { create(searchText) }
                     .buttonStyle(.bordered)
                     .lineLimit(1)
                     .padding(16)
                     .frame(maxWidth: .infinity, minHeight: 106, alignment: .topLeading)
-            } else if matches.isEmpty {
+            } else if results.isEmpty {
                 Text(query.isEmpty ? "No tags" : "No matching tags")
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -69,8 +69,8 @@ struct TagBrowser: View {
             } else {
                 ScrollViewReader { scroll in
                     ScrollView {
-                        TagChipLayout {
-                            ForEach(matches, id: \.self) { tag in
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(results, id: \.self) { tag in
                                 Button {
                                     toggle(tag)
                                 } label: {
@@ -80,6 +80,8 @@ struct TagBrowser: View {
                                             .foregroundStyle(.secondary)
                                             .accessibilityHidden(true)
                                         Text(tag).lineLimit(1)
+                                        Spacer(minLength: 0)
+                                        if activeTags.contains(tag) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                                     }
                                     .font(.system(size: 13))
                                     .padding(.horizontal, 9)
@@ -104,8 +106,7 @@ struct TagBrowser: View {
                     }
                     .contentMargins(.horizontal, 16)
                     .contentMargins(.vertical, 6)
-                    .frame(maxHeight: 114)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(height: CGFloat(min(results.count, 4)) * 30 + 10)
                     .onChange(of: highlightedTag, initial: true) { _, tag in
                         if let tag { scroll.scrollTo(tag) }
                     }

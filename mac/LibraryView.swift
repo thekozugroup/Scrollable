@@ -77,6 +77,7 @@ struct LibraryView: View {
     @State private var showingReleaseNotes = false
     @State private var searchDraft = ""
     @State private var textCriteria: [String] = []
+    @State private var colorOptionsDraft: String?
     @State private var draftColorOptions: [LibraryColorOption] = []
     @State private var showingCommandBar = false
     @State private var pendingCommand: LibraryCommand?
@@ -341,11 +342,11 @@ struct LibraryView: View {
     }
 
     private var librarySurface: Color {
-        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 247.0 / 255)
+        colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.985)
     }
 
     private var sidebarSurface: Color {
-        colorScheme == .dark ? Color(nsColor: .underPageBackgroundColor) : Color(white: 238.0 / 255)
+        colorScheme == .dark ? Color(white: 0.115) : Color(white: 0.955)
     }
 
     private static let workspaceIcon = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { bounds in
@@ -360,7 +361,7 @@ struct LibraryView: View {
 
     private var sidebarRailWidth: CGFloat { sidebarCollapsed ? 56 : displayedSidebarWidth }
     private var sidebarSeparatorWidth: CGFloat { sidebarCollapsed ? 1 / displayScale : 4 }
-    private var leadingToolbarClearance: CGFloat { max(0, 166 - sidebarRailWidth) }
+    private var leadingToolbarClearance: CGFloat { sidebarCollapsed ? LibraryTitleBar.compactControlsWidth - sidebarRailWidth : 0 }
     private var canShowInspectorPane: Bool {
         openStack == nil && !opensBesideLibrary && directory == nil && model.scope != "trash"
     }
@@ -424,11 +425,12 @@ struct LibraryView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: LibraryTitleBar.height).accessibilityHidden(true)
-                sidebar.background(sidebarSurface)
+                sidebar
             }
             .frame(width: sidebarRailWidth)
+            .background(sidebarSurface)
             if sidebarCollapsed {
-                Color(nsColor: .separatorColor).frame(width: sidebarSeparatorWidth).padding(.top, LibraryTitleBar.height)
+                Color(nsColor: .separatorColor).frame(width: sidebarSeparatorWidth)
             } else {
                 sidebarSurface.frame(width: sidebarSeparatorWidth)
                     .overlay(alignment: .trailing) { Color(nsColor: .separatorColor).frame(width: 1 / displayScale) }
@@ -447,7 +449,6 @@ struct LibraryView: View {
                     .accessibilityAdjustableAction { direction in
                         sidebarWidth = min(280, max(180, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
                     }
-                    .padding(.top, LibraryTitleBar.height)
             }
             if let draft = editor {
                 CaptureEditor(draft: draft, spaces: model.spaceRows,
@@ -502,7 +503,6 @@ struct LibraryView: View {
             } else if directory == .graph {
                 VStack(spacing: 0) {
                     HStack {
-                        historyControls
                         Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer()
                     }
@@ -575,7 +575,11 @@ struct LibraryView: View {
                 }
             }
             if showsInspectorPane {
-                inspectorPane(width: displayedInspectorWidth(in: geometry.size.width))
+                HStack(spacing: 0) {
+                    inspectorPane(width: displayedInspectorWidth(in: geometry.size.width))
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .transition(reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity))
             }
             }
             }
@@ -596,17 +600,12 @@ struct LibraryView: View {
         .overlayPreferenceValue(AddFilterAnchor.self, filterOverlay)
         .background(librarySurface)
         .overlay(alignment: .topLeading) {
-            ZStack(alignment: .leading) {
-                librarySurface
-                    .frame(width: sidebarRailWidth + sidebarSeparatorWidth, height: LibraryTitleBar.height)
-                    .overlay(alignment: .bottom) {
-                        Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                sidebarControls.padding(.leading, LibraryTitleBar.sidebarControlsLeading)
-                    .frame(height: LibraryTitleBar.height)
-            }
+            sidebarControls
+                .padding(.leading, LibraryTitleBar.sidebarControlsLeading)
+                .padding(.trailing, 6)
+                .frame(width: sidebarCollapsed ? LibraryTitleBar.compactControlsWidth : sidebarRailWidth,
+                       height: LibraryTitleBar.height)
+                .background(sidebarCollapsed ? librarySurface : sidebarSurface)
         }
         .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
@@ -902,7 +901,7 @@ struct LibraryView: View {
                         .accessibilityHidden(true)
                     let x = max(6, min(button.minX, geometry.size.width - width - 6))
                     let y = button.maxY + 4
-                    addFilterPanels.offset(x: x, y: y)
+                    addFilterPanels.transition(panelTransition).offset(x: x, y: y)
                     if let dateCascade {
                         let layout = DateCascade.Layout(menuX: x, menuY: y, hasSource: model.source == nil,
                                                         size: geometry.size)
@@ -928,10 +927,12 @@ struct LibraryView: View {
                     }
                 }
             }
+            .animation(panelAnimation, value: showingAddFilters)
+            .animation(panelAnimation, value: dateCascade)
     }
 
     private var sidebarControls: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             Button {
                 closeTagBrowser()
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
@@ -943,18 +944,26 @@ struct LibraryView: View {
             .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
             .help(sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar")
 
-            Button { createPicker = true } label: {
-                libraryToolbarLabel("Create Capture", systemImage: "plus")
+            Spacer(minLength: 0)
+            if reader == nil && editor == nil {
+                historyControls.disabled(organization != nil)
             }
-            .popover(isPresented: $createPicker) { capturePicker }
-            .modifier(LibraryToolbarCapsule(horizontalPadding: 3.5))
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .buttonStyle(LibraryPressStyle())
         .foregroundStyle(.secondary)
     }
 
     private var sidebar: some View {
+        VStack(spacing: 0) {
+            destination("Create", icon: "plus", active: createPicker) { createPicker = true }
+                .padding(.leading, 8).padding(.trailing, 4)
+                .popover(isPresented: $createPicker, arrowEdge: .trailing) { capturePicker }
+            sidebarDestinations
+        }
+    }
+
+    private var sidebarDestinations: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 destination("Library", icon: "tray.full", active: smartSpaceID == nil && directory == nil && model.scope == "all" && model.space == nil && model.activeTags.isEmpty, count: model.scopeCounts["all"]) { navigate("all") }
@@ -975,7 +984,7 @@ struct LibraryView: View {
                     Menu {
                         Button("New Space") { editName(.space) }
                     } label: {
-                        Label("Add Space", systemImage: "plus")
+                        Label("Add Space", systemImage: sidebarCollapsed ? "folder.badge.plus" : "plus")
                     }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
@@ -1124,7 +1133,7 @@ struct LibraryView: View {
     }
 
     private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, iconColor: Color? = nil, action: @escaping () -> Void) -> some View {
-        let selectedFill = colorScheme == .dark ? Color.primary.opacity(0.14) : Color(white: 214.0 / 255)
+        let selectedFill = colorScheme == .dark ? Color.primary.opacity(0.14) : Color.primary.opacity(0.075)
         let mutedIcon = colorScheme == .dark ? Color.secondary : Color(white: 119.0 / 255)
         let idleLabel = colorScheme == .dark ? Color.secondary : Color(white: 99.0 / 255)
         return Button(action: action) {
@@ -1152,7 +1161,7 @@ struct LibraryView: View {
             .background(active ? selectedFill : .clear, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LibraryPressStyle())
         .accessibilityLabel(name)
         .help(name)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -1343,10 +1352,12 @@ struct LibraryView: View {
                     .compositingGroup()
                     .shadow(color: .black.opacity(0.20), radius: 16, y: 9)
                     .fixedSize()
+                    .transition(panelTransition)
                     .offset(x: min(button.maxX + 16, geometry.size.width - TagBrowser.width - 8),
                             y: max(6, min(button.minY, geometry.size.height - 194)))
             }
         }
+        .animation(panelAnimation, value: showingTagBrowser)
     }
 
     private func toggleTag(_ tag: String, keepPickerOpen: Bool = true) {
@@ -1617,40 +1628,32 @@ struct LibraryView: View {
         show(next.destination, filters: next.filters)
     }
 
+    private var panelAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.16)
+    }
+
+    private var panelTransition: AnyTransition {
+        reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                ZStack {
-                    heading.padding(.horizontal, selected == nil ? 135 : 176)
-                    HStack {
-                        historyControls
-                        Spacer()
-                        toolbarControls
-                    }
-                }
-                HStack {
-                    historyControls
-                    Spacer(minLength: 4)
-                    heading
-                    Spacer(minLength: 4)
-                    toolbarControls
-                }
-                HStack {
-                    historyControls
-                    Spacer(minLength: 4)
-                    toolbarControls
-                }
+            HStack(spacing: 8) {
+                heading
+                Spacer(minLength: 0)
+                toolbarControls.fixedSize()
             }
             .padding(.leading, leadingToolbarClearance)
             .frame(height: LibraryTitleBar.height)
             if directory == nil && filterBarVisible {
-                captureFilterBar
+                captureFilterBar.transition(panelTransition)
             }
             if showingSearch {
-                searchField
-                if directory == nil {
-                    searchKindChips
+                VStack(spacing: 4) {
+                    searchField
+                    if directory == nil { searchKindChips }
                 }
+                .transition(panelTransition)
             }
             if directory == nil {
                 if let first = textCriteria.first {
@@ -1679,16 +1682,21 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, showingSearch || !textCriteria.isEmpty ? 8 : 0)
-        .onChange(of: showingSearch && directory == nil, initial: true) { _, showsKinds in
-            model.showsSearchKinds = showsKinds
-        }
+        .animation(panelAnimation, value: showingSearch)
+        .animation(panelAnimation, value: filterBarVisible)
         .task(id: searchDraft) {
             let draft = searchDraft, vault = model.vault
+            colorOptionsDraft = nil
             draftColorOptions = []
-            guard showingSearch, directory == nil, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard showingSearch, directory == nil, !trimmed.isEmpty, CaptureSwatch(hex: trimmed) == nil else { return }
+            do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+            guard !Task.isCancelled,
                   let data = try? await VaultRPC.call("library_color_options", ["query":draft], vault: vault),
                   !Task.isCancelled, model.vault == vault, searchDraft == draft else { return }
-            draftColorOptions = (try? JSONDecoder().decode([LibraryColorOption].self, from: data)) ?? []
+            guard let options = try? JSONDecoder().decode([LibraryColorOption].self, from: data) else { return }
+            colorOptionsDraft = draft
+            draftColorOptions = options
         }
     }
 
@@ -1759,16 +1767,13 @@ struct LibraryView: View {
                 libraryToolbarLabel("Back", systemImage: "chevron.left")
             }
             .disabled(backStack.isEmpty)
-            toolbarDivider
+            .help("Back")
             Button(action: goForward) {
                 libraryToolbarLabel("Forward", systemImage: "chevron.right")
             }
             .disabled(forwardStack.isEmpty)
+            .help("Forward")
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .modifier(LibraryToolbarCapsule(horizontalPadding: 3.5))
     }
 
     private func libraryToolbarLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
@@ -1841,7 +1846,7 @@ struct LibraryView: View {
         if let swatch = CaptureSwatch(hex: searchDraft.trimmingCharacters(in: .whitespacesAndNewlines)) {
             return [LibraryColorOption(name: swatch.hex, hex: swatch.hex, is_prefix: true)]
         }
-        return draftColorOptions
+        return colorOptionsDraft == searchDraft ? draftColorOptions : []
     }
 
     private func submitSearch() {
@@ -1849,7 +1854,7 @@ struct LibraryView: View {
         guard directory == nil, !draft.isEmpty else { return }
         if let option = searchColorOptions.first, option.is_prefix {
             applySearchColor(option)
-        } else if !searchColorOptions.isEmpty || !draft.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
+        } else if colorOptionsDraft == searchDraft || !draft.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
             applyTextSearch(draft)
         } else {
             let vault = model.vault
@@ -1904,6 +1909,7 @@ struct LibraryView: View {
         model.color = option.name.hasPrefix("#") ? option.hex : nil
         model.namedColor = option.name.hasPrefix("#") ? nil : option.name
         searchDraft = ""
+        colorOptionsDraft = nil
         draftColorOptions = []
         searchFocused = true
     }
@@ -1920,12 +1926,14 @@ struct LibraryView: View {
         if searchDraft.isEmpty { closeSearch() }
         else {
             searchDraft = ""
+            colorOptionsDraft = nil
             draftColorOptions = []
         }
     }
 
     private func closeSearch() {
         searchDraft = ""
+        colorOptionsDraft = nil
         draftColorOptions = []
         showingSearch = false
         searchFocused = false
@@ -1998,7 +2006,7 @@ struct LibraryView: View {
             }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .buttonStyle(LibraryPressStyle())
         .foregroundStyle(.secondary)
     }
 
@@ -4103,54 +4111,64 @@ struct LibraryView: View {
                 inspectorWidth = min(440, max(180, width + change))
             }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) {
+            HStack(spacing: width < 220 ? 8 : 16) {
                 ForEach(InspectorTab.allCases, id: \.self) { tab in
-                    Button(tab.rawValue) { inspectorTab = tab }
-                        .buttonStyle(.plain)
-                        .font(.headline)
-                        .foregroundStyle(inspectorTab == tab ? .primary : .secondary)
-                        .accessibilityAddTraits(inspectorTab == tab ? .isSelected : [])
+                    Button { inspectorTab = tab } label: {
+                        Text(tab.rawValue).fixedSize().frame(height: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(LibraryPressStyle())
+                    .font(.headline)
+                    .foregroundStyle(inspectorTab == tab ? .primary : .secondary)
+                    .accessibilityAddTraits(inspectorTab == tab ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
                 Button("Close Inspector", systemImage: "xmark") { setInspectorVisible(false) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(InspectorFooterButtonStyle())
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 10)
+            .padding(.leading, width < 220 ? 12 : 20)
+            .padding(.trailing, 8)
             .frame(height: LibraryTitleBar.height)
-            if inspectorTab == .info {
-                if let item = selected {
-                    captureInfo(item, note: CaptureNoteEditor(item: item, model: model))
-                        .id(model.vault.appendingPathComponent(item.id))
-                } else {
-                    ContentUnavailableView("Select a capture", systemImage: "info.circle",
-                                           description: Text("Select one capture to see its details."))
-                }
-            } else if let item = selected {
-                similarityResults(item, expanded: false)
-            } else if let request = similaritySelection {
-                if let seeded = seededSimilarity, seeded.selection == request {
-                    if let anchor = seeded.anchor {
-                        similarityResults(anchor, expanded: false)
-                    } else {
-                        ContentUnavailableView(seeded.error == nil ? "Select images" : "Could not load references",
-                            systemImage: "photo.on.rectangle.angled",
-                            description: Text(seeded.error ?? "Select images to compare their visual style."))
-                    }
-                } else {
-                    ProgressView("Loading references…").controlSize(.small)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else {
-                ContentUnavailableView("Select a capture", systemImage: "photo.on.rectangle.angled",
-                                       description: Text("Select an image to compare visual style or a text capture to find related ideas."))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            inspectorContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(panelAnimation, value: inspectorTab)
         }
         .frame(width: width)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(sidebarSurface)
         .ignoresSafeArea(.container, edges: .top)
+    }
+
+    @ViewBuilder
+    private var inspectorContent: some View {
+        if inspectorTab == .info {
+            if let item = selected {
+                captureInfo(item, note: CaptureNoteEditor(item: item, model: model))
+                    .id(model.vault.appendingPathComponent(item.id))
+            } else {
+                ContentUnavailableView("Select a capture", systemImage: "info.circle",
+                                       description: Text("Select one capture to see its details."))
+            }
+        } else if let item = selected {
+            similarityResults(item, expanded: false)
+        } else if let request = similaritySelection {
+            if let seeded = seededSimilarity, seeded.selection == request {
+                if let anchor = seeded.anchor {
+                    similarityResults(anchor, expanded: false)
+                } else {
+                    ContentUnavailableView(seeded.error == nil ? "Select images" : "Could not load references",
+                        systemImage: "photo.on.rectangle.angled",
+                        description: Text(seeded.error ?? "Select images to compare their visual style."))
+                }
+            } else {
+                ProgressView("Loading references…").controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            ContentUnavailableView("Select a capture", systemImage: "photo.on.rectangle.angled",
+                                   description: Text("Select an image to compare visual style or a text capture to find related ideas."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private func toggleSimilarPane() {
@@ -4486,7 +4504,7 @@ struct LibraryView: View {
         }
         Button("Edit…") { editor = CaptureDraft(item, vault: model.vault, library: model.spaceDragLibrary) }
         if !item.trashed {
-            if let stack = stackDetails.first(where: { $0.id == stacks[item.id] }) {
+            if let stackID = stacks[item.id], let stack = stackDetails.first(where: { $0.id == stackID }) {
                 if showStacks { Button("Open Stack") { showStack(item) } }
                 stackManagementActions(stack)
             }
@@ -4688,6 +4706,18 @@ struct LibraryView: View {
         case "color": return "eyedropper"
         default: return "doc"
         }
+    }
+}
+
+private struct LibraryPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
     }
 }
 
@@ -5049,13 +5079,16 @@ private struct SpacesMenu: View {
     var showNoteDetails: (() -> Void)? = nil
 
     var body: some View {
+        let groups = Dictionary(grouping: spaces) { $0.name.folding(options: .caseInsensitive, locale: nil) }
         Menu {
             if inboxLabel {
                 Button("Library", systemImage: "tray.fill") { selected = [] }
                 if !spaces.isEmpty { Divider() }
             }
             ForEach(spaces, id: \.selector) { space in
-                Toggle(space.name + (spaces.filter { $0.name.caseInsensitiveCompare(space.name) == .orderedSame }.count > 1 ? " — " + space.selector : ""), isOn: Binding(
+                let key = space.name.folding(options: .caseInsensitive, locale: nil)
+                let duplicate = groups[key, default: []].count > 1
+                Toggle(duplicate ? space.name + " — " + space.selector : space.name, isOn: Binding(
                     get: { selected.contains(space.selector) },
                     set: { active in
                         if active {
@@ -5113,7 +5146,8 @@ private struct SpaceAssignment: View {
 
 enum LibraryTitleBar {
     static let height: CGFloat = 46
-    static let sidebarControlsLeading: CGFloat = 89
+    static let sidebarControlsLeading: CGFloat = 86
+    static let compactControlsWidth: CGFloat = 186
     static let windowControlsLeadingCenter: CGFloat = 22
     static let windowControlsSpacing: CGFloat = 23
 }

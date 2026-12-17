@@ -102,7 +102,7 @@ struct DisplaySortFixtures {
         for kind in ["note", "note", "image"] {
             _ = try await VaultRPC.call("save", ["title": "Search fixture", "kind": kind], vault: model.vault)
         }
-        model.showsSearchKinds = true
+        model.refresh()
         while model.loading { try await Task.sleep(for: .milliseconds(25)) }
         precondition(model.searchKinds == ["note", "image"])
         model.query = "fixture"
@@ -111,7 +111,6 @@ struct DisplaySortFixtures {
         precondition(model.searchKinds == ["note", "image"] && model.items.map(\.kind) == ["image"])
         model.query = ""
         model.kind = nil
-        model.showsSearchKinds = false
         print("Search type choices and filtered result passed")
 
         let saved = try await VaultRPC.call("list", ["sort": "newest"], vault: model.vault)

@@ -415,7 +415,6 @@ final class LibraryModel: ObservableObject {
     }
 
     @Published private(set) var scopeCounts: [String: Int] = [:]
-    @Published var showsSearchKinds = false { didSet { if oldValue != showsSearchKinds { scheduleRefresh() } } }
     @Published private(set) var searchKinds: [String] = []
     @Published private(set) var totalCount = 0
     @Published private(set) var overviewRevision = 0
@@ -693,7 +692,8 @@ final class LibraryModel: ObservableObject {
                 nextOffset += pageIDs?.count ?? page.count
                 hasMore = nextOffset < totalCount && (pageIDs != nil || page.count == pageSize)
             } else {
-                args["include_search_kinds"] = showsSearchKinds || isSearching
+                // Keep type chips ready so toggling the search field never reloads the library.
+                args["include_search_kinds"] = true
                 // Opening a capture writes its history and can move it across an offset boundary.
                 args["include_ordered_ids"] = [.opened, .oldestOpened].contains(sort)
                 let page = try decoder.decode(LibraryPage.self, from: await VaultRPC.call("library_page", args, vault: target))
