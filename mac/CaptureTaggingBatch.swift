@@ -149,7 +149,7 @@ final class CaptureTaggingBatch: ObservableObject {
             do {
                 let key = try provider.key()
                 if key == nil, provider.preset != .custom {
-                    throw AIError("Save an API key in Settings → Capture → AI tagging.")
+                    throw AIError("Save an API key in Settings → Providers → AI Tagging.")
                 }
                 for id in plan.ids {
                     try check(library: library, identity: identity, provider: provider, automatic: automatic)
@@ -249,12 +249,12 @@ struct CaptureTaggingBatchStatus: View {
 
 struct CaptureTaggingConfirmation: View {
     let ids: [String]?
+    let mode: CaptureTaggingPlan.Mode
     let library: LibraryModel
     @ObservedObject var batch: CaptureTaggingBatch
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CaptureTaggingProvider.preference) private var configuration = Data()
 
-    @State private var mode = CaptureTaggingPlan.Mode.untagged
     @State private var plan: CaptureTaggingPlan?
     @State private var loadFailed = false
     @State private var retry = 0
@@ -265,30 +265,22 @@ struct CaptureTaggingConfirmation: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(ids == nil ? "Tag Entire Library with AI" : "Tag Selection with AI").font(.headline)
             if let provider {
-                Picker("Captures to tag", selection: $mode) {
-                    ForEach(CaptureTaggingPlan.Mode.allCases, id: \.self) { option in
-                        Text(option.rawValue).tag(option)
+                Text(mode.rawValue)
+                    .task(id: retry) {
+                        loadFailed = false
+                        plan = nil
+                        do {
+                            let result = try await CaptureTaggingPlan.prepare(selection: ids, mode: mode, vault: library.vault)
+                            guard !Task.isCancelled else { return }
+                            plan = result
+                        } catch {
+                            if !Task.isCancelled { loadFailed = true }
+                        }
                     }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                .task(id: mode) {
-                    let requested = mode
-                    loadFailed = false
-                    plan = nil
-                    do {
-                        let result = try await CaptureTaggingPlan.prepare(selection: ids, mode: requested, vault: library.vault)
-                        guard !Task.isCancelled, requested == mode else { return }
-                        plan = result
-                    } catch {
-                        if !Task.isCancelled { loadFailed = true }
-                    }
-                }
-                .id(retry)
                 if let current {
+                    Text("\(current.ids.count) \(current.ids.count == 1 ? "capture" : "captures") · \(provider.model)")
                     if current.ids.isEmpty {
                         Text(mode == .untagged ? "No untagged captures found." : "No captures available.")
-                    } else {
-                        Text("\(current.ids.count) \(current.ids.count == 1 ? "capture" : "captures") · \(provider.model)")
                     }
                 } else if loadFailed {
                     HStack {
@@ -304,14 +296,14 @@ struct CaptureTaggingConfirmation: View {
                 Text("Scrollable sends a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). Your provider may charge per request.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
-                Text("Choose a tagging provider in Settings → Capture → AI tagging.")
+                Text("Choose a tagging provider in Settings → Providers → AI Tagging.")
             }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 if provider == nil {
                     Button("Open Settings") {
-                        UserDefaults.standard.set("capture", forKey: "settingsPane")
+                        UserDefaults.standard.set("ai-tagging", forKey: "settingsPane")
                         dismiss()
                         library.openSettings?()
                     }

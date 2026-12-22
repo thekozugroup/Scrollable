@@ -23,7 +23,7 @@ enum SettingsMCPFixtures {
         precondition(model.vault.standardizedFileURL == expectedVault)
         let rows = LibraryCommand.settingsSections.flatMap(\.1).map(\.1)
         precondition(rows == ["General", "Appearance", "Capture", "Shortcuts",
-                              "MCP", "Experiments", "Sync", "Backup", "Data"])
+                              "Providers", "Sync", "Backup", "Data"])
 
         let before = try FileManager.default.contentsOfDirectory(atPath: expectedVault.path).sorted()
         let general = try render(pane: "general", model: model, defaults: defaults)
@@ -50,16 +50,19 @@ enum SettingsMCPFixtures {
         }
         precondition(!has(dataText, "Duplicates"))
 
-        for removedPane in ["voice", "ai", "providers"] {
+        for removedPane in ["voice", "ai"] {
             let fallback = try render(pane: removedPane, model: model, defaults: defaults)
             let text = try recognize(fallback, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
             precondition(has(text, "General"), "\(text)")
         }
 
+        let providers = try render(pane: "acp", model: model, defaults: defaults)
+        let providerText = try recognize(providers)
+        precondition(has(providerText, "Executable") && has(providerText, "Save Connection"), "\(providerText)")
         let mcp = try render(pane: "agents", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
-        precondition(has(header, "MCP"), "\(header)")
+        precondition(has(header, "Providers"), "\(header)")
         let controls = ["Assistant", "Codex", "Try a prompt", "Manual setup", "Test connection", "Access",
                         "Add", "Create captures and comments", "Organize", "Move to Trash", "Recoverable until you empty Trash", "Advanced"]
         for control in controls {
@@ -67,7 +70,7 @@ enum SettingsMCPFixtures {
         }
         let detail = try recognize(mcp, region: CGRect(x: 0.23, y: 0, width: 0.77, height: 1))
         let assistant = detail.firstIndex { $0 == "Assistant" }!
-        let access = detail.firstIndex { $0 == "Access" }!
+        let access = detail.firstIndex { $0.localizedCaseInsensitiveContains("Library access") }!
         let advanced = detail.firstIndex { $0.localizedCaseInsensitiveContains("Advanced") }!
         precondition(assistant < access && access < advanced, "\(detail)")
         precondition(!has(strings, "Library folder"))

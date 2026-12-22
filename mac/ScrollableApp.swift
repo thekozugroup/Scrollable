@@ -112,11 +112,10 @@ struct ScrollableApp: App {
                     model.incomingInbox = true
                     showLibrary(nil)
                 } else if url.host == "connect-agents" {
-                    showSettingsFromLink(pane: "agents")
+                    showSettingsFromLink(pane: "mcp")
                 } else if url.host == "settings" {
                     guard url.pathComponents.count == 2 else { return }
-                    let pane = url.lastPathComponent
-                    showSettingsFromLink(pane: pane == "mcp" ? "agents" : pane)
+                    showSettingsFromLink(pane: url.lastPathComponent)
                 } else if url.host == "new", finishedWelcome {
                     guard let draft = CaptureService.immediateDraft(from: url) else { return }
                     model.saveFromLink(draft)
@@ -199,7 +198,7 @@ struct ScrollableApp: App {
                 Button("Settings…", action: showSettings)
                     .keyboardShortcut(",")
                 Button("Connect AI Agents…") {
-                    showSettings(pane: "agents")
+                    showSettings(pane: "mcp")
                 }
             }
         }
@@ -237,9 +236,7 @@ struct ScrollableApp: App {
     }
 
     private func showSettings(pane: String) {
-        guard LibraryCommand.settingsSections.contains(where: { section in
-            section.1.contains(where: { $0.0 == pane })
-        }) else { return }
+        guard ScrollableSettings.hasPane(pane) else { return }
         UserDefaults.standard.set(pane, forKey: "settingsPane")
         NSApp.activate(ignoringOtherApps: true)
         showSettings()

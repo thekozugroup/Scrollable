@@ -59,7 +59,7 @@ struct CaptureAITaggingSettings: View {
             Text("Only new captures without tags send a thumbnail or capture text to the saved provider. Requests may incur provider charges.")
                 .font(.caption).foregroundStyle(.secondary)
         } header: {
-            Text("AI tagging")
+            Label("Capture tagging provider", systemImage: "tag")
         } footer: {
             Text("In a capture’s Info tab, choose Suggest AI Tags & Style to get suggestions from your saved provider.")
         }

@@ -1,6 +1,23 @@
 import AppKit
 import SwiftUI
 
+private enum ProviderSettingsSection: String, CaseIterable {
+    case agent = "Agent (ACP)"
+    case mcp = "Library MCP"
+    case tagging = "AI Tagging"
+    case meaning = "Search"
+
+    static func linked(from pane: String) -> Self? {
+        switch pane {
+        case "acp": return .agent
+        case "agents", "mcp": return .mcp
+        case "ai-tagging": return .tagging
+        case "experiments": return .meaning
+        default: return nil
+        }
+    }
+}
+
 struct ScrollableSettings: View {
     @ObservedObject var model: LibraryModel
     @ObservedObject private var shortcuts = ShortcutBindings.shared
@@ -8,6 +25,7 @@ struct ScrollableSettings: View {
     var openUpdates: () -> Void = {}
     var generalSettingsChanged: () -> Void = {}
     @AppStorage("settingsPane") private var pane = "general"
+    @AppStorage("providersSection") private var providersSection = ProviderSettingsSection.agent
     @AppStorage("showMenuInboxCount") private var showMenuInboxCount = true
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage(SpaceIconStyle.preference) private var spaceIcons = SpaceIconStyle.folders
@@ -27,8 +45,14 @@ struct ScrollableSettings: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
 
+    static func hasPane(_ pane: String) -> Bool {
+        ProviderSettingsSection.linked(from: pane) != nil
+            || LibraryCommand.settingsSections.flatMap(\.1).contains { $0.0 == pane }
+    }
+
     var body: some View {
-        let currentPane = LibraryCommand.settingsSections.flatMap(\.1).first { $0.0 == pane }
+        let linkedSection = ProviderSettingsSection.linked(from: pane)
+        let currentPane = LibraryCommand.settingsSections.flatMap(\.1).first { $0.0 == (linkedSection == nil ? pane : "providers") }
         let selectedPane = currentPane?.0 ?? "general"
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
@@ -44,7 +68,7 @@ struct ScrollableSettings: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         ForEach(LibraryCommand.settingsSections, id: \.0) { section in
-                            let rows = section.1.filter { query.isEmpty || $0.1.localizedCaseInsensitiveContains(query) }
+                            let rows = section.1.filter { LibraryCommand.matchesSetting(query, id: $0.0, title: $0.1) }
                             if !rows.isEmpty {
                                 if !section.0.isEmpty {
                                     Text(section.0)
@@ -97,30 +121,12 @@ struct ScrollableSettings: View {
                     .accessibilityAddTraits(.isHeader)
                 Divider()
                 switch selectedPane {
-                case "agents": AgentSettings(model: model)
+                case "providers": providerSettings
                 case "capture":
                     Form {
                         Section("Import") { ImageImportFormatSetting() }
-                        CaptureAITaggingSettings(library: model)
                         CopyHintSettings()
                     }.formStyle(.grouped).scrollContentBackground(.hidden)
-                case "experiments":
-                    Form {
-                        Toggle("Search by meaning", isOn: $nativeMeaning)
-                        Toggle("Use in library search", isOn: $model.useMeaningInLibrary)
-                        HStack {
-                            Slider(value: Binding(get: { model.meaningThreshold }, set: model.setMeaningThreshold),
-                                   in: MeaningThreshold.range, step: MeaningThreshold.increment) {
-                                Text("Similarity threshold")
-                            }
-                            .accessibilityValue(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
-                            Text(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
-                                .monospacedDigit()
-                                .accessibilityHidden(true)
-                        }
-                        .help("Adjusts meaning matches. Exact word matches stay available.")
-                        Button("Open Search by Meaning…", action: openMeaningSearch)
-                    }.formStyle(.grouped)
                 case "sync": SyncSettings(model: model)
                 case "backup": BackupSettings(model: model)
                 case "data": DataSettings(model: model)
@@ -238,6 +244,58 @@ struct ScrollableSettings: View {
             .background(Color(white: colorScheme == .dark ? 0.12 : 0.94))
         }.frame(width: 660, height: 660)
             .onChange(of: showMenuInboxCount) { _, _ in generalSettingsChanged() }
+            .onChange(of: pane, initial: true) { _, value in
+                if let section = ProviderSettingsSection.linked(from: value) {
+                    providersSection = section
+                    pane = "providers"
+                }
+            }
+    }
+
+    private var providerSettings: some View {
+        VStack(spacing: 0) {
+            Picker("Provider settings section", selection: $providersSection) {
+                ForEach(ProviderSettingsSection.allCases, id: \.self) { section in
+                    Text(section.rawValue).tag(section)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+
+            switch providersSection {
+            case .agent: ACPSettings()
+            case .mcp: AgentSettings(model: model)
+            case .tagging:
+                Form { CaptureAITaggingSettings(library: model) }
+                    .formStyle(.grouped)
+            case .meaning:
+                Form {
+                    Section {
+                        LabeledContent("Model", value: "Apple sentence embeddings")
+                        Toggle("Search by meaning", isOn: $nativeMeaning)
+                        Toggle("Use in library search", isOn: $model.useMeaningInLibrary)
+                        HStack {
+                            Slider(value: Binding(get: { model.meaningThreshold }, set: model.setMeaningThreshold),
+                                   in: MeaningThreshold.range, step: MeaningThreshold.increment) {
+                                Text("Similarity threshold")
+                            }
+                            .accessibilityValue(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
+                            Text(model.meaningThreshold.formatted(.number.precision(.fractionLength(2))))
+                                .monospacedDigit()
+                                .accessibilityHidden(true)
+                        }
+                        .help("Adjusts meaning matches. Exact word matches stay available.")
+                        Button("Open Search by Meaning…", action: openMeaningSearch)
+                    } header: {
+                        Label("On-device search", systemImage: "magnifyingglass")
+                    }
+                }
+                .formStyle(.grouped)
+            }
+        }
     }
 
     private func appearanceSlider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>,

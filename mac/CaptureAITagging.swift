@@ -90,7 +90,7 @@ private struct CaptureAITaggingReview: View {
                             .textSelection(.enabled)
                         Text("Model: \(provider.model)").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Set up an image-capable provider in Settings → Capture → AI tagging.")
+                        Text("Set up an image-capable provider in Settings → Providers → AI Tagging.")
                     }
                 }
                 .padding(.horizontal, 20)
@@ -122,7 +122,7 @@ private struct CaptureAITaggingReview: View {
                         .disabled(generating)
                     } else if model.openSettings != nil {
                         Button("Open Capture Settings") {
-                            UserDefaults.standard.set("capture", forKey: "settingsPane")
+                            UserDefaults.standard.set("ai-tagging", forKey: "settingsPane")
                             dismiss()
                             model.openSettings?()
                         }

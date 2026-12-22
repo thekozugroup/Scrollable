@@ -37,13 +37,23 @@ In **Settings → Capture → Import**, choose **Keep Original**, **High Quality
 
 Select an image and open **Similar** to compare it with your library. On Apple silicon, the first comparison downloads about 865 MB of [quantized EmbeddingGemma 2 weights](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF). The app caches the weights and computes image embeddings on your Mac with Metal. Intel Macs use the built-in Vision comparison. In **Similar** or the reader’s **Find Similar Images** carousel, use a result’s actions menu to add it to a Space, keep it in the current collection, or use it as another search reference. Up to eight images contribute equally to ranking. Use **Add Collection to Space** to file the reference images and kept matches together. Use **Info** in the same sidebar to edit the capture’s general note, tags, authors, and other metadata.
 
-Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Capture → AI tagging**. **Test Connection** sends a generated image to check the key and model. In a capture’s Info pane, **Suggest AI Tags & Style…** sends one thumbnail or a short saved excerpt for review.
+Configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint under **Settings → Providers → AI Tagging**. **Test Connection** sends a generated image to check the key and model. In a capture’s Info pane, **Suggest AI Tags & Style…** sends one thumbnail or a short saved excerpt for review.
 
-For existing captures, use **Tag Selection with AI…** in the selection menu or **Tag Entire Library with AI…** in the Library’s actions menu. **New or untagged only** skips captures that already have any tags. **Retag all** reanalyzes the selection or library and adds new suggestions while preserving existing tags and notes. Enable **Automatically tag new captures in this library** in Capture settings to tag new app saves and file imports that have no tags. Each eligible capture can incur a separate provider charge.
+In the Library’s **…** menu, choose **Tag New or Untagged with AI…** to skip anything that already has tags, or **Retag Entire Library with AI…** to analyze everything. The selection menu offers the same choices for selected items. Check the count and model before starting. Retagging adds suggestions and preserves existing tags and notes. To tag future imports and saves, enable **Automatically tag new captures in this library** in AI Tagging. Each eligible capture can incur a separate provider charge.
+
+Secondary-click an image and choose **Copy Image** to paste full-resolution pixels into another app. The Info pane and Similar results also offer image copying. Command-C keeps the capture’s Markdown and stack data.
+
+## Chat with a local agent
+
+Open **Settings → Providers → Agent (ACP)**. Choose an installed Agent Client Protocol adapter or browse to its executable. Enter each argument on a separate line and save. Sign in through the agent itself. Choose only a trusted adapter. It runs as your Mac user and can have its own tools and network access. Arguments are stored in preferences, so keep secrets out of them.
+
+Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. The agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
+
+**Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
 
 ## Search the Library by meaning
 
-Library search uses words and on-device meaning by default. Meaning can find related concepts in saved text, notes, tags, and image subjects identified by macOS Vision. Scrollable caches image labels and embeddings locally and reuses them in future searches. Best Match puts word matches first and adds up to 200 locally ranked meaning matches. Use **Settings → Experiments → Use in library search** to switch to words only. If local embeddings are unavailable, search falls back to words.
+Library search uses words and on-device meaning by default. Meaning can find related concepts in saved text, notes, tags, and image subjects identified by macOS Vision. Scrollable caches image labels and embeddings locally and reuses them in future searches. Best Match puts word matches first and adds up to 200 locally ranked meaning matches. Use **Settings → Providers → Search → Use in library search** to switch to words only. If local embeddings are unavailable, search falls back to words.
 
 Open **Similarity Graph** from the sidebar to explore themes across images and text. Filter by Space or capture type. Image connections use visual traits such as palette, contrast, texture, and composition. Dragging a node pulls its neighbors before they settle.
 
@@ -66,7 +76,7 @@ Open **Scrollable → Connect AI Agents…** for the paths to the running app an
 }
 ```
 
-**Settings → MCP** provides setup for Claude Code, Codex, Antigravity, and other clients. For a project-specific Antigravity connection, add the server to `.agents/mcp_config.json` in that project. **Test connection** checks the bundled helper independently. [Antigravity MCP configuration](https://antigravity.google/docs/cli/mcp/)
+**Settings → Providers → Library MCP** provides setup for Claude Code, Codex, Antigravity, and other clients. For a project-specific Antigravity connection, add the server to `.agents/mcp_config.json` in that project. **Test connection** checks the bundled helper independently. [Antigravity MCP configuration](https://antigravity.google/docs/cli/mcp/)
 
 Use `scrollable://connect-agents` to open MCP settings from a launcher. `scrollable://settings/sync` opens the Sync pane, and `scrollable://inbox` opens the active library's Inbox.
 
@@ -74,7 +84,7 @@ Use `scrollable://new?content=…` or `scrollable://new?url=…` to save a note 
 
 A read-only connection can search captures, read details, and list Spaces and tags. Right-click a project Space in Scrollable and choose **Copy Space ID**. Paste the ID into your connected agent's chat or project instructions. Ask it to query that Space for liked and disliked references and cite the sources. The ID stays the same when you rename the Space. Search results belong to the selected vault. Your MCP client's provider may receive the content it retrieves.
 
-In **Settings → MCP**, enable local meaning search to find related concepts within a Space and filter by preference. Read a result's capture URI to retrieve its note, saved article, source, tags, Spaces and like/dislike choice. The response identifies whether local embeddings or keyword search supplied the result.
+In **Settings → Providers → Library MCP**, enable local meaning search to find related concepts within a Space and filter by preference. Read a result's capture URI to retrieve its note, saved article, source, tags, Spaces and like/dislike choice. The response identifies whether local embeddings or keyword search supplied the result.
 
 The same vault setting enables meaning in `capture search`, `capture find`, and the MCP tool `scrollable_find`. Best Match keeps word hits first and then shows meaning-only hits. Use `--words-only` in the CLI or `words_only: true` in MCP to limit a request to words.
 

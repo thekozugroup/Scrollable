@@ -126,13 +126,10 @@ struct LibraryView: View {
     @State private var areaToDelete: String?
     @State private var selection: String?
     @State private var selectedIDs: Set<String> = []
-    private enum TaggingTarget: Identifiable {
-        case selected([String]), library
-        var id: String { "ai-tagging" }
-        var ids: [String]? {
-            if case .selected(let ids) = self { return ids }
-            return nil
-        }
+    private struct TaggingTarget: Identifiable {
+        let id = UUID()
+        let ids: [String]?
+        let mode: CaptureTaggingPlan.Mode
     }
     @State private var taggingTarget: TaggingTarget?
     @State private var trashDeletion: TrashDeletion?
@@ -159,7 +156,11 @@ struct LibraryView: View {
     private enum InspectorTab: String, CaseIterable {
         case info = "Info"
         case similar = "Similar"
+        case chat = "Chat"
     }
+    // Only ChatInspector observes streaming messages. Keep the wall independent of token updates.
+    @State private var chat = ACPClient()
+    @State private var copiedImage: UUID?
     @State private var inspectorTab: InspectorTab = .info
     @State private var detailsCapture: Capture?
     @State private var similarityWorkspace: Capture?
@@ -379,9 +380,28 @@ struct LibraryView: View {
                     fileImportStatus.padding(.bottom, 55)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in chat.reset() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in chat.shutdown() }
+            .onReceive(NotificationCenter.default.publisher(for: ImageClipboard.copied)) { note in
+                if note.object as? LibraryModel === model { copiedImage = UUID() }
+            }
+            .overlay(alignment: .bottom) {
+                if let event = copiedImage {
+                    Label("Image copied", systemImage: "checkmark.circle.fill")
+                        .font(.callout.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(.background, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                        .padding(.bottom, 62).allowsHitTesting(false)
+                        .transition(panelTransition)
+                        .task(id: event) {
+                            try? await Task.sleep(for: .seconds(1.3))
+                            if copiedImage == event { copiedImage = nil }
+                        }
+                }
+            }
+            .animation(panelAnimation, value: copiedImage)
             .sheet(item: $detailsCapture) { original in captureDetails(original) }
             .sheet(item: $taggingTarget) { target in
-                CaptureTaggingConfirmation(ids: target.ids, library: model, batch: model.aiTagging)
+                CaptureTaggingConfirmation(ids: target.ids, mode: target.mode, library: model, batch: model.aiTagging)
             }
             .overlay(alignment: .bottomTrailing) {
                 if directory != .graph { CaptureTaggingBatchStatus(batch: model.aiTagging).padding(.bottom, 56) }
@@ -824,7 +844,7 @@ struct LibraryView: View {
             if let seededSimilarity, Set(seededSimilarity.selection.ids) != ids {
                 self.seededSimilarity = nil
             }
-            if ids.count > 1, showsInspectorPane { inspectorTab = .similar }
+            if ids.count > 1, showsInspectorPane, inspectorTab != .chat { inspectorTab = .similar }
         }
         .onChange(of: model.vault) { _, _ in
             guard !onboardingPreview else { return }
@@ -840,6 +860,7 @@ struct LibraryView: View {
             opensBesideLibrary = false
             detailsCapture = nil
             taggingTarget = nil
+            chat.reset()
             stackSelectionOrder = []
             showingLibraryIconPicker = false
             showingSpaceIconPicker = false
@@ -3231,8 +3252,14 @@ struct LibraryView: View {
                     }
                 }
                 .disabled(tags.isEmpty)
-                Button("Tag Selection with AI…") { taggingTarget = .selected(ids) }
-                    .disabled(ids.isEmpty)
+                Button("Tag New or Untagged in Selection…") {
+                    taggingTarget = TaggingTarget(ids: ids, mode: .untagged)
+                }
+                .disabled(ids.isEmpty)
+                Button("Retag Entire Selection…") {
+                    taggingTarget = TaggingTarget(ids: ids, mode: .all)
+                }
+                .disabled(ids.isEmpty)
                 Divider()
                 Button("Move to Trash", role: .destructive) { organize("trash", ids: ids) }
             }
@@ -3866,6 +3893,7 @@ struct LibraryView: View {
                                       lineWidth: active ? 2 : 1)
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.11), value: active)
             .overlay(alignment: .bottomTrailing) {
                 if mode != .list, let trashCountdown {
                     Text(trashCountdown)
@@ -4111,10 +4139,11 @@ struct LibraryView: View {
                 inspectorWidth = min(440, max(180, width + change))
             }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: width < 220 ? 8 : 16) {
+            HStack(spacing: width < 220 ? 7 : 14) {
                 ForEach(InspectorTab.allCases, id: \.self) { tab in
-                    Button { inspectorTab = tab } label: {
-                        Text(tab.rawValue).fixedSize().frame(height: 32).contentShape(Rectangle())
+                    Button { withAnimation(panelAnimation) { inspectorTab = tab } } label: {
+                        Text(tab.rawValue).font(width < 220 ? .callout.weight(.semibold) : .headline)
+                            .fixedSize().frame(height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(LibraryPressStyle())
                     .font(.headline)
@@ -4126,7 +4155,7 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(InspectorFooterButtonStyle())
             }
-            .padding(.leading, width < 220 ? 12 : 20)
+            .padding(.leading, width < 220 ? 8 : 18)
             .padding(.trailing, 8)
             .frame(height: LibraryTitleBar.height)
             inspectorContent
@@ -4141,7 +4170,10 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var inspectorContent: some View {
-        if inspectorTab == .info {
+        if inspectorTab == .chat {
+            ChatInspector(chat: chat, model: model, selection: selectedIDs.sorted())
+                .transition(panelTransition)
+        } else if inspectorTab == .info {
             if let item = selected {
                 captureInfo(item, note: CaptureNoteEditor(item: item, model: model))
                     .id(model.vault.appendingPathComponent(item.id))
@@ -4181,7 +4213,7 @@ struct LibraryView: View {
     }
 
     private func toggleInspectorPane() {
-        if !inspectorVisible, selectedIDs.count > 1 { inspectorTab = .similar }
+        if !inspectorVisible, selectedIDs.count > 1, inspectorTab != .chat { inspectorTab = .similar }
         setInspectorVisible(!inspectorVisible)
     }
 
@@ -4447,7 +4479,11 @@ struct LibraryView: View {
         HStack(spacing: 6) {
             let copyText = item.url ?? (item.body.isEmpty ? item.displayTitle : item.body)
             let file = inspectorOriginal(item)
-            Button(file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
+            Button(item.kind == "image" && file != nil ? "Copy Image" : file == nil ? "Copy Text" : "Copy File", systemImage: "square.on.square") {
+                if item.kind == "image", let file {
+                    ImageClipboard.copy(file, model: model)
+                    return
+                }
                 let clipboard = NSPasteboard.general
                 clipboard.clearContents()
                 if let file {
@@ -4496,6 +4532,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func itemActions(_ item: Capture) -> some View {
+        if item.kind == "image", let file = item.file {
+            Button("Copy Image", systemImage: "doc.on.doc") {
+                ImageClipboard.copy(URL(fileURLWithPath: file), model: model)
+            }
+            Divider()
+        }
         Button("Open in Reader") { reader = item }
         Button("Capture Details…") { showCaptureInfo(item) }
         if visibleCaptures.contains(where: { $0.id == item.id }) {
@@ -4548,8 +4590,14 @@ struct LibraryView: View {
             }
             if model.scope != "trash" {
                 if item != nil || selectedIDs.count > 1 { Divider() }
-                Button("Tag Entire Library with AI…") { taggingTarget = .library }
-                    .disabled(model.scopeCounts["all", default: 0] == 0)
+                Button("Tag New or Untagged with AI…") {
+                    taggingTarget = TaggingTarget(ids: nil, mode: .untagged)
+                }
+                .disabled(model.scopeCounts["all", default: 0] == 0)
+                Button("Retag Entire Library with AI…") {
+                    taggingTarget = TaggingTarget(ids: nil, mode: .all)
+                }
+                .disabled(model.scopeCounts["all", default: 0] == 0)
             }
         } label: {
             libraryToolbarLabel("Capture Actions", systemImage: "ellipsis")
@@ -4709,7 +4757,7 @@ struct LibraryView: View {
     }
 }
 
-private struct LibraryPressStyle: ButtonStyle {
+struct LibraryPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
 
@@ -4722,6 +4770,7 @@ private struct LibraryPressStyle: ButtonStyle {
 }
 
 private struct InspectorFooterButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -4732,6 +4781,8 @@ private struct InspectorFooterButtonStyle: ButtonStyle {
             .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
             .contentShape(Circle())
             .opacity(isEnabled ? 1 : 0.5)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
     }
 }
 
@@ -5278,10 +5329,13 @@ private struct CaptureHoverActions<Actions: View>: ViewModifier {
     let hover: CaptureHover
     @ViewBuilder let actions: (Bool) -> Actions
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: alignment) { actions(hovering) }
+            .overlay(alignment: alignment) {
+                actions(hovering).animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            }
             .onHover { inside in
                 hovering = inside
                 if inside { hover.id = id }

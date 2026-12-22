@@ -1,0 +1,125 @@
+import AppKit
+
+@main
+struct AgentFixture {
+    @MainActor static func main() async throws {
+        if CommandLine.arguments.contains("--agent") { try runAgent(); return }
+        let chat = ACPClient()
+        let config = ACPConfiguration(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path,
+                                      arguments: ["--agent"])
+        let vault = URL(fileURLWithPath: CommandLine.arguments[1])
+        let helper = URL(fileURLWithPath: CommandLine.arguments[2])
+        var completed = 0
+        func send(_ message: String) {
+            chat.send(message, configuration: config, vault: vault, helper: helper,
+                      ids: ["asset"], space: "Typography", spaceSelector: "space-01") { completed += 1 }
+        }
+        send("Compare")
+        for _ in 0..<500 {
+            if let permission = chat.approval {
+                precondition(permission.once == "once")
+                chat.decide(allow: true)
+            }
+            if !chat.busy { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        precondition(completed == 1 && !chat.busy, "\(chat.entries)")
+        precondition(chat.entries.contains { $0.kind == .tool && $0.status == "completed" && $0.detail == "Found" })
+        precondition(chat.entries.contains { $0.kind == .plan && $0.text.contains("Styles") })
+        precondition(chat.entries.contains { $0.kind == .progress })
+        precondition(chat.entries.last?.text == "**Green** 🍏", "\(chat.entries)")
+        send("Cancel")
+        try await Task.sleep(for: .milliseconds(150))
+        chat.stop()
+        precondition(completed == 2 && !chat.busy && chat.approval == nil)
+        chat.reset()
+        precondition(chat.entries.isEmpty)
+        try await Task.sleep(for: .milliseconds(500))
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let file = vault.appendingPathComponent("sample.png")
+        let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 12, pixelsHigh: 8, bitsPerSample: 8,
+                                      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                      bytesPerRow: 0, bitsPerPixel: 0)!
+        let png = pixels.representation(using: .png, properties: [:])!
+        try png.write(to: file)
+        let copied = try await ImageClipboard.copy(file, to: board)
+        precondition(copied && board.data(forType: .png) == png)
+        let jpeg = vault.appendingPathComponent("photo.jpg")
+        try pixels.representation(using: .jpeg, properties: [:])!.write(to: jpeg)
+        let converted = try await ImageClipboard.copy(jpeg, to: board)
+        let copiedBytes = board.data(forType: .png)!
+        let decoded = NSBitmapImageRep(data: copiedBytes)
+        precondition(converted && decoded?.pixelsWide == 12 && decoded?.pixelsHigh == 8)
+        let missing = vault.appendingPathComponent("absent.jpg")
+        do { _ = try await ImageClipboard.copy(missing, to: board); fatalError("missing image copied") }
+        catch { precondition(board.data(forType: .png) == copiedBytes) }
+        print("ACP session, streaming, tools, permission, cancellation and clipboard passed")
+    }
+
+    static func runAgent() throws {
+        typealias JSON = [String: Any]
+        let out = FileHandle.standardOutput
+        func emit(_ object: JSON) throws {
+            var value = object
+            value["jsonrpc"] = "2.0"
+            let data = try JSONSerialization.data(withJSONObject: value) + Data([10])
+            try out.write(contentsOf: data.prefix(7))
+            try out.write(contentsOf: data.dropFirst(7))
+        }
+        func update(_ update: JSON) throws {
+            try emit(["method": "session/update", "params": ["sessionId": "one", "update": update]])
+        }
+        var turn = 0
+        while let line = readLine() {
+            let packet = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! JSON
+            let params = packet["params"] as? JSON ?? [:]
+            let id = packet["id"] as? Int ?? 0
+            switch packet["method"] as? String {
+            case "initialize":
+                try emit(["id": id, "result": ["protocolVersion": 1]])
+            case "session/new":
+                let server = (params["mcpServers"] as! [JSON])[0]
+                let args = server["args"] as! [String]
+                precondition(args.suffix(2) == ["--allow-write", "--allow-organize"])
+                precondition(params["cwd"] as? String != args[3])
+                let helper = Process()
+                helper.executableURL = URL(fileURLWithPath: server["command"] as! String)
+                helper.arguments = args
+                let input = Pipe(), output = Pipe()
+                helper.standardInput = input
+                helper.standardOutput = output
+                try helper.run()
+                let rpc = """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}
+                {"jsonrpc":"2.0","method":"notifications/initialized"}
+                {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+
+                """
+                try input.fileHandleForWriting.write(contentsOf: Data(rpc.utf8))
+                try input.fileHandleForWriting.close()
+                let response = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                helper.waitUntilExit()
+                precondition(helper.terminationStatus == 0 && response.contains("scrollable_find"), "\(response.prefix(160))")
+                try emit(["id": id, "result": ["sessionId": "one"]])
+            case "session/prompt":
+                turn += 1
+                if turn > 1 { continue }
+                precondition(line.contains("Typography") && line.contains("space-01") && line.contains("asset"))
+                try update(["sessionUpdate":"plan", "entries":[["content":"Styles", "status":"in_progress"]]])
+                try update(["sessionUpdate":"agent_thought_chunk", "content":["type":"text", "text":"Comparing palettes"]])
+                try update(["sessionUpdate":"tool_call", "toolCallId":"a", "title":"Search"])
+                try emit(["id": "p", "method":"session/request_permission","params":["sessionId":"one", "toolCall":["title":"Search"],
+                               "options":[["kind":"allow_once","optionId":"once"],["kind":"allow_always","optionId":"always"]]]])
+                guard let answer = readLine(), answer.contains("once"), !answer.contains("always") else { fatalError("Permission") }
+                try update(["sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","rawOutput":"Found"])
+                for chunk in ["**Green", "** 🍏"] {
+                    try update(["sessionUpdate":"agent_message_chunk","content":["type":"text","text":chunk]])
+                }
+                try emit(["id": id, "result": ["stopReason":"end_turn"]])
+            case "session/cancel": return
+            default: fatalError("Unexpected request")
+            }
+        }
+    }
+}

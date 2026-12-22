@@ -184,7 +184,11 @@ struct SimilarCaptureInspector: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(picked ? .isSelected : [])
         return VStack(alignment: .leading, spacing: 5) {
-            if match.image != nil { button }
+            if let image = match.image {
+                button.contextMenu {
+                    Button("Copy Image", systemImage: "doc.on.doc") { ImageClipboard.copy(image, model: model) }
+                }
+            }
             HStack(spacing: 5) {
                 if selection != nil {
                     Image(systemName: picked ? "checkmark.circle.fill" : "circle")
