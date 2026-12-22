@@ -24,9 +24,9 @@ enum LibraryCommand: Equatable {
 
     private static let providerCommands: [Entry] = [
         Entry(title: "Agent connection settings", icon: "terminal", action: .settings("acp"),
-              keywords: "ACP agents adapter chat Codex Claude Hermes Gemini OpenCode"),
+              keywords: "ACP agents adapter chat Codex Claude Code Antigravity agy Gemini CLI OpenCode Hermes Custom"),
         Entry(title: "Library MCP settings", icon: "point.3.connected.trianglepath.dotted", action: .settings("mcp"),
-              keywords: "connect AI agents model context protocol"),
+              keywords: "connect AI agents external clients model context protocol"),
         Entry(title: "AI tagging settings", icon: "tag", action: .settings("ai-tagging"),
               keywords: "provider vision model API key"),
         Entry(title: "Semantic search settings", icon: "magnifyingglass", action: .settings("experiments"),

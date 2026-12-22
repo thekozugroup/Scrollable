@@ -45,9 +45,11 @@ Secondary-click an image and choose **Copy Image** to paste full-resolution pixe
 
 ## Chat with a local agent
 
-Open **Settings → Providers → Agent (ACP)**. Choose an installed Agent Client Protocol adapter or browse to its executable. Enter each argument on a separate line and save. Sign in through the agent itself. Choose only a trusted adapter. It runs as your Mac user and can have its own tools and network access. Arguments are stored in preferences, so keep secrets out of them.
+Choose Codex, Claude Code, Antigravity, Gemini CLI, OpenCode, Hermes, or Custom in **Settings → Providers → Agent (ACP)** or select a built-in agent by name in the Chat inspector. Codex and Claude Code use their installed CLI and a local ACP adapter managed through Providers. If needed, choose **Install Codex and Claude Code Adapters** in Providers. Installation requires Node.js 22 or newer and npm. Scrollable keeps the adapters in its own Application Support folder. Antigravity uses `agy acp`. For Custom, choose a trusted adapter executable and enter each argument on a separate line. Arguments are stored in preferences, so keep secrets out of them.
 
-Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. The agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
+Sign in through the agent itself. Chat does not require an AI Tagging API key. The agent and its adapter run as your Mac user and can have their own tools and network access.
+
+Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. Scrollable launches a separate agent session with Scrollable MCP. It does not control an agent's desktop app. The agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
 
 **Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
 
@@ -61,9 +63,9 @@ After saving a capture, use its receipt to file it into a Space, add a general n
 
 For a link card, open **Cover image** to choose saved artwork, upload your own image, refresh the page image, or take a website screenshot. Set the default cover and title visibility in **Settings → Appearance → Link previews**. That pane also controls whether saving or refreshing can fetch a declared cover from another website.
 
-## Give an agent context
+## Give an external agent context
 
-Open **Scrollable → Connect AI Agents…** for the paths to the running app and its current vault. For a local MCP client that accepts JSON, use absolute paths:
+External MCP clients connect separately from in-app Chat. Open **Scrollable → Connect AI Agents…** for the paths to the running app and its current vault. For a local MCP client that accepts JSON, use absolute paths:
 
 ```json
 {

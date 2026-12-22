@@ -380,7 +380,7 @@ struct LibraryView: View {
                     fileImportStatus.padding(.bottom, 55)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in chat.reset() }
+            .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in chat.reset(keepingDraft: true) }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in chat.shutdown() }
             .onReceive(NotificationCenter.default.publisher(for: ImageClipboard.copied)) { note in
                 if note.object as? LibraryModel === model { copiedImage = UUID() }

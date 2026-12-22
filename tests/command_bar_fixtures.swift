@@ -14,6 +14,11 @@ struct CommandBarFixtures {
         for (id, title, _) in LibraryCommand.settingsSections.flatMap(\.1) {
             precondition(LibraryCommand.matches(title + " settings").contains { $0.action == .settings(id) })
         }
+        for query in ["Codex", "Claude Code", "Antigravity", "Gemini CLI", "OpenCode", "Hermes", "Custom"] {
+            precondition(LibraryCommand.matches(query).contains { $0.action == .settings("acp") })
+            precondition(LibraryCommand.matchesSetting(query, id: "providers", title: "Providers"))
+        }
+        precondition(LibraryCommand.matches("external clients").contains { $0.action == .settings("mcp") })
         precondition(LibraryCommand.matches("open media").map(\.action) == [
             .search("open media"), .mediaWidget
         ])

@@ -28,7 +28,7 @@ final class ACPClient: ObservableObject {
     var busy: Bool { phase != nil }
     private var connection: ACPTransport?
     private var vault: URL?
-    private var command: [String] = []
+    private var command: ACPConfiguration?
     private var sessionID: String?
     private var pending: (id: Int, method: String)?
     private var sequence = 0
@@ -42,10 +42,10 @@ final class ACPClient: ObservableObject {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !question.isEmpty else { return }
         guard configuration.isConfigured else {
-            entries.append(Entry(kind: .notice, text: "The adapter is unavailable. Choose an executable in Providers."))
+            entries.append(Entry(kind: .notice, text: configuration.setup ?? "Check your agent connection in Providers."))
             return
         }
-        let invocation = [configuration.executable] + configuration.arguments
+        let invocation = configuration
         if self.vault != vault || command != invocation { reset() }
         self.vault = vault
         command = invocation
@@ -68,7 +68,7 @@ final class ACPClient: ObservableObject {
         if let sessionID { submit(sessionID); return }
         phase = "Connecting…"
         do {
-            let transport = try ACPTransport(executable: configuration.executable, arguments: configuration.arguments)
+            let transport = try ACPTransport(configuration: configuration)
             connection = transport
             transport.start { [weak self, weak transport] line in
                 guard let self, let transport, self.connection === transport else { return }
@@ -155,7 +155,7 @@ final class ACPClient: ObservableObject {
         self.pending = nil
         deadline?.cancel()
         if let error = payload["error"] as? JSON {
-            if error["code"] as? Int == -32000 { fail("Sign in to the agent in its own app or CLI, then try again.") }
+            if error["code"] as? Int == -32000 { fail((command?.agent ?? .custom).loginHint) }
             else { fail(String((error["message"] as? String ?? "The agent rejected the request.").prefix(1200))) }
             return
         }
@@ -244,12 +244,12 @@ final class ACPClient: ObservableObject {
         disconnect()
     }
 
-    func reset() {
+    func reset(keepingDraft: Bool = false) {
         disconnect()
         entries = []
-        draft = ""
+        if !keepingDraft { draft = "" }
         vault = nil
-        command = []
+        command = nil
     }
 
     private func fail(_ message: String) {
@@ -285,19 +285,17 @@ private final class ACPTransport: @unchecked Sendable {
     private let writer = DispatchQueue(label: "Scrollable.ACP.write")
     private var closed = false
 
-    init(executable: String, arguments: [String]) throws {
+    init(configuration: ACPConfiguration) throws {
+        let executable = configuration.executable
         guard executable.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: executable) else {
             throw CocoaError(.fileNoSuchFile)
         }
         directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("Scrollable-ACP-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
+        process.arguments = configuration.arguments
         process.currentDirectoryURL = directory
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = [env["PATH"] ?? "/usr/bin:/bin", "/opt/homebrew/bin", "/usr/local/bin",
-                       FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path].joined(separator: ":")
-        process.environment = env
+        process.environment = configuration.environment
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

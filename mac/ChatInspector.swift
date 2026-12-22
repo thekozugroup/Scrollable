@@ -18,22 +18,35 @@ struct ChatInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if configured {
-                HStack(spacing: 8) {
-                    Button(action: configure) {
-                        Label(URL(fileURLWithPath: configuration.executable).lastPathComponent, systemImage: "terminal")
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Open Providers")
-                    Spacer(minLength: 0)
-                    Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
-                        .buttonStyle(.plain).labelStyle(.iconOnly).help("New chat")
-                        .disabled(chat.entries.isEmpty || chat.busy)
-                        .confirmationDialog("Clear this conversation?", isPresented: $resetRequested) {
-                            Button("New chat") { chat.reset(); focused = true }
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(ACPAgent.allCases, id: \.self) { agent in
+                        Button { agent.select() } label: {
+                            if agent == (configuration.agent ?? .custom) {
+                                Label(agent.rawValue, systemImage: "checkmark")
+                            } else {
+                                Text(agent.rawValue)
+                            }
                         }
+                    }
+                    Divider()
+                    Button("Manage Agents…", action: configure)
+                } label: {
+                    Label(configuration.name, systemImage: "terminal")
+                        .lineLimit(1).truncationMode(.tail)
                 }
-                .font(.callout).padding(.horizontal, 14).frame(height: 32)
+                .menuStyle(.borderlessButton).fixedSize().disabled(chat.busy)
+                .help("Choose an agent. Switching starts a new chat.")
+                Spacer(minLength: 0)
+                Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
+                    .buttonStyle(.plain).labelStyle(.iconOnly).help("New chat")
+                    .disabled(chat.entries.isEmpty || chat.busy)
+                    .confirmationDialog("Clear this conversation?", isPresented: $resetRequested) {
+                        Button("New chat") { chat.reset(); focused = true }
+                    }
+            }
+            .font(.callout).padding(.horizontal, 14).frame(height: 32)
+            if configured {
                 if chat.entries.isEmpty { welcome }
                 else { transcript }
                 if let permission = chat.approval { approval(permission) }
@@ -42,11 +55,16 @@ struct ChatInspector: View {
                 welcome
             }
         }
-        .onAppear { configured = configuration.isConfigured }
+        .onAppear { refreshAgent() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshAgent() }
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in
-            configuration = .current
-            configured = configuration.isConfigured
+            refreshAgent()
         }
+    }
+
+    private func refreshAgent() {
+        configuration = .current
+        configured = configuration.isConfigured
     }
 
     private func configure() {
@@ -59,7 +77,7 @@ struct ChatInspector: View {
             VStack(spacing: 12) {
                 Image(systemName: "bubble.left.and.text.bubble.right")
                     .font(.system(size: 27, weight: .light)).foregroundStyle(.secondary)
-                Text(configured ? "Curate with your agent" : "Connect an agent")
+                Text(configured ? "Curate with \(configuration.name)" : "Connect \(configuration.name)")
                     .font(.headline)
                 if configured {
                     Text("Your agent can use Scrollable MCP to explore your library. Enable Organize in Providers to let it make changes.")
@@ -71,7 +89,7 @@ struct ChatInspector: View {
                         }.buttonStyle(LibraryPressStyle()).multilineTextAlignment(.leading)
                     }
                 } else {
-                    Text("Choose a local ACP agent in Providers to explore visual styles, find references and organize spaces.")
+                    Text(configuration.setup ?? "Choose a custom ACP adapter in Providers.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button("Open Providers…", action: configure).buttonStyle(.borderedProminent).controlSize(.regular)
                 }

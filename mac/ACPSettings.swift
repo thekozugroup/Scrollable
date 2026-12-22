@@ -2,15 +2,146 @@ import AppKit
 import Foundation
 import SwiftUI
 
+enum ACPAgent: String, CaseIterable, Sendable {
+    case codex = "Codex", claude = "Claude Code", antigravity = "Antigravity"
+    case gemini = "Gemini CLI", openCode = "OpenCode", hermes = "Hermes", custom = "Custom"
+
+    static let preference = "agent.acp.selected"
+
+    static func selected(in defaults: UserDefaults = .standard) -> Self {
+        if let value = defaults.string(forKey: preference), let agent = Self(rawValue: value) { return agent }
+        return defaults.data(forKey: ACPConfiguration.preference)?.isEmpty == false ? .custom : .codex
+    }
+
+    func select() {
+        guard self != Self.selected() else { return }
+        UserDefaults.standard.set(rawValue, forKey: Self.preference)
+        NotificationCenter.default.post(name: ACPConfiguration.didChangeNotification, object: nil)
+    }
+
+    private var command: (name: String, arguments: [String]) {
+        switch self {
+        case .codex: ("codex-acp", [])
+        case .claude: ("claude-agent-acp", [])
+        case .antigravity: ("agy", ["acp"])
+        case .gemini: ("gemini", ["--acp"])
+        case .openCode: ("opencode", ["acp"])
+        case .hermes: ("hermes-acp", [])
+        case .custom: ("", [])
+        }
+    }
+
+    var loginHint: String {
+        switch self {
+        case .codex: "Run codex login in Terminal, then try again."
+        case .claude: "Run claude auth login in Terminal, then try again."
+        case .antigravity: "Sign in through the Antigravity CLI, then try again."
+        default: "Sign in through the agent, then try again."
+        }
+    }
+
+    func resolve(directories: [String] = ACPConfiguration.directories,
+                 managed: URL = ACPAdapters.location) -> ACPConfiguration {
+        if self == .custom {
+            return ACPConfiguration.decode(UserDefaults.standard.data(forKey: ACPConfiguration.preference) ?? Data())
+        }
+        let (name, arguments) = command
+        var cli: String?
+        var adapter = ACPConfiguration.find(name, in: directories)
+        var hint = "Install \(rawValue) (\(name)) and sign in, then refresh."
+        if self == .codex || self == .claude {
+            let tool = self == .codex ? "codex" : "claude"
+            cli = ACPConfiguration.find(tool, in: directories)
+            if adapter == nil {
+                if cli == nil {
+                    hint = "Install the \(rawValue) CLI and sign in, then refresh."
+                } else if ACPConfiguration.find("node", in: directories) == nil {
+                    hint = "Install Node.js 22 or later with npm, then refresh."
+                } else {
+                    adapter = ACPConfiguration.find(name, in: [managed.appendingPathComponent("node_modules/.bin").path])
+                    hint = "Install the ACP adapters in Providers to use \(rawValue)."
+                }
+            }
+        }
+        return ACPConfiguration(executable: adapter ?? "", arguments: arguments, agent: self,
+                                cli: cli, setup: adapter == nil ? hint : nil)
+    }
+}
+
+enum ACPAdapters {
+    static let codex = "2.16.1", claude = "0.119.0"
+    static var location: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Scrollable/ACP/\(codex)-\(claude)", isDirectory: true)
+    }
+
+    // Install only on request. Never run package lifecycle scripts or change global npm packages.
+    static func install(at destination: URL = location) throws {
+        let fm = FileManager.default
+        guard let npm = ACPConfiguration.find("npm", in: ACPConfiguration.directories) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let stage = destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: stage) }
+        let prefix = stage.appendingPathComponent("runtime")
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: npm)
+        task.currentDirectoryURL = stage
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = ACPConfiguration.directories.joined(separator: ":")
+        task.environment = environment
+        task.arguments = ["install", "--prefix", prefix.path, "--cache", stage.appendingPathComponent("cache").path,
+                          "--ignore-scripts", "--no-fund", "--no-audit", "--omit=optional", "--no-package-lock",
+                          "--no-save", "--fetch-retries=1", "--fetch-timeout=30000", "--registry=https://registry.npmjs.org",
+                          "@agentclientprotocol/codex-acp@\(codex)", "@agentclientprotocol/claude-agent-acp@\(claude)"]
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        try task.run()
+        task.waitUntilExit()
+        let bin = prefix.appendingPathComponent("node_modules/.bin").path
+        guard task.terminationStatus == 0,
+              ["codex-acp", "claude-agent-acp"].allSatisfy({ ACPConfiguration.find($0, in: [bin]) != nil })
+        else { throw CocoaError(.executableNotLoadable) }
+        try fm.moveItem(at: prefix, to: destination)
+    }
+}
+
 struct ACPConfiguration: Codable, Equatable, Sendable {
     let executable: String
     let arguments: [String]
+    var agent: ACPAgent?
+    var cli: String?
+    var setup: String?
+    enum CodingKeys: CodingKey { case executable, arguments }
 
     static let preference = "agent.acp.configuration"
     static let didChangeNotification = Notification.Name("ScrollableACPConfigurationDidChange")
+    static var current: Self { ACPAgent.selected().resolve() }
+    var name: String { (agent ?? .custom).rawValue }
 
-    static var current: ACPConfiguration {
-        decode(UserDefaults.standard.data(forKey: preference) ?? Data())
+    static var directories: [String] {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let userDirectories = [".local/bin", ".cargo/bin", ".npm-global/bin", ".opencode/bin", ".volta/bin", ".nvm/current/bin"]
+            .map { home.appendingPathComponent($0).path }
+        return path.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+            + userDirectories + ["/opt/homebrew/bin", "/usr/local/bin",
+                                 "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS"]
+    }
+
+    static func find(_ name: String, in directories: [String]) -> String? {
+        directories.lazy.map { URL(fileURLWithPath: $0).appendingPathComponent(name).path }
+            .first { ACPConfiguration(executable: $0, arguments: []).isConfigured }
+    }
+
+    var environment: [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = Self.directories.joined(separator: ":")
+        if agent == .codex, let cli { env["CODEX_PATH"] = cli }
+        if agent == .claude, let cli { env["CLAUDE_CODE_EXECUTABLE"] = cli }
+        return env
     }
 
     var isConfigured: Bool {
@@ -30,70 +161,122 @@ struct ACPSettings: View {
     @AppStorage(ACPConfiguration.preference) private var saved = Data()
     @State private var executable = ""
     @State private var arguments = ""
-    @State private var installedAdapters: [ACPConfiguration] = []
+    @State private var selected = ACPAgent.selected()
+    @State private var configurations: [ACPAgent: ACPConfiguration] = [:]
+    @State private var installing = false
     @State private var error: String?
 
     var body: some View {
         Form {
             Section {
-                if !installedAdapters.isEmpty {
-                    Menu("Use installed adapter") {
-                        ForEach(installedAdapters, id: \.executable) { adapter in
-                            Button(URL(fileURLWithPath: adapter.executable).lastPathComponent) {
-                                load(adapter)
-                            }
-                        }
+                ForEach([ACPAgent.codex, .claude, .antigravity], id: \.self) { agent in
+                    Button { agent.select() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: selected == agent ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected == agent ? Color.accentColor : Color.secondary)
+                            Text(agent.rawValue).fontWeight(.medium)
+                            Spacer()
+                            Text(configurations[agent]?.isConfigured == true ? "Available" : "Setup needed")
+                                .foregroundStyle(.secondary).font(.callout)
+                        }.contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected == agent ? .isSelected : [])
                 }
-                HStack {
-                    TextField("Executable", text: $executable, prompt: Text("/absolute/path/to/codex-acp"))
-                    Button("Choose…", action: chooseExecutable)
-                        .accessibilityLabel("Choose adapter executable")
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Arguments")
-                    TextEditor(text: $arguments)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(minHeight: 76)
-                        .scrollContentBackground(.hidden)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                        .accessibilityLabel("Adapter arguments")
-                    Text("Enter one argument per line. Empty lines are ignored. Spaces and quotes are passed literally.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Button("Save Connection", action: save)
-                        .disabled(executable.isEmpty)
-                    if !saved.isEmpty {
-                        Button("Remove Connection", action: remove)
+                Menu {
+                    ForEach([ACPAgent.gemini, .openCode, .hermes, .custom], id: \.self) { agent in
+                        Button(agent.rawValue) { agent.select() }
                     }
+                } label: {
+                    Text([ACPAgent.gemini, .openCode, .hermes, .custom].contains(selected) ? selected.rawValue : "Other agents")
                 }
-                let configuration = ACPConfiguration.decode(saved)
-                if !configuration.executable.isEmpty {
-                    LabeledContent("Saved adapter") {
-                        Text(configuration.executable)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
+                if let setup = configurations[selected]?.setup {
+                    Text(setup).foregroundStyle(.secondary).textSelection(.enabled)
+                    if configurations[selected]?.cli != nil {
+                        Button(installing ? "Installing…" : "Install Codex and Claude Code Adapters", action: install)
+                            .disabled(installing)
                     }
-                    if !configuration.isConfigured {
-                        Text("The saved adapter is unavailable or cannot be executed.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if let error {
-                    Text(error).foregroundStyle(.red)
                 }
             } header: {
-                Label("Agent Client Protocol", systemImage: "terminal")
+                HStack {
+                    Text("Chat agent (ACP)")
+                    Spacer()
+                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                        .labelStyle(.iconOnly).help("Refresh installed agents")
+                }
             } footer: {
-                Text("Choose a trusted adapter. It runs as your Mac user and can send library content to its provider. Sign in through the agent. Avoid secrets in arguments.")
+                Text("Use the agent’s own sign-in. Switching starts a new chat. The agent runs as your Mac user and can send library content to its provider.")
             }
+            if selected == .custom { customFields }
+            if let error { Text(error).foregroundStyle(.red) }
         }
         .formStyle(.grouped)
-        .onAppear {
-            load(ACPConfiguration.decode(saved))
-            installedAdapters = Self.findInstalledAdapters()
+        .onAppear { load(ACPConfiguration.decode(saved)); refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        error = nil
+        selected = ACPAgent.selected()
+        configurations = Dictionary(uniqueKeysWithValues: ACPAgent.allCases.map { ($0, $0.resolve()) })
+    }
+
+    private func install() {
+        error = nil
+        installing = true
+        Task {
+            defer { installing = false }
+            do {
+                try await Task.detached(priority: .utility) { try ACPAdapters.install() }.value
+                NotificationCenter.default.post(name: ACPConfiguration.didChangeNotification, object: nil)
+            } catch {
+                self.error = "Couldn’t install the adapters. Check Node.js 22 or later, npm and your connection, then retry."
+            }
+        }
+    }
+
+    private var customFields: some View {
+        Section {
+            HStack {
+                TextField("Executable", text: $executable, prompt: Text("/absolute/path/to/codex-acp"))
+                Button("Choose…", action: chooseExecutable)
+                    .accessibilityLabel("Choose adapter executable")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Arguments")
+                TextEditor(text: $arguments)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 76)
+                    .scrollContentBackground(.hidden)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    .accessibilityLabel("Adapter arguments")
+                Text("Enter one argument per line. Empty lines are ignored. Spaces and quotes are passed literally.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Save Connection", action: save)
+                    .disabled(executable.isEmpty)
+                if !saved.isEmpty {
+                    Button("Remove Connection", action: remove)
+                }
+            }
+            let configuration = ACPConfiguration.decode(saved)
+            if !configuration.executable.isEmpty {
+                LabeledContent("Saved adapter") {
+                    Text(configuration.executable)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                if !configuration.isConfigured {
+                    Text("The saved adapter is unavailable or cannot be executed.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Custom ACP adapter")
+        } footer: {
+            Text("Choose a trusted executable. Arguments are stored in preferences. Keep secrets out of them.")
         }
     }
 
@@ -139,27 +322,5 @@ struct ACPSettings: View {
     private func store(_ data: Data) {
         saved = data
         NotificationCenter.default.post(name: ACPConfiguration.didChangeNotification, object: nil)
-    }
-
-    private static func findInstalledAdapters() -> [ACPConfiguration] {
-        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let userDirectories = [".local/bin", ".cargo/bin", ".npm-global/bin", ".opencode/bin"]
-            .map { home.appendingPathComponent($0).path }
-        let directories = path.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-            + userDirectories + ["/opt/homebrew/bin", "/usr/local/bin"]
-        let adapters: [(name: String, arguments: [String])] = [
-            ("codex-acp", []),
-            ("claude-agent-acp", []),
-            ("hermes-acp", []),
-            ("gemini", ["--acp"]),
-            ("opencode", ["acp"])
-        ]
-        return adapters.compactMap { adapter in
-            directories.lazy.map { directory in
-                let path = URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent(adapter.name).path
-                return ACPConfiguration(executable: path, arguments: adapter.arguments)
-            }.first(where: \.isConfigured)
-        }
     }
 }

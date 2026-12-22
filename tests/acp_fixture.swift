@@ -9,6 +9,43 @@ struct AgentFixture {
                                       arguments: ["--agent"])
         let vault = URL(fileURLWithPath: CommandLine.arguments[1])
         let helper = URL(fileURLWithPath: CommandLine.arguments[2])
+        let suite = "Scrollable.ACPFixture." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        precondition(ACPAgent.selected(in: defaults) == .codex)
+        let legacy = try JSONEncoder().encode(config)
+        defaults.set(legacy, forKey: ACPConfiguration.preference)
+        precondition(ACPAgent.selected(in: defaults) == .custom)
+        defaults.set("Claude Code", forKey: ACPAgent.preference)
+        precondition(ACPAgent.selected(in: defaults) == .claude)
+        precondition(defaults.data(forKey: ACPConfiguration.preference) == legacy)
+
+        let bin = vault.appendingPathComponent("test tools " + UUID().uuidString)
+        let adapters = bin.appendingPathComponent("node_modules/.bin")
+        try FileManager.default.createDirectory(at: adapters, withIntermediateDirectories: true)
+        let paths = [bin.path]
+        precondition(!ACPAgent.codex.resolve(directories: paths, managed: bin).isConfigured)
+        for name in ["codex", "claude", "agy", "node", "gemini", "opencode", "hermes-acp",
+                     "node_modules/.bin/codex-acp", "node_modules/.bin/claude-agent-acp"] {
+            try FileManager.default.createSymbolicLink(atPath: bin.appendingPathComponent(name).path,
+                                                       withDestinationPath: config.executable)
+        }
+        let codex = ACPAgent.codex.resolve(directories: paths, managed: bin)
+        let claude = ACPAgent.claude.resolve(directories: paths, managed: bin)
+        precondition(codex.isConfigured && codex.executable == adapters.path + "/codex-acp")
+        precondition(codex.environment["CODEX_PATH"] == bin.path + "/codex")
+        precondition(claude.isConfigured && claude.executable == adapters.path + "/claude-agent-acp")
+        precondition(claude.environment["CLAUDE_CODE_EXECUTABLE"] == bin.path + "/claude")
+        let agy = ACPAgent.antigravity.resolve(directories: paths)
+        precondition(agy.executable == bin.path + "/agy" && agy.arguments == ["acp"])
+        precondition(ACPAgent.gemini.resolve(directories: paths).arguments == ["--acp"])
+        precondition(ACPAgent.openCode.resolve(directories: paths).arguments == ["acp"])
+        precondition(ACPAgent.hermes.resolve(directories: paths).isConfigured)
+        try FileManager.default.removeItem(at: bin)
+        chat.draft = "Unsent draft"
+        chat.reset(keepingDraft: true)
+        precondition(chat.draft == "Unsent draft")
+
         var completed = 0
         func send(_ message: String) {
             chat.send(message, configuration: config, vault: vault, helper: helper,

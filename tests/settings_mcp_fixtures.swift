@@ -58,7 +58,7 @@ enum SettingsMCPFixtures {
 
         let providers = try render(pane: "acp", model: model, defaults: defaults)
         let providerText = try recognize(providers)
-        precondition(has(providerText, "Executable") && has(providerText, "Save Connection"), "\(providerText)")
+        precondition(["Codex", "Claude Code", "Antigravity"].allSatisfy { has(providerText, $0) }, "\(providerText)")
         let mcp = try render(pane: "agents", model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
         let strings = try recognize(mcp)
         let header = try recognize(mcp, region: CGRect(x: 0.23, y: 0.92, width: 0.77, height: 0.08))
