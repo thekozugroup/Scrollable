@@ -18,6 +18,15 @@ final class ACPClient: ObservableObject {
         let legacy: Bool
         var title: String { choices.first { $0.id == value }?.name ?? value }
 
+        /// Preserve the adapter's exact identifier for selection and search.
+        static func composerTitle(_ title: String) -> String {
+            let name = title.split(separator: "/").last.map(String.init) ?? title
+            guard name.hasPrefix("gpt-") else { return name }
+            let parts = name.dropFirst(4).split(separator: "-")
+            guard let version = parts.first else { return name }
+            return (["GPT-" + version] + parts.dropFirst().map { $0.capitalized }).joined(separator: " ")
+        }
+
         init?(_ data: JSON, legacy: Bool = false) {
             guard let id = data["id"] as? String, let value = data["currentValue"] as? String,
                   let options = data["options"] as? [JSON] else { return nil }
@@ -416,6 +425,64 @@ final class ACPClient: ObservableObject {
         modelOption = nil
         effortOption = nil
         finish()
+    }
+}
+
+extension ACPClient {
+    enum TranscriptRow: Identifiable {
+        case message(Entry)
+        case activity(ArraySlice<Entry>)
+
+        var id: UUID {
+            switch self {
+            case .message(let entry): return entry.id
+            case .activity(let entries): return entries[entries.startIndex].id
+            }
+        }
+    }
+
+    @MainActor static func transcriptRows(_ entries: [Entry]) -> [TranscriptRow] {
+        var rows: [TranscriptRow] = []
+        var runStart = entries.startIndex
+        var lastReply: Int?
+
+        func appendRun(endingAt end: Int) {
+            guard let lastReply else {
+                if runStart < end { rows.append(.activity(entries[runStart..<end])) }
+                return
+            }
+
+            let beforeReply = entries[runStart..<lastReply]
+            let afterReply = entries[(lastReply + 1)..<end]
+            if beforeReply.isEmpty {
+                if !afterReply.isEmpty { rows.append(.activity(afterReply)) }
+            } else if afterReply.isEmpty {
+                rows.append(.activity(beforeReply))
+            } else {
+                var activity: [Entry] = []
+                activity.reserveCapacity(beforeReply.count + afterReply.count)
+                activity.append(contentsOf: beforeReply)
+                activity.append(contentsOf: afterReply)
+                rows.append(.activity(activity[...]))
+            }
+            rows.append(.message(entries[lastReply]))
+        }
+
+        for index in entries.indices {
+            switch entries[index].kind {
+            case .user, .notice:
+                appendRun(endingAt: index)
+                rows.append(.message(entries[index]))
+                runStart = index + 1
+                lastReply = nil
+            case .reply:
+                lastReply = index
+            case .tool, .plan, .progress:
+                break
+            }
+        }
+        appendRun(endingAt: entries.endIndex)
+        return rows
     }
 }
 

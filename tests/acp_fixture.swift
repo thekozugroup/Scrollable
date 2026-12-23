@@ -4,6 +4,10 @@ import AppKit
 struct AgentFixture {
     @MainActor static func main() async throws {
         if CommandLine.arguments.contains("--agent") { try runAgent(); return }
+        verifyTranscriptRows()
+        precondition(ACPClient.Option.composerTitle("openai-apikey/gpt-6.3-astra") == "GPT-6.3 Astra")
+        precondition(ACPClient.Option.composerTitle("openrouter/provider/model-v2") == "model-v2")
+        precondition(ACPClient.Option.composerTitle("Claude Sonnet") == "Claude Sonnet")
         let chat = ACPClient()
         let config = ACPConfiguration(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path,
                                       arguments: ["--agent"])
@@ -157,6 +161,50 @@ struct AgentFixture {
         do { _ = try await ImageClipboard.copy(missing, to: board); fatalError("missing image copied") }
         catch { precondition(board.data(forType: .png) == copiedBytes) }
         print("ACP session, model and effort selection, streaming, tools, permission, prompt errors, cancellation and clipboard passed")
+    }
+
+    @MainActor private static func verifyTranscriptRows() {
+        typealias Entry = ACPClient.Entry
+        typealias Row = ACPClient.TranscriptRow
+
+        func expectRows(_ entries: [Entry], _ expected: [Row]) {
+            let rows = ACPClient.transcriptRows(entries)
+            precondition(rows.count == expected.count)
+            for (row, expectedRow) in zip(rows, expected) {
+                switch (row, expectedRow) {
+                case (.message(let entry), .message(let expectedEntry)):
+                    precondition(row.id == expectedEntry.id && entry.text == expectedEntry.text)
+                case (.activity(let activity), .activity(let expectedActivity)):
+                    precondition(row.id == expectedActivity.first?.id)
+                    precondition(activity.map(\.id) == expectedActivity.map(\.id))
+                default:
+                    preconditionFailure("Unexpected transcript row kind")
+                }
+            }
+        }
+
+        let user = Entry(kind: .user, text: "Compare")
+        let plan = Entry(kind: .plan, text: "Check styles")
+        let thought = Entry(kind: .progress, text: "Checking")
+        let activity = [plan, thought] + (0..<128).flatMap { _ in
+            [Entry(kind: .tool, text: "Find styles"), Entry(kind: .reply, text: "Continuing")]
+        }
+        var reply = Entry(kind: .reply, text: "Final")
+        let tool = Entry(kind: .tool, text: "Record result")
+        let notice = Entry(kind: .notice, text: "Session ended")
+        let nextUser = Entry(kind: .user, text: "Summarize")
+        let answer = Entry(kind: .reply, text: "Done")
+
+        expectRows([], [])
+        expectRows([user, plan], [.message(user), .activity([plan][...])])
+        expectRows([user, plan, thought], [.message(user), .activity([plan, thought][...])])
+        expectRows([user] + activity + [reply], [.message(user), .activity(activity[...]), .message(reply)])
+        reply.text += " answer"
+        expectRows([user] + activity + [reply, tool, notice, nextUser, answer],
+                   [.message(user), .activity((activity + [tool])[...]), .message(reply),
+                    .message(notice), .message(nextUser), .message(answer)])
+        expectRows([reply, tool], [.activity([tool][...]), .message(reply)])
+        expectRows([plan, notice, thought], [.activity([plan][...]), .message(notice), .activity([thought][...])])
     }
 
     static func runAgent() throws {

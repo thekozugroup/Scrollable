@@ -5209,7 +5209,7 @@ enum LibraryTitleBar {
     static let height: CGFloat = 46
     static let sidebarControlsLeading: CGFloat = 86
     static let compactControlsWidth: CGFloat = 186
-    static let windowControlsLeadingCenter: CGFloat = 22
+    static let windowControlsLeadingCenter: CGFloat = 20
     static let windowControlsSpacing: CGFloat = 23
 }
 

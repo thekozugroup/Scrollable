@@ -353,16 +353,33 @@ private struct WindowStyle: NSViewRepresentable {
     final class SizingView: NSView {
         var welcome: Bool?
         private var applied: Bool?
-        private var controlsLayoutPending = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
+            center.removeObserver(self, name: NSWindow.didExitFullScreenNotification, object: nil)
             applied = nil
+            guard let window else { return }
+            // AppKit can restore the default button positions without relaying out SwiftUI.
+            for kind in controls {
+                guard let button = window.standardWindowButton(kind) else { continue }
+                button.postsFrameChangedNotifications = true
+                center.addObserver(self, selector: #selector(controlsChanged), name: NSView.frameDidChangeNotification, object: button)
+            }
+            center.addObserver(self, selector: #selector(controlsChanged), name: NSWindow.didExitFullScreenNotification, object: window)
             scheduleSizing()
         }
 
+        private let controls: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        private var controlsLayoutPending = false
+
         override func layout() {
             super.layout()
+            scheduleControlsLayout()
+        }
+
+        @objc private func controlsChanged(_ notification: Notification) {
             scheduleControlsLayout()
         }
 
@@ -370,20 +387,22 @@ private struct WindowStyle: NSViewRepresentable {
             guard !controlsLayoutPending else { return }
             controlsLayoutPending = true
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                controlsLayoutPending = false
-                guard welcome == false, let window, !window.styleMask.contains(.fullScreen),
-                      let content = window.contentView else { return }
-                let controls: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-                let midline = LibraryTitleBar.height / 2
-                let y = content.isFlipped ? content.bounds.minY + midline : content.bounds.maxY - midline
-                for (index, kind) in controls.enumerated() {
-                    guard let button = window.standardWindowButton(kind), let parent = button.superview else { continue }
-                    let x = LibraryTitleBar.windowControlsLeadingCenter + CGFloat(index) * LibraryTitleBar.windowControlsSpacing
-                    let center = parent.convert(NSPoint(x: x, y: y), from: content)
-                    let origin = NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2)
-                    if button.frame.origin != origin { button.setFrameOrigin(origin) }
-                }
+                self?.alignControls()
+                self?.controlsLayoutPending = false
+            }
+        }
+
+        private func alignControls() {
+            guard welcome == false, let window, !window.styleMask.contains(.fullScreen),
+                  let content = window.contentView else { return }
+            let midline = LibraryTitleBar.height / 2
+            let y = content.isFlipped ? content.bounds.minY + midline : content.bounds.maxY - midline
+            for (index, kind) in controls.enumerated() {
+                guard let button = window.standardWindowButton(kind), let parent = button.superview else { continue }
+                let x = LibraryTitleBar.windowControlsLeadingCenter + CGFloat(index) * LibraryTitleBar.windowControlsSpacing
+                let center = parent.convert(NSPoint(x: x, y: y), from: content)
+                let origin = NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2)
+                if button.frame.origin != origin { button.setFrameOrigin(origin) }
             }
         }
 
@@ -402,7 +421,7 @@ private struct WindowStyle: NSViewRepresentable {
                     window.setContentSize(NSSize(width: 1280, height: 800))
                     window.center()
                 }
-                scheduleControlsLayout()
+                alignControls()
             }
         }
     }

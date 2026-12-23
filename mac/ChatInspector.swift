@@ -87,11 +87,24 @@ struct ChatInspector: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { reader in
+        let rows = ACPClient.transcriptRows(chat.entries)
+        let liveActivity = chat.runningTurn ? rows.last(where: { row in
+            if case .activity = row { return true }
+            if case .message(let entry) = row { return entry.kind == .user }
+            return false
+        }) : nil
+        return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(chat.entries) { entry in ChatMessage(entry: entry) }
-                    if let phase = chat.phase, chat.runningTurn, chat.approval == nil {
+                    ForEach(rows) { row in
+                        switch row {
+                        case .message(let entry): ChatMessage(entry: entry)
+                        case .activity(let steps):
+                            ChatActivity(steps: steps, live: row.id == liveActivity?.id && chat.approval == nil)
+                        }
+                    }
+                    if let phase = chat.phase, chat.runningTurn, chat.approval == nil,
+                       case .message = liveActivity {
                         HStack(spacing: 7) {
                             ProgressView().controlSize(.small)
                             Text(phase).font(.callout).foregroundStyle(.secondary)
@@ -144,7 +157,7 @@ struct ChatInspector: View {
         focused = true
     }
 
-    private var contextMenu: some View {
+    private func contextMenu(compact: Bool) -> some View {
         Menu {
             Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
                 .disabled(chat.entries.isEmpty || chat.busy)
@@ -166,7 +179,7 @@ struct ChatInspector: View {
             }
         } label: {
             Image(systemName: "plus").font(.system(size: 14, weight: .medium))
-                .frame(width: 27, height: 30)
+                .frame(width: compact ? 22 : 27, height: 30)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel("Context and prompts").accessibilityValue(context).help(context)
@@ -184,40 +197,54 @@ struct ChatInspector: View {
                     if !chat.busy { submit() }
                     return .handled
                 }
-            HStack(spacing: 3) {
-                contextMenu
-                if !selection.isEmpty || space != nil {
-                    ViewThatFits(in: .horizontal) {
-                        Text(context).font(.caption).foregroundStyle(.secondary).fixedSize()
-                        Color.clear.frame(width: 0)
-                    }.layoutPriority(-1).help(context)
-                }
-                Spacer(minLength: 0)
-                ChatOptionPicker(chat: chat, configuration: configuration, isModel: true,
-                                 connect: prepareAgent, manage: configure)
-                if chat.effortOption != nil {
-                    ChatOptionPicker(chat: chat, configuration: configuration, isModel: false,
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let compact = width < 190
+                HStack(spacing: compact ? 1 : 3) {
+                    contextMenu(compact: compact)
+                    if !selection.isEmpty || space != nil {
+                        HStack(spacing: 4) {
+                            Image(systemName: chat.includeSpace && space != nil ? "folder" : "square.stack")
+                            if width >= 205 {
+                                Text(verbatim: context).lineLimit(1).truncationMode(.tail)
+                            }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, compact ? 5 : 7).frame(height: 26)
+                        .background(.primary.opacity(0.05), in: Capsule())
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Context: \(context)")
+                        .help(context)
+                    }
+                    Spacer(minLength: 0)
+                    ChatOptionPicker(chat: chat, configuration: configuration, isModel: true, width: width,
                                      connect: prepareAgent, manage: configure)
-                } else if chat.busy && !chat.runningTurn {
-                    ProgressView().controlSize(.small)
-                } else if configured && !chat.connected {
-                    Button("Connect", action: prepareAgent)
-                        .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                    if chat.effortOption != nil {
+                        ChatOptionPicker(chat: chat, configuration: configuration, isModel: false, width: width,
+                                         connect: prepareAgent, manage: configure)
+                    } else if chat.busy && !chat.runningTurn {
+                        ProgressView().controlSize(.small)
+                    } else if configured && !chat.connected {
+                        Button(action: prepareAgent) {
+                            if width < 280 { Image(systemName: "link") } else { Text("Connect") }
+                        }.accessibilityLabel("Connect")
+                            .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        if chat.runningTurn { chat.stop() } else { submit() }
+                    } label: {
+                        Image(systemName: chat.runningTurn ? "stop.fill" : "arrow.up")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(nsColor: .textBackgroundColor))
+                            .frame(width: 30, height: 30).background(Color.primary, in: Circle())
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(LibraryPressStyle())
+                    .disabled(!chat.runningTurn && (chat.busy || !canSend))
+                    .accessibilityLabel(chat.runningTurn ? "Stop" : "Send")
+                    .help(chat.runningTurn ? "Stop" : "Send (Return)")
+                    .padding(.leading, 3)
                 }
-                Button {
-                    if chat.runningTurn { chat.stop() } else { submit() }
-                } label: {
-                    Image(systemName: chat.runningTurn ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color(nsColor: .textBackgroundColor))
-                        .frame(width: 30, height: 30).background(Color.primary, in: Circle())
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(LibraryPressStyle())
-                .disabled(!chat.runningTurn && (chat.busy || !canSend))
-                .accessibilityLabel(chat.runningTurn ? "Stop" : "Send")
-                .help(chat.runningTurn ? "Stop" : "Send (Return)")
-                .padding(.leading, 3)
             }
             .frame(height: 32)
         }
@@ -249,6 +276,7 @@ private struct ChatOptionPicker: View {
     @ObservedObject var chat: ACPClient
     let configuration: ACPConfiguration
     let isModel: Bool
+    let width: CGFloat
     let connect: () -> Void
     let manage: () -> Void
 
@@ -265,7 +293,16 @@ private struct ChatOptionPicker: View {
     private var candidate: ACPAgent { preview ?? agent }
     private var option: ACPClient.Option? { isModel ? chat.modelOption : chat.effortOption }
     private var title: String { option?.title ?? agent.rawValue }
-    private var label: String { isModel ? "Agent and model" : "Effort" }
+    private var label: String { isModel ? "Agent and model" : "Thinking level" }
+    private var compactTitle: String { isModel ? ACPClient.Option.composerTitle(title) : title }
+    private var effortSymbol: String {
+        switch option?.value.lowercased() {
+        case "low", "light", "minimal": "gauge.with.dots.needle.33percent"
+        case "high": "gauge.with.dots.needle.67percent"
+        case "xhigh", "max", "ultra": "gauge.with.dots.needle.100percent"
+        default: "gauge.with.dots.needle.50percent"
+        }
+    }
     private var filtered: [ACPClient.Option.Choice] {
         guard let option else { return [] }
         guard !search.isEmpty else { return option.choices }
@@ -276,28 +313,33 @@ private struct ChatOptionPicker: View {
 
     var body: some View {
         Button { presented.toggle() } label: {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    if isModel { AgentBadge(agent: agent, size: 18) }
-                    Text(title).font(.system(size: 12, weight: isModel ? .medium : .regular))
-                        .lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 4) {
+                if isModel {
+                    AgentBadge(agent: agent, size: 18)
+                } else {
+                    Image(systemName: effortSymbol)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                if width >= (isModel ? 245 : 333) {
+                    Text(verbatim: compactTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: isModel ? min(120, width * 0.29) : 65)
+                        .fixedSize(horizontal: true, vertical: false)
                     if isModel {
                         Image(systemName: presented ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                     }
-                }.fixedSize().padding(.horizontal, 5)
-                if isModel {
-                    AgentBadge(agent: agent).frame(width: 28)
-                } else {
-                    Image(systemName: "gauge.with.dots.needle.50percent").frame(width: 26)
                 }
             }
             .foregroundStyle(isModel ? Color.primary : Color.secondary)
-            .frame(height: 30)
-            .background(.primary.opacity(hovered || presented ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, width < 190 ? 4 : (isModel ? 5 : 7))
+            .frame(height: 28)
+            .background(.primary.opacity(hovered || presented ? 0.09 : (isModel ? 0 : 0.045)), in: Capsule())
             .contentShape(Rectangle())
         }
         .buttonStyle(LibraryPressStyle())
+        .layoutPriority(1)
         .disabled(chat.runningTurn || (!isModel && chat.busy))
         .onHover { hovered = $0 }
         .help("\(label) • \(title)")
@@ -501,7 +543,6 @@ private struct ChatOptionPicker: View {
 
 private struct ChatMessage: View {
     let entry: ACPClient.Entry
-    @State private var expanded = false
     @State private var copied = false
 
     var body: some View {
@@ -529,37 +570,135 @@ private struct ChatMessage: View {
         case .notice:
             Label { Text(verbatim: entry.text).textSelection(.enabled) } icon: { Image(systemName: "info.circle") }
                 .font(.callout).foregroundStyle(.secondary)
-        case .plan:
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Plan").font(.headline)
-                Text(verbatim: entry.text).font(.callout).textSelection(.enabled)
-            }
-        case .tool, .progress:
-            DisclosureGroup(isExpanded: $expanded) {
-                if entry.kind == .progress { ChatMarkdown(text: entry.text) }
-                else {
-                    Text(verbatim: entry.detail.isEmpty ? entry.text : entry.detail)
-                        .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        case .plan, .tool, .progress:
+            EmptyView()
+        }
+    }
+}
+
+private struct ChatActivity: View {
+    let steps: ArraySlice<ACPClient.Entry>
+    let live: Bool
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let calls = steps.filter { $0.kind == .tool }
+        let failures = calls.filter { $0.status == "failed" }.count
+        let current = calls.last { $0.status == "in_progress" || $0.status == "pending" }
+        let heading = live ? current.map { ChatStep.title($0) } ?? "Working…" : "Activity"
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { expanded.toggle() }
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(entry.kind == .tool ? entry.text : "Thinking", systemImage: symbol).lineLimit(2)
-                    if !entry.status.isEmpty {
-                        Text(entry.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                            .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 7) {
+                    if live {
+                        ProgressView().controlSize(.mini).frame(width: 16)
+                    } else {
+                        Image(systemName: "list.bullet").frame(width: 16)
                     }
-                }.font(.callout.weight(.medium))
+                    Text(verbatim: heading).fontWeight(.medium).lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if failures > 0 {
+                        Label("\(failures)", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.orange).fixedSize()
+                            .accessibilityLabel("\(failures) failed")
+                    } else if !calls.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            Text(calls.count == 1 ? "1 tool call" : "\(calls.count) tool calls").fixedSize()
+                            Text("\(calls.count)").fixedSize()
+                        }
+                        .font(.caption).monospacedDigit().layoutPriority(-1)
+                    }
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).frame(minHeight: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(LibraryPressStyle())
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityHint(expanded ? "Hide activity" : "Show agent updates and tool calls")
+            if expanded {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(steps) { step in
+                        ChatStep(entry: step, live: live)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.bottom, 8)
+                .transition(.opacity)
+            }
+        }
+        .background(.primary.opacity(0.033), in: RoundedRectangle(cornerRadius: 11))
+    }
+}
+
+private struct ChatStep: View {
+    let entry: ACPClient.Entry
+    let live: Bool
+    @State private var expanded = false
+
+    static func title(_ entry: ACPClient.Entry) -> String {
+        switch entry.kind {
+        case .progress: return "Thinking"
+        case .plan: return "Plan"
+        case .reply: return "Progress update"
+        default:
+            let title = entry.text
+            switch title.lowercased() {
+            case "scrollable: scrollable_organize": return "Organize captures"
+            case "scrollable: scrollable_find", "scrollable: search": return "Search library"
+            case "scrollable: scrollable_get": return "Read capture"
+            case "guardian review": return "Permission review"
+            default: return title
             }
         }
     }
 
-    private var symbol: String {
-        if entry.kind == .progress { return "sparkles" }
-        switch entry.status {
-        case "completed": return "checkmark.circle"
-        case "failed": return "exclamationmark.circle"
-        default: return "wrench.and.screwdriver"
+    var body: some View {
+        let failed = entry.status == "failed"
+        let pending = entry.status == "in_progress" || entry.status == "pending"
+        let symbol = switch entry.kind {
+        case .progress: "sparkles"
+        case .plan: "checklist"
+        case .reply: "text.alignleft"
+        default: failed ? "exclamationmark.circle" : (entry.status == "completed" ? "checkmark.circle" : "wrench.and.screwdriver")
+        }
+        VStack(alignment: .leading, spacing: 2) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: symbol).frame(width: 16).foregroundStyle(failed ? Color.orange : .secondary)
+                    Text(verbatim: Self.title(entry)).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if failed || pending {
+                        Text(failed ? "Failed" : (live ? "Running" : "Stopped")).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .frame(minHeight: 27).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).font(.callout)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .help(entry.text)
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    if entry.kind == .tool {
+                        Text(verbatim: entry.text).fontWeight(.medium)
+                        if !entry.detail.isEmpty {
+                            Text(verbatim: entry.detail).font(.system(.caption, design: .monospaced))
+                        }
+                    } else if entry.kind == .plan {
+                        Text(verbatim: entry.text)
+                    } else {
+                        ChatMarkdown(text: entry.text)
+                    }
+                }
+                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                .padding(.leading, 14).padding(.bottom, 7)
+                .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 1) }
+                .padding(.leading, 8)
+            }
         }
     }
 }

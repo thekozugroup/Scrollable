@@ -59,9 +59,11 @@ Opening Chat starts a local session for a named agent so the composer can show i
 
 Click the model badge next to Send to open the popup. Use Left and Right Arrow to preview agents in the row of icons at the top. Press Return or click an agent icon to confirm. Switching agents starts a new chat and keeps your draft. Use the gear to manage agents. Use search to filter the lists. Press Down or Up Arrow to highlight a model, then press Return to select it.
 
-Use the effort control to choose an effort level. Model and effort options come from the connected agent and apply to the current session. Check the selections again after reconnecting. Use **+** to insert prompts or omit the current selection or Space from a request. These choices affect the prompt only. They do not restrict the agent’s MCP permissions.
+The composer shortens long model names. Hover to see the full name or open the model list. Use the gauge next to Send to set the thinking level. Model and effort options come from the connected agent and apply to the current session. Check the selections again after reconnecting. Use **+** to insert prompts or omit the current selection or Space from a request. These choices affect the prompt only. They do not restrict the agent’s MCP permissions.
 
 Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. Palette launches a separate agent session with Scrollable MCP. It does not control an agent's desktop app. By default, the agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
+
+**Activity** groups plans, agent-provided thinking updates and tool calls for each reply. Expand a step to inspect its details. The summary shows a failure count when a call fails. Permission requests stay visible outside the group.
 
 **Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
 
