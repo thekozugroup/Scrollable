@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ChatInspector: View {
     @ObservedObject var chat: ACPClient
-    let model: LibraryModel
+    @ObservedObject var model: LibraryModel
     let selection: [String]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var configuration = ACPConfiguration.current
