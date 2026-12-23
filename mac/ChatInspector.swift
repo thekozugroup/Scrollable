@@ -580,11 +580,12 @@ private struct ChatActivity: View {
     let steps: ArraySlice<ACPClient.Entry>
     let live: Bool
     @State private var expanded = false
+    @State private var failuresOnly = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let calls = steps.filter { $0.kind == .tool }
-        let failures = calls.filter { $0.status == "failed" }.count
+        let failures = calls.filter { $0.status == "failed" }
         let current = calls.last { $0.status == "in_progress" || $0.status == "pending" }
         let heading = live ? current.map { ChatStep.title($0) } ?? "Working…" : "Activity"
         VStack(alignment: .leading, spacing: 2) {
@@ -599,10 +600,14 @@ private struct ChatActivity: View {
                     }
                     Text(verbatim: heading).fontWeight(.medium).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 0)
-                    if failures > 0 {
-                        Label("\(failures)", systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.orange).fixedSize()
-                            .accessibilityLabel("\(failures) failed")
+                    if !failures.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            Text("\(failures.count) of \(calls.count) calls failed").fixedSize()
+                            Text("\(failures.count) failed").fixedSize()
+                            Label("\(failures.count)", systemImage: "exclamationmark.circle").fixedSize()
+                        }
+                        .font(.caption).monospacedDigit().foregroundStyle(.orange)
+                        .accessibilityLabel("\(failures.count) of \(calls.count) calls failed")
                     } else if !calls.isEmpty {
                         ViewThatFits(in: .horizontal) {
                             Text(calls.count == 1 ? "1 tool call" : "\(calls.count) tool calls").fixedSize()
@@ -621,7 +626,11 @@ private struct ChatActivity: View {
             .accessibilityHint(expanded ? "Hide activity" : "Show agent updates and tool calls")
             if expanded {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(steps) { step in
+                    if !failures.isEmpty {
+                        Toggle("Failed calls only", isOn: $failuresOnly)
+                            .toggleStyle(.checkbox).font(.caption).padding(.vertical, 6)
+                    }
+                    ForEach(failuresOnly && !failures.isEmpty ? failures[...] : steps) { step in
                         ChatStep(entry: step, live: live)
                     }
                 }
@@ -649,6 +658,8 @@ private struct ChatStep: View {
             case "scrollable: scrollable_organize": return "Organize captures"
             case "scrollable: scrollable_find", "scrollable: search": return "Search library"
             case "scrollable: scrollable_get": return "Read capture"
+            case "scrollable: scrollable_find_similar_images", "scrollable_find_similar_images": return "Find similar images"
+            case "scrollable: scrollable_find_meaning", "scrollable_find_meaning": return "Search by meaning"
             case "guardian review": return "Permission review"
             default: return title
             }
@@ -681,6 +692,10 @@ private struct ChatStep: View {
             .buttonStyle(.plain).font(.callout)
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .help(entry.text)
+            if !expanded, let message = entry.failureMessage {
+                Text(verbatim: message).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(3).padding(.leading, 23).padding(.bottom, 6)
+            }
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
                     if entry.kind == .tool {

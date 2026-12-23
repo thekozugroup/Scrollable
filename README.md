@@ -63,7 +63,7 @@ The composer shortens long model names. Hover to see the full name or open the m
 
 Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. Palette launches a separate agent session with Scrollable MCP. It does not control an agent's desktop app. By default, the agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
 
-**Activity** groups plans, agent-provided thinking updates and tool calls for each reply. Expand a step to inspect its details. The summary shows a failure count when a call fails. Permission requests stay visible outside the group.
+**Activity** groups plans, agent-provided thinking updates and tool calls for each reply. Expand a step to inspect its details. The summary shows how many calls failed. Choose **Failed calls only** to see those attempts and any error messages the agent supplied. Reply tables wrap text and switch to labeled fields in narrow inspectors. Permission requests stay visible outside the group.
 
 **Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
 

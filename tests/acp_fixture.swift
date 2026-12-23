@@ -114,6 +114,8 @@ struct AgentFixture {
         }
         precondition(completed == 1 && !chat.busy, "\(chat.entries)")
         precondition(chat.entries.contains { $0.kind == .tool && $0.status == "completed" && $0.detail == "Found" })
+        precondition(chat.entries.first { $0.toolID == "failed" }?.failureMessage == "Too many results.")
+        precondition(chat.entries.first { $0.toolID == "a" }?.failureMessage == nil)
         precondition(chat.entries.contains { $0.kind == .plan && $0.text.contains("Styles") })
         precondition(chat.entries.contains { $0.kind == .progress })
         precondition(chat.entries.last?.text == "**Green** 🍏", "\(chat.entries)")
@@ -289,6 +291,9 @@ struct AgentFixture {
                 switch turn {
                 case 1:
                     precondition(prompt?.hasSuffix("User request: Compare") == true)
+                    precondition(prompt?.contains("scrollable_find_similar_images with limit 1–20") == true)
+                    precondition(prompt?.contains("scrollable_find_meaning with limit 1–50") == true)
+                    precondition(prompt?.contains("page.nextOffset") == true && prompt?.contains("page.nextCursor") == true)
                 case 2:
                     precondition(prompt?.hasSuffix("User request: Bad model") == true)
                     let error = #"{"error":{"code":"model_not_found","message":"Bad model"}}"#
@@ -305,6 +310,9 @@ struct AgentFixture {
                 precondition(line.contains("Typography") && line.contains("space-01") && line.contains("asset"))
                 try update(["sessionUpdate":"plan", "entries":[["content":"Styles", "status":"in_progress"]]])
                 try update(["sessionUpdate":"agent_thought_chunk", "content":["type":"text", "text":"Comparing palettes"]])
+                try update(["sessionUpdate":"tool_call", "toolCallId":"failed", "title":"Search"])
+                try update(["sessionUpdate":"tool_call_update", "toolCallId":"failed", "status":"failed",
+                            "rawOutput":["structuredContent":["error":["message":"Too many results."]]]])
                 try update(["sessionUpdate":"tool_call", "toolCallId":"a", "title":"Search"])
                 try emit(["id": "p", "method":"session/request_permission","params":["sessionId":"one", "toolCall":["title":"Search"],
                                "options":[["kind":"allow_once","optionId":"once"],["kind":"allow_always","optionId":"always"]]]])

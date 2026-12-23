@@ -1,8 +1,9 @@
-import Foundation
+import AppKit
+import SwiftUI
 
 @main
 struct ChatMarkdownFixture {
-    static func main() {
+    @MainActor static func main() {
         let blocks = ChatMarkdownBlock.parse("""
         ## Overview
 
@@ -47,5 +48,22 @@ struct ChatMarkdownFixture {
         precondition(table[0].rows[0].isHeader)
         let value = table[0].rows[1].cells[1]
         precondition(value.map { String($0.characters) } == "42")
+
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let description = "A dense composition with fine diagonal strokes, subtle gradients, a deep blue accent, and a compact legend."
+        func height(_ detail: String, width: CGFloat) -> CGFloat {
+            let source = """
+            | Example | Observation |
+            | --- | --- |
+            | First | \(detail) |
+            | Second | Quiet |
+            """
+            let host = NSHostingView(rootView: ChatMarkdown(text: source).frame(width: width))
+            return host.fittingSize.height
+        }
+        let short = height("Quiet", width: 360)
+        let wrapped = height(description, width: 360)
+        precondition(wrapped > short + 15, "Wrapped cells must increase row height")
+        precondition(height(description, width: 152) > wrapped, "Narrow tables must reflow")
     }
 }

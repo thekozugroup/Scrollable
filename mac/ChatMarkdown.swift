@@ -49,29 +49,42 @@ struct ChatMarkdown: View {
             let code = String(block.text.characters)
             ChatCodeBlock(language: language, code: code.hasSuffix("\n") ? String(code.dropLast()) : code)
         case .table(let columns):
-            ScrollView(.horizontal) {
-                Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                    ForEach(block.rows.indices, id: \.self) { index in
-                        let row = block.rows[index]
-                        GridRow {
-                            ForEach(columns.indices, id: \.self) { column in
-                                let alignment = columns[column].alignment
-                                Text(row.cells[column] ?? AttributedString(""))
-                                    .fontWeight(row.isHeader ? .semibold : nil)
-                                    .frame(minWidth: 44, maxWidth: 180, alignment:
-                                        alignment == .right ? .trailing : alignment == .center ? .center : .leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
+            let sizing = ChatTableSizing(rows: block.rows, count: columns.count)
+            ViewThatFits(in: .horizontal) {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(block.rows.indices, id: \.self) { index in
+                            let row = block.rows[index]
+                            HStack(alignment: .top, spacing: 0) {
+                                ForEach(columns.indices, id: \.self) { column in
+                                    let alignment = columns[column].alignment
+                                    Text(row.cells[column] ?? AttributedString(""))
+                                        .fontWeight(row.isHeader ? .semibold : nil)
+                                        .lineSpacing(2)
+                                        .multilineTextAlignment(alignment == .right ? .trailing : alignment == .center ? .center : .leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .padding(.horizontal, 9)
+                                        .containerRelativeFrame(.horizontal, alignment:
+                                            alignment == .right ? .trailing : alignment == .center ? .center : .leading) { width, _ in
+                                            sizing.width(column, available: width)
+                                        }
+                                }
+                            }
+                            .padding(.vertical, 7)
+                            .background(.primary.opacity(row.isHeader ? 0.065 : 0))
+                            .overlay(alignment: .top) {
+                                if index > 0 { Divider() }
                             }
                         }
-                        .background(.primary.opacity(row.isHeader ? 0.09 : index.isMultiple(of: 2) ? 0.04 : 0))
                     }
                 }
-                .font(.callout)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .frame(minWidth: sizing.minimum, idealWidth: sizing.minimum, maxWidth: .infinity)
+                compactTable(block.rows, count: columns.count)
             }
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .font(.callout)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
         case .thematicBreak:
             Divider()
         default:
@@ -79,6 +92,53 @@ struct ChatMarkdown: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func compactTable(_ rows: [ChatMarkdownBlock.Row], count: Int) -> some View {
+        let header = rows.first(where: \.isHeader)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.indices, id: \.self) { index in
+                let row = rows[index]
+                if !row.isHeader || rows.count == 1 {
+                    if index > (header == nil ? 0 : 1) { Divider() }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(0..<count, id: \.self) { column in
+                            if let cell = row.cells[column] {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    if !row.isHeader, let label = header?.cells[column] {
+                                        Text(label).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Text(cell).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    .padding(9)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// Give every row the same column widths before measuring wrapped text.
+struct ChatTableSizing {
+    private let minimums: [CGFloat]
+    private let shares: [CGFloat]
+    let minimum: CGFloat
+
+    init(rows: [ChatMarkdownBlock.Row], count: Int) {
+        let lengths = (0..<count).map { column in
+            CGFloat(rows.reduce(1) { max($0, $1.cells[column]?.characters.prefix(36).count ?? 0) })
+        }
+        let total = lengths.reduce(0, +)
+        shares = lengths.map { $0 / total }
+        minimums = lengths.map { min(116, max(64, 18 + 6 * $0)) }
+        minimum = minimums.reduce(0, +)
+    }
+
+    func width(_ column: Int, available: CGFloat) -> CGFloat {
+        minimums[column] + max(0, available - minimum) * shares[column]
     }
 }
 
