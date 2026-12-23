@@ -51,7 +51,10 @@ enum ACPAgent: String, CaseIterable, Sendable {
         var hint = "Install \(rawValue) (\(name)) and sign in, then refresh."
         if self == .codex || self == .claude {
             let tool = self == .codex ? "codex" : "claude"
-            cli = ACPConfiguration.find(tool, in: directories)
+            // The desktop runtime understands the models available to the signed-in ChatGPT account.
+            let preferDesktop = self == .codex && directories.contains(ACPConfiguration.desktopCLI)
+            let paths = preferDesktop ? [ACPConfiguration.desktopCLI] + directories : directories
+            cli = ACPConfiguration.find(tool, in: paths)
             if adapter == nil {
                 if cli == nil {
                     hint = "Install the \(rawValue) CLI and sign in, then refresh."
@@ -121,14 +124,15 @@ struct ACPConfiguration: Codable, Equatable, Sendable {
     static var current: Self { ACPAgent.selected().resolve() }
     var name: String { (agent ?? .custom).rawValue }
 
+    static let desktopCLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS"
+
     static var directories: [String] {
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
         let home = FileManager.default.homeDirectoryForCurrentUser
         let userDirectories = [".local/bin", ".cargo/bin", ".npm-global/bin", ".opencode/bin", ".volta/bin", ".nvm/current/bin"]
             .map { home.appendingPathComponent($0).path }
         return path.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-            + userDirectories + ["/opt/homebrew/bin", "/usr/local/bin",
-                                 "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS"]
+            + userDirectories + ["/opt/homebrew/bin", "/usr/local/bin", desktopCLI]
     }
 
     static func find(_ name: String, in directories: [String]) -> String? {
@@ -157,6 +161,40 @@ struct ACPConfiguration: Codable, Equatable, Sendable {
     }
 }
 
+struct AgentBadge: View {
+    let agent: ACPAgent
+    var size: CGFloat = 22
+
+    private static let artwork: [ACPAgent: NSImage] = {
+        let files: [ACPAgent: String] = [
+            .codex: "codex-color", .claude: "claude-color", .antigravity: "antigravity-color",
+            .gemini: "gemini-color", .openCode: "opencode", .hermes: "hermesagent"
+        ]
+        return files.compactMapValues { name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "AgentIcons")
+            else { return nil }
+            return NSImage(contentsOf: url)
+        }
+    }()
+
+    var body: some View {
+        ZStack {
+            if let image = Self.artwork[agent] {
+                Color.white
+                Image(nsImage: image).renderingMode(.original).resizable().interpolation(.high)
+                    .scaledToFit().padding(agent == .codex ? 0 : size * 0.15)
+            } else {
+                Color.accentColor
+                Image(systemName: "slider.horizontal.3").font(.system(size: size * 0.56)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size).clipShape(Circle())
+        .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+}
+
+
 struct ACPSettings: View {
     @AppStorage(ACPConfiguration.preference) private var saved = Data()
     @State private var executable = ""
@@ -172,12 +210,13 @@ struct ACPSettings: View {
                 ForEach([ACPAgent.codex, .claude, .antigravity], id: \.self) { agent in
                     Button { agent.select() } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: selected == agent ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selected == agent ? Color.accentColor : Color.secondary)
+                            AgentBadge(agent: agent)
                             Text(agent.rawValue).fontWeight(.medium)
                             Spacer()
                             Text(configurations[agent]?.isConfigured == true ? "Available" : "Setup needed")
                                 .foregroundStyle(.secondary).font(.callout)
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                .opacity(selected == agent ? 1 : 0)
                         }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

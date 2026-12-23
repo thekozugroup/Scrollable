@@ -49,9 +49,15 @@ Choose Codex, Claude Code, Antigravity, Gemini CLI, OpenCode, Hermes, or Custom 
 
 Sign in through the agent itself. Chat does not require an AI Tagging API key. The agent and its adapter run as your Mac user and can have their own tools and network access.
 
-Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. Scrollable launches a separate agent session with Scrollable MCP. It does not control an agent's desktop app. The agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
+Opening Chat starts a local session for a named agent so the composer can show its available models and effort levels. Use **Connect** for a custom executable. For Codex, Scrollable prefers the CLI bundled with ChatGPT on macOS and falls back to the standalone CLI. Your global Codex settings stay unchanged.
+
+Choose a model next to Send, then choose the effort level. Options come from the connected agent and apply to the current session. Check the selections again after reconnecting. Use **+** to insert prompts or omit the current selection or Space from a request. These choices affect the prompt only. They do not restrict the agent’s MCP permissions.
+
+Select references or open a Space, then open **Chat** beside **Info** and **Similar** in the inspector. Ask for a palette comparison or suggestions for grouping a collection. Return sends your prompt and Shift-Return adds a line. Scrollable launches a separate agent session with Scrollable MCP. It does not control an agent's desktop app. By default, the agent receives the current Space name, its identifier and selected capture IDs. It can retrieve other library content through Scrollable MCP. Your agent provider may receive that content and charge for requests.
 
 **Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
+
+Provider artwork comes from [Lobe Icons](https://github.com/lobehub/lobe-icons) under its [MIT license](mac/AgentIcons/LICENSE).
 
 ## Search the Library by meaning
 

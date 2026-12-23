@@ -5,6 +5,79 @@ import Combine
 @MainActor
 final class ACPClient: ObservableObject {
     typealias JSON = [String: Any]
+    struct Option: Equatable {
+        struct Choice: Identifiable, Equatable {
+            let id: String
+            let name: String
+            let detail: String?
+        }
+
+        let id: String
+        var value: String
+        let choices: [Choice]
+        let legacy: Bool
+        var title: String { choices.first { $0.id == value }?.name ?? value }
+
+        init?(_ data: JSON, legacy: Bool = false) {
+            guard let id = data["id"] as? String, let value = data["currentValue"] as? String,
+                  let options = data["options"] as? [JSON] else { return nil }
+            var seen: Set<String> = []
+            let choices: [Choice] = options.flatMap { ($0["options"] as? [JSON]) ?? [$0] }.compactMap {
+                guard let key = $0["value"] as? String, !key.isEmpty, seen.insert(key).inserted else { return nil }
+                var name = $0["name"] as? String ?? key
+                if key.hasPrefix("gpt-"), name.first?.isNumber == true { name = "GPT-" + name }
+                if key == "xhigh", name == "Xhigh" { name = "Extra high" }
+                return Choice(id: key, name: name, detail: $0["description"] as? String)
+            }
+            guard !choices.isEmpty else { return nil }
+            self.id = id
+            self.value = value
+            self.choices = choices
+            self.legacy = legacy
+        }
+
+        init?(models: JSON) {
+            guard let current = models["currentModelId"] as? String,
+                  let available = models["availableModels"] as? [JSON] else { return nil }
+            let options = available.map { item -> JSON in
+                var item = item
+                item["value"] = item["modelId"]
+                return item
+            }
+            self.init(["id": "model", "currentValue": current, "options": options], legacy: true)
+        }
+    }
+
+    @Published private(set) var modelOption: Option?
+    @Published private(set) var effortOption: Option?
+    @Published private(set) var connected = false
+    private var requestedOption: (id: String, value: String)?
+    var runningTurn: Bool { finished != nil && busy }
+
+    private func loadOptions(_ result: JSON) {
+        let options = (result["configOptions"] as? [JSON] ?? []).filter { $0["type"] as? String == "select" }
+        func find(_ category: String, _ ids: [String]) -> Option? {
+            let data = options.first { $0["category"] as? String == category }
+                ?? options.first { ids.contains($0["id"] as? String ?? "") }
+            return data.flatMap { Option($0) }
+        }
+        modelOption = find("model", ["model"]) ?? (result["models"] as? JSON).flatMap(Option.init(models:))
+            ?? (modelOption?.legacy == true ? modelOption : nil)
+        effortOption = find("thought_level", ["reasoning_effort", "effort", "thinking_level"])
+    }
+
+    func choose(_ option: Option, value: String) {
+        guard !busy, let sessionID, option == modelOption || option == effortOption,
+              option.value != value, option.choices.contains(where: { $0.id == value }) else { return }
+        phase = option == modelOption ? "Changing model…" : "Changing effort…"
+        requestedOption = (option.id, value)
+        if option.legacy {
+            request("session/set_model", ["sessionId": sessionID, "modelId": value])
+        } else {
+            request("session/set_config_option", ["sessionId": sessionID, "configId": option.id, "value": value])
+        }
+    }
+
     struct Entry: Identifiable {
         enum Kind { case user, reply, progress, plan, tool, notice }
         let id = UUID()
@@ -25,6 +98,8 @@ final class ACPClient: ObservableObject {
     @Published private(set) var phase: String?
     @Published private(set) var approval: Permission?
     @Published var draft = ""
+    @Published var includeSelection = true
+    @Published var includeSpace = true
     var busy: Bool { phase != nil }
     private var connection: ACPTransport?
     private var vault: URL?
@@ -37,6 +112,15 @@ final class ACPClient: ObservableObject {
     private var finished: (() -> Void)?
     private var turnStart = 0
 
+    func prepare(configuration: ACPConfiguration, vault: URL, helper: URL) {
+        guard !busy, configuration.isConfigured else { return }
+        if self.vault != vault || command != configuration { reset(keepingDraft: self.vault == nil || self.vault == vault) }
+        guard connection == nil else { return }
+        self.vault = vault
+        command = configuration
+        connect(configuration, vault: vault, helper: helper)
+    }
+
     func send(_ text: String, configuration: ACPConfiguration, vault: URL, helper: URL,
               ids: [String], space: String?, spaceSelector: String? = nil, onFinish: @escaping () -> Void) {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,10 +129,9 @@ final class ACPClient: ObservableObject {
             entries.append(Entry(kind: .notice, text: configuration.setup ?? "Check your agent connection in Providers."))
             return
         }
-        let invocation = configuration
-        if self.vault != vault || command != invocation { reset() }
+        if self.vault != vault || command != configuration { reset() }
         self.vault = vault
-        command = invocation
+        command = configuration
         draft = ""
         var context: JSON = ["captureIDs": ids]
         context["space"] = space
@@ -66,6 +149,10 @@ final class ACPClient: ObservableObject {
         turnStart = entries.count
         finished = onFinish
         if let sessionID { submit(sessionID); return }
+        connect(configuration, vault: vault, helper: helper)
+    }
+
+    private func connect(_ configuration: ACPConfiguration, vault: URL, helper: URL) {
         phase = "Connecting…"
         do {
             let transport = try ACPTransport(configuration: configuration)
@@ -130,7 +217,8 @@ final class ACPClient: ObservableObject {
         }
         if let method = payload["method"] as? String {
             let params = payload["params"] as? JSON ?? [:]
-            let valid = sessionID != nil && params["sessionId"] as? String == sessionID && pending?.method == "session/prompt"
+            let current = sessionID != nil && params["sessionId"] as? String == sessionID
+            let valid = current && pending?.method == "session/prompt"
             if let id = payload["id"] {
                 guard method == "session/request_permission" else {
                     write(["id": id, "error": ["code": -32601, "message": "Method not supported"]])
@@ -145,17 +233,26 @@ final class ACPClient: ObservableObject {
                 deadline?.cancel()
                 approval = Permission(requestID: id, title: call["title"] as? String ?? "Tool request",
                                       detail: Self.pretty(call["rawInput"]), once: once)
-            } else if valid, method == "session/update", let update = params["update"] as? JSON {
-                consume(update)
-                armDeadline()
+            } else if current, method == "session/update", let update = params["update"] as? JSON {
+                if update["sessionUpdate"] as? String == "config_option_update" {
+                    loadOptions(update)
+                } else if valid {
+                    consume(update)
+                    armDeadline()
+                }
             }
             return
         }
         guard let pending, payload["id"] as? Int == pending.id else { return }
         self.pending = nil
         deadline?.cancel()
-        if let error = payload["error"] as? JSON {
-            if error["code"] as? Int == -32000 { fail((command?.agent ?? .custom).loginHint) }
+        let error = payload["error"] as? JSON
+        if pending.method == "session/prompt", handleModelRejection(error) { return }
+        if let error {
+            if requestedOption != nil {
+                entries.append(Entry(kind: .notice, text: "The agent couldn’t apply that choice. Check the selected model and effort."))
+                finish()
+            } else if error["code"] as? Int == -32000 { fail((command?.agent ?? .custom).loginHint) }
             else { fail(String((error["message"] as? String ?? "The agent rejected the request.").prefix(1200))) }
             return
         }
@@ -172,7 +269,21 @@ final class ACPClient: ObservableObject {
         case "session/new":
             guard let id = result["sessionId"] as? String, !id.isEmpty else { fail("No ACP session returned."); return }
             sessionID = id
-            submit(id)
+            connected = true
+            loadOptions(result)
+            if prompt.isEmpty { finish() } else { submit(id) }
+        case "session/set_config_option", "session/set_model":
+            if pending.method == "session/set_model", let requestedOption {
+                modelOption?.value = requestedOption.value
+            } else if result["configOptions"] != nil {
+                loadOptions(result)
+            }
+            if let requestedOption, ![modelOption, effortOption].contains(where: {
+                $0?.id == requestedOption.id && $0?.value == requestedOption.value
+            }) {
+                entries.append(Entry(kind: .notice, text: "The agent returned a different setting. Check the selection before sending."))
+            }
+            finish()
         default:
             let reason = result["stopReason"] as? String ?? "unknown"
             if reason != "end_turn" {
@@ -182,6 +293,34 @@ final class ACPClient: ObservableObject {
             }
             finish()
         }
+    }
+
+    // Some adapters stream the upstream rejection as a reply, then send a generic RPC error.
+    private func handleModelRejection(_ error: JSON?) -> Bool {
+        func rejected(_ payload: JSON) -> Bool {
+            let detail = payload["error"] as? JSON ?? payload
+            return detail["code"] as? String == "model_not_found"
+                || detail["subreason"] as? String == "model_not_in_accessible_catalog"
+        }
+        func rejectionText(_ text: String?) -> Bool {
+            guard let text, text.utf8.count <= 16384,
+                  let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSON else { return false }
+            return rejected(value)
+        }
+        let data = error?["data"] as? JSON
+        let streamed = entries.count > turnStart && entries.last?.kind == .reply && rejectionText(entries.last?.text)
+        guard streamed || rejected(error ?? [:]) || rejected(data ?? [:])
+                || rejectionText(error?["message"] as? String) || rejectionText(data?["message"] as? String)
+        else { return false }
+        if streamed { entries.removeLast() }
+        if entries.count == turnStart, draft.isEmpty, entries.last?.kind == .user {
+            draft = entries.last?.text ?? ""
+        }
+        let name = modelOption?.title ?? "This model"
+        let next = modelOption == nil ? "Check your agent’s model settings." : "Choose another model below and review your request before sending."
+        entries.append(Entry(kind: .notice, text: "\(name) is unavailable for this account. \(next)"))
+        finish()
+        return true
     }
 
     private static func pretty(_ value: Any?) -> String {
@@ -260,6 +399,7 @@ final class ACPClient: ObservableObject {
     private func finish() {
         deadline?.cancel()
         pending = nil
+        requestedOption = nil
         phase = nil
         approval = nil
         prompt = ""
@@ -272,6 +412,9 @@ final class ACPClient: ObservableObject {
         connection?.close()
         connection = nil
         sessionID = nil
+        connected = false
+        modelOption = nil
+        effortOption = nil
         finish()
     }
 }

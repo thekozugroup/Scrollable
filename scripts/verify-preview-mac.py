@@ -8,6 +8,13 @@ from pathlib import Path
 
 
 def verify(app, build):
+    if int(build) >= 339:
+        badges = app / "Contents/Resources/AgentIcons"
+        for icon in ("codex-color", "claude-color", "antigravity-color", "gemini-color", "opencode", "hermesagent"):
+            if not (badges / f"{icon}.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError(f"Invalid provider badge {icon}")
+        if not (badges / "LICENSE").is_file():
+            raise ValueError("Missing provider icon license")
     base_id = "org.thekozugroup.Scrollable"
     extensions = {"Share": "com.apple.share-services",
                   "\u0052esurfaceWidget": "com.apple.widgetkit-extension"}

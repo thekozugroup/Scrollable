@@ -99,6 +99,7 @@ done
 # Canonicalize the widget identifier before AMFI evaluates its signed plist.
 /usr/bin/plutil -convert binary1 "$widget/Contents/Info.plist"
 cp mac/AppIcon.icns "$app/Contents/Resources/"
+cp -R mac/AgentIcons "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/Helpers/scrollable"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-meaning"
 codesign --force --sign - "$app/Contents/Helpers/scrollable-preview"

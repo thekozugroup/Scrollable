@@ -34,6 +34,15 @@ struct AgentFixture {
         let claude = ACPAgent.claude.resolve(directories: paths, managed: bin)
         precondition(codex.isConfigured && codex.executable == adapters.path + "/codex-acp")
         precondition(codex.environment["CODEX_PATH"] == bin.path + "/codex")
+        let desktop = ACPConfiguration.desktopCLI
+        if let bundled = ACPConfiguration.find("codex", in: [desktop]) {
+            let desktopCodex = ACPAgent.codex.resolve(directories: paths + [desktop], managed: bin)
+            precondition(desktopCodex.environment["CODEX_PATH"] == bundled)
+        }
+        let legacyModel = ACPClient.Option(models: [
+            "currentModelId": "legacy", "availableModels": [["modelId": "legacy", "name": "Legacy"]]
+        ])
+        precondition(legacyModel?.legacy == true && legacyModel?.title == "Legacy")
         precondition(claude.isConfigured && claude.executable == adapters.path + "/claude-agent-acp")
         precondition(claude.environment["CLAUDE_CODE_EXECUTABLE"] == bin.path + "/claude")
         let agy = ACPAgent.antigravity.resolve(directories: paths)
@@ -45,6 +54,38 @@ struct AgentFixture {
         chat.draft = "Unsent draft"
         chat.reset(keepingDraft: true)
         precondition(chat.draft == "Unsent draft")
+
+        func waitUntilIdle() async throws {
+            for _ in 0..<500 {
+                if !chat.busy { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            precondition(!chat.busy, "\(chat.entries)")
+        }
+
+        chat.prepare(configuration: config, vault: vault, helper: helper)
+        try await waitUntilIdle()
+        guard let model = chat.modelOption, let effort = chat.effortOption else {
+            fatalError("Missing session config options: \(chat.entries)")
+        }
+        precondition(chat.entries.isEmpty)
+        precondition(model.id == "model" && model.value == "standard")
+        precondition(model.choices.map(\.id) == ["standard", "advanced"])
+        precondition(model.choices.map(\.name) == ["Standard", "Advanced"])
+        precondition(effort.id == "reasoning_effort" && effort.value == "low")
+        precondition(effort.choices.map(\.id) == ["low", "medium"])
+
+        chat.choose(model, value: "advanced")
+        try await waitUntilIdle()
+        precondition(chat.modelOption?.value == "advanced")
+        guard let updatedEffort = chat.effortOption else { fatalError("Missing updated effort option") }
+        precondition(updatedEffort.value == "medium")
+        precondition(updatedEffort.choices.map(\.id) == ["medium", "high"])
+        precondition(updatedEffort.choices.map(\.name) == ["Medium", "High"])
+        chat.choose(updatedEffort, value: "high")
+        try await waitUntilIdle()
+        precondition(chat.modelOption?.value == "advanced" && chat.effortOption?.value == "high")
+        precondition(chat.entries.isEmpty)
 
         var completed = 0
         func send(_ message: String) {
@@ -65,10 +106,27 @@ struct AgentFixture {
         precondition(chat.entries.contains { $0.kind == .plan && $0.text.contains("Styles") })
         precondition(chat.entries.contains { $0.kind == .progress })
         precondition(chat.entries.last?.text == "**Green** 🍏", "\(chat.entries)")
+        let badModelStart = chat.entries.count
+        send("Bad model")
+        try await waitUntilIdle()
+        precondition(completed == 2 && chat.draft == "Bad model")
+        let badModelEntries = chat.entries.dropFirst(badModelStart)
+        let notices = badModelEntries.filter { $0.kind == .notice }
+        precondition(notices.count == 1, "\(badModelEntries)")
+        let notice = notices[0].text
+        precondition(notice.localizedCaseInsensitiveContains("model"), notice)
+        precondition(!notice.contains("{") && !notice.contains("model_not_found") &&
+                     !notice.localizedCaseInsensitiveContains("Internal error"), notice)
+        precondition(!badModelEntries.contains { $0.kind == .reply }, "\(badModelEntries)")
+
         send("Cancel")
-        try await Task.sleep(for: .milliseconds(150))
+        for _ in 0..<500 {
+            if !chat.busy || chat.entries.last?.text == "Waiting for cancellation" { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        precondition(chat.busy && chat.entries.last?.text == "Waiting for cancellation", "\(chat.entries)")
         chat.stop()
-        precondition(completed == 2 && !chat.busy && chat.approval == nil)
+        precondition(completed == 3 && !chat.busy && chat.approval == nil)
         chat.reset()
         precondition(chat.entries.isEmpty)
         try await Task.sleep(for: .milliseconds(500))
@@ -91,7 +149,7 @@ struct AgentFixture {
         let missing = vault.appendingPathComponent("absent.jpg")
         do { _ = try await ImageClipboard.copy(missing, to: board); fatalError("missing image copied") }
         catch { precondition(board.data(forType: .png) == copiedBytes) }
-        print("ACP session, streaming, tools, permission, cancellation and clipboard passed")
+        print("ACP session, model and effort selection, streaming, tools, permission, prompt errors, cancellation and clipboard passed")
     }
 
     static func runAgent() throws {
@@ -106,6 +164,22 @@ struct AgentFixture {
         }
         func update(_ update: JSON) throws {
             try emit(["method": "session/update", "params": ["sessionId": "one", "update": update]])
+        }
+        var model = "standard"
+        var effort = "low"
+        func configOptions() -> [JSON] {
+            let medium = ["value": "medium", "name": "Medium"]
+            let efforts = model == "standard"
+                ? [["value": "low", "name": "Low"], medium]
+                : [medium, ["value": "high", "name": "High"]]
+            let models = [["value": "standard", "name": "Standard"], ["value": "advanced", "name": "Advanced"]]
+            let group: JSON = ["group": "g", "name": "Group", "options": models]
+            return [
+                ["id": "model", "name": "Model", "category": "model", "type": "select",
+                 "currentValue": model, "options": [group]],
+                ["id": "reasoning_effort", "name": "Effort", "category": "thought_level", "type": "select",
+                 "currentValue": effort, "options": efforts],
+            ]
         }
         var turn = 0
         while let line = readLine() {
@@ -138,10 +212,41 @@ struct AgentFixture {
                 let response = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 helper.waitUntilExit()
                 precondition(helper.terminationStatus == 0 && response.contains("scrollable_find"), "\(response.prefix(160))")
-                try emit(["id": id, "result": ["sessionId": "one"]])
+                try emit(["id": id, "result": ["sessionId": "one", "configOptions": configOptions()]])
+            case "session/set_config_option":
+                precondition(params["sessionId"] as? String == "one" && turn == 0)
+                switch (params["configId"] as? String, params["value"] as? String) {
+                case ("model", "advanced"):
+                    precondition(model == "standard" && effort == "low")
+                    model = "advanced"
+                    effort = "medium"
+                case ("reasoning_effort", "high"):
+                    precondition(model == "advanced" && effort == "medium")
+                    effort = "high"
+                default: fatalError("Unexpected config selection: \(params)")
+                }
+                try emit(["id": id, "result": ["configOptions": configOptions()]])
             case "session/prompt":
+                precondition(params["sessionId"] as? String == "one")
+                precondition(model == "advanced" && effort == "high")
+                let prompt = (params["prompt"] as? [JSON])?.first?["text"] as? String
                 turn += 1
-                if turn > 1 { continue }
+                switch turn {
+                case 1:
+                    precondition(prompt?.hasSuffix("User request: Compare") == true)
+                case 2:
+                    precondition(prompt?.hasSuffix("User request: Bad model") == true)
+                    let error = #"{"error":{"code":"model_not_found","message":"Bad model"}}"#
+                    try update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": error]])
+                    try emit(["id": id, "error": ["code": -32603, "message": "Internal error"]])
+                    continue
+                case 3:
+                    precondition(prompt?.hasSuffix("User request: Cancel") == true, "Unexpected resend: \(line)")
+                    try update(["sessionUpdate": "agent_thought_chunk",
+                                "content": ["type": "text", "text": "Waiting for cancellation"]])
+                    continue
+                default: fatalError("Unexpected prompt: \(line)")
+                }
                 precondition(line.contains("Typography") && line.contains("space-01") && line.contains("asset"))
                 try update(["sessionUpdate":"plan", "entries":[["content":"Styles", "status":"in_progress"]]])
                 try update(["sessionUpdate":"agent_thought_chunk", "content":["type":"text", "text":"Comparing palettes"]])
@@ -154,7 +259,9 @@ struct AgentFixture {
                     try update(["sessionUpdate":"agent_message_chunk","content":["type":"text","text":chunk]])
                 }
                 try emit(["id": id, "result": ["stopReason":"end_turn"]])
-            case "session/cancel": return
+            case "session/cancel":
+                precondition(params["sessionId"] as? String == "one" && turn == 3)
+                return
             default: fatalError("Unexpected request")
             }
         }
