@@ -4,76 +4,88 @@ import Foundation
 import ImageIO
 import Vision
 
-enum ImageComparisonFeature {
-    case visual(VNFeaturePrintObservation)
-    case composition(Composition)
+struct ImageComparisonFeature {
+    let appearance: ImageAppearance
+    private let observation: VNFeaturePrintObservation?
+    private let digest: Data
 
-    struct Composition: Codable {
-        let features: [Double]
+    private struct Stored: Codable {
+        let appearance: ImageAppearance
+        let observation: Data?
         let digest: Data
     }
 
-    init?(data: Data, mode: ImageSimilarityMode) {
-        switch mode {
-        case .visual:
-            guard let value = try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: data) else { return nil }
-            self = .visual(value)
-        case .composition:
-            guard let value = try? JSONDecoder().decode(Composition.self, from: data),
-                  value.features.count == ImageComposition.featureCount,
-                  value.features.allSatisfy({ (0...1).contains($0) }),
-                  value.digest.count == SHA256.byteCount else { return nil }
-            self = .composition(value)
+    private init?(data: Data, mode: ImageSimilarityMode) {
+        guard let stored = try? PropertyListDecoder().decode(Stored.self, from: data), stored.appearance.isValid,
+              stored.digest.count == SHA256.byteCount else { return nil }
+        let observation: VNFeaturePrintObservation?
+        if mode == .visual {
+            guard let archive = stored.observation,
+                  let decoded = try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self,
+                                                                        from: archive) else { return nil }
+            observation = decoded
+        } else {
+            guard stored.observation == nil else { return nil }
+            observation = nil
         }
+        self.init(appearance: stored.appearance, observation: observation, digest: stored.digest)
     }
 
-    func encoded() throws -> Data {
-        switch self {
-        case .visual(let observation):
-            return try NSKeyedArchiver.archivedData(withRootObject: observation, requiringSecureCoding: true)
-        case .composition(let features):
-            return try JSONEncoder().encode(features)
-        }
+    private init(appearance: ImageAppearance, observation: VNFeaturePrintObservation?, digest: Data) {
+        self.appearance = appearance
+        self.observation = observation
+        self.digest = digest
     }
 
     func distance(to candidate: Self) throws -> Double {
-        switch (self, candidate) {
-        case (.visual(let source), .visual(let match)):
-            return try VisualFeaturePrint.distance(source, match)
-        case (.composition(let source), .composition(let match)):
-            return ImageComposition.distance(source.features, match.features)
+        if matchesOriginal(of: candidate) { return 0 }
+        switch (observation, candidate.observation) {
+        case (.some(let source), .some(let match)):
+            let vision = try VisualFeaturePrint.distance(source, match)
+            guard vision.isFinite, vision >= 0 else { throw CocoaError(.fileReadCorruptFile) }
+            return Self.visualDistance(appearance.distance(to: candidate.appearance), vision: vision)
+        case (nil, nil):
+            return appearance.composition.distance(to: candidate.appearance.composition)
         default:
             throw CocoaError(.fileReadCorruptFile)
         }
     }
 
-    func matchesOriginal(of candidate: Self) -> Bool {
-        guard case .composition(let source) = self,
-              case .composition(let match) = candidate else { return false }
-        return source.digest == match.digest
+    static func visualDistance(_ appearance: Double, vision: Double) -> Double {
+        // shortcut: Fixed weights until a labeled library can calibrate style, layout, and subject.
+        0.80 * appearance + 0.20 * (vision / (0.45 + vision))
     }
+
+    func matchesOriginal(of candidate: Self) -> Bool { digest == candidate.digest }
 
     static func managed(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
                         mode: ImageSimilarityMode) throws -> Self {
         try VisualFeaturePrint.cached(id: id, name: name, directory: directory, cache: cache,
                                       decode: { Self(data: $0, mode: mode) }) { bitmap, bytes in
-            let feature: Self
-            switch mode {
-            case .visual: feature = .visual(try VisualFeaturePrint.observation(bitmap))
-            case .composition:
-                feature = .composition(Composition(features: try ImageComposition.features(bitmap),
-                                                   digest: Data(SHA256.hash(data: bytes))))
-            }
+            let appearance = try ImageAppearance.make(bitmap)
+            let observation = mode == .visual ? try VisualFeaturePrint.observation(bitmap) : nil
+            let digest = Data(SHA256.hash(data: bytes))
+            let feature = Self(appearance: appearance, observation: observation, digest: digest)
             return (feature, try? feature.encoded())
         }
+    }
+
+    private func encoded() throws -> Data {
+        let archive = try observation.map {
+            try NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true)
+        }
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return try encoder.encode(Stored(appearance: appearance, observation: archive, digest: digest))
     }
 }
 
 enum VisualFeaturePrint {
     static func contextualDistance(_ visual: Double, _ source: Set<String>, _ candidate: Set<String>) -> Double {
         guard !source.isEmpty, !candidate.isEmpty else { return visual }
-        let overlap = Double(source.intersection(candidate).count) / Double(min(source.count, candidate.count))
-        return visual * (1 - 0.25 * overlap)
+        let shared = source.intersection(candidate).count
+        let overlap = Double(shared) / Double(source.count + candidate.count - shared)
+        return visual * (1 - 0.06 * overlap)
     }
 
     static func themeCache(vault: URL, root: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures")) -> SearchFeatureCache {

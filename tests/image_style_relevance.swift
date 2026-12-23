@@ -12,11 +12,12 @@ enum ImageStyleRelevance {
         let subject: Int
         let variant: Int
         let observation: VNFeaturePrintObservation
-        let composition: [Double]
+        let appearance: ImageAppearance
         let palette: [Double]
     }
 
     static func main() throws {
+        try checkControlledDifferences()
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let stress = CommandLine.arguments.contains("--stress")
@@ -32,7 +33,7 @@ enum ImageStyleRelevance {
                 let thumbnail = VisualFeaturePrint.thumbnail(source)!
                 let observation = try VisualFeaturePrint.observation(thumbnail)
                 return Card(style: style, subject: subject, variant: variant, observation: observation,
-                            composition: try ImageComposition.features(thumbnail), palette: measurePalette(thumbnail))
+                            appearance: try ImageAppearance.make(thumbnail), palette: measurePalette(thumbnail))
             }
         }
 
@@ -75,7 +76,11 @@ enum ImageStyleRelevance {
             }
             _ = try report("\(split) palette", anchors: anchors, gallery: gallery) { difference($0.palette, $1.palette) }
             let geometry = try report("\(split) composition", anchors: anchors, gallery: gallery) {
-                ImageComposition.distance($0.composition, $1.composition)
+                $0.appearance.composition.distance(to: $1.appearance.composition)
+            }
+            _ = try report("\(split) visual + appearance", anchors: anchors, gallery: gallery) {
+                let vision = try VisualFeaturePrint.distance($0.observation, $1.observation)
+                return ImageComparisonFeature.visualDistance($0.appearance.distance(to: $1.appearance), vision: vision)
             }
             if split == "Held-out" {
                 precondition(geometry.sameStyleFirst == anchors.count, "Composition lost a held-out layout match")
@@ -85,6 +90,60 @@ enum ImageStyleRelevance {
                 }
             }
         }
+    }
+
+    private static func checkControlledDifferences() throws {
+        let black = CGColor(gray: 0.08, alpha: 1)
+        let white = CGColor(gray: 0.92, alpha: 1)
+        let red = CGColor(red: 0.80, green: 0.12, blue: 0.12, alpha: 1)
+        let green = CGColor(red: 0.12, green: 0.323, blue: 0.12, alpha: 1)
+        let blue = CGColor(red: 0.12, green: 0.22, blue: 0.80, alpha: 1)
+        let canvas = CGRect(x: 0, y: 0, width: 64, height: 64)
+        func make(_ paper: CGColor, _ ink: CGColor, _ marks: [CGRect]) throws -> ImageAppearance {
+            let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(paper)
+            context.fill(canvas)
+            context.setFillColor(ink)
+            for mark in marks { context.fill(mark) }
+            let appearance = try ImageAppearance.make(context.makeImage()!)
+            precondition(appearance.isValid && appearance.distance(to: appearance) == 0)
+            return appearance
+        }
+
+        let left = CGRect(x: 8, y: 12, width: 20, height: 32)
+        let right = left.offsetBy(dx: 28, dy: 0)
+        let reference = try make(white, black, [left])
+        let moved = try make(white, black, [right])
+        let nudged = try make(white, black, [left.offsetBy(dx: 3, dy: 2)])
+        let inverted = try make(black, white, [left])
+        let layout = reference.composition
+        let relocation = layout.distance(to: moved.composition)
+        precondition(relocation > 0.20 && relocation == moved.composition.distance(to: layout))
+        precondition(layout.distance(to: nudged.composition) < relocation / 2)
+        precondition(layout.distance(to: inverted.composition) < relocation / 4)
+        precondition(reference.distance(to: nudged) < reference.distance(to: moved))
+        precondition(ImageComparisonFeature.visualDistance(reference.distance(to: nudged), vision: 0.21)
+                     < ImageComparisonFeature.visualDistance(reference.distance(to: moved), vision: 0.20))
+
+        let isoluminant = try make(red, green, [left])
+        let isoluminantMoved = try make(red, green, [right])
+        precondition(isoluminant.composition.distance(to: isoluminantMoved.composition) > 0.15)
+
+        let warm = try make(red, white, [left])
+        let warmMoved = try make(red, white, [right])
+        let cool = try make(blue, white, [left])
+        precondition(warm.styleDistance(to: warmMoved) < warm.styleDistance(to: cool))
+        let warmNudged = try make(red, white, [left.offsetBy(dx: 2, dy: 0)])
+        precondition(warm.distance(to: warmNudged) < warm.distance(to: cool))
+
+        let stripes = stride(from: 0, to: 64, by: 8).map { CGRect(x: $0, y: 0, width: 4, height: 64) }
+        let vertical = try make(white, black, stripes)
+        let horizontal = try make(white, black, stripes.map {
+            CGRect(x: $0.minY, y: $0.minX, width: $0.height, height: $0.width)
+        })
+        let shifted = try make(white, black, stripes.map { $0.offsetBy(dx: 1, dy: 0) })
+        precondition(vertical.styleDistance(to: shifted) < vertical.styleDistance(to: horizontal))
     }
 
     private static func difference(_ left: [Double], _ right: [Double]) -> Double {

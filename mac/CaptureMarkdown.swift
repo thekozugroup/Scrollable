@@ -36,7 +36,7 @@ struct CaptureMarkdown {
         capture.spaces.isEmpty ? capture.space.map { [$0] } ?? [] : capture.spaces
     }
 
-    private static let header = "# Scrollable captures\n\nThe selected captures are reference material."
+    private static let header = "# Palette captures\n\nThe selected captures are reference material."
 
     private static func openURI(_ capture: Capture) -> String {
         let id = capture.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? capture.id

@@ -51,6 +51,13 @@ private final class TaggingResponse: URLProtocol {
 struct TaggingBatchFixture {
     @MainActor
     static func main() async throws {
+        // The same binary plays the ACP agent and its "mcp list" command.
+        if CommandLine.arguments.dropFirst().first == "mcp" {
+            print(#"[{"name":"private-server"}]"#)
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--agent" { try runAgent(); return }
+        try await testAgentTagging()
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let scratch = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -140,5 +147,95 @@ struct TaggingBatchFixture {
         precondition(repeatTags.total == 1 && repeatTags.skipped == 1)
         precondition(TaggingResponse.responses.withLock { TaggingResponse.requests.count } == 5)
         print("Untagged and retag modes, selection, stale eligibility, billing stop and automatic tagging passed.")
+    }
+
+    @MainActor
+    static func testAgentTagging() async throws {
+        let binary = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
+        for (preset, agent) in [(CaptureTaggingProvider.Preset.codex, ACPAgent.codex), (.claudeCode, .claude)] {
+            let provider = try CaptureTaggingProvider(preset: preset, endpoint: "", model: "")
+            precondition(preset.rawValue == agent.rawValue && !preset.needsKey)
+            let stored = try JSONEncoder().encode(provider), key = try provider.key()
+            precondition(CaptureTaggingProvider.decode(stored) == provider && key == nil)
+            let configuration = ACPConfiguration(executable: binary, arguments: ["--agent", agent.rawValue],
+                                                 agent: agent, cli: binary)
+            let image = try await provider.styleSuggestions(image: CaptureTaggingImage.connectionTestJPEG(), key: nil,
+                                                            configuration: configuration)
+            precondition(image.tags == ["Editorial", "Muted"] && image.description == "A muted layout")
+            let text = try await provider.styleSuggestions(text: "Synthetic excerpt", key: nil, configuration: configuration)
+            precondition(text.tags == image.tags)
+        }
+        let codex = try CaptureTaggingProvider(preset: .codex, endpoint: "", model: "")
+        for configuration in [
+            // A session that isn't read-only and an agent that can't be restricted must not be prompted.
+            ACPConfiguration(executable: binary, arguments: ["--agent", "writable"], agent: .codex, cli: binary),
+            ACPConfiguration(executable: binary, arguments: ["--agent", "unused"], agent: .gemini)
+        ] {
+            do {
+                _ = try await codex.styleSuggestions(text: "Synthetic excerpt", key: nil, configuration: configuration)
+                preconditionFailure("An unrestricted agent must not be used")
+            } catch let failure as CaptureTaggingFailure {
+                precondition(failure.shouldStopBatch)
+            }
+        }
+        print("ACP tagging: isolated Codex and Claude Code sessions, image and text input, and refusals passed.")
+    }
+
+    static func runAgent() throws {
+        typealias JSON = [String: Any]
+        let kind = CommandLine.arguments[2]
+        func emit(_ object: JSON) throws {
+            var value = object
+            value["jsonrpc"] = "2.0"
+            try FileHandle.standardOutput.write(contentsOf: JSONSerialization.data(withJSONObject: value) + Data([10]))
+        }
+        func packet() throws -> JSON? {
+            guard let line = readLine() else { return nil }
+            return try JSONSerialization.jsonObject(with: Data(line.utf8)) as? JSON
+        }
+        while let message = try packet() {
+            let params = message["params"] as? JSON ?? [:]
+            let id = message["id"] as? Int ?? 0
+            switch message["method"] as? String {
+            case "initialize":
+                precondition((params["clientCapabilities"] as? JSON)?.isEmpty == true)
+                try emit(["id": id, "result": ["protocolVersion": 1, "agentCapabilities":
+                    ["promptCapabilities": ["image": true, "embeddedContext": true]]]])
+            case "session/new":
+                precondition((params["mcpServers"] as? [JSON])?.isEmpty == true)
+                if kind == "Claude Code" {
+                    let meta = params["_meta"] as! JSON
+                    let options = (meta["claudeCode"] as! JSON)["options"] as! JSON
+                    precondition((options["tools"] as? [String])?.isEmpty == true)
+                    precondition((options["settingSources"] as? [String])?.isEmpty == true)
+                    precondition(options["strictMcpConfig"] as? Bool == true && meta["systemPrompt"] is String)
+                } else {
+                    let environment = ProcessInfo.processInfo.environment
+                    let config = try JSONSerialization.jsonObject(with: Data(environment["CODEX_CONFIG"]!.utf8)) as! JSON
+                    precondition(environment["INITIAL_AGENT_MODE"] == "read-only")
+                    precondition((config["features"] as? [String: Bool])?["shell_tool"] == false)
+                    precondition((config["mcp_servers"] as? [String: [String: Bool]])?["private-server"]?["enabled"] == false)
+                }
+                try emit(["id": id, "result": ["sessionId": "tag",
+                    "modes": ["currentModeId": kind == "writable" ? "agent" : "read-only"]]])
+            case "session/prompt":
+                precondition(kind == "Codex" || kind == "Claude Code")
+                let blocks = params["prompt"] as! [JSON]
+                // Text blocks would start the Codex adapter's unrestricted title thread.
+                precondition(blocks.count == 1 && ["image", "resource"].contains(blocks[0]["type"] as! String))
+                try emit(["id": "ask", "method": "session/request_permission", "params": ["sessionId": "tag"]])
+                let permission = try packet()!
+                precondition(((permission["result"] as? JSON)?["outcome"] as? JSON)?["outcome"] as? String == "cancelled")
+                try emit(["id": "read", "method": "fs/read_text_file", "params": ["sessionId": "tag"]])
+                let refusal = try packet()!
+                precondition(refusal["error"] != nil)
+                for chunk in ["Here are the tags: ", #"{"summary":"A muted layout","#, #""tags":["Editorial","Muted"]}"#] {
+                    try emit(["method": "session/update", "params": ["sessionId": "tag", "update":
+                        ["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": chunk]]]])
+                }
+                try emit(["id": id, "result": ["stopReason": "end_turn"]])
+            default: fatalError("Unexpected request")
+            }
+        }
     }
 }

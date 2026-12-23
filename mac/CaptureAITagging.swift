@@ -158,13 +158,13 @@ private struct CaptureAITaggingReview: View {
             try Task.checkCancellation()
             let image = await CaptureTaggingInput.image(from: CaptureTaggingInput.imagePath(for: current), in: vault)
             let text = image == nil ? CaptureTaggingInput.text(for: current) : nil
-            guard image != nil || text != nil else { throw AIError("Scrollable couldn’t read a supported thumbnail or excerpt.") }
+            guard image != nil || text != nil else { throw AIError("Palette couldn’t read a supported thumbnail or excerpt.") }
             guard model.spaceDragLibrary == library, item.id == captureID,
                   CaptureTaggingProvider.decode(configuration) == provider else {
                 throw AIError("The capture, library, or provider changed. Try again.")
             }
             try Task.checkCancellation()
-            let suggestions = try await provider.suggest(image: image, text: text, key: provider.key())
+            let suggestions = try await provider.styleSuggestions(image: image, text: text, key: provider.key())
             try Task.checkCancellation()
             guard model.spaceDragLibrary == library, item.id == captureID else { throw CancellationError() }
             let tags = CaptureTaggingProvider.reviewableTags(suggestions.tags, existing: current.tags)

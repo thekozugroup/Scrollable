@@ -6,12 +6,12 @@ if ! command -v cargo >/dev/null && [ -x /opt/homebrew/opt/rustup/bin/cargo ]; t
     export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 fi
 work="${SCROLLABLE_BUILD_DIR:-$root/.build}"
-out="${1:-$root/dist/Scrollable.app}"
+out="${1:-$root/dist/Palette.app}"
 mkdir -p "$work" "$(dirname "$out")"
 # Build into staging so compilation failures leave an existing app usable.
 stage="$(mktemp -d "$(dirname "$out")/.scrollable-build.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/Scrollable.app"
+app="$stage/Palette.app"
 share="$app/Contents/PlugIns/ScrollableShare.appex"
 widget="$app/Contents/PlugIns/ScrollableWidget.appex"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources" "$share/Contents/MacOS" "$widget/Contents/MacOS"
@@ -114,7 +114,7 @@ codesign --verify --deep --strict "$app"
 if [ -e "$out" ]; then
     [ ! -L "$out" ] && [ -d "$out" ] && \
         [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$out/Contents/Info.plist")" = "org.thekozugroup.Scrollable" ] || {
-        echo 'Output is not a Scrollable app bundle.' >&2; exit 1;
+        echo 'Output is not a Palette app bundle.' >&2; exit 1;
     }
     mv "$out" "$stage/previous.app"
 fi

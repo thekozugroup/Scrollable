@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a published universal Scrollable preview before running packaged smoke tests."""
+"""Verify a published universal Palette preview before running packaged smoke tests."""
 
 import argparse
 import plistlib
@@ -30,6 +30,13 @@ def verify(app, build):
         executable = folder / "Contents/MacOS" / info["CFBundleExecutable"]
         return executable
 
+    if int(build) >= 340:
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if any(info.get(key) != "Palette" for key in ("CFBundleDisplayName", "CFBundleName")):
+            raise ValueError("Unexpected display name")
+        icon = app / "Contents/Resources" / (info["CFBundleIconFile"] + ".icns")
+        if icon.read_bytes()[:4] != b"icns":
+            raise ValueError("Missing or invalid app icon")
     binaries = [bundle(app, base_id)]
     plugins = {}
     for folder in (app / "Contents/PlugIns").glob("*.appex"):

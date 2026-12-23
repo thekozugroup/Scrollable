@@ -26,7 +26,7 @@ struct ReleaseNotesView: View {
                         if let date = release.publishedAt {
                             Text(date, format: .dateTime.month(.wide).day().year()).foregroundStyle(.secondary)
                         }
-                        Text(release.title ?? "Scrollable \(release.version)").font(.title2.weight(.semibold))
+                        Text(release.title ?? "Palette \(release.version)").font(.title2.weight(.semibold))
                         if let body = release.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text(verbatim: body).textSelection(.enabled)
                         }

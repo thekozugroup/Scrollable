@@ -113,6 +113,8 @@ mkdir "$work/share-pdf"
 "${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
 "${swift[@]}" "${sources[@]}" "$tests/image_similarity_style_fixture.swift" -o "$fixture_app/Contents/MacOS/image_similarity_style_fixture"
+"${swift[@]}" "${sources[@]}" "$tests/image_similarity_multi_anchor_fixture.swift" -o "$fixture_app/Contents/MacOS/image_similarity_multi_anchor_fixture"
+"$fixture_app/Contents/MacOS/image_similarity_multi_anchor_fixture" "$work"
 image_similarity_args=("$work/image-similarity-style")
 if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+=("$helper"); fi
 "$fixture_app/Contents/MacOS/image_similarity_style_fixture" "${image_similarity_args[@]}"

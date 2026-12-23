@@ -64,7 +64,7 @@ final class ScreenshotPermission: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.contentView = NSHostingView(rootView: VStack(alignment: .leading, spacing: 12) {
             Text("Screenshots need screen recording").font(.headline)
-            Text("Allow Scrollable under Screen & System Audio Recording in System Settings. Your region selection will then open.")
+            Text("Allow Palette under Screen & System Audio Recording in System Settings. Your region selection will then open.")
             HStack {
                 Button("Cancel") { [weak self] in self?.cancel() }.keyboardShortcut(.cancelAction)
                 Spacer()

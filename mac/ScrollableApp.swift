@@ -27,7 +27,7 @@ struct ScrollableApp: App {
 
 
     var body: some Scene {
-        Window("Scrollable", id: "library") {
+        Window("Palette", id: "library") {
             Group {
                 if finishedWelcome {
                     LibraryView(model: model)
@@ -203,7 +203,7 @@ struct ScrollableApp: App {
             }
         }
 
-        Window("Scrollable Updates", id: "updates") {
+        Window("Palette Updates", id: "updates") {
             UpdateWindow()
         }
         .windowResizability(.contentSize)
@@ -219,9 +219,9 @@ struct ScrollableApp: App {
             let count = model.scopeCounts["all", default: 0]
             if showMenuInboxCount && count > 0 {
                 Label("\(count)", systemImage: "square.stack.3d.up")
-                    .accessibilityLabel("Scrollable, \(count) in Library")
+                    .accessibilityLabel("Palette, \(count) in Library")
             } else {
-                Label("Scrollable", systemImage: "square.stack.3d.up").labelStyle(.iconOnly)
+                Label("Palette", systemImage: "square.stack.3d.up").labelStyle(.iconOnly)
             }
         }
     }

@@ -9,12 +9,12 @@ enum UpdateInstallFailure: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .location: return "Scrollable needs a writable local app folder to install an update."
+        case .location: return "Palette needs a writable local app folder to install an update."
         case .archive: return "The update archive could not be safely extracted."
-        case .bundle: return "The archive does not contain a compatible Scrollable app matching the release version."
-        case .signature: return "The Scrollable app or one of its components failed signature validation."
-        case .busy: return "Another copy of Scrollable is running or installing an update."
-        case .quit: return "Scrollable did not quit in time. The update was canceled."
+        case .bundle: return "The archive does not contain a compatible Palette app matching the release version."
+        case .signature: return "The Palette app or one of its components failed signature validation."
+        case .busy: return "Another copy of Palette is running or installing an update."
+        case .quit: return "Palette did not quit in time. The update was canceled."
         case .launch: return "The update could not start. The previous app was restored."
         case .stillRunning: return "The updated app did not finish opening or respond to a quit request."
         case .rollback(let backup):
@@ -52,6 +52,12 @@ enum UpdateInstaller {
         }
     }
 
+    static func stagedApp(in directory: URL) -> URL {
+        let app = directory.appendingPathComponent("Palette.app", isDirectory: true)
+        if FileManager.default.fileExists(atPath: app.path) { return app }
+        return directory.appendingPathComponent("Scrollable.app", isDirectory: true)
+    }
+
     static func prepare(_ archive: URL, in directory: URL, current: URL, version: UpdateVersion) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
@@ -63,7 +69,7 @@ enum UpdateInstaller {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw UpdateInstallFailure.archive }
-        let candidate = directory.appendingPathComponent("Scrollable.app", isDirectory: true)
+        let candidate = UpdateInstaller.stagedApp(in: directory)
         try validate(candidate, replacing: current, version: version)
         // Carry forward quarantine on the installed copy and let Launch Services apply system policy.
         let installedQuarantine = try current.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties
@@ -177,7 +183,7 @@ struct ScrollableUpdateHelper {
               (metadata[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
               (metadata[.posixPermissions] as? NSNumber)?.intValue == 0o700 else { return }
 
-        let candidate = directory.appendingPathComponent("Scrollable.app", isDirectory: true)
+        let candidate = UpdateInstaller.stagedApp(in: directory)
         var keepBackup = false
         defer { if !keepBackup { try? FileManager.default.removeItem(at: directory) } }
         let clock = ContinuousClock()
@@ -211,7 +217,7 @@ struct ScrollableUpdateHelper {
             }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Scrollable Update Failed"
+            alert.messageText = "Palette Update Failed"
             alert.informativeText = error.localizedDescription
             NSApplication.shared.activate(ignoringOtherApps: true)
             alert.runModal()

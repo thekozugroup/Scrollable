@@ -7,9 +7,6 @@ struct ChatInspector: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var configuration = ACPConfiguration.current
     @State private var configured = false
-    @State private var showingAgents = false
-    @State private var hoveringAgent = false
-    @State private var hoveredAgent: ACPAgent?
     private let suggestions = ["Describe the visual style", "Find similar references", "Suggest groups for this space"]
     @State private var follow = true
     @State private var resetRequested = false
@@ -26,25 +23,14 @@ struct ChatInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                agentPicker
-                Spacer(minLength: 0)
-                Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
-                    .buttonStyle(.plain).labelStyle(.iconOnly).help("New chat")
-                    .disabled(chat.entries.isEmpty || chat.busy)
-                    .confirmationDialog("Clear this conversation?", isPresented: $resetRequested) {
-                        Button("New chat") { chat.reset(); prepareAgent(); focused = true }
-                    }
-            }
-            .font(.callout).padding(.horizontal, 14).frame(height: 32)
-            if configured {
-                if chat.entries.isEmpty { welcome }
-                else { transcript }
-                if let permission = chat.approval { approval(permission) }
-                composer
-            } else {
-                welcome
-            }
+            if configured && !chat.entries.isEmpty { transcript }
+            else { welcome }
+            if let permission = chat.approval { approval(permission) }
+            // Keep the popover anchor alive across agent switches, including setup and loading.
+            composer
+                .confirmationDialog("Clear this conversation?", isPresented: $resetRequested) {
+                    Button("New chat") { chat.reset(); prepareAgent(); focused = true }
+                }
         }
         .onAppear { refreshAgent() }
         .task(id: SessionKey(agent: configuration, vault: model.vault)) {
@@ -54,61 +40,6 @@ struct ChatInspector: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshAgent() }
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in
             refreshAgent()
-        }
-    }
-
-    private var agentPicker: some View {
-        Button { showingAgents.toggle() } label: {
-            HStack(spacing: 6) {
-                AgentBadge(agent: configuration.agent ?? .custom)
-                Text(configuration.name).font(.callout.weight(.medium)).lineLimit(1)
-                Image(systemName: showingAgents ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 5).frame(height: 30)
-            .background(.primary.opacity(showingAgents || hoveringAgent ? 0.06 : 0), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(LibraryPressStyle()).disabled(chat.runningTurn)
-        .onHover { hoveringAgent = $0 }
-        .accessibilityLabel("Chat agent").accessibilityValue(configuration.name)
-        .help("Choose an agent. Switching starts a new chat.")
-        .popover(isPresented: $showingAgents, arrowEdge: .top) {
-            VStack(spacing: 1) {
-                ForEach(ACPAgent.allCases, id: \.self) { agent in
-                    let selected = agent == (configuration.agent ?? .custom)
-                    Button {
-                        showingAgents = false
-                        agent.select()
-                    } label: {
-                        HStack(spacing: 9) {
-                            AgentBadge(agent: agent)
-                            Text(agent.rawValue)
-                            Spacer()
-                            if selected {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accentColor)
-                            }
-                        }
-                        .padding(.horizontal, 9).frame(height: 34).contentShape(Rectangle())
-                        .background(.primary.opacity(hoveredAgent == agent ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(LibraryPressStyle())
-                    .onHover { hovering in
-                        if hovering { hoveredAgent = agent }
-                        else if hoveredAgent == agent { hoveredAgent = nil }
-                    }
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-                Divider().padding(.vertical, 4)
-                Button {
-                    showingAgents = false
-                    configure()
-                } label: {
-                    Label("Manage Agents…", systemImage: "gearshape")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle()).padding(9)
-                }.buttonStyle(LibraryPressStyle())
-            }.padding(6).frame(width: 214)
         }
     }
 
@@ -215,6 +146,8 @@ struct ChatInspector: View {
 
     private var contextMenu: some View {
         Menu {
+            Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
+                .disabled(chat.entries.isEmpty || chat.busy)
             Section("Context • \(context)") {
                 if !selection.isEmpty {
                     Toggle("Include selection (\(selection.count))", isOn: $chat.includeSelection)
@@ -260,21 +193,16 @@ struct ChatInspector: View {
                     }.layoutPriority(-1).help(context)
                 }
                 Spacer(minLength: 0)
-                if chat.busy && !chat.runningTurn {
+                ChatOptionPicker(chat: chat, configuration: configuration, isModel: true,
+                                 connect: prepareAgent, manage: configure)
+                if chat.effortOption != nil {
+                    ChatOptionPicker(chat: chat, configuration: configuration, isModel: false,
+                                     connect: prepareAgent, manage: configure)
+                } else if chat.busy && !chat.runningTurn {
                     ProgressView().controlSize(.small)
-                    Text(chat.phase ?? "").font(.caption).lineLimit(1).foregroundStyle(.secondary)
-                } else if !chat.connected {
+                } else if configured && !chat.connected {
                     Button("Connect", action: prepareAgent)
                         .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
-                } else {
-                    if let option = chat.modelOption {
-                        ChatOptionPicker(option: option, isModel: true) { chat.choose(option, value: $0) }
-                            .disabled(chat.busy)
-                    }
-                    if let option = chat.effortOption {
-                        ChatOptionPicker(option: option, isModel: false) { chat.choose(option, value: $0) }
-                            .disabled(chat.busy)
-                    }
                 }
                 Button {
                     if chat.runningTurn { chat.stop() } else { submit() }
@@ -318,15 +246,28 @@ struct ChatInspector: View {
 }
 
 private struct ChatOptionPicker: View {
-    let option: ACPClient.Option
+    @ObservedObject var chat: ACPClient
+    let configuration: ACPConfiguration
     let isModel: Bool
-    let choose: (String) -> Void
+    let connect: () -> Void
+    let manage: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presented = false
     @State private var hovered = false
     @State private var hoveredID: String?
+    @State private var preview: ACPAgent?
+    @State private var highlighted: String?
     @State private var search = ""
-    private var label: String { isModel ? "Model" : "Effort" }
+    @FocusState private var pickerFocused: Bool
+
+    private var agent: ACPAgent { configuration.agent ?? .custom }
+    private var candidate: ACPAgent { preview ?? agent }
+    private var option: ACPClient.Option? { isModel ? chat.modelOption : chat.effortOption }
+    private var title: String { option?.title ?? agent.rawValue }
+    private var label: String { isModel ? "Agent and model" : "Effort" }
     private var filtered: [ACPClient.Option.Choice] {
+        guard let option else { return [] }
         guard !search.isEmpty else { return option.choices }
         return option.choices.filter {
             $0.name.localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search)
@@ -337,15 +278,19 @@ private struct ChatOptionPicker: View {
         Button { presented.toggle() } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
-                    Text(option.title).font(.system(size: 12, weight: isModel ? .medium : .regular))
+                    if isModel { AgentBadge(agent: agent, size: 18) }
+                    Text(title).font(.system(size: 12, weight: isModel ? .medium : .regular))
                         .lineLimit(1).truncationMode(.middle)
                     if isModel {
                         Image(systemName: presented ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                     }
                 }.fixedSize().padding(.horizontal, 5)
-                Image(systemName: isModel ? "cpu" : "gauge.with.dots.needle.50percent")
-                    .frame(width: 26)
+                if isModel {
+                    AgentBadge(agent: agent).frame(width: 28)
+                } else {
+                    Image(systemName: "gauge.with.dots.needle.50percent").frame(width: 26)
+                }
             }
             .foregroundStyle(isModel ? Color.primary : Color.secondary)
             .frame(height: 30)
@@ -353,47 +298,182 @@ private struct ChatOptionPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LibraryPressStyle())
+        .disabled(chat.runningTurn || (!isModel && chat.busy))
         .onHover { hovered = $0 }
-        .help("\(label) • \(option.title)")
-        .accessibilityLabel(label).accessibilityValue(option.title)
+        .help("\(label) • \(title)")
+        .accessibilityLabel(label).accessibilityValue(isModel && option != nil ? "\(agent.rawValue) • \(title)" : title)
         .popover(isPresented: $presented, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(label).font(.headline).padding(.horizontal, 9).padding(.top, 6)
-                if option.choices.count > 8 {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search models", text: $search).textFieldStyle(.plain)
-                    }
-                    .padding(7).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
-                    .padding(.horizontal, 4)
-                }
-                Divider()
-                if filtered.isEmpty {
-                    Text("No matching models").foregroundStyle(.secondary).padding(10)
+            VStack(alignment: .leading, spacing: 6) {
+                if isModel {
+                    carousel
                 } else {
-                    ScrollViewReader { reader in
-                        ScrollView {
-                            VStack(spacing: 2) {
-                                ForEach(filtered) { choice in
-                                    row(choice)
-                                }
-                            }
-                        }
-                        .frame(height: min(314, CGFloat(filtered.reduce(0) { $0 + ($1.detail == nil ? 36 : 60) })))
-                        .onAppear { reader.scrollTo(option.value, anchor: .center) }
-                    }
+                    Text("Effort").font(.headline).padding(.horizontal, 9).padding(.top, 6)
+                }
+                if let option {
+                    choices(option)
+                        .disabled(candidate != agent || chat.busy)
+                        .opacity(candidate == agent ? 1 : 0.45)
+                } else if isModel {
+                    connectionStatus
                 }
             }
-            .padding(7).frame(width: isModel ? 294 : 266)
-            .onDisappear { search = ""; hoveredID = nil }
+            .padding(8).frame(width: isModel ? 306 : 266)
+            .focusable().focusEffectDisabled().focused($pickerFocused)
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .downArrow, .upArrow, .return],
+                        phases: [.down, .repeat], action: navigate)
+            .onExitCommand { presented = false }
+            .onAppear { pickerFocused = true }
+            .onChange(of: agent) { _, _ in clearSelection(); pickerFocused = true }
+            .onDisappear { clearSelection() }
         }
     }
 
-    private func row(_ choice: ACPClient.Option.Choice) -> some View {
-        Button {
-            presented = false
-            choose(choice.id)
-        } label: {
+    private var carousel: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Text(candidate.rawValue).font(.headline)
+                Spacer()
+                if candidate != agent {
+                    Button { confirm(candidate) } label: {
+                        Label("Use", systemImage: "return").font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                    .help("Switch agents and start a new chat")
+                }
+                Button { presented = false; manage() } label: {
+                    Image(systemName: "gearshape").frame(width: 26, height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(LibraryPressStyle()).foregroundStyle(.secondary)
+                .accessibilityLabel("Manage agents").help("Manage agents")
+            }.padding(.leading, 8)
+            HStack(spacing: 5) {
+                ForEach(ACPAgent.allCases, id: \.self) { item in
+                    Button { confirm(item) } label: {
+                        AgentBadge(agent: item, size: 29)
+                            .frame(width: 36, height: 36)
+                            .overlay {
+                                Circle().strokeBorder(candidate == item ? Color.accentColor : .clear, lineWidth: 2)
+                            }
+                            .overlay(alignment: .bottom) {
+                                if item == agent && item != candidate {
+                                    Circle().fill(Color.accentColor).frame(width: 5, height: 5).offset(y: 3)
+                                }
+                            }
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(LibraryPressStyle()).help(item.rawValue)
+                    .accessibilityLabel(item.rawValue)
+                    .accessibilityAddTraits(agent == item ? .isSelected : [])
+                    .accessibilityHint("Switch agents and start a new chat")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: candidate)
+            if candidate != agent && !chat.entries.isEmpty {
+                Text("Switching starts a new chat and keeps your draft.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Divider().padding(.top, 3)
+        }
+    }
+
+    @ViewBuilder private var connectionStatus: some View {
+        VStack(spacing: 8) {
+            if chat.busy {
+                ProgressView().controlSize(.small)
+                Text(chat.phase ?? "Connecting…")
+            } else if !configuration.isConfigured {
+                Text(configuration.setup ?? "Choose a custom adapter in Providers.")
+                Button("Open Providers…") { presented = false; manage() }
+            } else if !chat.connected {
+                Text("Connect to \(agent.rawValue) to load models.")
+                Button("Connect", action: connect)
+            } else {
+                Text("\(agent.rawValue) uses its own default model.")
+            }
+        }
+        .frame(maxWidth: .infinity).padding(10)
+        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        .disabled(candidate != agent)
+    }
+
+    private func clearSelection() {
+        preview = nil
+        search = ""
+        hoveredID = nil
+        highlighted = nil
+    }
+
+    private func confirm(_ item: ACPAgent) {
+        guard !chat.runningTurn else { return }
+        clearSelection()
+        pickerFocused = true
+        if item != agent { item.select() }
+    }
+
+    private func navigate(_ key: KeyPress) -> KeyPress.Result {
+        switch key.key {
+        case .leftArrow, .rightArrow:
+            guard isModel, search.isEmpty else { return .ignored }
+            pickerFocused = true
+            highlighted = nil
+            preview = candidate.adjacent(key.key == .leftArrow ? -1 : 1)
+        case .return:
+            guard key.phase == .down else { return .handled }
+            if candidate != agent { confirm(candidate) }
+            else if let highlighted { select(highlighted) }
+            else { return .ignored }
+        case .upArrow, .downArrow:
+            guard candidate == agent, !chat.busy, !filtered.isEmpty else { return .handled }
+            let options = filtered
+            let last = options.count - 1
+            let index = options.firstIndex { $0.id == highlighted }
+            let next = key.key == .downArrow ? min(last, (index ?? -1) + 1) : max(0, (index ?? options.count) - 1)
+            highlighted = options[next].id
+            hoveredID = nil
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    private func select(_ id: String) {
+        guard let option, !chat.busy, candidate == agent, option.choices.contains(where: { $0.id == id }) else { return }
+        presented = false
+        chat.choose(option, value: id)
+    }
+
+    @ViewBuilder private func choices(_ option: ACPClient.Option) -> some View {
+        if option.choices.count > 8 {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search models", text: $search).textFieldStyle(.plain)
+                    .onSubmit { if let id = highlighted ?? filtered.first?.id { select(id) } }
+                    .onChange(of: search) { _, _ in highlighted = nil }
+            }
+            .padding(7).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 4)
+        }
+        if filtered.isEmpty {
+            Text("No matching models").foregroundStyle(.secondary).padding(10)
+        } else {
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(filtered) { choice in
+                            row(choice, selected: choice.id == option.value)
+                        }
+                    }
+                }
+                .frame(height: min(314, CGFloat(filtered.reduce(0) { $0 + ($1.detail == nil ? 36 : 60) })))
+                .onAppear { reader.scrollTo(option.value, anchor: .center) }
+                .onChange(of: highlighted) { _, id in if let id { reader.scrollTo(id) } }
+            }
+        }
+    }
+
+
+    private func row(_ choice: ACPClient.Option.Choice, selected: Bool) -> some View {
+        Button { select(choice.id) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: choice.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
@@ -401,20 +481,20 @@ private struct ChatOptionPicker: View {
                         Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                if choice.id == option.value {
+                if selected {
                     Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accentColor)
                 }
             }
             .padding(.horizontal, 9).frame(height: choice.detail == nil ? 34 : 58)
             .contentShape(Rectangle())
-            .background(.primary.opacity(hoveredID == choice.id ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .background(.primary.opacity((hoveredID ?? highlighted) == choice.id ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(LibraryPressStyle())
         .onHover { hovering in
             if hovering { hoveredID = choice.id }
             else if hoveredID == choice.id { hoveredID = nil }
         }
-        .accessibilityAddTraits(choice.id == option.value ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(choice.name + (choice.detail.map { "\n" + $0 } ?? ""))
     }
 }

@@ -408,30 +408,22 @@ private struct GraphResult {
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
         let fd = images ? open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) : -1
         defer { if fd >= 0 { close(fd) } }
-        let styleCache = SearchFeatureCache(vault: vault, namespace: "graph-visual-styles-v1")
+        let styleCache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(ImageSimilarityMode.composition.cacheSuffix)")
         let embedding = NLEmbedding.sentenceEmbedding(for: .english)
         let vectorCache = embedding.map { SearchFeatureCache(vault: vault, namespace: "graph-theme-en-r\($0.revision)") }
         var included: [Capture] = []
-        var styles: [VisualStyleDescriptors?] = []
+        var styles: [ImageAppearance?] = []
         var vectors: [[Float]?] = []
         var labelsByCapture: [[String]] = []
         for capture in captures where !capture.trashed {
             if Task.isCancelled { return Self() }
             var labels = capture.tags
-            var style: VisualStyleDescriptors?
+            var style: ImageAppearance?
             if capture.kind == "image", fd >= 0, let path = capture.file {
                 let file = URL(fileURLWithPath: path)
                 if file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path {
-                    style = try? VisualFeaturePrint.cached(id: capture.id, name: file.lastPathComponent,
-                        directory: fd, cache: styleCache, decode: { data in
-                            guard let value = try? JSONDecoder().decode(VisualStyleDescriptors.self, from: data),
-                                  value.values.count == 12,
-                                  value.values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
-                            return value
-                        }) { bitmap, _ in
-                            let value = try VisualStyleDescriptors.make(bitmap)
-                            return (value, try? JSONEncoder().encode(value))
-                        }
+                    style = try? ImageComparisonFeature.managed(id: capture.id, name: file.lastPathComponent,
+                        directory: fd, cache: styleCache, mode: .composition).appearance
                     labels = (style?.labels ?? []) + labels
                 }
             }
@@ -456,13 +448,18 @@ private struct GraphResult {
             for i in 0..<(included.count - 1) {
                 if Task.isCancelled { return Self() }
                 for j in (i + 1)..<included.count {
-                    let shared = labelSets[i].intersection(labelSets[j]).count
-                    let semantic = vectors[i].flatMap { a in vectors[j].flatMap { SemanticRanker.cosine(a, $0) } }
-                    let visual = styles[i].flatMap { a in styles[j].map { a.distance(to: $0) } }
-                    guard shared > 0 || (semantic ?? 0) >= 0.65 || (visual ?? .infinity) < 0.20 else { continue }
-                    let themeDistance = 1 - max(Double(shared) / Double(max(1, min(labelSets[i].count, labelSets[j].count))),
-                                                semantic ?? 0)
-                    let distance = visual.map { 0.8 * $0 + 0.2 * themeDistance } ?? themeDistance
+                    let distance: Double
+                    if let a = styles[i], let b = styles[j] {
+                        // Style labels describe the nodes. The pixels determine their image-to-image edges.
+                        distance = a.distance(to: b)
+                        guard distance < 0.30 else { continue }
+                    } else {
+                        let shared = labelSets[i].intersection(labelSets[j]).count
+                        let semantic = vectors[i].flatMap { a in vectors[j].flatMap { SemanticRanker.cosine(a, $0) } }
+                        guard shared > 0 || (semantic ?? 0) >= 0.65 else { continue }
+                        distance = 1 - max(Double(shared) / Double(max(1, min(labelSets[i].count, labelSets[j].count))),
+                                           semantic ?? 0)
+                    }
                     neighbors[i].append((j, distance)); neighbors[j].append((i, distance))
                 }
             }

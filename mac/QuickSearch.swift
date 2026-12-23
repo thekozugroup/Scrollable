@@ -395,7 +395,7 @@ private struct QuickSearchView: View {
                         )
                         .overlay { Circle().strokeBorder(.white.opacity(0.20)) }
                 }
-                .accessibilityLabel("Open Scrollable")
+                .accessibilityLabel("Open Palette")
                 .buttonStyle(.plain)
                 .padding(8)
             }

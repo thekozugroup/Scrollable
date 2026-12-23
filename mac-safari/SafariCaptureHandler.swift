@@ -8,7 +8,7 @@ final class SafariCaptureHandler: NSObject, NSExtensionRequestHandling {
         let message = item?.userInfo?[SFExtensionMessageKey] as? [String: Any]
         guard let message, let draft = Self.draftURL(message),
               let app = Self.containingApp(Bundle(for: Self.self).bundleURL) else {
-            Self.reply(context, error: "Could not prepare a Scrollable draft.")
+            Self.reply(context, error: "Could not prepare a Palette draft.")
             return
         }
 
@@ -16,7 +16,7 @@ final class SafariCaptureHandler: NSObject, NSExtensionRequestHandling {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
             NSWorkspace.shared.open([draft], withApplicationAt: app, configuration: configuration) { _, error in
-                Self.reply(context, error: error == nil ? nil : "Could not open Scrollable. Open the app and try again.")
+                Self.reply(context, error: error == nil ? nil : "Could not open Palette. Open the app and try again.")
             }
         }
     }

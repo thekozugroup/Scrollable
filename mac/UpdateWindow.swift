@@ -33,7 +33,7 @@ struct UpdateSettings: View {
                 let release = try await UpdateClient().check(installed: installed)
                 try Task.checkCancellation()
                 foundRelease = release != nil
-                message = release.map { "Scrollable \($0.version.description) is available" } ?? "You’re up to date"
+                message = release.map { "Palette \($0.version.description) is available" } ?? "You’re up to date"
             } catch {
                 message = Task.isCancelled ? "Check for updates" : error.localizedDescription
             }
@@ -55,15 +55,15 @@ struct UpdateWindow: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Check for Updates").font(.title2.bold())
             if let installed = UpdateVersion.installed() {
-                Text("Running Scrollable \(installed.description)").foregroundStyle(.secondary)
+                Text("Running Palette \(installed.description)").foregroundStyle(.secondary)
             }
             if let status {
                 ProgressView(status)
             } else if let release {
-                Text("Scrollable \(release.version.description) is available.").font(.headline)
+                Text("Palette \(release.version.description) is available.").font(.headline)
                 Text(release.artifact == nil
                      ? "A verified macOS archive is unavailable for this release."
-                     : "Scrollable will download and verify the update, then quit and reopen.")
+                     : "Palette will download and verify the update, then quit and reopen.")
                 HStack {
                     Button("Release Notes") { openURL(release.notes) }
                     if let artifact = release.artifact {
@@ -143,7 +143,7 @@ struct UpdateWindow: View {
                                     installed.description, version.description]
                 try helper.run()
                 handingOff = true
-                status = "Restarting Scrollable…"
+                status = "Restarting Palette…"
                 NSApp.terminate(nil)
                 await Task.detached { helper.waitUntilExit() }.value
                 failure = "The update did not finish. Check again to retry."

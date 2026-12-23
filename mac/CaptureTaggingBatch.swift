@@ -148,7 +148,7 @@ final class CaptureTaggingBatch: ObservableObject {
             }
             do {
                 let key = try provider.key()
-                if key == nil, provider.preset != .custom {
+                if key == nil, provider.preset.needsKey {
                     throw AIError("Save an API key in Settings → Providers → AI Tagging.")
                 }
                 for id in plan.ids {
@@ -170,10 +170,10 @@ final class CaptureTaggingBatch: ObservableObject {
                             continue
                         }
                         #if SCROLLABLE_FIXTURE
-                        let style = try await provider.suggest(image: preview, text: text, key: key,
-                                                               protocolClasses: providerProtocolClasses)
+                        let style = try await provider.styleSuggestions(image: preview, text: text, key: key,
+                                                                        protocolClasses: providerProtocolClasses)
                         #else
-                        let style = try await provider.suggest(image: preview, text: text, key: key)
+                        let style = try await provider.styleSuggestions(image: preview, text: text, key: key)
                         #endif
                         try check(library: library, identity: identity, provider: provider, automatic: automatic)
                         let tags = CaptureTaggingProvider.reviewableTags(style.tags, existing: item.tags)
@@ -293,7 +293,7 @@ struct CaptureTaggingConfirmation: View {
                 Text(mode == .untagged
                     ? "Only captures with no tags will be sent."
                     : "Captures with existing tags will also be analyzed. New tags are added alongside existing tags.")
-                Text("Scrollable sends a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). Your provider may charge per request.")
+                Text("Palette sends a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). Your provider may charge per request.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 Text("Choose a tagging provider in Settings → Providers → AI Tagging.")

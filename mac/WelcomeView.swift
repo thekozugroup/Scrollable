@@ -185,8 +185,8 @@ struct WelcomeView: View {
         switch step {
         case .welcome:
             Text("Welcome to")
-            heading("Scrollable", size: 22).padding(.top, 5)
-            detail("Save what inspires you. Scrollable brings it back when it matters.")
+            heading("Palette", size: 22).padding(.top, 5)
+            detail("Save what inspires you. Palette brings it back when it matters.")
         case .capture:
             heading("Capture from anywhere", size: 19)
             detail("Pick whatever's handy. It all lands in your Inbox.")
@@ -203,7 +203,7 @@ struct WelcomeView: View {
             detail("Get help, share ideas, and shape what we build next.")
         case .location:
             heading("Choose a library folder", size: 19)
-            detail("Scrollable stores your captures in this folder on your Mac.")
+            detail("Palette stores your captures in this folder on your Mac.")
         case .finish:
             heading("Open your library", size: 19)
             detail("Open your local library and start with a note, a link, or a file.")
@@ -260,7 +260,7 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !screenCaptureAllowed {
                     if requestedScreenCapture {
-                        Text("Access is still off. You may need to quit and reopen Scrollable after enabling it.")
+                        Text("Access is still off. You may need to quit and reopen Palette after enabling it.")
                             .font(.system(size: 12))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         action("Open System Settings", primary: false, perform: ScreenshotPermission.openSystemSettings)
@@ -324,7 +324,7 @@ struct WelcomeView: View {
                                      model: $setupModel, credential: $setupCredential, connecting: providerConnecting)
         case .community:
             VStack(spacing: 8) {
-                communityLink("Scrollable community", action: "Open", icon: "bubble.left.and.bubble.right.fill",
+                communityLink("Palette community", action: "Open", icon: "bubble.left.and.bubble.right.fill",
                               color: .indigo, url: Self.communityURL)
                 communityLink("Follow updates", action: "View", icon: "bell", color: .primary, url: Self.updatesURL)
             }
@@ -447,7 +447,7 @@ struct WelcomeView: View {
                         Image(nsImage: DockIcon.brand)
                             .resizable()
                             .frame(width: 24, height: 24)
-                        Text("Scrollable").fontWeight(.semibold)
+                        Text("Palette").fontWeight(.semibold)
                         Spacer()
                         Capsule()
                             .fill(screenCaptureAllowed ? Color.accentColor : Color.secondary.opacity(0.35))

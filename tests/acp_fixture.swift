@@ -13,6 +13,13 @@ struct AgentFixture {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         precondition(ACPAgent.selected(in: defaults) == .codex)
+        let customPreview = ACPAgent.codex.adjacent(-1)
+        precondition(customPreview == .custom)
+        precondition(customPreview.adjacent(1) == .codex)
+        let claudePreview = ACPAgent.codex.adjacent(1)
+        precondition(claudePreview == .claude)
+        precondition(claudePreview.adjacent(1) == .antigravity)
+        precondition(ACPAgent.selected(in: defaults) == .codex)
         let legacy = try JSONEncoder().encode(config)
         defaults.set(legacy, forKey: ACPConfiguration.preference)
         precondition(ACPAgent.selected(in: defaults) == .custom)

@@ -19,7 +19,7 @@ struct QuickCaptureMenu: View {
         Button("Search", action: openQuickSearch)
         Button("Settings…") { model.openSettings?() }
         Divider()
-        Button("Quit Scrollable") { NSApp.terminate(nil) }
+        Button("Quit Palette") { NSApp.terminate(nil) }
     }
 
     private func openLibrary(_ notification: String? = nil) {

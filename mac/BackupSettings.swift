@@ -87,7 +87,7 @@ final class BackupCoordinator: ObservableObject {
         let panel = NSSavePanel()
         panel.title = "Back Up Library"
         panel.message = "Choose a new folder for the backup."
-        panel.nameFieldStringValue = "Scrollable Backup"
+        panel.nameFieldStringValue = "Palette Backup"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return nil }
         guard model.vault == target, model.spaceDragLibrary == library else {
@@ -180,7 +180,7 @@ final class BackupCoordinator: ObservableObject {
         let files = selected.appendingPathComponent("files", isDirectory: true)
         var directory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: database.path), FileManager.default.fileExists(atPath: files.path, isDirectory: &directory), directory.boolValue else {
-            status = "This folder does not contain a Scrollable backup."
+            status = "This folder does not contain a Palette backup."
             return
         }
         let process = Process()

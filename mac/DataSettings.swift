@@ -272,7 +272,7 @@ struct DataSettings: View {
         let panel = NSSavePanel()
         panel.title = "Export CSV"
         panel.message = "Choose a new folder for the export."
-        panel.nameFieldStringValue = "Scrollable Export"
+        panel.nameFieldStringValue = "Palette Export"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url, model.spaceDragLibrary == library else { return }
         status.working = true

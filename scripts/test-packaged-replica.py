@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test a verified release: python3 scripts/test-packaged-replica.py /path/to/Scrollable.app.
+"""Smoke-test a verified release: python3 scripts/test-packaged-replica.py /path/to/Palette.app.
 
 A direct path to the scrollable helper also works for development. Uses only
 disposable local vaults and a local shared directory. Requires Python 3.
@@ -142,7 +142,7 @@ def smoke(helper, scratch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("release", type=Path, help="verified Scrollable.app or a development helper")
+    parser.add_argument("release", type=Path, help="verified Palette.app or a development helper")
     args = parser.parse_args()
     helper = args.release.resolve()
     if helper.suffix == ".app":

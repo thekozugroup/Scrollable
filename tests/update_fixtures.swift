@@ -36,6 +36,12 @@ struct UpdateFixtures {
         let release = try parse(asset)
         precondition(release?.version.description == "0.1.0-preview.10")
         precondition(release?.artifact?.digest == hash && release?.artifact?.size == bytes.count)
+        let paletteName = "Palette-macOS-universal.zip"
+        var palette = asset
+        palette["name"] = paletteName
+        palette["browser_download_url"] = root.appendingPathComponent("download/\(tag)/\(paletteName)").absoluteString
+        let renamed = try parse(palette)
+        precondition(renamed?.artifact?.filename == paletteName)
         let equal = try parse(asset, installed: UpdateVersion(tag)!)
         precondition(equal == nil)
         let notes = try UpdateRelease.latest(from: feed(asset), releaseRoot: root)
@@ -96,7 +102,7 @@ struct UpdateFixtures {
         let manager = FileManager.default
         let root = scratch.resolvingSymlinksInPath().appendingPathComponent("install-fixture")
         let app = root.appendingPathComponent("Installed Scrollable.app", isDirectory: true)
-        let source = root.appendingPathComponent("source/Scrollable.app", isDirectory: true)
+        let source = root.appendingPathComponent("source/Palette.app", isDirectory: true)
         let old = UpdateVersion("0.1.0-preview.2")!
         let new = UpdateVersion("0.1.0")!
 
@@ -133,7 +139,7 @@ struct UpdateFixtures {
         let stage = try UpdateInstaller.staging(for: app)
         defer { try? manager.removeItem(at: stage) }
         let archive = stage.appendingPathComponent("Verified.zip")
-        let candidate = stage.appendingPathComponent("Scrollable.app", isDirectory: true)
+        let candidate = stage.appendingPathComponent("Palette.app", isDirectory: true)
         try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", source.path, archive.path])
         do {
             try UpdateInstaller.prepare(archive, in: stage, current: app, version: old)

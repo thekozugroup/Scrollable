@@ -26,17 +26,24 @@ struct CaptureAITaggingSettings: View {
         Section {
             Group {
                 Picker("Provider", selection: selectedProvider) {
-                    ForEach(CaptureTaggingProvider.Preset.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(CaptureTaggingProvider.Preset.allCases) { Text($0.usesAgent ? "\($0.rawValue) (ACP)" : $0.rawValue).tag($0) }
                 }
                 if preset == .custom {
                     TextField("HTTPS endpoint", text: $endpoint, prompt: Text("https://example.com/v1/chat/completions"))
                 }
-                TextField("Vision model", text: $model, prompt: Text(preset.defaultModel ?? "Image-capable model ID"))
-                SecureField(preset == .custom ? "API key (optional)" : "API key", text: $key)
+                if !preset.usesAgent {
+                    TextField("Vision model", text: $model, prompt: Text(preset.defaultModel ?? "Image-capable model ID"))
+                    SecureField(preset == .custom ? "API key (optional)" : "API key", text: $key)
+                }
             }
             .disabled(testing)
-            Text("Keys are stored in Keychain. Leave the key blank to reuse a saved key for this endpoint.")
+            Text(preset.usesAgent
+                 ? "Uses your \(preset.rawValue) sign-in and its default model, in a separate ACP session without Palette’s library tools. Your agent may retain a record of the request."
+                 : "Keys are stored in Keychain. Leave the key blank to reuse a saved key for this endpoint.")
                 .font(.caption).foregroundStyle(.secondary)
+            if preset.usesAgent, let setup = ACPAgent(rawValue: preset.rawValue)?.resolve().setup {
+                Text(setup).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             HStack {
                 Button("Save Provider", action: save)
                 Button("Test Connection", action: testConnection)
@@ -80,7 +87,7 @@ struct CaptureAITaggingSettings: View {
             let credential = key.trimmingCharacters(in: .whitespacesAndNewlines)
             if !credential.isEmpty {
                 try provider.saveKey(credential)
-            } else if preset != .custom, try provider.key() == nil {
+            } else if preset.needsKey, try provider.key() == nil {
                 throw AIError("Enter an API key for this provider.")
             }
             saved = configuration
@@ -104,7 +111,12 @@ struct CaptureAITaggingSettings: View {
                 let provider = try CaptureTaggingProvider(preset: preset, endpoint: endpoint, model: model)
                 let entered = key.trimmingCharacters(in: .whitespacesAndNewlines)
                 let credential = entered.isEmpty ? try provider.key() : entered
-                try await provider.testConnection(key: credential)
+                if provider.preset.usesAgent {
+                    let reply = try await provider.styleSuggestions(image: CaptureTaggingImage.connectionTestJPEG(), key: nil)
+                    if reply.tags.isEmpty { throw AIError("\(provider.preset.rawValue) returned no tags for the test image.") }
+                } else {
+                    try await provider.testConnection(key: credential)
+                }
                 let needsSave = !entered.isEmpty || provider != CaptureTaggingProvider.decode(saved)
                 status = "\(provider.preset.rawValue) returned tags for the test image."
                     + (needsSave ? " Click Save Provider to use these settings." : "")

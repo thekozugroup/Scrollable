@@ -62,7 +62,7 @@ extension SharedAttachment {
             guard process.terminationStatus == 0, let item = receipt?.data?.items.first,
                   let captureID = item.captureID, ["saved", "reused"].contains(item.state) else {
                 throw LibraryFailure(receipt?.data?.items.first?.failure?.message
-                    ?? receipt?.error?.message ?? "Could not save the shared PDF. Open Scrollable to retry.")
+                    ?? receipt?.error?.message ?? "Could not save the shared PDF. Open Palette to retry.")
             }
             try discard()
             return SaveResult(id: captureID, vault: URL(fileURLWithPath: target).standardizedFileURL,

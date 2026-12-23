@@ -55,7 +55,7 @@ struct ImageImportFormatSetting: View {
             Text("Balanced").tag(ImageImportFormat.balanced)
             Text("Smaller").tag(ImageImportFormat.small)
         }
-        Text("Scrollable uses its built-in Rust encoder for supported PNG images. Other media can use FFmpeg when installed. Scrollable keeps the original when conversion is unavailable or the result is larger.")
+        Text("Palette uses its built-in Rust encoder for supported PNG images. Other media can use FFmpeg when installed. Palette keeps the original when conversion is unavailable or the result is larger.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

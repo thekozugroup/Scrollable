@@ -50,10 +50,10 @@ final class ShareViewController: NSViewController {
                 draftURL = draft
                 status.stringValue = draft == nil
                     ? "Share a file, image, web link, or plain text to create a draft."
-                    : "Review and save this capture in Scrollable."
+                    : "Review and save this capture in Palette."
                 openButton.isEnabled = draft != nil
                 if staged?.directPDF == true {
-                    status.stringValue = "Saving PDF to Scrollable…"
+                    status.stringValue = "Saving PDF to Palette…"
                     openButton.title = "Retry"
                     openDraft()
                 }
@@ -68,14 +68,14 @@ final class ShareViewController: NSViewController {
         guard let draftURL, !opening else { return }
         guard let app = Self.containingApp(executableURL: Bundle.main.executableURL)
             ?? Self.containingApp(executableURL: Bundle(for: ShareViewController.self).executableURL) else {
-            status.stringValue = "Could not locate the containing Scrollable app."
+            status.stringValue = "Could not locate the containing Palette app."
             return
         }
 
         do {
             attachment = try attachment?.publish()
         } catch {
-            status.stringValue = "Could not stage the attachment for Scrollable."
+            status.stringValue = "Could not stage the attachment for Palette."
             return
         }
         opening = true
@@ -88,8 +88,8 @@ final class ShareViewController: NSViewController {
                 if error != nil {
                     self.opening = false
                     self.status.stringValue = self.attachment?.directPDF == true
-                        ? "Could not open Scrollable. Retry here or open the app to finish saving the PDF."
-                        : "Could not open Scrollable. Try opening the app first."
+                        ? "Could not open Palette. Retry here or open the app to finish saving the PDF."
+                        : "Could not open Palette. Try opening the app first."
                     self.openButton.isEnabled = true
                 } else {
                     self.extensionContext?.completeRequest(returningItems: nil)

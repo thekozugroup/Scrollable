@@ -13,6 +13,12 @@ enum ACPAgent: String, CaseIterable, Sendable {
         return defaults.data(forKey: ACPConfiguration.preference)?.isEmpty == false ? .custom : .codex
     }
 
+    func adjacent(_ step: Int) -> Self {
+        let agents = Self.allCases
+        guard let index = agents.firstIndex(of: self) else { return self }
+        return agents[(index + (step % agents.count) + agents.count) % agents.count]
+    }
+
     func select() {
         guard self != Self.selected() else { return }
         UserDefaults.standard.set(rawValue, forKey: Self.preference)

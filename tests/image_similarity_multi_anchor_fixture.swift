@@ -27,17 +27,25 @@ struct ImageSimilarityMultiAnchorFixture {
         let directory = open(vault.appendingPathComponent("files").path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         precondition(directory >= 0)
         defer { close(directory) }
-        let cache = SearchFeatureCache(vault: vault, namespace: "oracle", root: root.appendingPathComponent("OracleCache"))
+        let themes = VisualFeaturePrint.themeCache(vault: vault, root: root.appendingPathComponent("OracleCache"))
 
         for mode in [ImageSimilarityMode.visual, .composition] {
+            let cache = SearchFeatureCache(vault: vault, namespace: mode.cacheSuffix, root: root.appendingPathComponent("OracleCache"))
+            let labels = images.map { image -> Set<String> in
+                guard mode == .visual else { return [] }
+                return Set((try? VisualFeaturePrint.themes(id: image.id, name: image.file.lastPathComponent,
+                                                           directory: directory, cache: themes)) ?? [])
+            }
             let features = try images.map { image in
                 try ImageComparisonFeature.managed(id: image.id, name: image.file.lastPathComponent,
                                                    directory: directory, cache: cache, mode: mode)
             }
             let scores = try images.indices.dropFirst(2).map { index in
-                let distance = try (features[0].distance(to: features[index]) +
-                                    features[1].distance(to: features[index])) / 2
-                return (distance, images[index].id)
+                let distances = try anchors.indices.map { anchor in
+                    let raw = try features[anchor].distance(to: features[index])
+                    return VisualFeaturePrint.contextualDistance(raw, labels[anchor], labels[index])
+                }
+                return (distances.reduce(0, +) / Double(anchors.count), images[index].id)
             }
             let expected = scores.sorted { $0 < $1 }.map { $0.1 }
             let matches = try await search.search(anchors: anchors, vault: vault, mode: mode, limit: 4)

@@ -1,10 +1,10 @@
 # Native Share extension
 
-Share one local PDF to **Scrollable** from Finder or Preview to save it directly to the active library. If the app cannot finish, the PDF stays pending and Scrollable offers **Retry**. Other supported files, images, links and text use **Open Capture Draft**, then **Save** or **Cancel**. A failed manual save keeps the draft for retry.
+Share one local PDF to **Palette** from Finder or Preview to save it directly to the active library. If the app cannot finish, the PDF stays pending and Palette offers **Retry**. Other supported files, images, links and text use **Open Capture Draft**, then **Save** or **Cancel**. A failed manual save keeps the draft for retry.
 
 The extension copies regular files in 1 MiB chunks, up to 256 MiB, into a private inbox under the account’s Library/Application Support folder. Its sandbox entitlement grants write access to that inbox. Provider file representations are copied before their completion callback returns. The handoff URL contains a UUID. The host resolves it within the inbox and rejects symbolic links and unexpected URL fields.
 
-If Scrollable is missing from a host’s Share menu, open the copy of Scrollable you intend to use. In System Settings, open **General → Login Items & Extensions → Sharing** and check whether Scrollable is available and enabled. Reopen the host’s Share menu after changing the setting. Use one retained app copy for testing so removing a temporary app does not also remove its registration. For a live check, share a disposable PDF and confirm the saved capture and file bytes in a test library.
+If Palette is missing from a host’s Share menu, open the copy of Palette you intend to use. In System Settings, open **General → Login Items & Extensions → Sharing** and check whether Palette is available and enabled. Reopen the host’s Share menu after changing the setting. Use one retained app copy for testing so removing a temporary app does not also remove its registration. For a live check, share a disposable PDF and confirm the saved capture and file bytes in a test library.
 
 ## Read-only verification
 
@@ -12,4 +12,4 @@ Run `tests/run_share_fixtures.sh` to compile and ad-hoc sign the in-process regr
 
 Use `/usr/bin/pluginkit -m -A -D -v -i org.thekozugroup.Scrollable.Share` to locate registered copies. Inspect the matched extension's Info.plist to see which types it advertises. Registration alone does not establish host availability.
 
-Pass `--probe-host` to enumerate AppKit's proposed sharing services for the same synthetic inputs. The probe calls the deprecated public `NSSharingService.sharingServices(forItems:)` query so it can run without showing a menu or invoking a service. Its results apply to the probe process and current macOS session. For host-specific verification, inspect the Share picker in Finder or Preview using a disposable fixture and dismiss it without choosing a service. That checks whether the host offers Scrollable without sending a payload.
+Pass `--probe-host` to enumerate AppKit's proposed sharing services for the same synthetic inputs. The probe calls the deprecated public `NSSharingService.sharingServices(forItems:)` query so it can run without showing a menu or invoking a service. Its results apply to the probe process and current macOS session. For host-specific verification, inspect the Share picker in Finder or Preview using a disposable fixture and dismiss it without choosing a service. That checks whether the host offers Palette without sending a payload.

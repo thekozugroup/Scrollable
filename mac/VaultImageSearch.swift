@@ -70,7 +70,8 @@ actor VaultImageSearch {
             guard mode == .visual else { return [] }
             return Set((try? VisualFeaturePrint.themes(id: id, name: name, directory: descriptor, cache: themeCache)) ?? [])
         }
-        let sources = try anchors.map { anchor in
+        let referencesByID = anchors.sorted { $0.id < $1.id }
+        let sources = try referencesByID.map { anchor in
             try Task.checkCancellation()
             let name = anchor.file.lastPathComponent
             let feature = try ImageComparisonFeature.managed(id: anchor.id, name: name,
@@ -79,42 +80,44 @@ actor VaultImageSearch {
         }
         var ranked = RankedSearchResults<(candidate: Candidate, distance: Double, preferred: Bool)>(
             limit: model == nil ? limit : max(limit, min(60, limit * 4)))
-        candidates: for candidate in candidates where !anchorIDs.contains(candidate.id) {
+        let needsThemes = sources.contains { !$0.themes.isEmpty }
+        for candidate in candidates where !anchorIDs.contains(candidate.id) {
             try Task.checkCancellation()
-            guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
-                directory: descriptor, cache: cache, mode: mode) else { continue }
-            let labels = sources.contains(where: { !$0.themes.isEmpty }) ? themes(id: candidate.id, name: candidate.name) : []
-            var totalDistance = 0.0
-            for source in sources {
-                try Task.checkCancellation()
-                guard let distance = try? source.feature.distance(to: feature) else { continue candidates }
-                totalDistance += VisualFeaturePrint.contextualDistance(distance, source.themes, labels)
+            try autoreleasepool {
+                guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
+                    directory: descriptor, cache: cache, mode: mode) else { return }
+                let labels = needsThemes ? themes(id: candidate.id, name: candidate.name) : []
+                var totalDistance = 0.0
+                for source in sources {
+                    try Task.checkCancellation()
+                    guard let distance = try? source.feature.distance(to: feature) else { return }
+                    totalDistance += VisualFeaturePrint.contextualDistance(distance, source.themes, labels)
+                }
+                let distance = totalDistance / Double(sources.count)
+                let preferred = sources.count == 1 && sources[0].feature.matchesOriginal(of: feature)
+                ranked.insert((candidate, distance, preferred), id: candidate.id, distance: distance, preferred: preferred)
             }
-            let distance = totalDistance / Double(sources.count)
-            let preferred = sources.count == 1 && sources[0].feature.matchesOriginal(of: feature)
-            ranked.insert((candidate, distance, preferred), id: candidate.id, distance: distance, preferred: preferred)
         }
         try Task.checkCancellation()
         var ordered = ranked.values.map(\.candidate)
         if let model {
             let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-gemma2-q8-r1", root: cacheRoot)
-            let inputs = anchors.map { Candidate(id: $0.id, name: $0.file.lastPathComponent) } + ordered
+            let inputs = referencesByID.map { Candidate(id: $0.id, name: $0.file.lastPathComponent) } + ordered
             let embeddings = try await Self.embeddings(inputs, directory: descriptor, cache: cache, model: model)
-            let references = anchors.compactMap { embeddings[$0.id] }
-            if !references.isEmpty {
+            let normalized = embeddings.compactMapValues(EmbeddingGemmaProcess.normalized)
+            let references = referencesByID.compactMap { normalized[$0.id] }
+            let candidatesWithVectors = ranked.values.compactMap { result in
+                normalized[result.candidate.id].map { (result, $0) }
+            }
+            if references.count == anchors.count, candidatesWithVectors.count == ordered.count {
                 var reranked = RankedSearchResults<Candidate>(limit: limit)
-                for result in ranked.values {
-                    let candidate = result.candidate
-                    let visual = result.distance / (1 + result.distance)
-                    var distance = visual
-                    if let vector = embeddings[candidate.id] {
-                        let cosine = references.reduce(0.0) { total, reference in
-                            let dot = zip(reference, vector).reduce(Float(0)) { $0 + $1.0 * $1.1 }
-                            return total + Double(min(1, max(-1, dot)))
-                        } / Double(references.count)
-                        distance = 0.55 * visual + 0.45 * ((1 - cosine) / 2)
-                    }
-                    reranked.insert(candidate, id: candidate.id, distance: result.preferred ? 0 : distance,
+                for (result, vector) in candidatesWithVectors {
+                    try Task.checkCancellation()
+                    let cosine = references.reduce(0.0) { total, reference in
+                        total + (SemanticRanker.cosine(reference, vector) ?? 0)
+                    } / Double(references.count)
+                    let distance = 0.85 * result.distance + 0.15 * ((1 - cosine) / 2)
+                    reranked.insert(result.candidate, id: result.candidate.id, distance: result.preferred ? 0 : distance,
                                     preferred: result.preferred)
                 }
                 ordered = reranked.values

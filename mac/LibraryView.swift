@@ -76,6 +76,7 @@ struct LibraryView: View {
     @State private var showingSearch = false
     @State private var showingReleaseNotes = false
     @State private var searchDraft = ""
+    @State private var searchSubmitTask: Task<Void, Never>?
     @State private var textCriteria: [String] = []
     @State private var colorOptionsDraft: String?
     @State private var draftColorOptions: [LibraryColorOption] = []
@@ -1106,7 +1107,7 @@ struct LibraryView: View {
                         }
                             .accessibilityHidden(true)
                         if !sidebarCollapsed {
-                            Text(model.vault.lastPathComponent == "Library" ? "Scrollable" : model.vault.lastPathComponent)
+                            Text(model.vault.lastPathComponent == "Library" ? "Palette" : model.vault.lastPathComponent)
                                 .lineLimit(1)
                             Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
                         }
@@ -1714,7 +1715,7 @@ struct LibraryView: View {
             do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
             guard !Task.isCancelled,
                   let data = try? await VaultRPC.call("library_color_options", ["query":draft], vault: vault),
-                  !Task.isCancelled, model.vault == vault, searchDraft == draft else { return }
+                  !Task.isCancelled, showingSearch, model.vault == vault, searchDraft == draft else { return }
             guard let options = try? JSONDecoder().decode([LibraryColorOption].self, from: data) else { return }
             colorOptionsDraft = draft
             draftColorOptions = options
@@ -1873,15 +1874,16 @@ struct LibraryView: View {
     private func submitSearch() {
         let draft = searchDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard directory == nil, !draft.isEmpty else { return }
+        searchSubmitTask?.cancel()
         if let option = searchColorOptions.first, option.is_prefix {
             applySearchColor(option)
         } else if colorOptionsDraft == searchDraft || !draft.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
             applyTextSearch(draft)
         } else {
             let vault = model.vault
-            Task {
+            searchSubmitTask = Task {
                 let data = try? await VaultRPC.call("library_color_options", ["query":draft], vault: vault)
-                guard searchDraft.trimmingCharacters(in: .whitespacesAndNewlines) == draft,
+                guard !Task.isCancelled, searchDraft.trimmingCharacters(in: .whitespacesAndNewlines) == draft,
                       model.vault == vault, showingSearch, searchFocused else { return }
                 let options = data.flatMap { try? JSONDecoder().decode([LibraryColorOption].self, from: $0) }
                 if let option = options?.first, option.is_prefix {
@@ -1946,6 +1948,7 @@ struct LibraryView: View {
     private func escapeSearch() {
         if searchDraft.isEmpty { closeSearch() }
         else {
+            searchSubmitTask?.cancel()
             searchDraft = ""
             colorOptionsDraft = nil
             draftColorOptions = []
@@ -1953,6 +1956,8 @@ struct LibraryView: View {
     }
 
     private func closeSearch() {
+        searchSubmitTask?.cancel()
+        searchSubmitTask = nil
         searchDraft = ""
         colorOptionsDraft = nil
         draftColorOptions = []
@@ -2004,13 +2009,18 @@ struct LibraryView: View {
                     toolbarDivider
                 }
                 Button {
-                    showingSearch = true
-                    searchFocused = true
+                    if showingSearch {
+                        closeSearch()
+                    } else {
+                        showingSearch = true
+                        searchFocused = true
+                    }
                 } label: {
                     libraryToolbarLabel("Search", systemImage: "magnifyingglass")
                         .foregroundStyle(showingSearch ? Color.accentColor : Color.secondary)
                 }
-                .help("Search")
+                .accessibilityAddTraits(showingSearch ? .isSelected : [])
+                .help(showingSearch ? "Close Search" : "Search")
             }
             .modifier(LibraryToolbarCapsule(horizontalPadding: 3.5))
             if directory == nil, model.scope != "trash" || selected != nil {
@@ -3501,7 +3511,7 @@ struct LibraryView: View {
                     model.refresh()
                     await loadStacks()
                     if try JSONDecoder().decode(Deletion.self, from: data).cleanup_pending {
-                        model.error = "The captures were deleted. Scrollable will retry removing their files."
+                        model.error = "The captures were deleted. Palette will retry removing their files."
                     }
                 } else if operation == "bulk_organize" {
                     if let action = fields["action"] as? String, ["trash", "restore", "restore_all_trash", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {

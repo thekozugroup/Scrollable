@@ -40,7 +40,7 @@ struct OnboardingLibraryBackdrop: NSViewRepresentable {
                                width: size.width, height: size.height)
             let library = LibraryWindow(contentRect: frame, styleMask: [.titled, .fullSizeContentView],
                                         backing: .buffered, defer: true)
-            library.title = "Scrollable Library"
+            library.title = "Palette Library"
             library.titleVisibility = .hidden
             library.titlebarAppearsTransparent = true
             library.isReleasedWhenClosed = false

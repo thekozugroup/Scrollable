@@ -118,8 +118,8 @@ struct ShareFixtures {
             ("PNG file", file)
         ]
         for (kind, item) in inputs {
-            let count = NSSharingService.sharingServices(forItems: [item]).filter { $0.title == "Scrollable" }.count
-            print("Host proposals for \(kind): \(count) named Scrollable")
+            let count = NSSharingService.sharingServices(forItems: [item]).filter { $0.title == "Palette" }.count
+            print("Host proposals for \(kind): \(count) named Palette")
         }
     }
 }

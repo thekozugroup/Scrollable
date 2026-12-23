@@ -86,8 +86,10 @@ struct UpdateRelease {
         return releases.compactMap { release -> Self? in
             guard !release.draft, let version = UpdateVersion(release.tag_name) else { return nil }
             let root = releaseRoot.appendingPathComponent("download").appendingPathComponent(release.tag_name)
-            let artifact = release.assets.compactMap { asset -> Artifact? in
-                guard asset.name == "Scrollable-macOS-universal.zip"
+            let artifacts = release.assets.compactMap { asset -> Artifact? in
+                guard asset.name == "Palette-macOS-universal.zip"
+                        || asset.name == "Palette-\(version)-universal.zip"
+                        || asset.name == "Scrollable-macOS-universal.zip"
                         || asset.name == "Scrollable-\(version)-universal.zip",
                       asset.browser_download_url == root.appendingPathComponent(asset.name),
                       (1...UpdateClient.artifactLimit).contains(asset.size),
@@ -96,7 +98,8 @@ struct UpdateRelease {
                 guard hash.utf8.count == 64,
                       hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
                 return Artifact(url: asset.browser_download_url, filename: asset.name, size: asset.size, digest: hash)
-            }.first
+            }
+            let artifact = artifacts.first { $0.filename.hasPrefix("Palette-") } ?? artifacts.first
             let notes = releaseRoot.appendingPathComponent("tag").appendingPathComponent(release.tag_name)
             return Self(version: version, notes: notes, artifact: artifact,
                         title: release.name, publishedAt: release.published_at, body: release.body)
@@ -150,7 +153,7 @@ struct UpdateClient {
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: apiURL)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Scrollable/\(installed)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Palette/\(installed)", forHTTPHeaderField: "User-Agent")
         let stream = try await bytes(for: request, in: session)
         var data = Data()
         for try await byte in stream {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test the helpers in a built Scrollable.app with a disposable vault."""
+"""Smoke-test the helpers in a built Palette.app with a disposable vault."""
 
 import argparse
 import base64
@@ -341,7 +341,7 @@ def smoke(helper, scratch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="path to the built Scrollable.app")
+    parser.add_argument("app", type=Path, help="path to the built Palette.app")
     args = parser.parse_args()
     app = args.app.resolve()
     helper = app / "Contents" / "Helpers" / "scrollable"

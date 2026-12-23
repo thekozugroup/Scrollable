@@ -59,7 +59,7 @@ final class CaptureService: NSObject {
         } else if !text.isEmpty {
             model.incomingDraft = ["kind": "quote", "body": text, "title": String(text.prefix(80))]
         } else {
-            error.pointee = "Select text, a web link, or a file to save in Scrollable."
+            error.pointee = "Select text, a web link, or a file to save in Palette."
             return
         }
         openLibrary()

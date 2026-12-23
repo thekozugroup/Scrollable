@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>org.thekozugroup.Scrollable.Share</string>
-    <key>CFBundleDisplayName</key><string>Scrollable</string>
+    <key>CFBundleDisplayName</key><string>Palette</string>
     <key>CFBundleName</key><string>ScrollableShare</string>
     <key>CFBundleExecutable</key><string>ScrollableShare</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

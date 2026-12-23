@@ -202,6 +202,12 @@ actor EmbeddingGemmaProcess {
         vector.count == SimilarityModel.dimensions && vector.allSatisfy(\.isFinite)
     }
 
+    nonisolated static func normalized(_ vector: [Float]) -> [Float]? {
+        let length = sqrt(vector.reduce(0.0) { $0 + Double($1) * Double($1) })
+        guard length.isFinite, length > 0 else { return nil }
+        return vector.map { Float(Double($0) / length) }
+    }
+
     private struct Request: Encodable { let images: [String] }
     private struct Ready: Decodable { let ready: Bool; let dimensions: Int }
     private struct Response: Decodable { let embeddings: [[Float]]? }
