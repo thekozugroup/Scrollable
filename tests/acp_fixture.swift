@@ -8,10 +8,10 @@ struct AgentFixture {
         precondition(ACPClient.Option.composerTitle("openai-apikey/gpt-6.3-astra") == "GPT-6.3 Astra")
         precondition(ACPClient.Option.composerTitle("openrouter/provider/model-v2") == "model-v2")
         precondition(ACPClient.Option.composerTitle("Claude Sonnet") == "Claude Sonnet")
-        let chat = ACPClient()
         let config = ACPConfiguration(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path,
                                       arguments: ["--agent"])
         let vault = URL(fileURLWithPath: CommandLine.arguments[1])
+        let chat = ACPClient(historyRoot: vault.appendingPathComponent("history"))
         let helper = URL(fileURLWithPath: CommandLine.arguments[2])
         let suite = "Scrollable.ACPFixture." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -143,6 +143,35 @@ struct AgentFixture {
         chat.reset()
         precondition(chat.entries.isEmpty)
         try await Task.sleep(for: .milliseconds(500))
+        let store = chat.history(for: vault)
+        let saved = try store.conversations()
+        precondition(saved.count == 1 && saved[0].turns.count == 1 && saved[0].title == "Compare")
+        precondition(saved[0].turns[0].answer == "**Green** 🍏" && saved[0].sessionID == nil)
+        let other = try chat.history(for: vault.appendingPathComponent("other")).conversations()
+        precondition(other.isEmpty)
+        chat.reopen(saved[0], configuration: config, vault: vault, helper: helper)
+        try await waitUntilIdle()
+        precondition(chat.entries.map(\.text) == ["Compare", "**Green** 🍏"])
+        send("Continue")
+        try await waitUntilIdle()
+        let resumed = try store.conversations()
+        precondition(resumed.count == 1 && resumed[0].id == saved[0].id && resumed[0].turns.count == 2)
+        precondition(resumed[0].turns.last?.answer == "Continued")
+        for session in ["one", "expired"] {
+            chat.reset()
+            var native = resumed[0]
+            native.sessionID = session
+            chat.reopen(native, configuration: config, vault: vault, helper: helper)
+            try await waitUntilIdle()
+            precondition(chat.connected && chat.entries.count == 4)
+            send(session == "one" ? "Native" : "Fallback")
+            try await waitUntilIdle()
+            precondition(chat.entries.last?.text == "Continued")
+        }
+        chat.reset()
+        try store.delete(saved[0].id)
+        let remaining = try store.conversations()
+        precondition(remaining.isEmpty)
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let file = vault.appendingPathComponent("sample.png")
@@ -162,7 +191,7 @@ struct AgentFixture {
         let missing = vault.appendingPathComponent("absent.jpg")
         do { _ = try await ImageClipboard.copy(missing, to: board); fatalError("missing image copied") }
         catch { precondition(board.data(forType: .png) == copiedBytes) }
-        print("ACP session, model and effort selection, streaming, tools, permission, prompt errors, cancellation and clipboard passed")
+        print("ACP history, resume, fallback, model and effort selection, streaming, tools, permission, prompt errors, cancellation and clipboard passed")
     }
 
     @MainActor private static func verifyTranscriptRows() {
@@ -245,7 +274,16 @@ struct AgentFixture {
             let id = packet["id"] as? Int ?? 0
             switch packet["method"] as? String {
             case "initialize":
-                try emit(["id": id, "result": ["protocolVersion": 1]])
+                try emit(["id": id, "result": ["protocolVersion": 1, "agentCapabilities": ["loadSession": true]]])
+            case "session/load":
+                precondition(params["mcpServers"] != nil)
+                if params["sessionId"] as? String == "expired" {
+                    try emit(["id": id, "error": ["code": -32602, "message": "No session"]])
+                } else {
+                    precondition(params["sessionId"] as? String == "one")
+                    try update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": "Replay"]])
+                    try emit(["id": id, "result": ["configOptions": configOptions()]])
+                }
             case "session/new":
                 let server = (params["mcpServers"] as! [JSON])[0]
                 let args = server["args"] as! [String]
@@ -285,8 +323,15 @@ struct AgentFixture {
                 try emit(["id": id, "result": ["configOptions": configOptions()]])
             case "session/prompt":
                 precondition(params["sessionId"] as? String == "one")
-                precondition(model == "advanced" && effort == "high")
                 let prompt = (params["prompt"] as? [JSON])?.first?["text"] as? String
+                if let prompt, ["Native", "Continue", "Fallback"].contains(where: { prompt.hasSuffix("User request: " + $0) }) {
+                    precondition(prompt.contains("**Green** 🍏") == !prompt.hasSuffix("User request: Native"))
+                    precondition(!prompt.contains("Waiting for cancellation"))
+                    try update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": "Continued"]])
+                    try emit(["id": id, "result": ["stopReason": "end_turn"]])
+                    continue
+                }
+                precondition(model == "advanced" && effort == "high")
                 turn += 1
                 switch turn {
                 case 1:

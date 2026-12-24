@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 @main
 struct StackDragFixture {
@@ -19,6 +20,36 @@ struct StackDragFixture {
         precondition(!provider.hasItemConformingToTypeIdentifier("public.url"))
         precondition(!provider.hasItemConformingToTypeIdentifier("public.plain-text"))
         let drag = try await load(provider)
+        let files = vault.appendingPathComponent("files", isDirectory: true)
+        let original = files.appendingPathComponent("Reference #1.png")
+        try Data([1, 2, 3]).write(to: original)
+        let record = try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("save", ["title": "Export"], vault: vault))
+        func transfer(file: URL? = nil, link: String? = nil) throws -> NSItemProvider {
+            var fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as! [String: Any]
+            fields["file"] = file?.path
+            fields["url"] = link
+            fields["body"] = "Reference note"
+            let capture = try JSONDecoder().decode(Capture.self, from: JSONSerialization.data(withJSONObject: fields))
+            let value = CaptureDrag(capture, vault: vault, payload: drag)
+            let provider = NSItemProvider()
+            provider.register(value)
+            return provider
+        }
+        let image = try transfer(file: original)
+        let bytes = try await load(image, type: UTType.fileURL.identifier)
+        precondition(URL(dataRepresentation: bytes, relativeTo: nil)?.path == original.path)
+        let privateData = try await load(image)
+        precondition(privateData == drag)
+        let url = try await load(transfer(link: "https://example.org/design"), type: UTType.url.identifier)
+        precondition(String(decoding: url, as: UTF8.self) == "https://example.org/design")
+        let note = try await load(transfer(), type: UTType.utf8PlainText.identifier)
+        precondition(String(decoding: note, as: UTF8.self) == "Reference note")
+        let alias = files.appendingPathComponent("redirect")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: original)
+        for invalid in [alias, vault.appendingPathComponent("scrollable.sqlite3"), files, files.appendingPathComponent("missing")] {
+            let forbidden = try transfer(file: invalid)
+            precondition(!forbidden.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier))
+        }
         precondition(LibraryStackTransfer.route(drag, library: UUID(), target: .capture(a), membership: [:]) == nil)
         precondition(LibraryStackTransfer.route(drag, library: library, target: .capture(b), membership: [:]) == nil)
         let create = LibraryStackTransfer.route(drag, library: library, target: .capture(a), membership: [:])!
@@ -61,7 +92,7 @@ struct StackDragFixture {
             let unchanged = try await details(vault)
             precondition(unchanged[0].members == moved[0].members)
         }
-        print("Stack drag and private pasteboard routing passed")
+        print("File, link, text, stack drag and private pasteboard routing passed")
     }
 
     private struct Detail: Decodable { let id: String; let members: [String] }
@@ -76,9 +107,9 @@ struct StackDragFixture {
         return try JSONDecoder().decode(Capture.self, from: data).id
     }
 
-    private static func load(_ provider: NSItemProvider) async throws -> Data {
+    private static func load(_ provider: NSItemProvider, type: String = LibraryStackTransfer.type.identifier) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: LibraryStackTransfer.type.identifier) { data, error in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, error in
                 if let data { continuation.resume(returning: data) }
                 else { continuation.resume(throwing: error ?? LibraryFailure("Missing drag data")) }
             }

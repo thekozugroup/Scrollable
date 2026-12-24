@@ -182,7 +182,7 @@ private struct CaptureReaderContent: View {
         case "image":
             if let file, let image = NSImage(contentsOf: file), image.size.width > 0, image.size.height > 0 {
                 VStack(spacing: 8) {
-                    CaptureImageView(image: image, title: item.title)
+                    CaptureImageView(image: image, file: file, vault: model.vault, title: item.title)
                     ReaderImageInsights(itemID: item.id, file: file, vault: model.vault)
                         .id(model.vault)
                 }
@@ -290,7 +290,7 @@ private struct CaptureReaderContent: View {
                 }
             case "image":
                 if let image = NSImage(contentsOf: file), image.size.width > 0, image.size.height > 0 {
-                    CaptureImageView(image: image, title: file.lastPathComponent)
+                    CaptureImageView(image: image, file: file, vault: model.vault, title: file.lastPathComponent)
                 } else {
                     Text("Image unavailable.")
                 }
@@ -387,6 +387,8 @@ struct CaptureMarkdownView: View {
 
 private struct CaptureImageView: View {
     let image: NSImage
+    let file: URL
+    let vault: URL
     let title: String
     @State private var zoom = 1.0
 
@@ -404,6 +406,10 @@ private struct CaptureImageView: View {
                         .resizable()
                         .frame(width: image.size.width * fit * zoom, height: image.size.height * fit * zoom)
                         .accessibilityLabel(title.isEmpty ? "Captured image" : title)
+                        .onDrag {
+                            guard let url = CaptureDrag.original(file, vault: vault) else { return NSItemProvider() }
+                            return NSItemProvider(object: url as NSURL)
+                        }
                         .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                 }
             }

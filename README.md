@@ -47,6 +47,8 @@ Under **Settings → Providers → AI Tagging**, choose **Codex (ACP)** or **Cla
 
 In the Library’s **…** menu, choose **Tag New or Untagged with AI…** to skip anything that already has tags, or **Retag Entire Library with AI…** to analyze everything. The selection menu offers the same choices for selected items. Check the count and model before starting. Retagging adds suggestions and preserves existing tags and notes. To tag future imports and saves, enable **Automatically tag new captures in this library** in AI Tagging. Each eligible capture can incur a separate provider charge.
 
+Drag captures to Finder or another app to share the saved files, web links or note text. On macOS 26 and later, dragging a selected capture includes the other selected items. Earlier versions export the item you drag. Dragging within Palette still works with Spaces and stacks.
+
 Secondary-click an image and choose **Copy Image** to paste full-resolution pixels into another app. The Info pane and Similar results also offer image copying. Command-C keeps the capture’s Markdown and stack data.
 
 ## Chat with a local agent
@@ -65,7 +67,10 @@ Select references or open a Space, then open **Chat** beside **Info** and **Simi
 
 **Activity** groups plans, agent-provided thinking updates and tool calls for each reply. Expand a step to inspect its details. The summary shows how many calls failed. Choose **Failed calls only** to see those attempts and any error messages the agent supplied. Reply tables wrap text and switch to labeled fields in narrow inspectors. Permission requests stay visible outside the group.
 
-**Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn. New Chat clears the in-memory conversation. Changing the library or adapter also clears it. The agent may retain its own history.
+**Settings → Providers → Library MCP → Organize** enables changes to tags and Space membership through the in-app MCP connection. This connection does not enable Add or Move to Trash. Tools provided by the agent itself are separate. Chat shows plans, progress and tool events when the adapter supplies them. Use Stop to cancel an active turn.
+Open **Chat history** at the top of Chat to search previous questions, answers and Space names in this library. Select a conversation to continue it with the same agent. Check the current Space and selection before sending a follow-up. When an agent can’t resume its session, Palette includes recent conversation text with your next message.
+
+**New chat** keeps your draft and starts a separate conversation. Completed questions, final answers and their library context stay on this Mac in ~/Library/Application Support/Scrollable/Chat History. Activity and permission decisions are excluded. Deleting a chat here removes only Palette’s local copy. The agent may retain its own history.
 
 Provider artwork comes from [Lobe Icons](https://github.com/lobehub/lobe-icons) under its [MIT license](mac/AgentIcons/LICENSE).
 

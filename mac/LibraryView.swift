@@ -351,10 +351,7 @@ struct LibraryView: View {
         colorScheme == .dark ? Color(white: 0.115) : Color(white: 0.955)
     }
 
-    private static let workspaceIcon = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { bounds in
-        DockIcon.brand.draw(in: bounds)
-        return true
-    }
+    private static let workspaceIcon = "square.stack.3d.up.fill"
 
     private var displayedSidebarWidth: Double {
         // The previous width cap saved 320 points. Bring that legacy width back to the default.
@@ -1084,7 +1081,7 @@ struct LibraryView: View {
             .padding(.trailing, 4)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            let layout = sidebarCollapsed ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+            let layout = sidebarCollapsed ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             layout {
                 Menu {
                     Button("Show Library Folder") {
@@ -1097,29 +1094,16 @@ struct LibraryView: View {
                     Divider()
                     Button("What's new") { showingReleaseNotes = true }
                 } label: {
-                    HStack(spacing: 8) {
-                        Group {
-                            if let icon = libraryIcon.wrappedValue {
-                                Image(systemName: icon).frame(width: 20, height: 20)
-                            } else {
-                                Image(nsImage: Self.workspaceIcon)
-                            }
-                        }
-                            .accessibilityHidden(true)
-                        if !sidebarCollapsed {
-                            Text(model.vault.lastPathComponent == "Library" ? "Palette" : model.vault.lastPathComponent)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .font(.system(size: 14))
+                    let name = model.vault.lastPathComponent
+                    destinationLabel(name == "Library" ? "Palette" : name,
+                                     icon: libraryIcon.wrappedValue ?? Self.workspaceIcon, active: false,
+                                     trailingInset: 0) { EmptyView() }
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(LibraryPressStyle())
                 .menuIndicator(.hidden)
-                .fixedSize(horizontal: true, vertical: false)
-                .help("Workspace")
-                .accessibilityLabel("Workspace")
-                if !sidebarCollapsed { Spacer(minLength: 0) }
+                .help("Workspace · \(model.vault.lastPathComponent)")
+                .accessibilityLabel("Workspace · \(model.vault.lastPathComponent)")
                 Button { model.openSettings?() } label: {
                     Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
                         .frame(width: 28, height: 28)
@@ -1136,7 +1120,7 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $showingLibraryIconPicker) {
-                LibraryIconSheet(title: "Library Icon", defaultIcon: "tray.full", selection: libraryIcon)
+                LibraryIconSheet(title: "Library Icon", defaultIcon: Self.workspaceIcon, selection: libraryIcon)
             }
             .sheet(isPresented: $showingSpaceIconPicker) {
                 LibraryIconSheet(title: "Space Icon", defaultIcon: "folder.fill", selection: Binding(
@@ -1147,7 +1131,8 @@ struct LibraryView: View {
                     }
                 ))
             }
-            .padding(.horizontal, sidebarCollapsed ? 0 : 12)
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
             .frame(maxWidth: .infinity)
             .frame(height: sidebarCollapsed ? 68 : 52)
             .background(sidebarSurface)
@@ -1156,37 +1141,45 @@ struct LibraryView: View {
 
     private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, iconColor: Color? = nil, action: @escaping () -> Void) -> some View {
         let selectedFill = colorScheme == .dark ? Color.primary.opacity(0.14) : Color.primary.opacity(0.075)
-        let mutedIcon = colorScheme == .dark ? Color.secondary : Color(white: 119.0 / 255)
-        let idleLabel = colorScheme == .dark ? Color.secondary : Color(white: 99.0 / 255)
         return Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 16))
-                    .foregroundStyle(iconColor ?? (active ? Color.primary : mutedIcon))
-                    .frame(width: 19)
-                    .accessibilityHidden(true)
-                if !sidebarCollapsed {
-                    Text(name)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(active ? Color.primary : idleLabel)
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                    if let count, count > 0 {
-                        Text(count.formatted()).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
-                    }
+            destinationLabel(name, icon: icon, active: active, iconColor: iconColor) {
+                if let count, count > 0 {
+                    Text(count.formatted()).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            .padding(.leading, sidebarCollapsed ? 0 : 9)
-            .padding(.trailing, sidebarCollapsed ? 0 : 13)
-            .frame(maxWidth: .infinity)
-            .frame(height: 36)
             .background(active ? selectedFill : .clear, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
         }
         .buttonStyle(LibraryPressStyle())
         .accessibilityLabel(name)
         .help(name)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func destinationLabel<Trailing: View>(_ name: String, icon: String, active: Bool, iconColor: Color? = nil,
+                                                  trailingInset: CGFloat = 13, @ViewBuilder trailing: () -> Trailing) -> some View {
+        let mutedIcon = colorScheme == .dark ? Color.secondary : Color(white: 119.0 / 255)
+        let idleLabel = colorScheme == .dark ? Color.secondary : Color(white: 99.0 / 255)
+        return HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundStyle(iconColor ?? (active ? Color.primary : mutedIcon))
+                .frame(width: 19)
+                .accessibilityHidden(true)
+            if !sidebarCollapsed {
+                Text(name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(active ? Color.primary : idleLabel)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 2)
+                trailing()
+            }
+        }
+        .padding(.leading, sidebarCollapsed ? 0 : 9)
+        .padding(.trailing, sidebarCollapsed ? 0 : trailingInset)
+        .frame(maxWidth: .infinity)
+        .frame(height: 36)
+        .contentShape(Rectangle())
     }
 
     private func spaceRow(_ appearance: LibraryModel.SpaceAppearance, sidebar: Bool = false) -> some View {
@@ -1253,8 +1246,8 @@ struct LibraryView: View {
     private func dropCapturesOnSpace(_ providers: [NSItemProvider], id: String, library: UUID) -> Bool {
         let type = LibraryStackTransfer.type.identifier
         guard !bulkBusy, model.spaceDragLibrary == library,
-              providers.count == 1, let provider = providers.first,
-              provider.hasItemConformingToTypeIdentifier(type),
+              let provider = providers.first,
+              providers.allSatisfy({ $0.hasItemConformingToTypeIdentifier(type) }),
               !provider.hasItemConformingToTypeIdentifier(LibrarySpaceDrag.type.identifier) else { return false }
         let vault = model.vault
         let additive = NSEvent.modifierFlags.contains(.shift)
@@ -3644,6 +3637,8 @@ struct LibraryView: View {
     }
 
     private func dropCaptures(_ providers: [NSItemProvider]) -> Bool {
+        // A drag onto empty library space must never import another copy of the selection.
+        guard !providers.contains(where: { $0.hasItemConformingToTypeIdentifier(LibraryStackTransfer.type.identifier) }) else { return false }
         let vault = model.vault
         let space = model.space
         let singleItem = providers.count == 1
@@ -3978,12 +3973,15 @@ struct LibraryView: View {
         if item.trashed {
             cell
         } else {
-            cell
-                .onDrag {
-                    let ids = selectedIDs.contains(item.id) ? orderedStackSelection : [item.id]
-                    return LibraryStackTransfer.provider(ids: ids, library: model.spaceDragLibrary)
-                }
-
+            cell.captureDrag(id: item.id) {
+                let order = orderedStackSelection
+                let ids = selectedIDs.contains(item.id) ? (Set(order) == selectedIDs ? order : selectionIDsForCopy) : [item.id]
+                let payload = LibraryStackTransfer.data(ids: ids, library: model.spaceDragLibrary)
+                if ids.count == 1 { return [CaptureDrag(item, vault: model.vault, payload: payload)] }
+                let lookup = Dictionary(model.items.filter { selectedIDs.contains($0.id) && !$0.trashed }
+                    .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                return ids.compactMap { lookup[$0] }.map { CaptureDrag($0, vault: model.vault, payload: payload) }
+            }
         }
     }
 
@@ -4358,6 +4356,7 @@ struct LibraryView: View {
         } else {
             Button { reader = item } label: { inspectorArtwork(item) }
                 .buttonStyle(.plain)
+                .draggable(CaptureDrag(item, vault: model.vault, payload: LibraryStackTransfer.data(ids: [item.id], library: model.spaceDragLibrary)))
                 .accessibilityLabel("Open in Reader")
         }
     }

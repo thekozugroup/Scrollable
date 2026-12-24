@@ -9,7 +9,7 @@ struct ChatInspector: View {
     @State private var configured = false
     private let suggestions = ["Describe the visual style", "Find similar references", "Suggest groups for this space"]
     @State private var follow = true
-    @State private var resetRequested = false
+    @State private var showingHistory = false
     @FocusState private var focused: Bool
     private struct SessionKey: Equatable {
         let agent: ACPConfiguration
@@ -23,16 +23,15 @@ struct ChatInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if configured && !chat.entries.isEmpty { transcript }
+            historyBar
+            if !chat.entries.isEmpty { transcript.id(chat.conversation?.id) }
             else { welcome }
             if let permission = chat.approval { approval(permission) }
             // Keep the popover anchor alive across agent switches, including setup and loading.
             composer
-                .confirmationDialog("Clear this conversation?", isPresented: $resetRequested) {
-                    Button("New chat") { chat.reset(); prepareAgent(); focused = true }
-                }
         }
         .onAppear { refreshAgent() }
+        .onChange(of: model.vault) { showingHistory = false }
         .task(id: SessionKey(agent: configuration, vault: model.vault)) {
             await Task.yield()
             if !Task.isCancelled, configuration.agent != nil, !chat.connected { prepareAgent() }
@@ -41,6 +40,48 @@ struct ChatInspector: View {
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in
             refreshAgent()
         }
+    }
+
+    private func newChat() {
+        guard !chat.busy else { return }
+        chat.reset(keepingDraft: true)
+        prepareAgent()
+        focused = true
+    }
+
+    private var historyBar: some View {
+        HStack(spacing: 6) {
+            Button { showingHistory = true } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "clock.arrow.circlepath").frame(width: 18)
+                    Text(verbatim: chat.conversation?.title ?? "Chat history")
+                        .lineLimit(1).truncationMode(.tail)
+                    Image(systemName: "chevron.down").font(.caption2)
+                }
+                .frame(minHeight: 30).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Chat history").help("View past chats")
+            .popover(isPresented: $showingHistory, arrowEdge: .bottom) {
+                ChatHistoryList(chat: chat, vault: model.vault) { [vault = model.vault] saved in
+                    showingHistory = false
+                    guard vault == model.vault, !chat.busy, let agent = ACPAgent(rawValue: saved.agent) else { return }
+                    agent.select()
+                    refreshAgent()
+                    chat.reopen(saved, configuration: configuration, vault: vault, helper: VaultRPC.helper)
+                    follow = true
+                }
+                .id(model.vault)
+            }
+            Spacer(minLength: 0)
+            Button(action: newChat) {
+                Image(systemName: "square.and.pencil").frame(width: 30, height: 30).contentShape(Rectangle())
+            }
+            .accessibilityLabel("New chat").help("New chat")
+            .disabled(chat.entries.isEmpty)
+        }
+        .buttonStyle(LibraryPressStyle()).foregroundStyle(.secondary)
+        .font(.callout.weight(.medium)).padding(.leading, 14).padding(.trailing, 9).padding(.bottom, 5)
+        .disabled(chat.busy)
     }
 
     private func refreshAgent() {
@@ -159,7 +200,7 @@ struct ChatInspector: View {
 
     private func contextMenu(compact: Bool) -> some View {
         Menu {
-            Button("New chat", systemImage: "square.and.pencil") { resetRequested = true }
+            Button("New chat", systemImage: "square.and.pencil", action: newChat)
                 .disabled(chat.entries.isEmpty || chat.busy)
             Section("Context • \(context)") {
                 if !selection.isEmpty {
@@ -269,6 +310,93 @@ struct ChatInspector: View {
                   spaceSelector: chat.includeSpace ? model.space : nil) { [weak model] in
             if model?.vault == vault { model?.refresh() }
         }
+    }
+}
+
+private struct ChatHistoryList: View {
+    @ObservedObject var chat: ACPClient
+    let vault: URL
+    let open: (ChatHistory.Conversation) -> Void
+    @State private var conversations: [ChatHistory.Conversation] = []
+    @State private var query = ""
+    @State private var loading = true
+    @State private var removal: ChatHistory.Conversation?
+    @State private var error: String?
+
+    private var matches: [ChatHistory.Conversation] {
+        guard !query.isEmpty else { return conversations }
+        return conversations.filter { chat in
+            chat.agent.localizedCaseInsensitiveContains(query) || chat.turns.contains {
+                $0.question.localizedCaseInsensitiveContains(query) || $0.answer.localizedCaseInsensitiveContains(query)
+                    || $0.label.localizedCaseInsensitiveContains(query)
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Chat history").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+            TextField("Search chats", text: $query).textFieldStyle(.roundedBorder)
+            if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
+            if loading {
+                ProgressView().controlSize(.small).padding()
+            } else if matches.isEmpty {
+                Text(query.isEmpty ? "Completed chats in this library appear here." : "No matching chats.")
+                    .foregroundStyle(.secondary).padding(.vertical, 16)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(matches) { saved in
+                            HStack(spacing: 4) {
+                                Button { open(saved) } label: {
+                                    HStack(spacing: 9) {
+                                        AgentBadge(agent: ACPAgent(rawValue: saved.agent) ?? .custom)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(verbatim: saved.title).fontWeight(.medium).lineLimit(2)
+                                            HStack(spacing: 5) {
+                                                Text(saved.turns.last.flatMap { $0.label.isEmpty ? nil : $0.label } ?? saved.agent).lineLimit(1)
+                                                Spacer(minLength: 2)
+                                                Text(saved.updated.formatted(.relative(presentation: .named))).lineLimit(1)
+                                            }
+                                            .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                }
+                                .help("Open with \(saved.agent)").multilineTextAlignment(.leading)
+                                Button { removal = saved } label: {
+                                    Image(systemName: "trash").frame(width: 26, height: 30).foregroundStyle(.secondary)
+                                }
+                                .accessibilityLabel("Delete local chat").help("Delete local chat")
+                            }
+                            .buttonStyle(LibraryPressStyle()).padding(7)
+                            .background(.primary.opacity(chat.conversation?.id == saved.id ? 0.075 : 0),
+                                        in: RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                }.frame(height: min(350, CGFloat(matches.count) * 66))
+            }
+        }
+        .padding(12).frame(width: 314)
+        .task {
+            let store = chat.history(for: vault)
+            do { conversations = try await Task.detached { try store.conversations() }.value }
+            catch { self.error = error.localizedDescription }
+            loading = false
+        }
+        .alert("Delete this chat from Palette?", isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { saved in
+                Button("Delete", role: .destructive) {
+                    do {
+                        try chat.history(for: vault).delete(saved.id)
+                        conversations.removeAll { $0.id == saved.id }
+                        if chat.conversation?.id == saved.id {
+                            chat.reset(keepingDraft: true)
+                            chat.prepare(configuration: .current, vault: vault, helper: VaultRPC.helper)
+                        }
+                    } catch { self.error = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("The agent may retain its own copy.") }
     }
 }
 
