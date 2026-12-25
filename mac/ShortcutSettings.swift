@@ -4,7 +4,6 @@ import SwiftUI
 
 struct ShortcutSettings: View {
     @ObservedObject var shortcuts: ShortcutBindings
-    @Environment(\.colorScheme) private var colorScheme
     @State private var editingAction: ShortcutAction?
     @State private var failureMessage: String?
 
@@ -12,51 +11,35 @@ struct ShortcutSettings: View {
         let groups = ShortcutAction.groups
         let globalTitle = groups.last?.0
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(groups, id: \.0) { title, actions in
-                    if title == globalTitle {
-                        card {
-                            LabeledContent("Restore app shortcuts") {
-                                Button("Reset") { failureMessage = shortcuts.resetApp() }
-                            }.padding(16)
-                            if let failureMessage {
-                                Text(failureMessage).foregroundStyle(.red).padding([.horizontal, .bottom], 16)
-                            }
-                        }
-                    }
-                    Text(title)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 16)
-                        .accessibilityAddTraits(.isHeader)
-                    card {
-                        ForEach(actions) { action in
-                            if action != actions.first { Divider() }
-                            ShortcutRow(action: action, binding: shortcuts.binding(for: action),
-                                        editingAction: $editingAction,
-                                        onBeginRecording: { shortcuts.beginRecording() },
-                                        onEndRecording: { shortcuts.endRecording() },
-                                        onSave: { shortcuts.set($0, for: action) })
-                            if let error = shortcuts.failures[action] {
-                                Text(error).font(.caption).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding([.horizontal, .bottom], 16)
-                            }
+        SettingsPage {
+            ForEach(groups, id: \.0) { title, actions in
+                if title == globalTitle {
+                    SettingsPanel(title: "App shortcuts", icon: "keyboard", detail: "") {
+                        LabeledContent("Restore app shortcuts") {
+                            Button("Reset") { failureMessage = shortcuts.resetApp() }
+                        }.frame(minHeight: 42)
+                        if let failureMessage {
+                            Text(failureMessage).foregroundStyle(.red).padding(.bottom, 10)
                         }
                     }
                 }
-            }.padding(16)
+                SettingsPanel(title: title, icon: title == globalTitle ? "globe" : "command", detail: "") {
+                    ForEach(actions) { action in
+                        if action != actions.first { Divider() }
+                        ShortcutRow(action: action, binding: shortcuts.binding(for: action),
+                                    editingAction: $editingAction,
+                                    onBeginRecording: { shortcuts.beginRecording() },
+                                    onEndRecording: { shortcuts.endRecording() },
+                                    onSave: { shortcuts.set($0, for: action) })
+                        if let error = shortcuts.failures[action] {
+                            Text(error).font(.caption).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 10)
+                        }
+                    }
+                }
+            }
         }
-        .font(.system(size: 13))
-        .background(Color(white: colorScheme == .dark ? 0.13 : 0.94))
-    }
-
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
-        return VStack(spacing: 0, content: content)
-            .background(Color(white: colorScheme == .dark ? 0.17 : 0.97), in: shape)
-            .overlay { shape.strokeBorder(.primary.opacity(0.1)).allowsHitTesting(false) }
     }
 }
 
@@ -113,8 +96,7 @@ private struct ShortcutRow: View {
                 )
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 56)
+        .frame(minHeight: 48)
     }
 }
 

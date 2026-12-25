@@ -74,22 +74,31 @@ struct AgentSettings: View {
     private var isCLI: Bool { ["Codex", "Claude Code", "Gemini CLI"].contains(client) }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Assistant", selection: $client) {
-                    ForEach(["Codex", "Claude Code", "Antigravity", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
-                }
-                .pickerStyle(.menu)
-                LabeledContent("Connection") {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsPanel(title: "External MCP clients", icon: "point.3.connected.trianglepath.dotted", detail: "") {
+                HStack {
+                    Text("Assistant")
+                    Spacer()
+                    Picker("Assistant", selection: $client) {
+                        ForEach(["Codex", "Claude Code", "Antigravity", "Claude Desktop", "Cursor", "VS Code", "Gemini CLI", "Other client"], id: \.self) { Text($0) }
+                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                }.frame(minHeight: 40)
+                Divider()
+                HStack {
+                    Text("Connection")
+                    Spacer(minLength: 4)
                     Text(connectionStatus.label).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Button("Test connection", action: testConnection).fixedSize().disabled(testing)
-                }
-                if !status.isEmpty { Text(status).textSelection(.enabled) }
-                LabeledContent("Try a prompt") {
+                }.frame(minHeight: 40)
+                if !status.isEmpty { Text(status).textSelection(.enabled).padding(.bottom, 8) }
+                Divider()
+                HStack {
+                    Text("Try a prompt")
+                    Spacer()
                     Button("Copy") { copy(Self.samplePrompt) }
-                        .accessibilityLabel("Copy sample prompt")
-                        .help(Self.samplePrompt)
-                }
+                        .accessibilityLabel("Copy sample prompt").help(Self.samplePrompt)
+                }.frame(minHeight: 40)
+                Divider()
                 DisclosureGroup("Manual setup", isExpanded: $showManualSetup) {
                     if client == "Antigravity" {
                         Text("Add this server to your project's .agents/mcp_config.json.")
@@ -101,48 +110,29 @@ struct AgentSettings: View {
                     Button(isCLI ? "Copy setup command" : "Copy configuration") { copy(setup) }
                     Text("Update your external client after changing write access.")
                         .font(.caption).foregroundStyle(.secondary)
-                }
-            } header: {
-                Label("External MCP clients", systemImage: "point.3.connected.trianglepath.dotted")
+                }.padding(.vertical, 10)
             }
-            Section {
-                accessRow("Add", detail: "Create captures and comments", key: \.add)
-                accessRow("Organize", detail: "Title, description, source, pin, tag, triage, Spaces", key: \.organize)
-                accessRow("Move to Trash", detail: "Recoverable until you empty Trash", key: \.trash)
+            SettingsPanel(title: "Library access", icon: "lock.shield",
+                          detail: "Chat uses Organize only. Add and Move to Trash apply to external MCP clients. MCP cannot edit notes or permanently delete captures.") {
+                SettingsSwitch(title: "Add", detail: "Create captures and comments", isOn: binding(\.add))
+                Divider()
+                SettingsSwitch(title: "Organize", detail: "Titles, descriptions, sources, stars, tags and Spaces", isOn: binding(\.organize))
+                Divider()
+                SettingsSwitch(title: "Move to Trash", detail: "Recoverable until you empty Trash", isOn: binding(\.trash))
+                Divider()
                 DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-                    Toggle("Allow CLI and MCP search by meaning", isOn: Binding(
-                        get: { permissions.meaning == true },
-                        set: { setMeaning($0) }
-                    ))
-                    Text("Search uses Apple embeddings on this Mac. Words-only requests and unavailable models use keyword results.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } header: {
-                Label("Library access", systemImage: "lock.shield")
-            } footer: {
-                Text("Chat uses Organize only. Add and Move to Trash apply to external MCP clients. MCP cannot edit notes or permanently delete captures.")
+                    SettingsSwitch(title: "Allow CLI and MCP search by meaning",
+                                   detail: "Use local Apple embeddings when available.",
+                                   isOn: Binding(get: { permissions.meaning == true }, set: setMeaning))
+                }.padding(.vertical, 10)
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
         .onAppear(perform: load)
         .onChange(of: model.vault) { _, _ in
             testVault = nil
             load()
         }
         .task(id: model.vault) { await observeConnection(model.vault) }
-    }
-
-    private func accessRow(_ title: String, detail: String, key: WritableKeyPath<Permissions, Bool>) -> some View {
-        Toggle(isOn: binding(key)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityLabel(title)
-        .accessibilityHint(detail)
     }
 
     private func copy(_ text: String) {

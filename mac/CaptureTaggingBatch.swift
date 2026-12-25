@@ -35,6 +35,14 @@ enum CaptureTaggingInput {
     }
 }
 
+extension CaptureStyleSuggestions {
+    func descriptionToFill(existing: String?) -> String? {
+        guard existing?.allSatisfy(\.isWhitespace) != false,
+              let description, !description.allSatisfy(\.isWhitespace) else { return nil }
+        return description
+    }
+}
+
 struct CaptureTaggingPlan {
     enum Mode: String, CaseIterable {
         case untagged = "New or untagged only"
@@ -57,13 +65,17 @@ struct CaptureTaggingPlan {
 
 @MainActor
 final class CaptureTaggingBatch: ObservableObject {
+    nonisolated static let saveDescriptionsPreference = "captureTagging.saveDescriptions"
+
     struct Progress {
         let automatic: Bool
         var total: Int
+        var updated = 0
         var tagged = 0
+        var described = 0
         var skipped = 0
         var failed = 0
-        var completed: Int { tagged + skipped + failed }
+        var completed: Int { updated + skipped + failed }
         var failure: String?
         var stopped = false
     }
@@ -129,6 +141,7 @@ final class CaptureTaggingBatch: ObservableObject {
 
     private func run(_ plan: CaptureTaggingPlan, provider: CaptureTaggingProvider, automatic: Bool, in library: LibraryModel) {
         let target = library.vault, identity = library.spaceDragLibrary
+        let saveDescriptions = UserDefaults.standard.bool(forKey: Self.saveDescriptionsPreference)
         let operation = UUID()
         operationID = operation
         running = true
@@ -141,7 +154,7 @@ final class CaptureTaggingBatch: ObservableObject {
                     self.running = false
                     self.task = nil
                     self.activeAutomaticIDs = []
-                    if (self.progress?.tagged ?? 0) > 0 { library.refresh() }
+                    if (self.progress?.updated ?? 0) > 0 { library.refresh() }
                     if terminalError || Task.isCancelled { self.nextAutomatic = [] }
                     else if let active = Self.provider() { self.startAutomatic(provider: active, in: library) }
                 }
@@ -177,13 +190,23 @@ final class CaptureTaggingBatch: ObservableObject {
                         #endif
                         try check(library: library, identity: identity, provider: provider, automatic: automatic)
                         let tags = CaptureTaggingProvider.reviewableTags(style.tags, existing: item.tags)
-                        guard !tags.isEmpty else {
+                        var fields: [String: Any] = [:]
+                        if !tags.isEmpty { fields["add_tags"] = tags }
+                        if saveDescriptions, UserDefaults.standard.bool(forKey: Self.saveDescriptionsPreference),
+                           let description = style.descriptionToFill(existing: item.description) {
+                            fields["fill_description"] = description
+                        }
+                        guard !fields.isEmpty else {
                             self.progress?.skipped += 1
                             continue
                         }
-                        _ = try await VaultRPC.call("receipt_update", ["id": id, "if_version": version, "add_tags": tags], vault: target)
+                        fields["id"] = id
+                        fields["if_version"] = version
+                        _ = try await VaultRPC.call("receipt_update", fields, vault: target)
                         guard self.operationID == operation else { return }
-                        self.progress?.tagged += 1
+                        self.progress?.updated += 1
+                        if !tags.isEmpty { self.progress?.tagged += 1 }
+                        if fields["fill_description"] != nil { self.progress?.described += 1 }
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
@@ -232,6 +255,9 @@ struct CaptureTaggingBatchStatus: View {
                         Text("\(progress.tagged) tagged · \(progress.skipped) skipped · \(progress.failed) failed")
                             .foregroundStyle(.secondary).font(.caption)
                     }
+                    if progress.described > 0 {
+                        Text("\(progress.described) descriptions saved").foregroundStyle(.secondary).font(.caption)
+                    }
                     if let failure = progress.failure {
                         Text(failure).foregroundStyle(.secondary).font(.caption).lineLimit(3)
                             .help(failure).textSelection(.enabled)
@@ -256,6 +282,7 @@ struct CaptureTaggingConfirmation: View {
     @ObservedObject var batch: CaptureTaggingBatch
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CaptureTaggingProvider.preference) private var configuration = Data()
+    @AppStorage(CaptureTaggingBatch.saveDescriptionsPreference) private var saveDescriptions = false
 
     @State private var plan: CaptureTaggingPlan?
     @State private var loadFailed = false
@@ -295,6 +322,7 @@ struct CaptureTaggingConfirmation: View {
                 Text(mode == .untagged
                     ? "Only captures with no tags will be sent."
                     : "Captures with existing tags will also be analyzed. New tags are added alongside existing tags.")
+                if saveDescriptions { Text("Generated descriptions will fill blank capture descriptions.") }
                 Text("Palette sends a thumbnail or short excerpt for each supported capture to \(provider.endpoint.host ?? provider.preset.rawValue). Your provider may charge per request.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {

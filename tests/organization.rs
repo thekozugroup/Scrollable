@@ -274,13 +274,24 @@ fn bulk_add_spaces_binds_existing_selectors_and_preserves_memberships() -> Resul
     assert!(store
         .resolve_space_selector("Missing Space", false)
         .is_err());
-    assert!(organize(ids, spaces)?.is_null());
+    let create = |selection: serde_json::Value| store.call(
+        "bulk_organize",
+        &json!({"ids":selection, "action":"add_space", "name":"New collection"}),
+    );
+    assert!(create(json!([inbox["id"], trash["id"]])).is_err());
+    assert!(create(json!([inbox["id"], "zz-missing"])).is_err());
+    assert!(store.resolve_space_selector("New collection", false).is_err());
+    assert_eq!(read(&inbox)?, inbox);
+    assert!(organize(ids.clone(), spaces)?.is_null());
     let filed = read(&inbox)?;
     assert_eq!(filed["spaces"], json!(["Keep", "First", "Second"]));
     assert_eq!(filed["triage"], "archive");
     assert!(filed["due_at"].is_null());
     let delayed = read(&later)?;
     assert_eq!(delayed["spaces"], json!(["Second", "First"]));
+    create(ids)?;
+    assert_eq!(read(&inbox)?["spaces"], json!(["Keep", "First", "Second", "New collection"]));
+    assert_eq!(read(&later)?["spaces"], json!(["Second", "First", "New collection"]));
     assert_eq!(delayed["triage"], "later");
     assert_eq!(delayed["due_at"], later["due_at"]);
     Ok(())

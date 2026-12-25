@@ -18,7 +18,7 @@ enum GlobalCaptureFixture {
         let custom = ShortcutBinding(event: event)
         precondition(custom?.label == "⌃⌥⌘9")
         precondition(shortcuts.set(custom, for: .library) == nil)
-        precondition(shortcuts.set(custom, for: .inbox) != nil)
+        precondition(shortcuts.set(custom, for: .graph) != nil)
         precondition(shortcuts.set(ShortcutBinding(kVK_ANSI_Q, "q"), for: .library) != nil)
         precondition(ShortcutBindings(defaults: defaults).binding(for: .library) == custom)
         precondition(shortcuts.set(nil, for: .library) == nil)
@@ -28,10 +28,19 @@ enum GlobalCaptureFixture {
         let restored = ShortcutBindings(defaults: defaults)
         precondition(restored.binding(for: .library)?.label == "⌘1")
         precondition(restored.binding(for: .quickNote) == custom)
-        precondition(shortcuts.set(nil, for: .inbox) == nil)
-        precondition(shortcuts.set(ShortcutAction.inbox.defaultBinding, for: .quickLink) == nil)
+        precondition(shortcuts.set(nil, for: .graph) == nil)
+        precondition(shortcuts.set(ShortcutAction.graph.defaultBinding, for: .quickLink) == nil)
         precondition(shortcuts.resetApp() != nil)
-        precondition(shortcuts.binding(for: .inbox) == nil)
+        precondition(shortcuts.binding(for: .graph) == nil)
+
+        let destinations = ShortcutAction.destinations.map(\.title)
+        precondition(Set(destinations).count == destinations.count && destinations.contains("Similarity Graph"))
+        precondition(restored.binding(for: .graph)?.label == "⌘2")
+        let legacy = ["inbox": custom, "quickLink": ShortcutAction.graph.defaultBinding]
+        defaults.set(try JSONEncoder().encode(legacy), forKey: "customKeyboardShortcuts")
+        let migrated = ShortcutBindings(defaults: defaults)
+        precondition(migrated.binding(for: .library) == custom && migrated.binding(for: .graph) == nil)
+        precondition(migrated.binding(for: .quickLink)?.label == "⌘2")
 
         let actions = GlobalCaptureAction.allCases
         precondition(actions.map(\.title) == ["Note", "Quote", "Link", "Media", "Screenshot", "Search", "Open App"])
@@ -42,7 +51,18 @@ enum GlobalCaptureFixture {
         ])
         var draft = CaptureDraft()
         draft.body = " \n  "
-        precondition(!draft.canSave)
+        precondition(!draft.canSave && !draft.hasNoteContent)
+        draft.url = "file:///private/secret"
+        precondition(!draft.canSave && draft.hasNoteContent && draft.invalidSource)
+        draft.url = "https://example.org/project"
+        precondition(draft.canSave && !draft.invalidSource && draft.fields["title"] as? String == draft.url)
+        draft.body = "# Example project"
+        draft.tags = "editorial, print"
+        precondition(draft.hasNoteContent && draft.fields["title"] == nil)
+        precondition(draft.fields["kind"] as? String == "note" && draft.fields["url"] as? String == draft.url)
+        precondition(draft.fields["tags"] as? [String] == ["editorial", "print"])
+        draft.url = ""
+        draft.tags = ""
         draft.body = "Synthetic text"
         precondition(draft.canSave && draft.fields["title"] == nil)
         draft.body = "### Synthetic subheading"

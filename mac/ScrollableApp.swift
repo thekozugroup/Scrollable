@@ -8,6 +8,7 @@ struct ScrollableApp: App {
     @AppStorage("finishedWelcome") private var finishedWelcome = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage(DockIcon.preference) private var dockIcon = DockIcon.blue
     @State private var showMenuInboxCount = UserDefaults.standard.object(forKey: "showMenuInboxCount") as? Bool ?? true
     @State private var captureService: CaptureService?
     @State private var sharedPDFFailure: String?
@@ -43,6 +44,7 @@ struct ScrollableApp: App {
             }
             .environmentObject(model)
             .background(WindowStyle(welcome: !finishedWelcome))
+            .onChange(of: dockIcon, initial: true) { _, icon in icon.apply() }
             .onChange(of: appearance, initial: true) { _, value in
                 NSApp.appearance = value == "system" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
             }

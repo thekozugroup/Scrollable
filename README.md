@@ -31,7 +31,7 @@ To sync between Macs with iCloud Drive, keep a separate local Palette vault on e
 
 Existing libraries and preferences carry over. The CLI, MCP tools and `scrollable://` links keep their names. If you move the app, update any absolute paths in external clients.
 
-On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use Library settings to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. New stacks support names, ordered members, and drag or paste from the library.
+On first launch, choose a library folder. The default is `~/Library/Application Support/Scrollable/Library`. The vault contains the database and imported attachments. Use **Settings → General → Choose Library** to switch folders. Before upgrading an existing library, make a backup and update all Macs that share its replica. New stacks support names, ordered members, and drag or paste from the library.
 
 The vault’s `files` folder contains managed attachments. Files already referenced by the database remain part of the library even when their names begin with `.tmp-`. New managed files use a `file-` prefix. Back up the whole vault to preserve the database and its attachments together.
 
@@ -39,17 +39,25 @@ Palette stores derived search vectors separately from the originals. It converts
 
 Press **⌘⇧C** in another app to open the capture panel, or **⌘N** in the Library to start a capture. Select multiple files to import them as individual references. Select the resulting captures and use **Add to Spaces** to file them in one or more projects. Open a capture's Info panel to edit its general note and preference.
 
+In **Settings → Appearance**, choose Original, Tinted or Graphite for the Dock icon. The Finder icon stays the same. In a new note, use **Note details** beside Save to edit the title, tags or source URL. Closing a draft with content asks before discarding it.
+
 Click a capture once to select it in the Library. Double-click to open it. The collapsed sidebar keeps destination icons and Space shortcuts available. Batch imports show progress and report how many files were added, already saved, or failed.
 
 Scroll through the Library under the floating controls. For solid buttons, turn on **Reduce transparency** in macOS Accessibility settings. In the image viewer, use the slider below the image to zoom and the arrows beside the slider to fit the image to the window. Press Escape to return to the Library.
 
 In **Settings → Capture → Import**, choose **Keep Original**, **High Quality**, **Balanced**, or **Smaller**. The built-in [OxiMedia](https://github.com/cool-japan/oximedia) Rust encoder compresses compatible opaque PNGs as JPEG. Other supported media can use locally installed FFmpeg. Palette keeps the source format when conversion is unavailable or does not produce a smaller usable file.
 
-Select an image and open **Similar** to compare it with your library. On Apple silicon, the first comparison downloads about 865 MB of [quantized EmbeddingGemma 2 weights](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF). The app caches the weights and computes image embeddings on your Mac with Metal. Intel Macs use the built-in Vision comparison. In **Similar** or the reader’s **Find Similar Images** carousel, use a result’s actions menu to add it to a Space, keep it in the current collection, or use it as another search reference. Up to eight images contribute equally to ranking. Similar compares tone, color, texture, visual subjects and layout at two scales. A complete set of local embeddings can refine the closest matches. Use **Add Collection to Space** to file the reference images and kept matches together. Use **Info** in the same sidebar to edit the capture’s general note, tags, authors, and other metadata.
+Select one or more images and open **Similar**. The reference stack shows the starting images. In a match’s menu, choose **Use as Search Reference** to refine the search or **Keep in Collection** to set it aside without changing the search. Click the stack to review or remove images. **Add Collection to Space** files the references and kept matches together in a new or existing Space. Existing Space memberships stay intact.
+
+In a Space, **Hide** skips images that already belong to it before ranking. **View in Library** opens up to 200 results. Save the search as a Smart Space to keep the reference IDs and the exclusion for future searches. You can also compare images from the reader’s **Find Similar Images** carousel.
+
+Open **Info** to view the description, expand **Visual style** for brightness, chroma and detail, and record what you like or dislike. Specific notes, such as “Love the fine grid and condensed type. Avoid gradients.”, give Similar more context. Click a match’s information label to compare color, layout and texture. Percentages describe closeness to your references. They do not predict how much you’ll like the result.
+
+Similar combines measurements of color, texture and layout with Apple Vision, tags, saved descriptions, notes and explicit ratings. Note polarity cues such as “like” and “avoid” work in English. Local sentence embeddings supplement exact terms when available. On Apple silicon, the first comparison downloads about 865 MB of [quantized EmbeddingGemma 2 weights](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) to refine the closest images on your Mac with Metal. Manage the download in **Settings → Providers → Search**. If a download fails or you cancel it, choose **Use Built-In Similarity**. Intel Macs use built-in comparison.
 
 Under **Settings → Providers → AI Tagging**, choose **Codex (ACP)** or **Claude Code (ACP)** to use your agent’s sign-in and default model. You can also configure an image-capable OpenAI, OpenRouter, or custom HTTPS endpoint. Each ACP request starts a separate session with no Palette MCP server. The agent may retain the submitted image or text in its history. Saving an agent as the provider applies to individual, batch and automatic tagging. **Test Connection** sends a generated image to check the key and model. In a capture’s Info pane, **Suggest AI Tags & Style…** sends one thumbnail or a short saved excerpt for review.
 
-In the Library’s **…** menu, choose **Tag New or Untagged with AI…** to skip anything that already has tags, or **Retag Entire Library with AI…** to analyze everything. The selection menu offers the same choices for selected items. Check the count and model before starting. Retagging adds suggestions and preserves existing tags and notes. To tag future imports and saves, enable **Automatically tag new captures in this library** in AI Tagging. Each eligible capture can incur a separate provider charge.
+In the Library’s **…** menu, choose **Tag New or Untagged with AI…** to skip anything that already has tags, or **Retag Entire Library with AI…** to analyze everything. The selection menu offers the same choices for selected items. Check the count and model before starting. Retagging adds suggestions and preserves existing tags and notes. Enable **Tag new captures** for automatic tagging in the current library. Each eligible capture can incur a separate provider charge. **Save descriptions when blank** is off by default. Enabling it lets batch and automatic tagging fill empty descriptions across libraries. It preserves existing descriptions and personal notes.
 
 Drag captures to Finder or another app to share the saved files, web links or note text. On macOS 26 and later, dragging a selected capture includes the other selected items. Earlier versions export the item you drag. Dragging within Palette still works with Spaces and stacks.
 
@@ -82,7 +90,7 @@ Provider artwork comes from [Lobe Icons](https://github.com/lobehub/lobe-icons) 
 
 Library search uses words and on-device meaning by default. Meaning can find related concepts in saved text, notes, tags, and image subjects identified by macOS Vision. Palette caches image labels and embeddings locally and reuses them in future searches. Best Match puts word matches first and adds up to 200 locally ranked meaning matches. Use **Settings → Providers → Search → Use in library search** to switch to words only. If local embeddings are unavailable, search falls back to words.
 
-Open **Similarity Graph** from the sidebar to explore themes across images and text. Filter by Space or capture type. Image connections use visual traits such as palette, contrast, texture, and composition. Dragging a node pulls its neighbors before they settle.
+Open **Similarity Graph** from the sidebar to explore themes across images and text. Filter by Space or capture type. Image connections combine palette, contrast, texture and composition with style terms from notes, tags and descriptions. Dragging a node pulls its neighbors before they settle.
 
 After saving a capture, use its receipt to file it into a Space, add a general note or tags, or pin it. A repeated link save adds tags and Spaces to the existing capture and preserves its saved context.
 
@@ -105,7 +113,7 @@ External MCP clients connect separately from in-app Chat. Open **Palette → Con
 
 **Settings → Providers → Library MCP** provides setup for Claude Code, Codex, Antigravity, and other clients. For a project-specific Antigravity connection, add the server to `.agents/mcp_config.json` in that project. **Test connection** checks the bundled helper independently. [Antigravity MCP configuration](https://antigravity.google/docs/cli/mcp/)
 
-Use `scrollable://connect-agents` to open MCP settings from a launcher. `scrollable://settings/sync` opens the Sync pane, and `scrollable://inbox` opens the active library's Inbox.
+Use `scrollable://connect-agents` to open MCP settings from a launcher. `scrollable://settings/sync` opens the Sync pane, and the legacy `scrollable://inbox` link opens Library. Use ⌘1 for Library and ⌘2 for the Similarity Graph.
 
 Use `scrollable://new?content=…` or `scrollable://new?url=…` to save a note or a web link immediately. Percent-encode each value. Optional `title` and comma-separated `tags` are saved with the capture. Use `scrollable://capture` when the capture should open for review.
 
@@ -119,9 +127,15 @@ The same vault setting enables meaning in `capture search`, `capture find`, and 
 
 For visual inspiration, call `scrollable_get` with capture IDs and `include_images: true`. It returns a preview alongside each available image or PDF and its saved context. Read a returned file URI with `size: 0` for the managed original. The bundled helper also supports `mcp skill --body` and `read LINK --md` for agents running shell commands. [Agent guide](docs/agent-guide.md)
 
-To compare a saved image, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Pass `space` to MCP or `--space NAME|ID` to the CLI to restrict matches to a project. The anchor image can come from anywhere in the library. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Vision is the default. For layout comparison, pass `mode: "composition"` to MCP or `--mode composition` to the CLI. Results include a capture URI, the comparison model and its distance. Lower distances indicate closer matches within a model.
+To compare images, call MCP’s `scrollable_find_similar_images` with an `id` and up to 19 more distinct `reference_ids`. Pass `space` to search within a Space or `exclude_space` to skip images already filed there. Both accept a name or a stable ID. References can come from anywhere in the library. Set a `preference` filter (`like`, `dislike` or `neutral`) and a `limit` from 1 to 20 as needed.
 
-In Palette, **Similar** combines several visual signals in one ranking. The composition mode in MCP and the CLI isolates the arrangement of contrast and edges.
+```sh
+scrollable capture similar FIRST_ID --reference SECOND_ID --exclude-space SPACE_ID --limit 10 --vault PATH --json
+```
+
+For layout alone, pass `mode: "composition"` or `--mode composition`. Lower distances indicate closer matches within the same comparison model. Visual results include numerical signals for color, layout, texture and, when available, context and preference. The comparison response omits note text, tags and descriptions. Use `scrollable_get` for saved details and previews.
+
+The CLI and MCP use the local visual and text comparison. Palette can also rerank results with EmbeddingGemma 2, so the app’s order may differ.
 
 ## Test
 

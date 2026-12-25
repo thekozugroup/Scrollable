@@ -19,16 +19,19 @@ struct VisualStyleDescriptorTests {
     }
 
     static func main() throws {
-        let light = try VisualStyleDescriptors.make(image(0.9))
-        let anotherLight = try VisualStyleDescriptors.make(image(0.85))
-        let dark = try VisualStyleDescriptors.make(image(0.1))
-        let striped = try VisualStyleDescriptors.make(image(0.9, stripes: true))
+        let light = try ImageAppearance.make(image(0.9))
+        let anotherLight = try ImageAppearance.make(image(0.85))
+        let dark = try ImageAppearance.make(image(0.1))
+        let striped = try ImageAppearance.make(image(0.9, stripes: true))
         precondition(light.labels.contains("light palette"))
         precondition(light.labels.contains("open space"))
         precondition(dark.labels.contains("dark palette"))
         precondition(striped.labels.contains("vertical structure"))
         precondition(light.distance(to: anotherLight) < light.distance(to: dark))
         precondition(light.distance(to: light) == 0)
+        precondition(light.brightness > dark.brightness && light.chroma < 0.01)
+        precondition(striped.detail > light.detail)
+        precondition(light.differences(from: dark).palette > light.differences(from: anotherLight).palette)
         print("Visual style descriptors passed")
     }
 }

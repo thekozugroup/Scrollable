@@ -56,6 +56,18 @@ enum SettingsMCPFixtures {
             precondition(has(text, "General"), "\(text)")
         }
 
+        for (pane, controls) in [
+            ("appearance", ["Theme", "Dock icon", "Original", "Tinted", "Graphite", "Space icons", "Default layout"]),
+            ("ai-tagging", ["Tagging provider", "Tag new captures", "Save descriptions when blank"]),
+            ("experiments", ["Similar images", "Search by meaning", "Use in library search", "Similarity threshold"])
+        ] {
+            let image = try render(pane: pane, model: model, defaults: defaults, size: CGSize(width: 660, height: 660))
+            let text = try recognize(image)
+            for control in controls {
+                precondition(has(text, control), "Missing \(control) in \(text)")
+            }
+        }
+
         let providers = try render(pane: "acp", model: model, defaults: defaults)
         let providerText = try recognize(providers)
         precondition(["Codex", "Claude Code", "Antigravity"].allSatisfy { has(providerText, $0) }, "\(providerText)")
@@ -114,6 +126,8 @@ enum SettingsMCPFixtures {
         let host = NSHostingView(rootView: ScrollableSettings(model: model)
             .defaultAppStorage(defaults).environment(\.colorScheme, .light)
             .background(Color(nsColor: .windowBackgroundColor)))
+        host.sizingOptions = []
+        host.safeAreaRegions = []
         host.frame = rect
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: .aqua)
@@ -123,7 +137,10 @@ enum SettingsMCPFixtures {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
             host.layoutSubtreeIfNeeded()
         }
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: rect) else {
+        // Keep the raster size independent of the current monitor's backing scale.
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0) else {
             throw CocoaError(.fileWriteUnknown)
         }
         host.cacheDisplay(in: rect, to: bitmap)
@@ -137,6 +154,8 @@ enum SettingsMCPFixtures {
     private static func recognize(_ png: Data, region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) throws -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        request.minimumTextHeight = 0.008
         request.regionOfInterest = region
         try VNImageRequestHandler(data: png).perform([request])
         return (request.results ?? []).sorted {

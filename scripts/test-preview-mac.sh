@@ -98,7 +98,7 @@ run_fixture() {
     shift
     "${swift[@]}" "$@" "$tests/$fixture.swift" -o "$work/$fixture"
 }
-run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
+build_native_fixture command_bar_fixtures "$work/command_bar_fixtures"
 "$work/command_bar_fixtures"
 run_fixture ai_provider_fixtures "$src/AIProvider.swift"
 "$work/ai_provider_fixtures"
@@ -106,13 +106,14 @@ run_fixture search_cache_fixture -D SCROLLABLE_MEANING_HELPER "$src/LocalSearchI
 "$work/search_cache_fixture" "$work"
 run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
 "$work/library_wall_fixtures" "$work"
-run_fixture visual_style_descriptors "$src/VisualStyleDescriptors.swift"
+run_fixture visual_style_descriptors "$src/ImageComposition.swift"
 "$work/visual_style_descriptors"
 SHARE_FIXTURE_ROOT="$work" SHARE_SWIFT_CACHE="$SCROLLABLE_SWIFT_CACHE" "$tests/run_share_fixtures.sh"
 
 # Bundle fixtures that use VaultRPC so Bundle.main resolves the supplied helper.
 fixture_app="$work/PreviewRPCFixtures.app"
-mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers"
+mkdir -p "$fixture_app/Contents/MacOS" "$fixture_app/Contents/Helpers" "$fixture_app/Contents/Resources"
+ln -s "$root/mac/AppIcon.icns" "$fixture_app/Contents/Resources/AppIcon.icns"
 ln -s "$helper" "$fixture_app/Contents/Helpers/scrollable"
 run_fixture chat_markdown_fixture -D SCROLLABLE_PREVIEW_HELPER "$src/ChatMarkdown.swift" "$src/ContentExtraction.swift"
 "$work/chat_markdown_fixture"
@@ -139,6 +140,8 @@ if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+
 "${swift[@]}" -D SCROLLABLE_MEANING_HELPER "$src/LocalSearchIndex.swift" "$src/ImageComposition.swift" "$src/VisualFeaturePrint.swift" "$tests/image_style_relevance.swift" -o "$work/image_style_relevance"
 "$work/image_style_relevance" "$work/design-cards"
 "$work/image_style_relevance" "$work/layout-stress-cards" --stress
+build_native_fixture style_context_fixture "$work/style_context_fixture"
+"$work/style_context_fixture" "$work"
 run_library_meaning_fixture
 build_native_fixture text_highlight "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
@@ -186,6 +189,8 @@ build_native_fixture link_draft_fixtures "$fixture_app/Contents/MacOS/link_draft
 build_native_fixture display_sort_fixtures "$fixture_app/Contents/MacOS/display_sort_fixtures"
 SCROLLABLE_VAULT="$work/sort-vault" "$fixture_app/Contents/MacOS/display_sort_fixtures" --offscreen-controls
 
+build_native_fixture capture_tutorial_fixture "$fixture_app/Contents/MacOS/welcome"
+SCROLLABLE_VAULT="$work/Synthetic Library" "$fixture_app/Contents/MacOS/welcome" "$work/access.png" "$work/welcome.png"
 build_native_fixture onboarding_final_fixture "$fixture_app/Contents/MacOS/onboarding_final"
 SCROLLABLE_VAULT="$work/Synthetic Library" "$fixture_app/Contents/MacOS/onboarding_final" "$work" "$work/onboarding-final.png"
 

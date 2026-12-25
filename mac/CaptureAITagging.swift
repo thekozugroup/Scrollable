@@ -30,6 +30,7 @@ private struct CaptureAITaggingReview: View {
     @State private var applying = false
     @State private var review: Review?
     @State private var selected: Set<String> = []
+    @State private var saveDescription = false
     @State private var appendDescription = false
     @State private var error: String?
     @State private var applied = false
@@ -40,6 +41,7 @@ private struct CaptureAITaggingReview: View {
         let captureID: String
         let version: Int
         let priorNote: String?
+        let descriptionToSave: String?
         let suggestions: CaptureStyleSuggestions
 
         var hasSuggestions: Bool { !suggestions.tags.isEmpty || suggestions.description != nil }
@@ -59,6 +61,10 @@ private struct CaptureAITaggingReview: View {
                     if let description = review.suggestions.description {
                         Section("Style description") {
                             Text(verbatim: description).textSelection(.enabled)
+                            if review.descriptionToSave != nil {
+                                Toggle("Save as capture description", isOn: $saveDescription)
+                                    .toggleStyle(.checkbox)
+                            }
                             Toggle("Append to general note", isOn: $appendDescription)
                                 .toggleStyle(.checkbox)
                         }
@@ -113,7 +119,7 @@ private struct CaptureAITaggingReview: View {
                     if let review, review.hasSuggestions {
                         Button("Apply Changes") { applying = true }
                             .keyboardShortcut(.defaultAction)
-                            .disabled((selected.isEmpty && !appendDescription) || applying)
+                            .disabled((selected.isEmpty && !saveDescription && !appendDescription) || applying)
                     } else if let provider {
                         Button(review == nil && error == nil ? "Get Suggestions" : "Try Again") {
                             confirmedProvider = provider
@@ -144,6 +150,7 @@ private struct CaptureAITaggingReview: View {
         defer { generating = false }
         error = nil
         review = nil
+        saveDescription = false
         appendDescription = false
         let captureID = item.id
         let vault = model.vault
@@ -170,6 +177,7 @@ private struct CaptureAITaggingReview: View {
             let tags = CaptureTaggingProvider.reviewableTags(suggestions.tags, existing: current.tags)
             review = Review(vault: vault, library: library, captureID: captureID, version: version,
                             priorNote: current.user_note,
+                            descriptionToSave: suggestions.descriptionToFill(existing: current.description),
                             suggestions: CaptureStyleSuggestions(tags: tags, description: suggestions.description))
             selected = Set(tags)
         } catch {
@@ -186,8 +194,9 @@ private struct CaptureAITaggingReview: View {
         }
         var fields = review.suggestions.changes(selectedTags: selected, appendDescription: appendDescription,
                                                 priorNote: review.priorNote)
+        if saveDescription, let description = review.descriptionToSave { fields["fill_description"] = description }
         guard !fields.isEmpty else { return }
-        // The reviewed version protects the note and makes the note and tag edits atomic.
+        // The reviewed version protects edits made while suggestions were open.
         fields["id"] = review.captureID
         fields["if_version"] = review.version
         error = nil

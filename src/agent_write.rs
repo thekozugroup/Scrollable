@@ -57,6 +57,7 @@ impl Store {
                         | "trashed"
                         | "add_comments"
                         | "user_note"
+                        | "fill_description"
                 )),
                 "unsupported receipt update"
             );
@@ -93,6 +94,25 @@ impl Store {
         }
 
         let mut fields = args.clone();
+        let fills_description =
+            op == "receipt_update" && fields.remove("fill_description").is_some();
+        if fills_description {
+            let description = required(args, "fill_description")?;
+            ensure!(
+                description.len() <= 500
+                    && !description.chars().any(|character| character.is_control()
+                        || matches!(character, '\u{2028}' | '\u{2029}')),
+                "receipt description must fit on one line and contain at most 500 bytes"
+            );
+            let existing: Option<String> = tx.query_row(
+                "SELECT (SELECT description FROM capture_source_metadata WHERE capture_id = ?)",
+                [required(args, "id")?],
+                |row| row.get(0),
+            )?;
+            if existing.as_deref().unwrap_or_default().trim().is_empty() {
+                fields.insert("description".into(), description.trim().into());
+            }
+        }
         let allow_new = fields
             .remove("create_spaces")
             .and_then(|value| value.as_bool())
@@ -110,14 +130,19 @@ impl Store {
             }
         }
 
-        let capture = self.write_capture(
-            tx,
-            if create { "save" } else { "update" },
-            &fields,
-            None,
-            None,
-        )?;
-        let id = &capture.id;
+        let id = if fills_description && fields.len() == 2 {
+            required(args, "id")?.to_owned()
+        } else {
+            self.write_capture(
+                tx,
+                if create { "save" } else { "update" },
+                &fields,
+                None,
+                None,
+            )?
+            .id
+        };
+        let id = &id;
         patch_source_metadata(tx, id, &fields)?;
         if let Some(items) = fields.get("add_comments").and_then(Value::as_array) {
             for text in items.iter().filter_map(Value::as_str) {

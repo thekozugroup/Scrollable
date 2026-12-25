@@ -3,6 +3,7 @@ import SwiftUI
 struct CaptureAITaggingSettings: View {
     @ObservedObject var library: LibraryModel
     @AppStorage(CaptureTaggingProvider.preference) private var saved = Data()
+    @AppStorage(CaptureTaggingBatch.saveDescriptionsPreference) private var saveDescriptions = false
     @State private var preset = CaptureTaggingProvider.Preset.openAI
     @State private var endpoint = ""
     @State private var model = CaptureTaggingProvider.Preset.openAI.defaultModel ?? ""
@@ -22,53 +23,84 @@ struct CaptureAITaggingSettings: View {
         })
     }
 
+    @State private var confirmRemove = false
+
     var body: some View {
-        Section {
-            Group {
-                Picker("Provider", selection: selectedProvider) {
-                    ForEach(CaptureTaggingProvider.Preset.allCases) { Text($0.usesAgent ? "\($0.rawValue) (ACP)" : $0.rawValue).tag($0) }
-                }
+        let configuration = CaptureTaggingProvider.decode(saved)
+        let guidance = preset.usesAgent
+            ? "Uses your \(preset.rawValue) sign-in in a separate ACP session without library tools. The agent may retain requests."
+            : "Keys stay in Keychain. Leave the key blank to reuse a saved key for this endpoint."
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsPanel(title: "Tagging provider", icon: "key", detail: guidance + " Testing sends a sample image and may incur a charge.") {
+                HStack {
+                    Text("Provider")
+                    Spacer()
+                    Picker("Provider", selection: selectedProvider) {
+                        ForEach(CaptureTaggingProvider.Preset.allCases) { option in
+                            Text(option.usesAgent ? "\(option.rawValue) (ACP)" : option.rawValue).tag(option)
+                        }
+                    }.labelsHidden().fixedSize()
+                }.frame(minHeight: 42)
                 if preset == .custom {
-                    TextField("HTTPS endpoint", text: $endpoint, prompt: Text("https://example.com/v1/chat/completions"))
+                    Divider()
+                    HStack {
+                        Text("Endpoint")
+                        TextField("Endpoint", text: $endpoint, prompt: Text("https://…"))
+                            .labelsHidden().multilineTextAlignment(.trailing)
+                    }.frame(minHeight: 42)
                 }
                 if !preset.usesAgent {
-                    TextField("Vision model", text: $model, prompt: Text(preset.defaultModel ?? "Image-capable model ID"))
-                    SecureField(preset == .custom ? "API key (optional)" : "API key", text: $key)
+                    Divider()
+                    HStack {
+                        Text("Model")
+                        TextField("Model", text: $model, prompt: Text(preset.defaultModel ?? "Vision model ID"))
+                            .labelsHidden().multilineTextAlignment(.trailing)
+                    }.frame(minHeight: 42)
+                    Divider()
+                    HStack {
+                        Text(preset == .custom ? "API key (optional)" : "API key").fixedSize()
+                        SecureField("API key", text: $key, prompt: Text("Enter key"))
+                            .labelsHidden().multilineTextAlignment(.trailing)
+                    }.frame(minHeight: 42)
+                } else if let setup = ACPAgent(rawValue: preset.rawValue)?.resolve().setup {
+                    Divider()
+                    Text(setup).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+                }
+                Divider()
+                HStack {
+                    if let configuration {
+                        Button("Remove…", role: .destructive) { confirmRemove = true }
+                            .help("Remove the saved setup for \(configuration.preset.rawValue)")
+                    }
+                    Spacer(minLength: 4)
+                    Button("Test Connection", action: testConnection)
+                    Button("Save Provider", action: save).buttonStyle(.borderedProminent)
+                }.frame(minHeight: 46)
+                if let status {
+                    Text(status).foregroundStyle(failed ? Color.red : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+                } else if let configuration {
+                    Text("Saved · \(configuration.preset.rawValue) · \(configuration.model)")
+                        .lineLimit(2).truncationMode(.middle).foregroundStyle(.secondary).padding(.bottom, 8)
                 }
             }
+            .textFieldStyle(.plain)
             .disabled(testing)
-            Text(preset.usesAgent
-                 ? "Uses your \(preset.rawValue) sign-in and its default model, in a separate ACP session without Palette’s library tools. Your agent may retain a record of the request."
-                 : "Keys are stored in Keychain. Leave the key blank to reuse a saved key for this endpoint.")
-                .font(.caption).foregroundStyle(.secondary)
-            if preset.usesAgent, let setup = ACPAgent(rawValue: preset.rawValue)?.resolve().setup {
-                Text(setup).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            .alert("Remove the saved tagging provider?", isPresented: $confirmRemove) {
+                Button("Cancel", role: .cancel) {}
+                Button("Remove", role: .destructive, action: remove)
+            } message: {
+                Text("This removes the saved setup and its API key, if any. Your notes and tags are kept.")
             }
-            HStack {
-                Button("Save Provider", action: save)
-                Button("Test Connection", action: testConnection)
-                if CaptureTaggingProvider.decode(saved) != nil {
-                    Button("Remove Setup", action: remove)
-                }
+            SettingsPanel(title: "Tagging options", icon: "tag",
+                          detail: "Automatic tagging sends a thumbnail or excerpt for each new, untagged capture in this library. Your provider may charge for requests.") {
+                SettingsSwitch(title: "Tag new captures", isOn: $library.automaticAITaggingEnabled)
+                    .disabled(configuration == nil && !library.automaticAITaggingEnabled)
+                Divider()
+                SettingsSwitch(title: "Save descriptions when blank",
+                               detail: "Batch and automatic tagging in all libraries", isOn: $saveDescriptions)
             }
-            .disabled(testing)
-            Text("Test Connection sends a generated test image and may incur a provider charge.")
-                .font(.caption).foregroundStyle(.secondary)
-            if let provider = CaptureTaggingProvider.decode(saved) {
-                Text("Saved provider: \(provider.preset.rawValue) · \(provider.model)")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let status {
-                Text(status).foregroundStyle(failed ? Color.red : Color.secondary)
-            }
-            Toggle("Automatically tag new captures in this library", isOn: $library.automaticAITaggingEnabled)
-                .disabled(CaptureTaggingProvider.decode(saved) == nil && !library.automaticAITaggingEnabled)
-            Text("Only new captures without tags send a thumbnail or capture text to the saved provider. Requests may incur provider charges.")
-                .font(.caption).foregroundStyle(.secondary)
-        } header: {
-            Label("Capture tagging provider", systemImage: "tag")
-        } footer: {
-            Text("In a capture’s Info tab, choose Suggest AI Tags & Style to get suggestions from your saved provider.")
         }
         .onAppear(perform: load)
     }

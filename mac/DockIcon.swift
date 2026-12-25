@@ -6,6 +6,14 @@ enum DockIcon: String, CaseIterable {
     static let preference = "appearance.dockIcon"
     case blue = "Blue", orange = "Orange", black = "Black"
 
+    var title: String {
+        switch self {
+        case .blue: return "Original"
+        case .orange: return "Tinted"
+        case .black: return "Graphite"
+        }
+    }
+
     static let brand = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage ?? NSImage()
 

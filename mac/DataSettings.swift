@@ -70,37 +70,50 @@ struct DataSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section("Import & export") {
+        SettingsPage {
+            SettingsPanel(title: "Import & export", icon: "arrow.up.arrow.down", detail: "") {
                 transferRow("Import from CSV…", button: "Import…", action: chooseCSV)
+                Divider()
                 transferRow("Export to CSV…", button: "Export…", action: exportCSV)
+                Divider()
                 transferRow("Import from Library Archive…", subtitle: "Copy captures from a compatible extracted library archive",
                             button: "Import…", action: chooseArchive)
             }
             .disabled(status.working)
             if status.isArchive {
                 if let preview = status.preview {
-                    Section("Library archive preview") {
-                        Text("Captures: \(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
-                        if let spaces = preview.spaces {
-                            Text("Spaces: \(spaces.valid) new · \(spaces.invalid) invalid · \(spaces.skipped) skipped")
+                    SettingsPanel(title: "Library archive preview", icon: "archivebox", detail: "") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Captures: \(preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                            if let spaces = preview.spaces {
+                                Text("Spaces: \(spaces.valid) new · \(spaces.invalid) invalid · \(spaces.skipped) skipped")
+                            }
+                            ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
+                                Text(problem).textSelection(.enabled)
+                            }
                         }
-                        ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
-                            Text(problem).textSelection(.enabled)
-                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 8)
+                        Divider()
                         Button("Import Library Archive…") { confirmingArchive = true }
                             .disabled(status.working || (preview.valid == 0 && (preview.spaces?.valid ?? 0) == 0)
                                       || status.previewLibrary != model.spaceDragLibrary)
+                            .frame(minHeight: 40)
                     }
                 }
             } else if status.source != nil {
                 csvPreview(status.preview)
             }
-            if status.working { ProgressView().controlSize(.small) }
-            if let message = status.message { Text(message).textSelection(.enabled) }
+            if status.working || status.message != nil {
+                HStack(spacing: 8) {
+                    if status.working { ProgressView().controlSize(.small) }
+                    if let message = status.message {
+                        Text(message).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
         .confirmationDialog("Import Library Archive?", isPresented: $confirmingArchive) {
             Button("Import") { importTransfer() }
             Button("Cancel", role: .cancel) {}
@@ -125,36 +138,58 @@ struct DataSettings: View {
                 Text(title)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            Spacer()
-            Button(button, action: action).accessibilityLabel(title)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(button, action: action).fixedSize().accessibilityLabel(title)
         }
+        .padding(.vertical, 8).frame(minHeight: 40)
     }
 
     private func csvPreview(_ preview: CSVPreview?) -> some View {
-        Section("CSV preview") {
-            Picker("Duplicates", selection: $duplicates) {
-                Text("Skip").tag("skip")
-                Text("Update").tag("update")
-                Text("Copy").tag("copy")
+        SettingsPanel(title: "CSV preview", icon: "tablecells", detail: "") {
+            HStack {
+                Text("Duplicates").accessibilityHidden(true)
+                Spacer()
+                Picker("Duplicates", selection: $duplicates) {
+                    Text("Skip").tag("skip")
+                    Text("Update").tag("update")
+                    Text("Copy").tag("copy")
+                }
+                .labelsHidden().pickerStyle(.menu).fixedSize()
+                .disabled(!preserveIDs)
             }
-            .disabled(!preserveIDs)
-            Toggle("Create missing spaces", isOn: $createSpaces)
-            Toggle("Preserve capture IDs", isOn: $preserveIDs)
-            Toggle("Download hosted notes and files", isOn: $downloadHosted)
+            .frame(minHeight: 40)
+            Divider()
+            SettingsSwitch(title: "Create missing spaces", isOn: $createSpaces)
+            Divider()
+            SettingsSwitch(title: "Preserve capture IDs", isOn: $preserveIDs)
+            Divider()
+            SettingsSwitch(title: "Download hosted notes and files", isOn: $downloadHosted)
             if let preview {
-                Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
-                ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
-                    Text(problem).textSelection(.enabled)
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(preview.valid_rows ?? preview.valid) valid · \(preview.invalid) invalid · \(preview.skipped) skipped")
+                    ForEach(Array(preview.problems.enumerated()), id: \.offset) { _, problem in
+                        Text(problem).textSelection(.enabled)
+                    }
+                    if let assets = preview.hosted_assets, !assets.isEmpty {
+                        let origins = Set(assets.compactMap(\.origin)).sorted()
+                        Text("Download origins")
+                        Text(origins.joined(separator: ", "))
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
-                if let assets = preview.hosted_assets, !assets.isEmpty {
-                    let origins = Set(assets.compactMap(\.origin)).sorted()
-                    LabeledContent("Download origins", value: origins.joined(separator: ", "))
-                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 8)
+                Divider()
                 Button(preview.hosted_assets?.isEmpty == false ? "Download and Import" : "Import Valid Rows", action: importTransfer)
                     .disabled((preview.valid_rows ?? preview.valid) == 0 || status.previewLibrary != model.spaceDragLibrary
                               || status.reviewedCSVOptions != csvOptions)
+                    .frame(minHeight: 40)
             } else if !status.working {
+                Divider()
                 Button("Retry Preview", action: refreshCSVPreview)
+                    .frame(minHeight: 40)
             }
         }
         .disabled(status.working)

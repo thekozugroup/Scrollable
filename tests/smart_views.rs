@@ -84,7 +84,8 @@ fn smart_views_migrate_persist_and_stay_local() -> Result<()> {
     assert_eq!(renamed, json!({"id":id,"name":"Renamed","filters":filters}));
     store.call("update", &json!({"id":capture["id"],"trashed":false}))?;
     let composition_filters = json!({
-        "like_this":capture["id"],"like_this_mode":"composition","tags":["test","reference"]
+        "like_this":capture["id"],"like_this_mode":"composition","tags":["test","reference"],
+        "like_this_references":["ref-a","ref-b"],"like_this_exclude_space":"board","like_this_limit":200
     });
     let composition = store.call(
         "add_smart_view",
@@ -140,6 +141,16 @@ fn smart_view_validation_rejects_invalid_filters_and_updates_atomically() -> Res
         json!({"like_this":" \n "}),
         json!({"like_this":"x".repeat(257)}),
         json!({"like_this_mode":"composition"}),
+        json!({"like_this_references":["id"]}),
+        json!({"like_this":"id","like_this_references":["id"]}),
+        json!({"like_this":"id","like_this_references":["second","second"]}),
+        json!({"like_this":"id","like_this_references":[null]}),
+        json!({"like_this":"id","like_this_references":["bad\nref"]}),
+        json!({"like_this":"id","like_this_exclude_space":" "}),
+        json!({"like_this_exclude_space":"board"}),
+        json!({"like_this_limit":10}),
+        json!({"like_this":"id","like_this_limit":0}),
+        json!({"like_this":"id","like_this_limit":201}),
         json!({"like_this":null,"like_this_mode":"composition"}),
         json!({"like_this":"id\n","like_this_mode":"composition"}),
         json!({"like_this":"anchor","like_this_mode":"visual"}),

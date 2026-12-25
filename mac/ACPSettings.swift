@@ -211,51 +211,53 @@ struct ACPSettings: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
-            Section {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsPanel(title: "Chat agent (ACP)", icon: "bubble.left.and.bubble.right",
+                          detail: "Use the agent’s own sign-in. Switching starts a new chat. The agent runs as your Mac user and can send library content to its provider.") {
                 ForEach([ACPAgent.codex, .claude, .antigravity], id: \.self) { agent in
                     Button { agent.select() } label: {
-                        HStack(spacing: 10) {
-                            AgentBadge(agent: agent)
-                            Text(agent.rawValue).fontWeight(.medium)
+                        HStack(spacing: 12) {
+                            AgentBadge(agent: agent, size: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(agent.rawValue).fontWeight(.medium)
+                                Text(configurations[agent]?.isConfigured == true ? "Available" : "Setup needed")
+                                    .foregroundStyle(.secondary).font(.callout)
+                            }
                             Spacer()
-                            Text(configurations[agent]?.isConfigured == true ? "Available" : "Setup needed")
-                                .foregroundStyle(.secondary).font(.callout)
                             Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                                 .opacity(selected == agent ? 1 : 0)
-                        }.contentShape(Rectangle())
+                        }.frame(minHeight: 54).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LibraryPressStyle())
                     .accessibilityAddTraits(selected == agent ? .isSelected : [])
+                    Divider()
                 }
-                Menu {
-                    ForEach([ACPAgent.gemini, .openCode, .hermes, .custom], id: \.self) { agent in
-                        Button(agent.rawValue) { agent.select() }
-                    }
-                } label: {
-                    Text([ACPAgent.gemini, .openCode, .hermes, .custom].contains(selected) ? selected.rawValue : "Other agents")
-                }
-                if let setup = configurations[selected]?.setup {
-                    Text(setup).foregroundStyle(.secondary).textSelection(.enabled)
-                    if configurations[selected]?.cli != nil {
-                        Button(installing ? "Installing…" : "Install Codex and Claude Code Adapters", action: install)
-                            .disabled(installing)
-                    }
-                }
-            } header: {
                 HStack {
-                    Text("Chat agent (ACP)")
+                    Menu {
+                        ForEach([ACPAgent.gemini, .openCode, .hermes, .custom], id: \.self) { agent in
+                            Button(agent.rawValue) { agent.select() }
+                        }
+                    } label: {
+                        Text([ACPAgent.gemini, .openCode, .hermes, .custom].contains(selected) ? selected.rawValue : "Other agents")
+                    }.fixedSize()
                     Spacer()
                     Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
                         .labelStyle(.iconOnly).help("Refresh installed agents")
+                }.frame(minHeight: 42)
+                if let setup = configurations[selected]?.setup {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(setup).foregroundStyle(.secondary).textSelection(.enabled)
+                        if configurations[selected]?.cli != nil {
+                            Button(installing ? "Installing…" : "Install Codex and Claude Code Adapters", action: install)
+                                .disabled(installing)
+                        }
+                    }.padding(.vertical, 10)
                 }
-            } footer: {
-                Text("Use the agent’s own sign-in. Switching starts a new chat. The agent runs as your Mac user and can send library content to its provider.")
             }
             if selected == .custom { customFields }
             if let error { Text(error).foregroundStyle(.red) }
         }
-        .formStyle(.grouped)
         .onAppear { load(ACPConfiguration.decode(saved)); refresh() }
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in refresh() }
     }
@@ -281,12 +283,14 @@ struct ACPSettings: View {
     }
 
     private var customFields: some View {
-        Section {
+        SettingsPanel(title: "Custom ACP adapter", icon: "slider.horizontal.3",
+                      detail: "Choose a trusted executable. Arguments are stored in preferences. Keep secrets out of them.") {
             HStack {
                 TextField("Executable", text: $executable, prompt: Text("/absolute/path/to/codex-acp"))
                 Button("Choose…", action: chooseExecutable)
                     .accessibilityLabel("Choose adapter executable")
             }
+            .padding(.vertical, 8)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Arguments")
                 TextEditor(text: $arguments)
@@ -305,6 +309,7 @@ struct ACPSettings: View {
                     Button("Remove Connection", action: remove)
                 }
             }
+            .padding(.vertical, 8)
             let configuration = ACPConfiguration.decode(saved)
             if !configuration.executable.isEmpty {
                 LabeledContent("Saved adapter") {
@@ -318,10 +323,6 @@ struct ACPSettings: View {
                         .foregroundStyle(.secondary)
                 }
             }
-        } header: {
-            Text("Custom ACP adapter")
-        } footer: {
-            Text("Choose a trusted executable. Arguments are stored in preferences. Keep secrets out of them.")
         }
     }
 

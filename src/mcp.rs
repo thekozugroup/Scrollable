@@ -80,8 +80,10 @@ fn tools(p: Permissions) -> Vec<Value> {
     list.push(find);
     let mut similar = tool(
         image_similarity::TOOL,
-        "Rank active images by visual similarity or by composition. Lower distances are closer within the same mode. Optionally filter by Space and explicit user preference.",
+        "Rank active images against one or more references by visual similarity or composition. Lower distances are closer within the same mode. In visual results, higher palette, composition, and texture signals are closer. Optional signed context and preference signals describe their impact on ranking.",
         json!({"id":{"type":"string"},"space":{"type":"string","description":"Limit matches to this Space name or stable ID. The anchor can be from any Space."},"preference":{"type":"string","enum":["like","dislike","neutral"]},
+            "exclude_space":{"type":"string","description":"Skip images already in this Space (name or ID) before ranking. References may belong to this Space."},
+            "reference_ids":{"type":"array","maxItems":image_similarity::MAX_REFERENCES,"uniqueItems":true,"items":{"type":"string","minLength":1},"description":"Additional active image capture IDs, in order. Exclude the primary ID."},
             "mode":{"type":"string","enum":["visual","composition"],"default":"visual"},
             "limit":{"type":"integer","minimum":1,"maximum":20,"default":3}}),
         &["id"],

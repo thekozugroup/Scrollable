@@ -9,20 +9,22 @@ struct UpdateSettings: View {
     @State private var checking = false
 
     var body: some View {
-        LabeledContent {
-            HStack {
-                if foundRelease {
-                    Button("View update", action: openUpdates)
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(message).fixedSize(horizontal: false, vertical: true)
+                if let version = UpdateVersion.installed() {
+                    Text("Version \(version.description)").font(.caption).foregroundStyle(.secondary)
                 }
-                Button("Check now") { checking = true }
-                    .disabled(checking)
             }
-        } label: {
-            Text(message)
-            if let version = UpdateVersion.installed() {
-                Text("Version \(version.description)")
+            Spacer()
+            if foundRelease {
+                Button("View Update", action: openUpdates).fixedSize()
+            } else {
+                Button("Check Now") { checking = true }
+                    .fixedSize().disabled(checking)
             }
         }
+        .padding(.vertical, 7)
         .task(id: checking) {
             guard checking else { return }
             defer { checking = false }

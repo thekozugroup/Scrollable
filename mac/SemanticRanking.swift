@@ -81,6 +81,7 @@ final class SemanticRanker {
     private var wordVectors: [String: [Float]] = [:]
     private let imageDirectory: Int32
     private let themeCache: SearchFeatureCache
+    private let appearanceCache: SearchFeatureCache
     private var imageLabels: [String: [String]] = [:]
 
     var canShortlist: Bool { word == nil && queryCentroid != nil }
@@ -98,6 +99,7 @@ final class SemanticRanker {
         minimumScore = MeaningThreshold.normalized(threshold) - MeaningThreshold.standard
         cache = SearchFeatureCache(vault: vault, namespace: "text-v2-\(language.rawValue)-r\(embedding.revision)", root: cacheRoot)
         themeCache = VisualFeaturePrint.themeCache(vault: vault, root: cacheRoot)
+        appearanceCache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(ImageSimilarityMode.composition.cacheSuffix)", root: cacheRoot)
         imageDirectory = open(vault.resolvingSymlinksInPath().appendingPathComponent("files", isDirectory: true).path,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         let tokens = Self.words(sample)
@@ -119,7 +121,10 @@ final class SemanticRanker {
         if let known = imageLabels[document.id] {
             labels = known
         } else {
-            labels = (try? VisualFeaturePrint.themes(id: document.id, name: name, directory: imageDirectory, cache: themeCache)) ?? []
+            let subjects = (try? VisualFeaturePrint.themes(id: document.id, name: name, directory: imageDirectory, cache: themeCache)) ?? []
+            let style = try? ImageComparisonFeature.managed(id: document.id, name: name, directory: imageDirectory,
+                                                           cache: appearanceCache, mode: .composition).appearance.labels
+            labels = (style ?? []) + subjects
             if imageLabels.count < 2_048 { imageLabels[document.id] = labels }
         }
         // Classifier labels are short and can be noisy. Favor labels supported by the query.
@@ -199,7 +204,7 @@ final class SemanticRanker {
         return sum.map { $0 / norm }
     }
 
-    private static func embedding(for sample: String, embeddingForLanguage: (NLLanguage) -> NLEmbedding?) -> (NLLanguage, NLEmbedding)? {
+    static func embedding(for sample: String, embeddingForLanguage: (NLLanguage) -> NLEmbedding?) -> (NLLanguage, NLEmbedding)? {
         let detected = NLLanguageRecognizer.dominantLanguage(for: sample)
         if let detected, let model = embeddingForLanguage(detected) { return (detected, model) }
 

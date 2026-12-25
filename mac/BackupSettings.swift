@@ -219,11 +219,11 @@ struct BackupSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section("Backups") {
+        SettingsPage {
+            SettingsPanel(title: "Backups", icon: "externaldrive", detail: "") {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Back up now…")
+                        Text("Library backup")
                         if let last = coordinator.lastBackup {
                             Text("Last backup \(last.formatted(.relative(presentation: .named)))")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -231,43 +231,60 @@ struct BackupSettings: View {
                             Text("No backups yet").font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Spacer()
-                    Button("Back up…") { Task { await coordinator.backUpNow() } }
-                        .disabled(coordinator.working)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Back Up Now…") { Task { await coordinator.backUpNow() } }
+                        .fixedSize().disabled(coordinator.working)
                 }
-                Toggle("Automatic backups", isOn: Binding(get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }))
-                    .toggleStyle(.switch)
+                .padding(.vertical, 8).frame(minHeight: 40)
+                Divider()
+                SettingsSwitch(title: "Automatic backups",
+                               isOn: Binding(get: { coordinator.enabled }, set: { coordinator.setEnabled($0) }))
                     .disabled(coordinator.working)
             }
             if coordinator.enabled {
-                Section("Schedule") {
-                    HStack {
+                SettingsPanel(title: "Schedule", icon: "clock", detail: "") {
+                    HStack(spacing: 8) {
                         Text(coordinator.destination?.path ?? "No backup folder selected")
-                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Spacer()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 4)
                         Button("Choose Folder…") { coordinator.chooseDestination() }
+                            .fixedSize()
                     }
-                    Picker("Interval", selection: Binding(get: { coordinator.interval }, set: { coordinator.setInterval($0) })) {
-                        Text("Every hour").tag(TimeInterval(3600))
-                        Text("Every day").tag(TimeInterval(86400))
-                        Text("Every week").tag(TimeInterval(604800))
+                    .padding(.vertical, 8).frame(minHeight: 40)
+                    Divider()
+                    HStack {
+                        Text("Interval").accessibilityHidden(true)
+                        Spacer()
+                        Picker("Interval", selection: Binding(get: { coordinator.interval }, set: { coordinator.setInterval($0) })) {
+                            Text("Every hour").tag(TimeInterval(3600))
+                            Text("Every day").tag(TimeInterval(86400))
+                            Text("Every week").tag(TimeInterval(604800))
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
                     }
+                    .frame(minHeight: 40)
                 }
                 .disabled(coordinator.working)
             }
             if coordinator.working || coordinator.status != "Automatic backups are off." {
-                Section {
-                    if coordinator.working { ProgressView().controlSize(.small) }
-                    Text(coordinator.status).textSelection(.enabled)
+                SettingsPanel(title: "Status", icon: "info.circle", detail: "") {
+                    HStack(spacing: 8) {
+                        if coordinator.working { ProgressView().controlSize(.small) }
+                        Text(coordinator.status)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                    .padding(.vertical, 8).frame(minHeight: 40)
                 }
             }
-            Section {
-                Button("Open Existing Backup…") { coordinator.openBackup() }.disabled(coordinator.working)
-            } footer: {
-                Text("Opening a backup switches to a separate library.")
+            SettingsPanel(title: "Existing backups", icon: "folder", detail: "Opening a backup switches to a separate library.") {
+                Button("Open Existing Backup…") { coordinator.openBackup() }
+                    .disabled(coordinator.working)
+                    .frame(minHeight: 40)
             }
         }
-        .formStyle(.grouped)
         .onChange(of: model.vault) { _, _ in coordinator.load() }
     }
 }

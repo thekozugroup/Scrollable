@@ -41,7 +41,34 @@ final class SimilarityModel: ObservableObject {
         self.executable = executable
     }
 
-    func start() {
+    var supportsEmbeddings: Bool {
+        #if arch(arm64)
+        executable.map { FileManager.default.isExecutableFile(atPath: $0.path) } ?? false
+        #else
+        false
+        #endif
+    }
+
+    // Presence is a hint. Preparation verifies both files before launching the helper.
+    var filesPresent: Bool {
+        Self.weights.allSatisfy { weight in
+            let file = cacheRoot.appendingPathComponent(weight.name)
+            return (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == Int(weight.size)
+        }
+    }
+
+    // Saved searches may reuse a local model, but must never trigger a download.
+    func cachedModel() async -> EmbeddingGemmaProcess? {
+        if let model { return model }
+        guard !Task.isCancelled, supportsEmbeddings, filesPresent else { return nil }
+        if state == .idle { start(allowDownload: false) }
+        if state == .preparing { await task?.value }
+        return model
+    }
+
+    func start() { start(allowDownload: true) }
+
+    private func start(allowDownload: Bool) {
         guard task == nil, state != .ready else { return }
         #if arch(x86_64)
         state = .ready
@@ -56,13 +83,18 @@ final class SimilarityModel: ObservableObject {
         task = Task { [self] in
             defer { if requestID == id { task = nil } }
             do {
-                try FileManager.default.createDirectory(at: cacheRoot, withIntermediateDirectories: true,
-                                                        attributes: [.posixPermissions: 0o700])
+                if allowDownload {
+                    try FileManager.default.createDirectory(at: cacheRoot, withIntermediateDirectories: true,
+                                                            attributes: [.posixPermissions: 0o700])
+                }
                 var completed: Int64 = 0
                 var assets: [URL] = []
                 for weight in Self.weights {
                     let destination = cacheRoot.appendingPathComponent(weight.name)
-                    if (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) != Int(weight.size) {
+                    try Task.checkCancellation()
+                    if try await !Self.verified(destination, size: weight.size, hash: weight.hash) {
+                        try Task.checkCancellation()
+                        guard allowDownload else { throw CocoaError(.fileReadCorruptFile) }
                         let partial = cacheRoot.appendingPathComponent(".\(id)-\(weight.name)")
                         defer { try? FileManager.default.removeItem(at: partial) }
                         let offset = completed
@@ -81,6 +113,7 @@ final class SimilarityModel: ObservableObject {
                     completed += weight.size
                     assets.append(destination)
                 }
+                try Task.checkCancellation()
                 state = .preparing
                 let runner = EmbeddingGemmaProcess(executable: executable, weights: assets)
                 try await runner.prepare()
@@ -101,6 +134,30 @@ final class SimilarityModel: ObservableObject {
         task.cancel()
         self.task = nil
         state = .idle
+    }
+
+    // Stream cached weights once before opening them. Size alone cannot detect a damaged download.
+    nonisolated static func verified(_ url: URL, size: Int64, hash: String) async throws -> Bool {
+        try Task.checkCancellation()
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if descriptor == -1 && errno == ENOENT { return false }
+        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        guard info.st_size == size else { return false }
+        var digest = SHA256()
+        var total: Int64 = 0
+        while let chunk = try file.read(upToCount: 2 * 1024 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            total += Int64(chunk.count)
+            guard total <= size else { return false }
+            digest.update(data: chunk)
+        }
+        return total == size && digest.finalize().map { String(format: "%02x", $0) }.joined() == hash
     }
 
     private nonisolated static func download(_ weight: Weight, to destination: URL,
@@ -203,6 +260,7 @@ actor EmbeddingGemmaProcess {
     }
 
     nonisolated static func normalized(_ vector: [Float]) -> [Float]? {
+        guard valid(vector) else { return nil }
         let length = sqrt(vector.reduce(0.0) { $0 + Double($1) * Double($1) })
         guard length.isFinite, length > 0 else { return nil }
         return vector.map { Float(Double($0) / length) }
@@ -294,6 +352,7 @@ struct SimilarityModelStatus: View {
                 Button("Use Built-In Similarity", action: useBuiltIn).buttonStyle(.plain)
             case .idle, .ready:
                 Button("Find Similar Images", action: retry)
+                Button("Use Built-In Similarity", action: useBuiltIn).buttonStyle(.plain)
             }
         }
         .multilineTextAlignment(.center)

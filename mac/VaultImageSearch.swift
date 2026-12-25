@@ -20,9 +20,16 @@ actor VaultImageSearch {
         let file: URL
     }
 
-    private struct Candidate: Decodable {
-        let id: String
-        let name: String
+    struct UnavailableReferences: LocalizedError {
+        let ids: Set<String>
+        var errorDescription: String? {
+            ids.count == 1 ? "A search reference is unavailable. Restore it from Trash or edit the search."
+                : "\(ids.count) search references are unavailable. Restore them from Trash or edit the search."
+        }
+    }
+
+    private struct Inputs: Decodable {
+        let anchors, candidates: [StyleImage]
     }
 
     init(cacheRoot: URL = URL.cachesDirectory.appendingPathComponent("Scrollable/SearchFeatures")) {
@@ -36,16 +43,26 @@ actor VaultImageSearch {
     }
 
     func search(anchors: [Anchor], vault: URL, mode: ImageSimilarityMode = .visual,
-                limit: Int = 3, filters: [String: Any] = [:]) async throws -> [ReaderImageInsights.ImageReference] {
+                limit: Int = 3, filters: [String: Any] = [:], savedReferences: [String] = [],
+                useBuiltIn: Bool = false) async throws -> [ReaderImageInsights.ImageReference] {
         try Task.checkCancellation()
-        guard let first = anchors.first else { return [] }
-        let anchorIDs = Set(anchors.map(\.id))
-        guard anchorIDs.count == anchors.count else { return [] }
+        guard let first = anchors.first, limit > 0 else { return [] }
+        // Saved searches persist IDs only. Resolve them in the same snapshot as the candidates.
+        let anchorIDs = anchors.map(\.id) + savedReferences
+        guard Set(anchorIDs).count == anchorIDs.count else { return [] }
         var candidateFilters = filters
         candidateFilters["anchor"] = first.id
-        let data = try await VaultRPC.call("image_candidates", candidateFilters, vault: vault)
-        let candidates = try JSONDecoder().decode([Candidate].self, from: data)
-        let model = mode == .visual ? await SimilarityModel.shared.model : nil
+        candidateFilters["reference_ids"] = Array(anchorIDs.dropFirst())
+        let data = try await VaultRPC.call("image_similarity_inputs", candidateFilters, vault: vault)
+        let inputs = try JSONDecoder().decode(Inputs.self, from: data)
+        let available = inputs.anchors.map(\.id)
+        if !savedReferences.isEmpty, available != anchorIDs {
+            let missing = Set(anchorIDs).subtracting(available)
+            if !missing.isEmpty { throw UnavailableReferences(ids: missing) }
+        }
+        guard available == anchorIDs,
+              zip(anchors, inputs.anchors).allSatisfy({ $0.id == $1.id && $0.file.lastPathComponent == $1.name }) else { return [] }
+        let model = mode == .visual && !useBuiltIn ? await SimilarityModel.shared.cachedModel() : nil
         try Task.checkCancellation()
         let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
         func isManaged(_ file: URL) -> Bool {
@@ -64,69 +81,22 @@ actor VaultImageSearch {
             var info = stat()
             return fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && (info.st_mode & S_IFMT) == S_IFREG
         }
-        let cache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(mode.cacheSuffix)", root: cacheRoot)
-        let themeCache = VisualFeaturePrint.themeCache(vault: vault, root: cacheRoot)
-        func themes(id: String, name: String) -> Set<String> {
-            guard mode == .visual else { return [] }
-            return Set((try? VisualFeaturePrint.themes(id: id, name: name, directory: descriptor, cache: themeCache)) ?? [])
-        }
-        let referencesByID = anchors.sorted { $0.id < $1.id }
-        let sources = try referencesByID.map { anchor in
+        let ranker = try ImageStyleRanker(anchors: inputs.anchors, vault: vault, root: cacheRoot, directory: descriptor,
+                                          mode: mode, limit: model == nil ? limit : max(32, limit))
+        for candidate in inputs.candidates {
             try Task.checkCancellation()
-            let name = anchor.file.lastPathComponent
-            let feature = try ImageComparisonFeature.managed(id: anchor.id, name: name,
-                                                             directory: descriptor, cache: cache, mode: mode)
-            return (feature: feature, themes: themes(id: anchor.id, name: name))
-        }
-        var ranked = RankedSearchResults<(candidate: Candidate, distance: Double, preferred: Bool)>(
-            limit: model == nil ? limit : max(limit, min(60, limit * 4)))
-        let needsThemes = sources.contains { !$0.themes.isEmpty }
-        for candidate in candidates where !anchorIDs.contains(candidate.id) {
-            try Task.checkCancellation()
-            try autoreleasepool {
-                guard let feature = try? ImageComparisonFeature.managed(id: candidate.id, name: candidate.name,
-                    directory: descriptor, cache: cache, mode: mode) else { return }
-                let labels = needsThemes ? themes(id: candidate.id, name: candidate.name) : []
-                var totalDistance = 0.0
-                for source in sources {
-                    try Task.checkCancellation()
-                    guard let distance = try? source.feature.distance(to: feature) else { return }
-                    totalDistance += VisualFeaturePrint.contextualDistance(distance, source.themes, labels)
-                }
-                let distance = totalDistance / Double(sources.count)
-                let preferred = sources.count == 1 && sources[0].feature.matchesOriginal(of: feature)
-                ranked.insert((candidate, distance, preferred), id: candidate.id, distance: distance, preferred: preferred)
-            }
+            try autoreleasepool { try ranker.consider(candidate) }
         }
         try Task.checkCancellation()
-        var ordered = ranked.values.map(\.candidate)
-        if let model {
+        var ordered = try ranker.results()
+        if let model, !ordered.isEmpty {
             let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-gemma2-q8-r1", root: cacheRoot)
-            let inputs = referencesByID.map { Candidate(id: $0.id, name: $0.file.lastPathComponent) } + ordered
-            let embeddings = try await Self.embeddings(inputs, directory: descriptor, cache: cache, model: model)
-            let normalized = embeddings.compactMapValues(EmbeddingGemmaProcess.normalized)
-            let references = referencesByID.compactMap { normalized[$0.id] }
-            let candidatesWithVectors = ranked.values.compactMap { result in
-                normalized[result.candidate.id].map { (result, $0) }
-            }
-            if references.count == anchors.count, candidatesWithVectors.count == ordered.count {
-                var reranked = RankedSearchResults<Candidate>(limit: limit)
-                for (result, vector) in candidatesWithVectors {
-                    try Task.checkCancellation()
-                    let cosine = references.reduce(0.0) { total, reference in
-                        total + (SemanticRanker.cosine(reference, vector) ?? 0)
-                    } / Double(references.count)
-                    let distance = 0.85 * result.distance + 0.15 * ((1 - cosine) / 2)
-                    reranked.insert(result.candidate, id: result.candidate.id, distance: result.preferred ? 0 : distance,
-                                    preferred: result.preferred)
-                }
-                ordered = reranked.values
-            } else {
-                ordered = Array(ordered.prefix(limit))
-            }
+            let sources = inputs.anchors.sorted { $0.id < $1.id }
+            let embeddings = try await Self.embeddings(sources + ordered.map(\.candidate), directory: descriptor, cache: cache, model: model)
+            ordered = try Self.applyingEmbeddings(embeddings, sources: sources, to: ordered, limit: limit)
         }
         guard !ordered.isEmpty else { return [] }
-        let ids = ordered.map(\.id) + anchors.map(\.id)
+        let ids = ordered.map(\.candidate.id) + anchorIDs
         var captures: [String: Capture] = [:]
         // The list RPC accepts at most 200 related IDs per call.
         for start in stride(from: 0, to: ids.count, by: 200) {
@@ -139,24 +109,54 @@ actor VaultImageSearch {
                 captures[capture.id] = capture
             }
         }
-        guard anchors.allSatisfy({ anchor in
+        guard inputs.anchors.allSatisfy({ anchor in
             guard let path = captures[anchor.id]?.file else { return false }
-            return matchesCurrentFile(path, name: anchor.file.lastPathComponent)
+            return matchesCurrentFile(path, name: anchor.name)
         }) else { return [] }
         try Task.checkCancellation()
         let preference = filters["preference"] as? String
-        return try ordered.compactMap { candidate in
+        return try ordered.compactMap { result in
+            let candidate = result.candidate
             try Task.checkCancellation()
             guard let capture = captures[candidate.id], let path = capture.file,
                   preference == nil || capture.preference == preference,
+                  (filters["exclude_space"] as? String).map({ excluded in
+                      !(capture.space_ids ?? []).contains(excluded) && !capture.spaces.contains(excluded)
+                  }) ?? true,
                   matchesCurrentFile(path, name: candidate.name) else { return nil }
             return ReaderImageInsights.ImageReference(id: capture.id, title: capture.title,
                 file: URL(fileURLWithPath: path), createdAt: capture.created_at,
-                spaceSelectors: capture.space_ids ?? capture.spaces)
+                spaceSelectors: capture.space_ids ?? capture.spaces, signals: result.signals)
         }
     }
 
-    private static func embeddings(_ inputs: [Candidate], directory: Int32, cache: SearchFeatureCache,
+    static func applyingEmbeddings(_ embeddings: [String: [Float]], sources: [StyleImage],
+                                   to ordered: [ImageStyleRanker.Match], limit: Int) throws -> [ImageStyleRanker.Match] {
+        let normalized = embeddings.compactMapValues(EmbeddingGemmaProcess.normalized)
+        let references = sources.compactMap { normalized[$0.id] }
+        // Never compare a partially processed batch with candidates still on the original scale.
+        guard !references.isEmpty, references.count == sources.count,
+              ordered.allSatisfy({ $0.preferred || normalized[$0.candidate.id] != nil }) else {
+            return Array(ordered.prefix(limit))
+        }
+        var reranked = RankedSearchResults<ImageStyleRanker.Match>(limit: limit)
+        for var result in ordered {
+            try Task.checkCancellation()
+            let id = result.candidate.id
+            if !result.preferred, let vector = normalized[id] {
+                let cosine = references.reduce(0.0) { total, reference in
+                    total + (SemanticRanker.cosine(reference, vector) ?? 0)
+                } / Double(references.count)
+                let semantic = min(1, max(0, (1 - cosine) / 2))
+                result.distance = 0.85 * result.distance + 0.15 * semantic
+                result.signals?.embedding = 1 - semantic
+            }
+            reranked.insert(result, id: id, distance: result.distance, preferred: result.preferred)
+        }
+        return reranked.values
+    }
+
+    private static func embeddings(_ inputs: [StyleImage], directory: Int32, cache: SearchFeatureCache,
                                    model: EmbeddingGemmaProcess) async throws -> [String: [Float]] {
         var vectors: [String: [Float]] = [:]
         for start in stride(from: 0, to: inputs.count, by: 8) {

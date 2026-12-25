@@ -78,6 +78,10 @@ struct ImageSimilarityStyleFixture {
         precondition(grouped.filter { $0.isInSpace(space) }.map(\.id) == [firstID])
         precondition(SimilarCaptureSearch.visible(grouped, hidingSpace: space).map(\.id) == Array(grouped.dropFirst()).map(\.id))
         precondition(SimilarCaptureSearch.visible(grouped, hidingSpace: nil).map(\.id) == grouped.map(\.id))
+        let outside = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75,
+            imageFilters: ["exclude_space": space]).items
+        precondition(outside.count == 5 && !outside.contains { $0.id == firstID })
+        precondition(outside.prefix(4).map(\.id) == grouped.dropFirst().map(\.id))
         let firstMatch = inspectorVisual[0]
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -112,7 +116,47 @@ struct ImageSimilarityStyleFixture {
         library.relatedCaptureFilter = legacy.relatedCaptureFilter
         try await waitForRanks(library, expected: inspectorVisual.map(\.id))
         precondition(library.captureFilter["like_this_mode"] == nil)
-        print("Similar and saved Library filters share the five nearest images. Legacy filters use Visual.")
+        let other = inspectorVisual[1].id
+        let comparison = SmartSpace.Filters(like_this: anchor.capture.id, like_this_references: [other],
+            like_this_exclude_space: space, like_this_limit: 200)
+        let settings = try JSONSerialization.jsonObject(with: JSONEncoder().encode(comparison.normalized))
+        let saved = try await VaultRPC.call("add_smart_view", ["name": "Outside this board", "filters": settings], vault: vault)
+        let restored = try JSONDecoder().decode(SmartSpace.self, from: saved)
+        precondition(restored.filters == comparison)
+        library.relatedCaptureFilter = restored.filters.relatedCaptureFilter
+        let outsideBoard = try await SimilarCaptureSearch.matches(for: anchor.capture, vault: vault, threshold: 0.75,
+            imageFilters: ["exclude_space": space], savedReferences: [other], imageLimit: 200).items.map(\.id)
+        precondition(outsideBoard.count == 6 && !outsideBoard.contains(other) && !outsideBoard.contains(firstID))
+        try await waitForRanks(library, expected: outsideBoard)
+        let chips = try await library.quickSearchFilters(restored.filters, vault: vault)
+        let quickRanks = try await library.rankQuickSearchImages([chips], query: "", vault: vault)
+        precondition(quickRanks[0]["related_ids"] as? [String] == outsideBoard)
+        _ = try await VaultRPC.call("update", ["id": other, "trashed": true], vault: vault)
+        do {
+            _ = try await library.rankQuickSearchImages([chips], query: "", vault: vault)
+            preconditionFailure("An incomplete reference set must not run a broader or unexplained search.")
+        } catch let missing as VaultImageSearch.UnavailableReferences {
+            precondition(missing.ids == [other])
+        }
+        // Reopen the saved search without starting the live library's widget and reminder timers.
+        library.relatedCaptureFilter = nil
+        library.relatedCaptureFilter = restored.filters.relatedCaptureFilter
+        try await waitForRanks(library, expected: [])
+        precondition(library.unavailableReferences == [other])
+        let original = restored.filters.relatedCaptureFilter!
+        let remaining = original.removing([other])
+        precondition(remaining?.id == anchor.capture.id && remaining?.referenceIDs.isEmpty == true)
+        precondition(remaining?.excludedSpace == space && remaining?.imageLimit == 200)
+        precondition(original.removing([anchor.capture.id])?.id == other)
+        precondition(original.removing([anchor.capture.id, other]) == nil)
+        _ = try await VaultRPC.call("update", ["id": other, "trashed": false], vault: vault)
+        library.relatedCaptureFilter = nil
+        library.relatedCaptureFilter = restored.filters.relatedCaptureFilter
+        try await waitForRanks(library, expected: outsideBoard)
+        precondition(library.unavailableReferences.isEmpty)
+        library.relatedCaptureFilter = legacy.relatedCaptureFilter
+        try await waitForRanks(library, expected: inspectorVisual.map(\.id))
+        print("Restored multiple references and a Space exclusion in Library and Quick Search. Trashed references and legacy filters passed.")
 
         let liked = captures.first { candidate in
             candidate.capture.id != anchor.capture.id && !inspectorVisual.contains { $0.id == candidate.capture.id }
@@ -323,10 +367,13 @@ struct ImageSimilarityStyleFixture {
             return (process.terminationStatus, response)
         }
 
-        func cli(_ preference: String? = nil, mode: String? = nil) throws -> [String: Any] {
+        func cli(_ preference: String? = nil, mode: String? = nil, reference: String? = nil,
+                 excluding: String? = nil) throws -> [String: Any] {
             var args = ["capture", "similar", anchorID, "--json"]
             if let preference { args += ["--preference", preference] }
             if let mode { args += ["--mode", mode] }
+            if let reference { args += ["--reference", reference] }
+            if let excluding { args += ["--exclude-space", excluding] }
             let (status, response) = try call(args)
             precondition(status == 0 && response["ok"] as? Bool == true, "\(response)")
             return response["data"] as! [String: Any]
@@ -368,7 +415,16 @@ struct ImageSimilarityStyleFixture {
             let selected = cliStyle["items"] as! [[String: Any]]
             precondition(selected.count == 1 && selected[0]["id"] as? String == id)
         }
-        print("Bundled CLI and MCP matched native visual and composition ranking and like/dislike filters.")
+        let joint = try cli(reference: expected[1], excluding: "Shared Space")
+        let fromMCP = try mcp(["id": anchorID, "reference_ids": [expected[1]], "exclude_space": "Shared Space"])
+        precondition(NSDictionary(dictionary: joint).isEqual(to: fromMCP["data"] as! [String: Any]))
+        let matches = joint["items"] as! [[String: Any]]
+        precondition(matches.count == 3 && matches.allSatisfy { hit in
+            guard let id = hit["id"] as? String, let signals = hit["signals"] as? [String: Double] else { return false }
+            return ![anchorID, expected[0], expected[1]].contains(id)
+                && ["palette", "composition", "texture"].allSatisfy { signals[$0] != nil }
+        })
+        print("Bundled CLI and MCP matched native ranking, including multiple references and Space exclusions.")
     }
 
     private static func save(_ title: String, subject: Subject, style: Style, root: URL, vault: URL) async throws -> Capture {

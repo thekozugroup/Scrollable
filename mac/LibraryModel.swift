@@ -164,7 +164,7 @@ enum VaultRPC {
 
     static func call(_ operation: String, _ args: [String: Any], vault: URL) async throws -> Data {
         let input = try JSONSerialization.data(withJSONObject: ["op": operation, "args": args])
-        let cancellation = ["library_meaning_ids", "image_candidates", "mcp_connection_status", "library_color_options"].contains(operation) ? ProcessCancellation() : nil
+        let cancellation = ["library_meaning_ids", "image_candidates", "image_similarity_inputs", "mcp_connection_status", "library_color_options"].contains(operation) ? ProcessCancellation() : nil
         let task = Task.detached(priority: .userInitiated) {
             let process = Process()
             let stdin = Pipe(), stdout = Pipe()
@@ -280,7 +280,16 @@ final class LibraryModel: ObservableObject {
     struct RelatedCaptureFilter: Equatable {
         let id: String
         let mode: ImageSimilarityMode
-        var references: [ImageCuration.Image] = []
+        var referenceIDs: [String] = []
+        var excludedSpace: String? = nil
+        var imageLimit = 5
+
+        func removing(_ ids: Set<String>) -> Self? {
+            let remaining = ([id] + referenceIDs).filter { !ids.contains($0) }
+            guard let first = remaining.first else { return nil }
+            return Self(id: first, mode: mode, referenceIDs: Array(remaining.dropFirst()),
+                        excludedSpace: excludedSpace, imageLimit: imageLimit)
+        }
     }
 
     @Published var relatedCaptureFilter: RelatedCaptureFilter? {
@@ -288,6 +297,7 @@ final class LibraryModel: ObservableObject {
             guard oldValue != relatedCaptureFilter else { return }
             rankedRelatedIDs = []
             relatedAnchorTitle = nil
+            unavailableReferences = []
             if (oldValue == nil) != (relatedCaptureFilter == nil), !Self.hasTextQuery(query), color == nil, namedColor == nil {
                 resetSearchSort()
             }
@@ -295,6 +305,7 @@ final class LibraryModel: ObservableObject {
         }
     }
     @Published private(set) var relatedAnchorTitle: String?
+    @Published private(set) var unavailableReferences: Set<String> = []
     private var rankedRelatedIDs: [String] = []
     @Published var color: String? {
         didSet {
@@ -562,6 +573,9 @@ final class LibraryModel: ObservableObject {
         filter["library_meaning"] = useMeaningInLibrary ? "true" : nil
         filter["like_this"] = relatedCaptureFilter?.id
         filter["like_this_mode"] = relatedCaptureFilter?.mode == .composition ? "composition" : nil
+        filter["like_this_references"] = relatedCaptureFilter?.referenceIDs.joined(separator: "\n")
+        filter["like_this_exclude_space"] = relatedCaptureFilter?.excludedSpace
+        filter["like_this_limit"] = relatedCaptureFilter.map { String($0.imageLimit) }
         filter["color"] = color
         filter["named_color"] = namedColor
         filter["space"] = space
@@ -586,8 +600,7 @@ final class LibraryModel: ObservableObject {
         args.removeValue(forKey: "meaning")
         if meaningFilter != nil { args["meaning_filter_ids"] = meaningFilterIDs }
         args.removeValue(forKey: "library_meaning")
-        args.removeValue(forKey: "like_this")
-        args.removeValue(forKey: "like_this_mode")
+        for key in args.keys where key.hasPrefix("like_this") { args.removeValue(forKey: key) }
         if relatedCaptureFilter != nil { args["related_ids"] = rankedRelatedIDs }
         args.removeValue(forKey: "created_days")
         args.removeValue(forKey: "created_today")
@@ -642,9 +655,11 @@ final class LibraryModel: ObservableObject {
                 let item = try await relatedCapture(relatedCaptureFilter.id, vault: target)
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
                 let matches: [String]
+                var unavailable = Set<String>()
                 if let item {
                     do {
                         var imageFilters = args
+                        imageFilters["exclude_space"] = relatedCaptureFilter.excludedSpace
                         for key in ["related_ids", "meaning_ids", "meaning_only"] {
                             imageFilters.removeValue(forKey: key)
                         }
@@ -663,18 +678,24 @@ final class LibraryModel: ObservableObject {
                         }
                         matches = try await SimilarCaptureSearch.matches(for: item, vault: target,
                             threshold: meaningThreshold, mode: relatedCaptureFilter.mode,
-                            imageFilters: imageFilters, references: relatedCaptureFilter.references).items.map(\.id)
+                            imageFilters: imageFilters, savedReferences: relatedCaptureFilter.referenceIDs,
+                            imageLimit: relatedCaptureFilter.imageLimit).items.map(\.id)
                     } catch is CancellationError {
                         return false
+                    } catch let missing as VaultImageSearch.UnavailableReferences {
+                        unavailable = missing.ids
+                        matches = []
                     } catch {
                         guard generation == number, !Task.isCancelled, vault == target else { return false }
                         self.error = "Could not compare related captures. \(error.localizedDescription)"
                         matches = []
                     }
                 } else {
+                    unavailable.insert(relatedCaptureFilter.id)
                     matches = []
                 }
                 guard generation == number, !Task.isCancelled, vault == target else { return false }
+                unavailableReferences = unavailable
                 relatedAnchorTitle = item?.displayTitle
                 args["related_ids"] = matches
             }
@@ -762,13 +783,15 @@ final class LibraryModel: ObservableObject {
         for (index, filter) in filters.enumerated() {
             guard let id = filter["like_this"] as? String else { continue }
             guard let anchor = try await relatedCapture(id, vault: vault) else {
-                ranked[index]["related_ids"] = [String]()
-                continue
+                throw VaultImageSearch.UnavailableReferences(ids: [id])
             }
             let mode = filter["like_this_mode"] as? String == "composition" ? ImageSimilarityMode.composition : .visual
-            let context: [String: Any] = ["quick_search_filters": filters, "quick_search_rank_query": query]
+            var context: [String: Any] = ["quick_search_filters": filters, "quick_search_rank_query": query]
+            context["exclude_space"] = filter["like_this_exclude_space"]
             ranked[index]["related_ids"] = try await SimilarCaptureSearch.matches(for: anchor, vault: vault,
-                threshold: meaningThreshold, mode: mode, imageFilters: context).items.map(\.id)
+                threshold: meaningThreshold, mode: mode, imageFilters: context,
+                savedReferences: filter["like_this_references"] as? [String] ?? [],
+                imageLimit: filter["like_this_limit"] as? Int ?? 5).items.map(\.id)
         }
         return ranked
     }

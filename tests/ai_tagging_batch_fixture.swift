@@ -37,9 +37,14 @@ private final class TaggingResponse: URLProtocol {
             return Self.status
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-        let data = status == 200
-            ? #"{"choices":[{"message":{"content":"{\"summary\":\"A muted layout\",\"tags\":[\"Editorial\",\"Muted\"]}"}}]}"#
-            : #"{"error":{"code":402,"message":"test billing error"}}"#
+        let data: String
+        if status != 200 {
+            data = #"{"error":{"code":402,"message":"test billing error"}}"#
+        } else if excerpt.contains("Empty suggestions fixture") {
+            data = #"{"choices":[{"message":{"content":"{\"summary\":null,\"tags\":[]}"}}]}"#
+        } else {
+            data = #"{"choices":[{"message":{"content":"{\"summary\":\"A muted layout\",\"tags\":[\"Editorial\",\"Muted\"]}"}}]}"#
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(data.utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -78,6 +83,10 @@ struct TaggingBatchFixture {
         UserDefaults.standard.set(try JSONEncoder().encode(provider), forKey: CaptureTaggingProvider.preference)
         defer { UserDefaults.standard.removeObject(forKey: CaptureTaggingProvider.preference) }
         library.aiTagging.providerProtocolClasses = [TaggingResponse.self]
+        let descriptionsKey = CaptureTaggingBatch.saveDescriptionsPreference
+        let priorDescriptions = UserDefaults.standard.object(forKey: descriptionsKey)
+        UserDefaults.standard.removeObject(forKey: descriptionsKey)
+        defer { UserDefaults.standard.set(priorDescriptions, forKey: descriptionsKey) }
 
         func capture(_ fields: [String: Any]) async throws -> Capture {
             try JSONDecoder().decode(Capture.self, from: await VaultRPC.call("save", fields, vault: vault))
@@ -103,7 +112,9 @@ struct TaggingBatchFixture {
         precondition(selected.ids == [picture.id])
         library.aiTagging.start(selected, in: library)
         let first = try await finished()
-        precondition(first.total == 1 && first.tagged == 1 && first.failed == 0)
+        precondition(first.total == 1 && first.tagged == 1 && first.described == 0 && first.failed == 0)
+        let beforeOptIn = try await read(picture.id)
+        precondition(beforeOptIn.description == nil)
         let untouched = try await read(note.id)
         precondition(untouched.tags == ["Existing"] && untouched.user_note == "Private rationale")
         let empty = try await CaptureTaggingPlan.prepare(selection: nil, mode: .untagged, vault: vault)
@@ -114,14 +125,18 @@ struct TaggingBatchFixture {
         precondition(stale.skipped == 1 && stale.tagged == 0)
         precondition(TaggingResponse.responses.withLock { TaggingResponse.requests.count } == 1)
 
+        _ = try await VaultRPC.call("agent_update",
+            ["id": note.id, "description": "Original description"], vault: vault)
+        UserDefaults.standard.set(true, forKey: descriptionsKey)
         let all = try await CaptureTaggingPlan.prepare(selection: nil, mode: .all, vault: vault)
         precondition(Set(all.ids) == [note.id, picture.id])
         library.aiTagging.start(all, in: library)
         let retag = try await finished()
-        precondition(retag.total == 2 && retag.tagged == 1 && retag.skipped == 1 && retag.failed == 0)
+        precondition(retag.completed == 2 && retag.tagged == 1 && retag.described == 1 && retag.failed == 0)
         let readNote = try await read(note.id), readImage = try await read(picture.id)
         precondition(Set(readNote.tags) == ["Existing", "Editorial", "Muted"])
         precondition(readNote.user_note == "Private rationale" && Set(readImage.tags) == ["Editorial", "Muted"])
+        precondition(readNote.description == "Original description" && readImage.description == "A muted layout")
         let requests = TaggingResponse.responses.withLock { TaggingResponse.requests }
         precondition(requests.count == 3 && requests.filter(\.image).count == 2 && requests.contains(where: \.text))
         precondition(!requests.contains(where: \.privateNote))
@@ -141,14 +156,27 @@ struct TaggingBatchFixture {
         defer { library.automaticAITaggingEnabled = false }
         _ = try await library.saveNewCapture(["kind": "note", "title": "Text fixture auto", "body": "Muted typography"])
         let automatic = try await finished()
-        precondition(automatic.automatic && automatic.tagged == 1)
+        precondition(automatic.automatic && automatic.tagged == 1 && automatic.described == 1)
+        let allAfterAutomatic = try await CaptureTaggingPlan.prepare(selection: nil, mode: .all, vault: vault)
+        let automaticIDs = Set(allAfterAutomatic.ids).subtracting([note.id, picture.id])
+        precondition(automaticIDs.count == 1)
+        let automaticCapture = try await read(automaticIDs.first!)
+        precondition(automaticCapture.description == "A muted layout" && automaticCapture.user_note == nil)
         let other = LibraryModel(vault: root.appendingPathComponent("Another Vault"))
         precondition(!other.automaticAITaggingEnabled)
         library.aiTagging.enqueue([note.id, note.id], in: library)
         let repeatTags = try await finished()
         precondition(repeatTags.total == 1 && repeatTags.skipped == 1)
         precondition(TaggingResponse.responses.withLock { TaggingResponse.requests.count } == 5)
-        print("Untagged and retag modes, selection, stale eligibility, billing stop and automatic tagging passed.")
+        let blank = try await capture(["kind": "note", "title": "Empty suggestions fixture", "body": "Fixture"])
+        let beforeEmpty = try await read(blank.id)
+        let emptySuggestions = try await CaptureTaggingPlan.prepare(selection: [blank.id], mode: .all, vault: vault)
+        library.aiTagging.start(emptySuggestions, in: library)
+        let noChanges = try await finished()
+        precondition(noChanges.skipped == 1 && noChanges.updated == 0 && noChanges.failed == 0)
+        let afterEmpty = try await read(blank.id)
+        precondition(afterEmpty.description == nil && afterEmpty.tags.isEmpty && afterEmpty.version == beforeEmpty.version)
+        print("Batch tagging, automatic tagging, and opt-in description saving passed.")
     }
 
     // Measuring a progress label at zero width must not force a compact window taller.
@@ -225,19 +253,23 @@ struct TaggingBatchFixture {
                     ["promptCapabilities": ["image": true, "embeddedContext": true]]]])
             case "session/new":
                 precondition((params["mcpServers"] as? [JSON])?.isEmpty == true)
+                let instruction: String?
                 if kind == "Claude Code" {
                     let meta = params["_meta"] as! JSON
                     let options = (meta["claudeCode"] as! JSON)["options"] as! JSON
                     precondition((options["tools"] as? [String])?.isEmpty == true)
                     precondition((options["settingSources"] as? [String])?.isEmpty == true)
-                    precondition(options["strictMcpConfig"] as? Bool == true && meta["systemPrompt"] is String)
+                    precondition(options["strictMcpConfig"] as? Bool == true)
+                    instruction = meta["systemPrompt"] as? String
                 } else {
                     let environment = ProcessInfo.processInfo.environment
                     let config = try JSONSerialization.jsonObject(with: Data(environment["CODEX_CONFIG"]!.utf8)) as! JSON
                     precondition(environment["INITIAL_AGENT_MODE"] == "read-only")
                     precondition((config["features"] as? [String: Bool])?["shell_tool"] == false)
                     precondition((config["mcp_servers"] as? [String: [String: Bool]])?["private-server"]?["enabled"] == false)
+                    instruction = config["developer_instructions"] as? String
                 }
+                precondition(instruction == CaptureTaggingProvider.instruction)
                 try emit(["id": id, "result": ["sessionId": "tag",
                     "modes": ["currentModeId": kind == "writable" ? "agent" : "read-only"]]])
             case "session/prompt":
@@ -245,6 +277,10 @@ struct TaggingBatchFixture {
                 let blocks = params["prompt"] as! [JSON]
                 // Text blocks would start the Codex adapter's unrestricted title thread.
                 precondition(blocks.count == 1 && ["image", "resource"].contains(blocks[0]["type"] as! String))
+                if blocks[0]["type"] as? String == "resource" {
+                    let resource = blocks[0]["resource"] as! [String: String]
+                    precondition(resource == ["uri": "capture://excerpt", "mimeType": "text/plain", "text": "Synthetic excerpt"])
+                }
                 try emit(["id": "ask", "method": "session/request_permission", "params": ["sessionId": "tag"]])
                 let permission = try packet()!
                 precondition(((permission["result"] as? JSON)?["outcome"] as? JSON)?["outcome"] as? String == "cancelled")

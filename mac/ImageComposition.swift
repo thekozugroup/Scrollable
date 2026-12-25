@@ -51,7 +51,19 @@ struct ImageAppearance: Codable {
             && texture.allSatisfy { (0...1).contains($0) }
     }
 
-    func styleDistance(to other: Self) -> Double {
+    var brightness: Double {
+        tone.enumerated().reduce(0) { $0 + Double($1.offset) * $1.element } / 7
+    }
+    var chroma: Double { hues.reduce(0, +) }
+    var detail: Double { texture[2] }
+
+    struct Differences {
+        let palette, composition, texture: Double
+        var style: Double { 0.66 * palette + 0.34 * texture }
+        var overall: Double { 0.55 * style + 0.45 * composition }
+    }
+
+    func differences(from other: Self) -> Differences {
         var running = 0.0
         var toneDistance = 0.0
         for index in tone.indices.dropLast() {
@@ -59,15 +71,15 @@ struct ImageAppearance: Codable {
             toneDistance += abs(running)
         }
         let hueDistance = zip(hues, other.hues).reduce(0) { $0 + abs($1.0 - $1.1) }
-        let chromaDistance = abs(hues.reduce(0, +) - other.hues.reduce(0, +))
+        let chromaDistance = abs(chroma - other.chroma)
         let textureDistance = zip(texture, other.texture).reduce(0) { $0 + abs($1.0 - $1.1) }
-        return min(1, 0.26 * toneDistance / 7 + 0.30 * hueDistance / 2
-            + 0.10 * chromaDistance + 0.34 * textureDistance / 5)
+        let palette = 0.26 * toneDistance / 7 + 0.30 * hueDistance / 2 + 0.10 * chromaDistance
+        return Differences(palette: min(1, palette / 0.66),
+                           composition: composition.distance(to: other.composition), texture: textureDistance / 5)
     }
 
-    func distance(to other: Self) -> Double {
-        0.55 * styleDistance(to: other) + 0.45 * composition.distance(to: other.composition)
-    }
+    func styleDistance(to other: Self) -> Double { differences(from: other).style }
+    func distance(to other: Self) -> Double { differences(from: other).overall }
 
     static func make(_ image: CGImage) throws -> Self {
         let size = 64

@@ -336,7 +336,25 @@ def smoke(helper, scratch):
             "The library-wide control did not return the out-of-project exact match")
     require([item["id"] for item in data(outside_rank)["items"]] == [reference_id],
             "A Space filter rejected an anchor outside the project or lost the in-project match")
-    print("PASS 50-reference project and shared image note queried by stable Space IDs after rename")
+    # The earlier liked capture has identical pixels to both references. Verify that
+    # joining the renamed Space removes it before limiting and fills the vacant slot.
+    control, = mcp(tool("find_similar_images", id=project_captures[1], reference_ids=[reference_id],
+                        exclude_space=second_project_id, preference="like", limit=2))
+    before = [item["id"] for item in data(control)["items"]]
+    require(len(before) == 2 and before[0] == liked["id"] and before[1] in {outside["id"], exact["id"]},
+            "The multi-reference control did not include the earlier exact match")
+    rpc("update", id=liked["id"], add_spaces=[second_project_id])
+    joint, = mcp(tool("find_similar_images", id=project_captures[1], reference_ids=[reference_id],
+                      exclude_space=second_project_id, preference="like", limit=2))
+    hits = data(joint)["items"]
+    require({hit["id"] for hit in hits} == {outside["id"], exact["id"]},
+            "Expected both outside images after excluding members of the renamed Space")
+    require(all({"palette", "composition", "texture"}.issubset(hit["signals"]) for hit in hits),
+            "Missing visual comparison details")
+    cli_joint = json.loads(run("capture", "similar", project_captures[1], "--reference", reference_id,
+                               "--exclude-space", renamed_project, "--preference", "like", "--limit", "2", "--json"))
+    require(cli_joint["data"] == data(joint), "Multi-reference MCP and CLI searches differ")
+    print("PASS 50-reference project, saved note and multi-reference Space exclusions after rename")
 
 
 def main():

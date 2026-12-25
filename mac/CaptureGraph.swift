@@ -431,9 +431,17 @@ private struct GraphResult {
             }
             var seen = Set<String>()
             labels = labels.map { $0.lowercased() }.filter { !$0.isEmpty && seen.insert($0).inserted }
-            let text = [labels.prefix(8).joined(separator: ", "), String((capture.user_note ?? "").prefix(240)),
+            let text: String
+            if style != nil {
+                // Exclude filenames, rejected attributes and preference votes from theme clustering.
+                let image = StyleImage(id: capture.id, name: "", tags: capture.tags, note: capture.user_note,
+                                       description: capture.description, preference: nil)
+                text = StyleLanguage(image).text
+            } else {
+                text = [labels.prefix(8).joined(separator: ", "), String((capture.user_note ?? "").prefix(240)),
                         capture.title, capture.description ?? "", capture.body, capture.reader_article?.text ?? ""]
-                .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+                    .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             let vector: [Float]?
             if let embedding, let vectorCache, !text.isEmpty {
                 vector = (try? SemanticRanker.vectors(for: [String(text.prefix(512))], id: capture.id,
@@ -452,8 +460,11 @@ private struct GraphResult {
                 for j in (i + 1)..<included.count {
                     let distance: Double
                     if let a = styles[i], let b = styles[j] {
-                        // Style labels describe the nodes. The pixels determine their image-to-image edges.
-                        distance = a.distance(to: b)
+                        let visual = a.distance(to: b)
+                        guard visual < 0.4 else { continue }
+                        let affinity = vectors[i].flatMap { x in vectors[j].flatMap { SemanticRanker.cosine(x, $0) } }
+                        // Text can connect visually related images, never bridge unrelated layouts on its own.
+                        distance = visual * (1 - 0.25 * max(0, (affinity ?? 0) - 0.5) * 2)
                         guard distance < 0.30 else { continue }
                     } else {
                         let shared = labelSets[i].intersection(labelSets[j]).count
@@ -510,8 +521,15 @@ private struct GraphResult {
         }
         var frequencies: [String: Int] = [:]
         for labels in labelsByCapture { for label in labels { frequencies[label, default: 0] += 1 } }
-        let primary = labelsByCapture.indices.map { index in
-            let labels = styles[index]?.labels ?? labelsByCapture[index]
+        let primary = labelsByCapture.indices.map { index -> String? in
+            let labels = labelsByCapture[index]
+            let repeated = labels.filter { (frequencies[$0] ?? 0) > 1 }
+            if let style = styles[index] {
+                // Prefer a shared, distinguishing style to a near-universal light/dark label.
+                let specific = repeated.filter { (frequencies[$0] ?? 0) * 3 <= included.count * 2 }
+                if let label = specific.first(where: { !style.labels.contains($0) }) ?? specific.last { return label }
+                return style.labels.first
+            }
             return labels.max { (frequencies[$0] ?? 0) < (frequencies[$1] ?? 0) }
         }
         var themeCounts: [String: Int] = [:]

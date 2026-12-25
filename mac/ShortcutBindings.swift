@@ -79,7 +79,7 @@ struct ShortcutBinding: Codable, Hashable {
 }
 
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case library, inbox, starred, tags, trash, spaces
+    case library, graph, starred, tags, trash, spaces
     case createCapture, back, forward, search
     case toggleSidebar, toggleInfo, showSimilar, filters, layoutAndSorting
     case quickCapture, spotlightSearch, quickScreenshot, quickNote, quickLink, quickMedia
@@ -90,7 +90,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         ("Panels and layout", [.toggleSidebar, .toggleInfo, .showSimilar, .filters, .layoutAndSorting]),
         ("Global capture", globals)
     ]
-    static let destinations: [Self] = [.library, .starred, .tags, .trash, .spaces]
+    static let destinations: [Self] = [.library, .starred, .tags, .graph, .trash, .spaces]
     static let globals: [Self] = [.quickCapture, .spotlightSearch, .quickScreenshot, .quickNote, .quickLink, .quickMedia]
 
     var id: Self { self }
@@ -98,7 +98,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .library: return "Library"
-        case .inbox: return "Library"
+        case .graph: return "Similarity Graph"
         case .starred: return "Starred"
         case .tags: return "Tags"
         case .trash: return "Trash"
@@ -124,7 +124,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var defaultBinding: ShortcutBinding? {
         switch self {
         case .library: return ShortcutBinding(kVK_ANSI_1, "1")
-        case .inbox: return ShortcutBinding(kVK_ANSI_2, "2")
+        case .graph: return ShortcutBinding(kVK_ANSI_2, "2")
         case .starred: return ShortcutBinding(kVK_ANSI_3, "3")
         case .tags: return ShortcutBinding(kVK_ANSI_4, "4")
         case .trash: return ShortcutBinding(kVK_ANSI_5, "5")
@@ -164,7 +164,16 @@ final class ShortcutBindings: ObservableObject {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.preference),
            let stored = try? JSONDecoder().decode([String: ShortcutBinding?].self, from: data) {
-            overrides = stored.filter { ShortcutAction(rawValue: $0.key) != nil && ($0.value?.isValid ?? true) }
+            var valid = stored.filter { ShortcutAction(rawValue: $0.key) != nil && ($0.value?.isValid ?? true) }
+            // Preserve custom bindings from when Inbox was a second route to Library.
+            if valid["library"] == nil, let legacy = stored["inbox"] ?? nil, legacy.isValid {
+                valid["library"] = legacy
+            }
+            if valid["graph"] == nil, let graph = ShortcutAction.graph.defaultBinding,
+               valid.values.contains(where: { $0?.conflicts(with: graph) == true }) {
+                valid.updateValue(nil, forKey: "graph")
+            }
+            overrides = valid
         } else {
             overrides = [:]
         }

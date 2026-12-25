@@ -188,6 +188,28 @@ pub struct ImageCandidate {
 }
 
 #[derive(Serialize)]
+pub struct ImageSimilarityInput {
+    pub id: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub preference: String,
+}
+
+#[derive(Serialize)]
+pub struct ImageSimilarityInputs {
+    pub anchors: Vec<ImageSimilarityInput>,
+    pub candidates: Vec<ImageSimilarityInput>,
+}
+
+pub fn valid_image_similarity_id(id: &str) -> bool {
+    !id.trim().is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+}
+
+#[derive(Serialize)]
 struct Capture {
     id: String,
     authors: Vec<authors::Author>,
@@ -558,6 +580,9 @@ impl Store {
             "image_candidates" => Ok(serde_json::to_value(
                 self.filtered_image_candidates(required(args, "anchor")?, args)?,
             )?),
+            "image_similarity_inputs" => {
+                Ok(serde_json::to_value(self.image_similarity_inputs(args)?)?)
+            }
             "count" => Ok(self.filtered_count(args)?.into()),
             "library_file_bytes" => Ok(self.library_file_bytes(args)?.into()),
             "library_page" => self.library_page(args),
@@ -1643,27 +1668,7 @@ impl Store {
         anchor: &str,
         filters: &Map<String, Value>,
     ) -> Result<Vec<ImageCandidate>> {
-        let mut filters = filters.clone();
-        filters.insert("image_search_anchor".into(), anchor.into());
-        let (filter, values) = if let Some(query) = optional(&filters, "quick_search_rank_query")? {
-            let query = query.trim().to_owned();
-            filters.insert("query".into(), query.clone().into());
-            filters.insert("quick_search_space_names".into(), true.into());
-            if let Some((colored, explicit)) = quick_search::color_filters(&filters, &query) {
-                let (color_filter, mut values) = self.capture_filter(&colored)?;
-                if explicit {
-                    (color_filter, values)
-                } else {
-                    let (literal, literal_values) = self.capture_filter(&filters)?;
-                    values.extend(literal_values);
-                    (format!("WHERE ({}) OR ({})", &color_filter[6..], &literal[6..]), values)
-                }
-            } else {
-                self.capture_filter(&filters)?
-            }
-        } else {
-            self.capture_filter(&filters)?
-        };
+        let (filter, values) = self.image_candidate_filter(anchor, filters)?;
         let mut query = self.db.prepare(&format!(
             "SELECT c.id, c.file FROM captures c {filter}
              ORDER BY c.created_at, c.seq"
@@ -1685,6 +1690,131 @@ impl Store {
             }
         }
         Ok(candidates)
+    }
+
+    fn image_candidate_filter(
+        &self,
+        anchor: &str,
+        filters: &Map<String, Value>,
+    ) -> Result<(String, Vec<SqlValue>)> {
+        let mut filters = filters.clone();
+        filters.insert("image_search_anchor".into(), anchor.into());
+        Ok(
+            if let Some(query) = optional(&filters, "quick_search_rank_query")? {
+                let query = query.trim().to_owned();
+                filters.insert("query".into(), query.clone().into());
+                filters.insert("quick_search_space_names".into(), true.into());
+                if let Some((colored, explicit)) = quick_search::color_filters(&filters, &query) {
+                    let (color_filter, mut values) = self.capture_filter(&colored)?;
+                    if explicit {
+                        (color_filter, values)
+                    } else {
+                        let (literal, literal_values) = self.capture_filter(&filters)?;
+                        values.extend(literal_values);
+                        (
+                            format!("WHERE ({}) OR ({})", &color_filter[6..], &literal[6..]),
+                            values,
+                        )
+                    }
+                } else {
+                    self.capture_filter(&filters)?
+                }
+            } else {
+                self.capture_filter(&filters)?
+            },
+        )
+    }
+
+    /// Copy active managed references and matching candidates from the same read snapshot.
+    pub fn image_similarity_inputs(
+        &self,
+        args: &Map<String, Value>,
+    ) -> Result<ImageSimilarityInputs> {
+        let anchor = required(args, "anchor")?;
+        ensure!(
+            valid_image_similarity_id(anchor),
+            "invalid image similarity anchor ID"
+        );
+        let mut references = vec![anchor];
+        if let Some(ids) = args.get("reference_ids") {
+            let ids = ids.as_array().context("reference_ids must be an array")?;
+            ensure!(ids.len() <= 5000, "too many image similarity references");
+            for id in ids {
+                let id = id
+                    .as_str()
+                    .filter(|id| valid_image_similarity_id(id))
+                    .context("invalid ID in reference_ids")?;
+                references.push(id);
+            }
+        }
+        let references = serde_json::to_string(&references)?;
+        let tx = self.db.unchecked_transaction()?;
+        let (filter, mut values) = self.image_candidate_filter(anchor, args)?;
+        values.push(references.clone().into());
+        let mut candidates_sql = format!(
+            "WHERE ({}) AND c.id NOT IN (SELECT value FROM json_each(?))",
+            &filter["WHERE ".len()..]
+        );
+        if let Some(space) = optional(args, "exclude_space")? {
+            let space = resolve_space_selector(&tx, space, false)?;
+            candidates_sql.push_str(
+                " AND NOT EXISTS (SELECT 1 FROM capture_spaces WHERE capture = c.seq AND space = ?)",
+            );
+            values.push(space.into());
+        }
+        candidates_sql.push_str(" ORDER BY c.created_at, c.seq");
+        ensure!(
+            self.files.symlink_metadata()?.is_dir(),
+            "invalid vault files directory"
+        );
+        let read = |selection: &str, params: Vec<SqlValue>| -> Result<Vec<ImageSimilarityInput>> {
+            let mut query = tx.prepare(&format!(
+                "SELECT c.id, c.file, c.preference, substr(c.user_note,1,1024),
+                    (SELECT substr(description,1,512) FROM capture_source_metadata WHERE capture_id = c.id),
+                    (SELECT json_group_array(tag) FROM
+                        (SELECT substr(value,1,100) AS tag FROM json_each(c.tags)
+                         WHERE type = 'text' ORDER BY key LIMIT 32))
+                 FROM captures c {selection}"
+            ))?;
+            let rows = query.query_map(params_from_iter(params), |row| {
+                Ok(ImageSimilarityInput {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    preference: row.get(2)?,
+                    note: row.get(3)?,
+                    description: row.get(4)?,
+                    tags: json_strings(row, 5)?,
+                })
+            })?;
+            let mut inputs = Vec::new();
+            for row in rows {
+                let input = row?;
+                if !input.name.contains(['/', '\\', ':'])
+                    && !input.name.chars().any(char::is_control)
+                    && Path::new(&input.name).file_name().is_some()
+                    && self
+                        .files
+                        .join(&input.name)
+                        .symlink_metadata()
+                        .is_ok_and(|info| info.is_file())
+                {
+                    inputs.push(input);
+                }
+            }
+            Ok(inputs)
+        };
+        let anchors = read(
+            "JOIN (SELECT value, min(key) AS position FROM json_each(?) GROUP BY value) refs
+                ON refs.value = c.id
+             WHERE c.kind = 'image' AND c.trashed = 0 AND c.file IS NOT NULL ORDER BY refs.position",
+            vec![references.into()],
+        )?;
+        let candidates = read(&candidates_sql, values)?;
+        tx.commit()?;
+        Ok(ImageSimilarityInputs {
+            anchors,
+            candidates,
+        })
     }
 
     pub fn save_local_file(&self, fields: &Map<String, Value>, enrich: bool) -> Result<Value> {

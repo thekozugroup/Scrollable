@@ -9,6 +9,9 @@ const FILTERS: &[&str] = &[
     "text_criteria",
     "like_this",
     "like_this_mode",
+    "like_this_references",
+    "like_this_exclude_space",
+    "like_this_limit",
     "kind",
     "kinds",
     "color",
@@ -189,10 +192,30 @@ impl Store {
                     authors::check_name(value.as_str().context("author must be a string")?)?;
                 }
                 "like_this" => ensure!(
-                    value.as_str().is_some_and(|id| !id.trim().is_empty()
-                        && id.len() <= 256
-                        && !id.chars().any(char::is_control)),
+                    value.as_str().is_some_and(valid_image_similarity_id),
                     "like_this must be a valid capture ID"
+                ),
+                "like_this_references" => {
+                    let anchor = filters.get("like_this").and_then(Value::as_str)
+                        .context("Additional references require like_this")?;
+                    let ids = value.as_array().context("Expected an array of reference IDs")?;
+                    let mut seen = std::collections::HashSet::from([anchor]);
+                    ensure!(
+                        (1..=5000).contains(&ids.len())
+                            && ids.iter().all(|id| id.as_str().is_some_and(|s|
+                                valid_image_similarity_id(s) && seen.insert(s))),
+                        "Additional references must be distinct capture IDs"
+                    );
+                }
+                "like_this_exclude_space" => ensure!(
+                    filters.contains_key("like_this")
+                        && value.as_str().is_some_and(valid_image_similarity_id),
+                    "Excluded Space requires a valid Space selector and like_this"
+                ),
+                "like_this_limit" => ensure!(
+                    filters.contains_key("like_this")
+                        && value.as_u64().is_some_and(|n| (1..=200).contains(&n)),
+                    "Image result limit requires like_this and must be 1 to 200"
                 ),
                 "like_this_mode" => {
                     ensure!(

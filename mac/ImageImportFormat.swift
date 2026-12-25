@@ -49,14 +49,18 @@ struct ImageImportFormatSetting: View {
     @AppStorage(ImageImportFormat.preference) private var format = ImageImportFormat.original
 
     var body: some View {
-        Picker("Imported file storage", selection: $format) {
-            Text("Keep Original").tag(ImageImportFormat.original)
-            Text("High Quality").tag(ImageImportFormat.high)
-            Text("Balanced").tag(ImageImportFormat.balanced)
-            Text("Smaller").tag(ImageImportFormat.small)
-        }
-        Text("Palette uses its built-in Rust encoder for supported PNG images. Other media can use FFmpeg when installed. Palette keeps the original when conversion is unavailable or the result is larger.")
-            .font(.caption)
+        HStack {
+            Text("Imported file storage")
+            Spacer()
+            Picker("Imported file storage", selection: $format) {
+                Text("Keep Original").tag(ImageImportFormat.original)
+                Text("High Quality").tag(ImageImportFormat.high)
+                Text("Balanced").tag(ImageImportFormat.balanced)
+                Text("Smaller").tag(ImageImportFormat.small)
+            }.labelsHidden().fixedSize()
+        }.frame(minHeight: 42)
+        Text("Compatible PNGs can be saved as JPEG. Other media require FFmpeg. Palette keeps the original format if conversion fails or saves no space.")
+            .padding(.bottom, 9).font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -36,6 +36,8 @@ struct TextHighlightFixture {
         let command = commandQuery.commands[0]
         noteEditor.format(commandQuery.range, prefix: command.prefix, suffix: command.suffix, keepSelection: false)
         precondition(noteEditor.string == "Café 🌊\n### ")
+        let ink = noteEditor.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        precondition(ink == NSColor.textColor, "Markdown must retain dynamic text contrast")
         precondition(noteEditor.selectedRange().location == noteEditor.string.utf16.count)
         let headingContent = "Cafe\u{301} 🌊 with two spaces  "
         let beforeTyping = noteEditor.string
@@ -87,8 +89,9 @@ struct TextHighlightFixture {
             precondition(traits.intersection([.boldFontMask, .italicFontMask]) == expected, text)
         }
         _ = layoutManager.numberOfGlyphs
-        for (text, hidden) in [("**Bold", true), ("_cafe", true), ("***Both", true), ("*literal", false)] {
+        for (text, hidden) in [("**Bold", true), ("_cafe\u{301}", true), ("***Both", true), ("*literal", false)] {
             let range = inline.range(of: text)
+            precondition(range.location != NSNotFound, text)
             let glyph = layoutManager.glyphIndexForCharacter(at: range.location)
             precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null) == hidden, text)
         }
@@ -105,6 +108,7 @@ struct TextHighlightFixture {
         _ = layoutManager.numberOfGlyphs
         for token in ["~~**", "text~~", "``code", "`` and"] {
             let range = rich.range(of: token)
+            precondition(range.location != NSNotFound, token)
             let tail = token == "text~~" ? 4 : 0
             let glyph = layoutManager.glyphIndexForCharacter(at: range.location + tail)
             precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null), token)
@@ -121,6 +125,7 @@ struct TextHighlightFixture {
                                          ("==escaped", 0, false), ("===triple", 0, false), ("===triple", 1, true),
                                          ("triple===", 8, false), ("==unclosed", 0, false), ("==imported", 0, false)] {
             let range = highlight.range(of: token)
+            precondition(range.location != NSNotFound, token)
             let glyph = layoutManager.glyphIndexForCharacter(at: range.location + offset)
             precondition(layoutManager.propertyForGlyph(at: glyph).contains(.null) == hidden, token)
         }

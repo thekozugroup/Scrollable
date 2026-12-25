@@ -33,7 +33,7 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Develope
 fi
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 plugins="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer/usr/lib/swift/host/plugins"
-swift_options=(-sdk "$sdk")
+swift_options=(-sdk "$sdk" -j "${SCROLLABLE_JOBS:-2}")
 if [ -d "$plugins" ]; then swift_options+=(-plugin-path "$plugins"); fi
 # Set SCROLLABLE_UNIVERSAL=1 to package Apple silicon and Intel together.
 archs=("$(uname -m)")
@@ -74,7 +74,7 @@ for arch in "${archs[@]}"; do
         mac/ContentExtraction.swift mac-preview/*.swift -o "$stage/preview-$arch"
     xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -D SCROLLABLE_MEANING_HELPER \
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
-        mac/LocalSearchIndex.swift mac/SemanticRanking.swift mac/VisualFeaturePrint.swift mac/ImageComposition.swift mac-meaning/*.swift -o "$stage/meaning-$arch"
+        mac/LocalSearchIndex.swift mac/SemanticRanking.swift mac/VisualFeaturePrint.swift mac/ImageComposition.swift mac/ImageStyleRank.swift mac-meaning/*.swift -o "$stage/meaning-$arch"
     xcrun swiftc "${swift_options[@]}" -swift-version 5 -O -parse-as-library -application-extension \
         -module-cache-path "$work/swift-cache" -target "$arch-apple-macos14.0" \
         -Xlinker -e -Xlinker _NSExtensionMain -framework Foundation \

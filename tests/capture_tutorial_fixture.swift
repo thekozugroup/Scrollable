@@ -6,13 +6,9 @@ import Vision
 enum CaptureTutorialFixture {
     @MainActor static func main() async throws {
         _ = NSApplication.shared.setActivationPolicy(.prohibited)
-        let lessons = WelcomeView.CaptureLesson.allCases
-        precondition(lessons.map(\.rawValue) == ["Shortcut", "Copy and keep", "Drag and drop", "Safari", "Chrome", "iPhone and iPad"])
-        for (index, lesson) in lessons.enumerated() {
-            precondition(lesson.accessibilityPageLabel == "\(lesson.rawValue), page \(index + 1) of 6")
-            precondition(lesson.adjacent.previous == (index == 0 ? nil : lessons[index - 1]))
-            precondition(lesson.adjacent.next == (index == lessons.count - 1 ? nil : lessons[index + 1]))
-        }
+        precondition(Bundle.main.url(forResource: "AppIcon", withExtension: "icns") != nil)
+        let icons = DockIcon.allCases.compactMap { $0.image.tiffRepresentation }
+        precondition(Set(icons).count == DockIcon.allCases.count)
         let model = LibraryModel()
         let bounds = CGRect(x: 0, y: 0, width: 820, height: 580)
         var granted = false
@@ -24,7 +20,7 @@ enum CaptureTutorialFixture {
         }, request: {
             preconditionFailure("Entering the permission page should only preflight")
         }, announce: { announcements.append($0) })
-        let host = NSHostingView(rootView: WelcomeView(model: model, startAtCapture: true, screenAccess: access) {}
+        let host = NSHostingView(rootView: WelcomeView(model: model, screenAccess: access) {}
             .environment(\.colorScheme, .light))
         let panel = NSPanel(contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.contentView = host
@@ -41,25 +37,10 @@ enum CaptureTutorialFixture {
             try VNImageRequestHandler(data: png).perform([request])
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
         }
-        if let output = CommandLine.arguments.dropFirst(3).first {
-            let welcome = NSHostingView(rootView: WelcomeView(model: model) {}
-                .environment(\.colorScheme, .light))
-            panel.contentView = welcome
-            welcome.frame = bounds
-            let welcomeText = try recognizedText(in: welcome, output: output)
-            precondition(welcomeText.contains("Get started") && welcomeText.contains("Setup takes about a minute"), welcomeText)
-            panel.contentView = host
-        }
-        let text = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(2).first)
-        precondition(text.localizedCaseInsensitiveContains("Shortcut"), text)
-        precondition(text.localizedCaseInsensitiveContains("Try it"), text)
-        precondition(text.localizedCaseInsensitiveContains("Capture from anywhere"), text)
-        precondition(!text.localizedCaseInsensitiveContains("Shortcut received"), text)
-        NotificationCenter.default.post(name: .init("ScrollableGlobalCapture"), object: nil)
-        try await Task.sleep(for: .milliseconds(40))
-        let acknowledged = try recognizedText(in: host)
-        precondition(acknowledged.localizedCaseInsensitiveContains("Shortcut received"), acknowledged)
+        let welcome = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(2).first)
+        precondition(welcome.contains("Get started") && welcome.contains("Setup takes about a minute"), welcome)
         precondition(!panel.isVisible && !panel.isKeyWindow)
+        precondition(preflights == 0 && announcements.isEmpty)
 
         let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                                    windowNumber: panel.windowNumber, context: nil, characters: "\r",
@@ -88,30 +69,15 @@ enum CaptureTutorialFixture {
         precondition(announcements == ["Screen recording allowed", "Screen recording access is off"])
         precondition(host.performKeyEquivalent(with: key), "Return should continue without permission")
         try await Task.sleep(for: .milliseconds(40))
-        let ai = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(4).first)
-            .replacingOccurrences(of: "Al", with: "AI")
-        for label in ["Connect AI", "OpenAI", "Claude", "Gemini", "OpenRouter", "Ollama", "Continue without AI"] {
-            precondition(ai.contains(label), ai)
-        }
+        let finish = try recognizedText(in: host, output: CommandLine.arguments.dropFirst(3).first)
+        precondition(finish.contains("Change folder") && finish.contains("Open library"), finish)
         let lastPreflight = preflights
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         precondition(preflights == lastPreflight)
         print("Screen access follows simulated grants and revocations, announces changes once, and stays optional.")
 
-        let anchor = OnboardingLibraryBackdrop.Anchor()
-        host.addSubview(anchor)
-        precondition(anchor.backdrop == nil)
-        anchor.model = model
-        anchor.updateBackdrop()
-        guard let library = anchor.backdrop else { preconditionFailure("The tutorial should open a Library backdrop") }
-        precondition(library.parent === panel && panel.childWindows?.count == 1)
-        precondition(!library.canBecomeKey && library.ignoresMouseEvents)
-        precondition(library.frame.width >= panel.frame.width && library.frame.height >= panel.frame.height)
-        anchor.updateBackdrop()
-        precondition(anchor.backdrop === library && panel.childWindows?.count == 1)
-        OnboardingLibraryBackdrop.dismantleNSView(anchor, coordinator: ())
-        precondition(anchor.backdrop == nil && library.parent == nil)
-        precondition(!library.isVisible && (panel.childWindows?.isEmpty ?? true))
-        print("Six capture lessons have consistent navigation and page labels. The tutorial renders its shortcut acknowledgment and manages one Library backdrop.")
+        precondition(panel.childWindows?.isEmpty ?? true)
+        precondition(!panel.isKeyWindow && !panel.isVisible)
+        print("Welcome and screen access lead directly to one library folder confirmation.")
     }
 }

@@ -11,7 +11,6 @@ struct LibraryGoActions {
     let toggleSelection: (() -> Void)?
     let toggleInspector: (() -> Void)?
     let toggleSimilar: (() -> Void)?
-    let openGraph: () -> Void
 }
 
 struct ReaderGoActions {
@@ -51,9 +50,6 @@ struct LibraryNavigation: Commands {
                     .keyboardShortcut(shortcuts.keyboardShortcut(for: action))
                     .disabled(actions == nil)
             }
-            Button("Open Library") { actions?.open("Library") }
-                .keyboardShortcut(shortcuts.keyboardShortcut(for: .inbox))
-                .disabled(actions == nil)
             Divider()
             Button("Command Bar") { actions?.commandBar() }.keyboardShortcut("k").disabled(actions == nil)
             Divider()
@@ -78,7 +74,6 @@ struct LibraryNavigation: Commands {
                 .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleInfo)).disabled(actions?.toggleInspector == nil)
             Button("Toggle Similar") { actions?.toggleSimilar?() }
                 .keyboardShortcut(shortcuts.keyboardShortcut(for: .showSimilar)).disabled(actions?.toggleSimilar == nil)
-            Button("Similarity Graph") { actions?.openGraph() }.disabled(actions == nil)
         }
     }
 }

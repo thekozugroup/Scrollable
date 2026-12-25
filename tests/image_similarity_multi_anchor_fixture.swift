@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Darwin
 import Foundation
 import ImageIO
@@ -11,6 +12,31 @@ struct ImageSimilarityMultiAnchorFixture {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        let cache = root.appendingPathComponent("no-model")
+        let empty = SimilarityModel(cacheRoot: cache, executable: URL(fileURLWithPath: "/usr/bin/false"))
+        let absent = await empty.cachedModel()
+        precondition(absent == nil && empty.state == .idle && !FileManager.default.fileExists(atPath: cache.path))
+        let weights = root.appendingPathComponent("model-fixture")
+        let data = Data(repeating: 42, count: 2 * 1024 * 1024 + 1)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        func verified() async throws -> Bool {
+            try await SimilarityModel.verified(weights, size: Int64(data.count), hash: digest)
+        }
+        let missing = try await verified()
+        try data.write(to: weights)
+        let valid = try await verified()
+        try data.dropLast().write(to: weights)
+        let short = try await verified()
+        try Data(repeating: 41, count: data.count).write(to: weights)
+        let corrupt = try await verified()
+        precondition(!missing && valid && !short && !corrupt)
+        let link = root.appendingPathComponent("weights-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: weights)
+        do {
+            _ = try await SimilarityModel.verified(link, size: Int64(data.count), hash: digest)
+            preconditionFailure("A symlink was used as a model")
+        } catch is CocoaError {}
+
         let vault = root.appendingPathComponent("Library")
         let search = VaultImageSearch(cacheRoot: root.appendingPathComponent("SearchCache"))
         var images: [VaultImageSearch.Anchor] = []

@@ -217,6 +217,7 @@ private struct MarkdownField: NSViewRepresentable {
         view.isRichText = false
         view.isEditable = isEnabled
         view.font = .systemFont(ofSize: 14)
+        view.textColor = .textColor
         view.textContainerInset = pageStyle ? .zero : NSSize(width: 9, height: 9)
         if pageStyle {
             scroll.drawsBackground = false
@@ -503,10 +504,10 @@ final class InlineMarkdownTextView: NSTextView, NSLayoutManagerDelegate {
         let bodyFont = NSFont.systemFont(ofSize: 14)
         markdownMarkers.removeAll()
         storage.beginEditing()
-        for attribute in [NSAttributedString.Key.strikethroughStyle, .backgroundColor, .foregroundColor] {
+        for attribute in [NSAttributedString.Key.strikethroughStyle, .backgroundColor] {
             storage.removeAttribute(attribute, range: fullRange)
         }
-        storage.addAttribute(.font, value: bodyFont, range: fullRange)
+        storage.addAttributes([.font: bodyFont, .foregroundColor: NSColor.textColor], range: fullRange)
         var fence: (marker: Character, width: Int)?
         source.enumerateSubstrings(in: fullRange, options: .byLines) { line, range, _, _ in
             guard let line else { return }

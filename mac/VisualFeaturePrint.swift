@@ -37,13 +37,13 @@ struct ImageComparisonFeature {
         self.digest = digest
     }
 
-    func distance(to candidate: Self) throws -> Double {
+    func distance(to candidate: Self, differences: ImageAppearance.Differences? = nil) throws -> Double {
         if matchesOriginal(of: candidate) { return 0 }
         switch (observation, candidate.observation) {
         case (.some(let source), .some(let match)):
             let vision = try VisualFeaturePrint.distance(source, match)
             guard vision.isFinite, vision >= 0 else { throw CocoaError(.fileReadCorruptFile) }
-            return Self.visualDistance(appearance.distance(to: candidate.appearance), vision: vision)
+            return Self.visualDistance(differences?.overall ?? appearance.distance(to: candidate.appearance), vision: vision)
         case (nil, nil):
             return appearance.composition.distance(to: candidate.appearance.composition)
         default:

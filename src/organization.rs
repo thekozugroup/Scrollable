@@ -147,7 +147,7 @@ impl Store {
         for id in ids {
             let capture = self.read(&tx, &id)?;
             let mut fields = shared_fields.clone();
-            if matches!(action, "add_spaces" | "schedule") {
+            if matches!(action, "add_space" | "add_spaces" | "schedule") {
                 ensure!(!capture.trashed, "capture {id} is in Trash");
             }
             fields.insert("id".into(), id.into());

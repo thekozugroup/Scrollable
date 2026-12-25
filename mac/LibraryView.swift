@@ -146,6 +146,7 @@ struct LibraryView: View {
     @State private var stackName = ""
     @State private var stackRevision = 0
     @State private var bulkBusy = false
+    @State private var newSpaceIDs: [String] = []
     @State private var newTagIDs: [String] = []
     @State private var newTag = ""
     @State private var captureToRename: Capture?
@@ -164,7 +165,7 @@ struct LibraryView: View {
     @State private var copiedImage: UUID?
     @State private var inspectorTab: InspectorTab = .info
     @State private var detailsCapture: Capture?
-    @State private var similarityWorkspace: Capture?
+    @State private var similarityWorkspace: SimilarityWorkspace?
     @State private var similarityCuration = ImageCuration()
     @State private var seededSimilarity: SeededSimilarity?
     @State private var captureDetailsExpanded = true
@@ -188,11 +189,8 @@ struct LibraryView: View {
     @State private var showingLibraryIconPicker = false
     @AppStorage("library.icons") private var libraryIcons = Data()
 
-    private let onboardingPreview: Bool
-
-    init(model: LibraryModel, inspectorVisible: Bool = false, onboardingPreview: Bool = false) {
+    init(model: LibraryModel, inspectorVisible: Bool = false) {
         self.model = model
-        self.onboardingPreview = onboardingPreview
         _inspectorVisible = State(initialValue: inspectorVisible)
     }
 
@@ -221,6 +219,11 @@ struct LibraryView: View {
     private var selected: Capture? {
         guard selectedIDs.count == 1 else { return nil }
         return model.items.first { $0.id == selection }
+    }
+
+    private struct SimilarityWorkspace: Identifiable {
+        let id: UUID
+        let item: Capture
     }
 
     private struct SimilaritySelection: Equatable {
@@ -397,18 +400,20 @@ struct LibraryView: View {
                 CaptureTaggingConfirmation(ids: target.ids, mode: target.mode, library: model, batch: model.aiTagging)
             }
 
-            .sheet(item: $similarityWorkspace) { item in
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("Similar to \(item.displayTitle)").font(.headline).lineLimit(1)
-                        Spacer()
-                        Button("Done") { similarityWorkspace = nil }.keyboardShortcut(.cancelAction)
+            .sheet(item: $similarityWorkspace) { workspace in
+                if workspace.id == model.spaceDragLibrary {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text("Similar to \(workspace.item.displayTitle)").font(.headline).lineLimit(1)
+                            Spacer()
+                            Button("Done") { similarityWorkspace = nil }.keyboardShortcut(.cancelAction)
+                        }
+                        .padding(14)
+                        Divider()
+                        similarityResults(workspace.item, expanded: true)
                     }
-                    .padding(14)
-                    Divider()
-                    similarityResults(item, expanded: true)
+                    .frame(minWidth: 660, idealWidth: 920, minHeight: 440, idealHeight: 650)
                 }
-                .frame(minWidth: 660, idealWidth: 920, minHeight: 440, idealHeight: 650)
             }
             .task(id: similaritySelection) {
                 if let request = similaritySelection { await seedSimilarity(request) }
@@ -647,6 +652,9 @@ struct LibraryView: View {
         } message: { stack in
             Text("All \(stack.members.count) captures in this stack will move to Trash.")
         }
+        .modifier(NewSpaceForCaptures(ids: $newSpaceIDs) { ids, name in
+            organize("add_space", ids: ids, name: name)
+        })
         .alert("Add Tag", isPresented: Binding(
             get: { !newTagIDs.isEmpty }, set: { if !$0 { newTagIDs = [] } }
         )) {
@@ -749,13 +757,11 @@ struct LibraryView: View {
             Text("Delete the saved view “\(view.name)”? Its captures stay in the library.")
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableNewCapture"))) { notification in
-            guard !onboardingPreview else { return }
             if let fields = notification.object as? [String: String] {
                 newCapture(prefill: fields)
             } else if editor == nil { createPicker = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ScrollableSearch"))) { _ in
-            guard !onboardingPreview else { return }
             showingSearch = true
             searchFocused = true
         }
@@ -768,12 +774,12 @@ struct LibraryView: View {
         }
         .onAppear { reviewIncomingCapture() }
         .onChange(of: model.incomingInbox, initial: true) { _, requested in
-            guard !onboardingPreview, requested else { return }
+            guard requested else { return }
             model.incomingInbox = false
             openDestination("Library")
         }
         .onChange(of: model.incomingID, initial: true) { _, id in
-            guard !onboardingPreview, let id else { return }
+            guard let id else { return }
             let vault = model.vault
             Task {
                 do {
@@ -788,7 +794,7 @@ struct LibraryView: View {
             }
         }
         .onChange(of: model.incomingReceipt, initial: true) { _, receipt in
-            guard !onboardingPreview, let receipt, model.spaceDragLibrary == receipt.library else { return }
+            guard let receipt, model.spaceDragLibrary == receipt.library else { return }
             if let space = receipt.space {
                 navigate("all", space: space)
             } else {
@@ -820,9 +826,9 @@ struct LibraryView: View {
                 model.incomingReceipt = nil
             }
         }
-        .task(id: model.vault) { if !onboardingPreview { await loadStacks() } }
+        .task(id: model.vault) { await loadStacks() }
         .task(id: model.stackChanges) {
-            if !onboardingPreview && model.stackChanges > 0 { await loadStacks() }
+            if model.stackChanges > 0 { await loadStacks() }
         }
         .onChange(of: model.captureFilter) { _, _ in
             resetCaptureSelection()
@@ -841,7 +847,6 @@ struct LibraryView: View {
             if ids.count > 1, showsInspectorPane, inspectorTab != .chat { inspectorTab = .similar }
         }
         .onChange(of: model.vault) { _, _ in
-            guard !onboardingPreview else { return }
             peekHover.id = nil
             clearTextCriteria()
             closeSearch()
@@ -860,6 +865,7 @@ struct LibraryView: View {
             showingSpaceIconPicker = false
             spaceIconTarget = nil
             seededSimilarity = nil
+            similarityWorkspace = nil
             similarityCuration = ImageCuration()
             stackToTrash = nil
             stackToRename = nil
@@ -867,6 +873,7 @@ struct LibraryView: View {
             pendingExternalLinkCover = nil
             reader = nil
             newTagIDs = []
+            newSpaceIDs = []
             captureToRename = nil
             selectingCaptures = false
             showingTagBrowser = false
@@ -1458,6 +1465,9 @@ struct LibraryView: View {
                            text_criteria: textCriteria.count > 1 ? textCriteria : nil,
                            like_this: model.relatedCaptureFilter?.id,
                            like_this_mode: model.relatedCaptureFilter?.mode == .composition ? "composition" : nil,
+                           like_this_references: model.relatedCaptureFilter?.referenceIDs,
+                           like_this_exclude_space: model.relatedCaptureFilter?.excludedSpace,
+                           like_this_limit: model.relatedCaptureFilter?.imageLimit,
                            color: model.color, named_color: model.namedColor,
                            space: model.space, spaces: model.spaceFilters.isEmpty ? nil : model.spaceFilters,
                            author: model.author, area: model.area,
@@ -1541,8 +1551,7 @@ struct LibraryView: View {
             lastCapture: canSelectCapture ? { _ = handleLibraryKey(.end, extending: false) } : nil,
             selecting: selectingCaptures, toggleSelection: toggleSelection,
             toggleInspector: selected.map { capture in { showCaptureInfo(capture, toggle: true) } },
-            toggleSimilar: canShowSimilar ? { toggleSimilarPane() } : nil,
-            openGraph: { openDestination("Similarity Graph") }
+            toggleSimilar: canShowSimilar ? { toggleSimilarPane() } : nil
         )
     }
 
@@ -1569,7 +1578,7 @@ struct LibraryView: View {
             model.pinnedOnly = true
         case .note: newCapture(prefill: ["kind": "note"])
         case .link: newCapture(prefill: ["kind": "link"])
-        case .media, .mediaWidget: model.reviewMediaCapture()
+        case .media: model.reviewMediaCapture()
         case .screenshot: QuickCaptureMenu.screenshot(model: model)
         case let .go(name): openDestination(name)
         case let .settings(pane):
@@ -1683,7 +1692,21 @@ struct LibraryView: View {
                 if let filter = model.relatedCaptureFilter {
                     HStack {
                         let label = filter.mode == .composition ? "Similar composition to" : "Like this"
-                        Text("\(label): \(model.relatedAnchorTitle ?? "a capture")").lineLimit(1)
+                        let target = filter.referenceIDs.isEmpty
+                            ? model.relatedAnchorTitle ?? "a capture" : "\(filter.referenceIDs.count + 1) references"
+                        Text("\(label): \(target)").lineLimit(1)
+                        if let excluded = filter.excludedSpace {
+                            Divider().frame(height: 12)
+                            Button {
+                                model.relatedCaptureFilter?.excludedSpace = nil
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text("Outside \(model.spaceLabel(excluded))").lineLimit(1)
+                                    Image(systemName: "xmark").imageScale(.small)
+                                }
+                            }
+                            .buttonStyle(.borderless).help("Include images already in this Space")
+                        }
                         Button("Clear Like This Filter", systemImage: "xmark.circle.fill") { clearRelatedResults() }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -2620,13 +2643,14 @@ struct LibraryView: View {
         if model.incomingReceipt == nil { selectOnly(nil) }
     }
 
-    private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode, references: [ImageCuration.Image]) {
+    private func showRelatedResults(from item: Capture, mode: ImageSimilarityMode, references: [ImageCuration.Image], excludedSpace: String?) {
         backStack.append(historyEntry)
         forwardStack.removeAll()
         show(Destination())
         closeSearch()
         clearCaptureFilters()
-        model.relatedCaptureFilter = .init(id: item.id, mode: mode, references: references)
+        model.relatedCaptureFilter = .init(id: item.id, mode: mode, referenceIDs: references.map(\.id),
+                                           excludedSpace: excludedSpace, imageLimit: 200)
         model.sort = .relevance
     }
 
@@ -3001,7 +3025,19 @@ struct LibraryView: View {
         let starred = model.scope == "favorites" && model.query.isEmpty
             && !filtered
         return VStack(spacing: 8) {
-            if let meaning = model.meaningFilter {
+            if let filter = model.relatedCaptureFilter, !model.unavailableReferences.isEmpty {
+                let missing = model.unavailableReferences
+                let remaining = filter.removing(missing)
+                Image(systemName: "photo.badge.exclamationmark").font(.title).foregroundStyle(.secondary)
+                Text(missing.count == 1 ? "A reference is unavailable" : "\(missing.count) references are unavailable")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("Check Trash or the library’s files. Your saved search is unchanged.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(remaining == nil ? "Clear Similar Filter" : "Use Remaining References") {
+                    model.relatedCaptureFilter = remaining
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            } else if let meaning = model.meaningFilter {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 30, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -3108,7 +3144,7 @@ struct LibraryView: View {
 
     private var handlesLibraryKeys: Bool {
         resultsFocused && !searchFocused && !showingFilterType && !showingFilterSpace && !showingFilterColor && !editingDates && !showingAddFilters && editor == nil && reader == nil && organization == nil
-            && captureToRename == nil && newTagIDs.isEmpty
+            && captureToRename == nil && newTagIDs.isEmpty && newSpaceIDs.isEmpty
             && !(NSApp.keyWindow?.firstResponder is NSTextView)
     }
 
@@ -3248,11 +3284,10 @@ struct LibraryView: View {
                 Button("Star") { organize("star", ids: ids) }
                 Button("Unstar") { organize("unstar", ids: ids) }
                 Menu("Add to Space") {
-                    ForEach(model.spaceRows, id: \.selector) { space in
-                        Button(model.spaceMenuLabel(space)) { organize("add_space", ids: ids, name: space.selector) }
-                    }
+                    SpaceDestinations(model: model, choose: { space in
+                        mutate("bulk_organize", ["action": "add_spaces", "ids": ids, "spaces": [space]])
+                    }, create: { newSpaceIDs = ids })
                 }
-                .disabled(model.spaces.isEmpty)
                 let spaces = model.spaceRows
                 Menu("Remove from Space") {
                     ForEach(spaces, id: \.selector) { space in
@@ -3530,8 +3565,13 @@ struct LibraryView: View {
                         model.error = "The captures were deleted. Palette will retry removing their files."
                     }
                 } else if operation == "bulk_organize" {
-                    if let action = fields["action"] as? String, ["trash", "restore", "restore_all_trash", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action) {
-                        selectOnly(nil)
+                    if let action = fields["action"] as? String {
+                        let affected = Set(fields["ids"] as? [String] ?? [])
+                        if action == "trash" { similarityCuration.discard(affected) }
+                        if action == "restore_all_trash" || (!selectedIDs.isDisjoint(with: affected) &&
+                            ["trash", "restore", "inbox", "archive", "remove_space", "remove_tag", "unstar", "schedule"].contains(action)) {
+                            selectOnly(nil)
+                        }
                     }
                     model.refresh()
                 } else {
@@ -4312,20 +4352,23 @@ struct LibraryView: View {
     }
 
     private func similarityResults(_ item: Capture, expanded: Bool) -> some View {
-        SimilarCaptureInspector(
+        let library = model.spaceDragLibrary
+        return SimilarCaptureInspector(
             item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
             libraryRevision: model.generation, space: model.space, spaceName: model.space.map(model.spaceLabel),
             openCapture: { id in
+                guard library == model.spaceDragLibrary else { return }
                 similarityWorkspace = nil
                 model.incomingID = id
             },
-            showInLibrary: { mode, references in
+            showInLibrary: { mode, references, excludedSpace in
+                guard library == model.spaceDragLibrary else { return }
                 similarityWorkspace = nil
-                showRelatedResults(from: item, mode: mode, references: references)
+                showRelatedResults(from: item, mode: mode, references: references, excludedSpace: excludedSpace)
             },
             selectionActions: { ids in AnyView(bulkActions(ids)) },
             expanded: expanded,
-            expand: { similarityWorkspace = item },
+            expand: { similarityWorkspace = SimilarityWorkspace(id: library, item: item) },
             curation: $similarityCuration
         )
         .id(model.vault.appendingPathComponent(item.id))
@@ -4358,17 +4401,29 @@ struct LibraryView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 8)
-                    Button {
-                        captureTitle = item.title
-                        captureToRename = item
-                    } label: {
-                        Text(item.displayTitle).font(.headline).multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Button {
+                            captureTitle = item.title
+                            captureToRename = item
+                        } label: {
+                            Text(item.displayTitle).font(.headline).multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(item.trashed)
+                        .accessibilityLabel("Edit title")
+                        .accessibilityValue(item.displayTitle)
+                        Spacer(minLength: 0)
+                        if !item.trashed {
+                            Group {
+                                preferenceButton("like", symbol: "hand.thumbsup", item: item)
+                                preferenceButton("dislike", symbol: "hand.thumbsdown", item: item)
+                            }.labelStyle(.iconOnly).buttonStyle(FrostedIconButtonStyle())
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(item.trashed)
-                    .accessibilityLabel("Edit title")
-                    .accessibilityValue(item.displayTitle)
                     .padding(.horizontal, 8)
+                    if item.kind == "image" || item.description?.isEmpty == false {
+                        CaptureStyleInspector(item: item, vault: model.vault).padding(.horizontal, 8)
+                    }
                     Divider().opacity(0.4).padding(.horizontal, 8)
                     note
                     inspectorMetadata(item)
@@ -4643,9 +4698,9 @@ struct LibraryView: View {
             } else if let item {
                 itemActions(item)
             }
-            if model.scope != "trash" {
-                if item != nil || selectedIDs.count > 1 { Divider() }
-                Button("Tag New or Untagged with AI…") {
+            if model.scope != "trash", selectedIDs.count <= 1 {
+                if item != nil { Divider() }
+                Button("Tag New or Untagged in Library…") {
                     taggingTarget = TaggingTarget(ids: nil, mode: .untagged)
                 }
                 .disabled(model.scopeCounts["all", default: 0] == 0)
@@ -4765,7 +4820,7 @@ struct LibraryView: View {
     }
 
     private func reviewIncomingCapture() {
-        guard !onboardingPreview, editor == nil else { return }
+        guard editor == nil else { return }
         if let fields = model.incomingDraft {
             newCapture(prefill: fields)
             model.incomingDraft = nil
@@ -4780,7 +4835,7 @@ struct LibraryView: View {
     }
 
     private func newCapture(prefill: [String: String] = [:]) {
-        guard editor?.attachment == nil else { return }
+        guard editor == nil else { return }
         var draft = CaptureDraft(library: model.spaceDragLibrary)
         draft.kind = prefill["kind"] ?? (prefill["url"] == nil ? "note" : "link")
         draft.title = prefill["title"] ?? ""
@@ -4955,12 +5010,19 @@ struct CaptureDraft: Identifiable {
 
     var cleanedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    var hasNoteContent: Bool {
+        [title, body, url, tags].contains { !$0.allSatisfy(\.isWhitespace) }
+    }
+
+    var invalidSource: Bool {
+        !cleanedURL.isEmpty && cleanedURL != originalURL && URL(string: cleanedURL).map(ContentExtraction.isWebURL) != true
+    }
+
     var canSave: Bool {
         let hasTitle = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasURL = !cleanedURL.isEmpty
-        let validURL = URL(string: cleanedURL).map(ContentExtraction.isWebURL) ?? false
-        if kind == "link" && !validURL && cleanedURL != originalURL { return false }
-        return (!hasURL || validURL || cleanedURL == originalURL) && (hasTitle || validURL || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if invalidSource || (kind == "link" && !hasURL && cleanedURL != originalURL) { return false }
+        return hasTitle || hasURL || !body.allSatisfy(\.isWhitespace)
     }
 
     var fields: [String: Any] {
@@ -4973,7 +5035,7 @@ struct CaptureDraft: Identifiable {
             "body": body,
             "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         ]
-        if kind == "note", cleanedURL.isEmpty {
+        if kind == "note", cleanedURL.isEmpty || !body.allSatisfy(\.isWhitespace) {
             if captureID != nil || !cleanedTitle.isEmpty { fields["title"] = cleanedTitle }
         } else {
             let fallback = firstLine.map { String($0.prefix(100)) } ?? "Untitled"
@@ -5002,7 +5064,7 @@ struct CaptureEditor: View {
     let spaces: [LibraryModel.SpaceAppearance]
     var libraryComposer = false
     var leadingToolbarClearance: CGFloat = 0
-    var noteToolbar: AnyView? = nil
+    @State private var confirmingDiscard = false
     var showNoteShortcuts: () -> Void = {}
     let close: () -> Void
     let save: ([String: Any]) async throws -> Bool
@@ -5049,55 +5111,56 @@ struct CaptureEditor: View {
 
     private var noteComposer: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Text("New note")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 10) {
-                    HStack(spacing: 0) {
-                        Button("Back", systemImage: "chevron.left", action: close)
-                            .keyboardShortcut(.cancelAction)
-                            .frame(width: 28)
-                        Button("Forward", systemImage: "chevron.right") {}
-                            .disabled(true)
-                            .frame(width: 28)
-                    }
-                    .labelStyle(.iconOnly)
-                    .modifier(LibraryToolbarCapsule(height: 28))
-                    SpacesMenu(spaces: spaces, selected: $draft.spaces, inboxLabel: true) {
-                        showingNoteDetails = true
-                    }
-                        .menuStyle(.borderlessButton)
-                        .padding(.horizontal, 8)
-                        .frame(minWidth: 94)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .modifier(LibraryToolbarCapsule(height: 28))
-                        .popover(isPresented: $showingNoteDetails, arrowEdge: .bottom) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Note details").font(.headline)
-                                TextField("Title", text: $draft.title).accessibilityLabel("Title")
-                                TextField("Tags", text: $draft.tags, prompt: Text("Comma-separated"))
-                                    .accessibilityLabel("Tags")
-                                if !draft.url.isEmpty {
-                                    TextField("URL", text: $draft.url).accessibilityLabel("URL")
-                                }
-                                Toggle("Show formatting tools", isOn: $showingNoteFormatting)
-                            }
-                            .padding(16)
-                            .frame(width: 290)
-                        }
-                    Spacer()
-                    saveButton
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 54)
-                        .modifier(LibraryToolbarCapsule(height: 28))
-                    noteToolbar
+            HStack(spacing: 8) {
+                Button("Close note", systemImage: "xmark") {
+                    if draft.hasNoteContent || pendingInlineImage != nil { confirmingDiscard = true }
+                    else { close() }
                 }
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 12)
-                .padding(.leading, leadingToolbarClearance)
+                .keyboardShortcut(.cancelAction)
+                .labelStyle(.iconOnly)
+                .buttonStyle(FrostedIconButtonStyle())
+                .help("Close note")
+                .confirmationDialog("Discard this note?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                    Button("Discard Note", role: .destructive, action: close)
+                    Button("Keep Editing", role: .cancel) {}
+                }
+                if !spaces.isEmpty || !draft.spaces.isEmpty {
+                    SpacesMenu(spaces: spaces, selected: $draft.spaces, libraryLabel: true)
+                        .menuStyle(.borderlessButton)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 146)
+                        .modifier(LibraryToolbarCapsule(horizontalPadding: 10))
+                }
+                Spacer(minLength: 0)
+                Button("Note details", systemImage: "slider.horizontal.3") { showingNoteDetails.toggle() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(FrostedIconButtonStyle())
+                    .foregroundStyle(draft.invalidSource ? Color.orange : Color.primary)
+                    .help(draft.invalidSource ? "Check the source URL" : "Title, tags, source and formatting")
+                    .popover(isPresented: $showingNoteDetails, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Note details").font(.headline)
+                            TextField("Title", text: $draft.title).accessibilityLabel("Title")
+                            TextField("Tags", text: $draft.tags, prompt: Text("Tags, separated by commas"))
+                            TextField("Source URL", text: $draft.url)
+                            if draft.invalidSource {
+                                Text("Enter a web address starting with http:// or https://.")
+                                    .font(.callout).foregroundStyle(.secondary)
+                            }
+                            Toggle("Show formatting tools", isOn: $showingNoteFormatting)
+                        }
+                        .padding(16)
+                        .frame(width: 290)
+                    }
+                saveButton
+                    .font(.system(size: 13, weight: .medium))
+                    .buttonStyle(.borderless)
+                    .frame(width: 60)
+                    .modifier(LibraryToolbarCapsule())
+                    .help(draft.invalidSource ? "Check the source URL in Note details" : "Save note (⌘Return)")
             }
+            .padding(.horizontal, 12)
+            .padding(.leading, leadingToolbarClearance)
             .frame(height: LibraryTitleBar.height)
             markdown
                 .frame(maxWidth: 650, maxHeight: .infinity)
@@ -5164,13 +5227,12 @@ struct CaptureEditor: View {
 private struct SpacesMenu: View {
     let spaces: [LibraryModel.SpaceAppearance]
     @Binding var selected: [String]
-    var inboxLabel = false
-    var showNoteDetails: (() -> Void)? = nil
+    var libraryLabel = false
 
     var body: some View {
         let groups = Dictionary(grouping: spaces) { $0.name.folding(options: .caseInsensitive, locale: nil) }
         Menu {
-            if inboxLabel {
+            if libraryLabel {
                 Button("Library", systemImage: "tray.fill") { selected = [] }
                 if !spaces.isEmpty { Divider() }
             }
@@ -5188,16 +5250,13 @@ private struct SpacesMenu: View {
                     }
                 ))
             }
-            if let showNoteDetails {
-                Divider()
-                Button("Note details…", systemImage: "square.and.pencil", action: showNoteDetails)
-            }
         } label: {
-            let title = selected.isEmpty ? (inboxLabel ? "Library" : "None")
+            let title = selected.isEmpty ? (libraryLabel ? "Library" : "None")
                 : selected.map { id in spaces.first { $0.selector == id }?.name ?? id }.joined(separator: ", ")
-            if inboxLabel {
-                Label(title, systemImage: selected.isEmpty ? "tray.fill" : "folder")
-                    .lineLimit(1)
+            if libraryLabel {
+                Label(selected.count > 1 ? "\(selected.count) spaces" : title,
+                      systemImage: selected.isEmpty ? "tray.fill" : "folder")
+                    .lineLimit(1).help(title)
                     .accessibilityLabel("Space, \(title)")
             } else {
                 Text(title).lineLimit(1)
@@ -5262,8 +5321,8 @@ enum LibraryLayout: String, Codable, CaseIterable {
     var icon: String {
         switch self {
         case .grid: return "square.grid.2x2"
-        case .masonry: return "rectangle.grid.2x2"
-        case .justified: return "rectangle.grid.1x2"
+        case .masonry: return "rectangle.split.2x1"
+        case .justified: return "rectangle.split.1x2"
         case .list: return "list.bullet"
         }
     }

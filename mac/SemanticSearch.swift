@@ -25,9 +25,14 @@ struct SemanticSearchView: View {
         let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), vault: model.vault,
                               preference: preference, meaning: nativeMeaning, threshold: model.meaningThreshold)
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Search by meaning", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Search by meaning")
+            HStack {
+                TextField(nativeMeaning ? "Search by meaning" : "Search for words", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                Picker("Match", selection: $nativeMeaning) {
+                    Text("Meaning").tag(true)
+                    Text("Words").tag(false)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            }
             Picker("Preference", selection: $preference) {
                 Text("All").tag(nil as String?)
                 Text("Liked").tag("like" as String?)

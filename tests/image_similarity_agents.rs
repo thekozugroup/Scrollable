@@ -91,6 +91,163 @@ fn image_candidates_keep_one_view_across_writes() {
     );
 }
 
+#[test]
+fn image_similarity_inputs_filter_candidates_and_keep_ordered_references() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = root.path().join("vault");
+    let store = scrollable::Store::open(&vault).unwrap();
+    let source = root.path().join("image.png");
+    fs::write(&source, b"synthetic image").unwrap();
+    let save = |preference| {
+        store
+            .call(
+                "save",
+                &json!({
+                    "title":"Landscape", "kind":"image", "file":source, "preference":preference
+                }),
+            )
+            .unwrap()
+    };
+    let anchor = save("dislike");
+    let reference = save("like");
+    let other_reference = save("like");
+    let hidden: Vec<_> = (0..5).map(|_| save("like")["id"].clone()).collect();
+    for id in hidden.iter().chain([&anchor["id"], &reference["id"]]) {
+        store
+            .call("update", &json!({"id":id,"add_spaces":["Project"]}))
+            .unwrap();
+    }
+    let visible = save("like");
+    let tags: Vec<_> = (0..36)
+        .map(|i| format!("{i:02}{}", "é".repeat(120)))
+        .collect();
+    for id in [&anchor["id"], &visible["id"]] {
+        store
+            .call(
+                "agent_update",
+                &json!({"id":id,"tags":tags,
+            "user_note":"猫".repeat(1050),"description":"界".repeat(540)}),
+            )
+            .unwrap();
+    }
+    let trashed = save("like");
+    store
+        .call("update", &json!({"id":trashed["id"],"trashed":true}))
+        .unwrap();
+    let missing_file = save("like");
+    fs::remove_file(missing_file["file"].as_str().unwrap()).unwrap();
+    let unsafe_name = save("like");
+    let basename = Path::new(anchor["file"].as_str().unwrap())
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let db = rusqlite::Connection::open(vault.join("scrollable.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE captures SET file = ? WHERE id = ?",
+        rusqlite::params![format!("./{basename}"), unsafe_name["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    let mut absent_references = vec![trashed["id"].clone(), missing_file["id"].clone()];
+    #[cfg(unix)]
+    {
+        let symlink = save("like");
+        let path = symlink["file"].as_str().unwrap();
+        fs::remove_file(path).unwrap();
+        std::os::unix::fs::symlink(&source, path).unwrap();
+        absent_references.push(symlink["id"].clone());
+    }
+    store
+        .call(
+            "save",
+            &json!({"title":"Landscape note","body":"Not an image","preference":"like"}),
+        )
+        .unwrap();
+    let ids = |rows: &Value| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    let unavailable = store
+        .call(
+            "image_similarity_inputs",
+            &json!({
+                "anchor":unsafe_name["id"],"reference_ids":absent_references,"related_ids":[]
+            }),
+        )
+        .unwrap();
+    assert_eq!(unavailable, json!({"anchors":[],"candidates":[]}));
+
+    let mut references: Vec<_> = (0..4997).map(|i| json!(format!("missing-{i}"))).collect();
+    references.extend([
+        json!("x') OR 1=1 --"),
+        other_reference["id"].clone(),
+        reference["id"].clone(),
+    ]);
+    let mut args = json!({"anchor":anchor["id"],"reference_ids":references,
+        "quick_search_rank_query":"Landscape","preference":"like"});
+    let original = store.call("image_similarity_inputs", &args).unwrap();
+    let ordered_refs = vec![
+        anchor["id"].clone(),
+        other_reference["id"].clone(),
+        reference["id"].clone(),
+    ];
+    assert_eq!(ids(&original["anchors"]), ordered_refs);
+    assert_eq!(
+        ids(&original["candidates"]),
+        [hidden, vec![visible["id"].clone()]].concat()
+    );
+    assert_eq!(original["anchors"][0]["name"], basename);
+    assert_eq!(original["anchors"][0]["preference"], "dislike");
+    assert_eq!(original["anchors"][0]["note"], "猫".repeat(1024));
+    assert_eq!(original["anchors"][0]["description"], "界".repeat(512));
+    let bounded_tags = json!(tags
+        .iter()
+        .take(32)
+        .map(|tag| tag.chars().take(100).collect::<String>())
+        .collect::<Vec<_>>());
+    assert_eq!(original["anchors"][0]["tags"], bounded_tags);
+    assert_eq!(original["candidates"][5]["tags"], bounded_tags);
+    assert_eq!(original["candidates"][5]["note"], "猫".repeat(1024));
+    assert_eq!(original["candidates"][5]["description"], "界".repeat(512));
+
+    let space_id = store.resolve_space_selector("Project", false).unwrap();
+    for space in ["project", space_id.as_str()] {
+        args["exclude_space"] = json!(space);
+        let filtered = store.call("image_similarity_inputs", &args).unwrap();
+        assert_eq!(ids(&filtered["anchors"]), ordered_refs);
+        assert_eq!(ids(&filtered["candidates"]), vec![visible["id"].clone()]);
+    }
+    args["scope"] = json!("trash");
+    let trash = store.call("image_similarity_inputs", &args).unwrap();
+    assert_eq!(ids(&trash["anchors"]), ordered_refs);
+    assert_eq!(trash["candidates"], json!([]));
+
+    for extra in [
+        json!({"scope":"bogus"}),
+        json!({"preference":"bogus"}),
+        json!({"exclude_space":1}),
+        json!({"exclude_space":"Missing Space"}),
+        json!({"reference_ids":"id"}),
+        json!({"reference_ids":[1]}),
+        json!({"reference_ids":[" "]}),
+        json!({"reference_ids":["bad\u{0000}id"]}),
+        json!({"anchor":null}),
+        json!({"anchor":" "}),
+    ] {
+        let mut args = json!({"anchor":anchor["id"]});
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        assert!(
+            store.call("image_similarity_inputs", &args).is_err(),
+            "{args}"
+        );
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn similarity_revalidates_images_after_scoring() {
@@ -118,8 +275,28 @@ fn similarity_revalidates_images_after_scoring() {
     let candidates = store.image_candidates(&anchor, None).unwrap();
     let ranks: Vec<_> = candidates
         .iter()
-        .map(|item| json!({"id":item.id,"name":item.name,"distance":0.5}))
+        .map(|item| {
+            let mut row = json!({"id":item.id,"name":item.name,"distance":0.5});
+            if item.id == kept {
+                row["signals"] = json!({"palette":1.0,"composition":0.4,"texture":0.0,
+                    "context":-0.2,"preference":0.1,"note":"private helper data"});
+            } else if item.id == moved {
+                row["signals"] = json!({"palette":1.0001,"composition":0.4,"texture":0.0});
+            }
+            row
+        })
         .collect();
+    let reference = save("Reference");
+    let second = save("Second reference");
+    for id in [&anchor, &reference, &kept] {
+        store
+            .call(
+                "agent_update",
+                &json!({"id":id,"user_note":"private note",
+            "description":"private description","tags":["private tag"]}),
+            )
+            .unwrap();
+    }
 
     let helpers = root.path().join("Scrollable.app/Contents/Helpers");
     fs::create_dir_all(&helpers).unwrap();
@@ -138,7 +315,7 @@ fn similarity_revalidates_images_after_scoring() {
         r#"#!/bin/sh
 set -eu
 dir=$(dirname "$0")
-cat >/dev/null
+cat > "$dir/rank-input.jsonl"
 "$dir/scrollable" rpc --vault "$(cat "$dir/vault-path")" < "$dir/replace.json" >/dev/null
 cat "$dir/ranks.json"
 "#,
@@ -152,6 +329,10 @@ cat "$dir/ranks.json"
             "capture",
             "similar",
             &anchor,
+            "--reference",
+            &second,
+            "--reference",
+            &reference,
             "--vault",
             vault.to_str().unwrap(),
             "--json",
@@ -168,6 +349,51 @@ cat "$dir/ranks.json"
     assert_eq!(items.len(), 2, "{response}");
     assert_eq!(items[0]["id"], kept);
     assert_eq!(items[1]["id"], moved);
+    assert_eq!(response["data"]["model"], "apple-vision-r2");
+    assert_eq!(
+        items[0]["signals"],
+        json!({"palette":1.0,"composition":0.4,"texture":0.0,
+        "context":-0.2,"preference":0.1})
+    );
+    assert!(items[1].get("signals").is_none());
+    let response_text = response.to_string();
+    for private in [
+        "private note",
+        "private description",
+        "private tag",
+        "private helper data",
+        vault.to_str().unwrap(),
+    ] {
+        assert!(!response_text.contains(private), "{response}");
+    }
+    let input = fs::read_to_string(helpers.join("rank-input.jsonl")).unwrap();
+    let mut lines = input
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let header = lines.next().unwrap();
+    assert_eq!(header["mode"], "visual");
+    assert_eq!(header["limit"], 3);
+    assert_eq!(
+        header["vault"],
+        vault.canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(header["anchor"]["id"], anchor);
+    assert_eq!(header["anchor"]["note"], "private note");
+    assert_eq!(header["references"][0]["id"], second);
+    assert_eq!(header["references"][1]["id"], reference);
+    assert_eq!(
+        header["references"][1]["description"],
+        "private description"
+    );
+    let lines: Vec<_> = lines.collect();
+    assert_eq!(
+        lines
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![replaced.as_str(), kept.as_str(), moved.as_str()]
+    );
+    assert_eq!(lines[1]["tags"], json!(["private tag"]));
     let current = store.image_candidates(&anchor, None).unwrap();
     assert_ne!(
         current
@@ -197,7 +423,8 @@ cat "$dir/ranks.json"
         vault.to_str().unwrap(),
         "tools/call",
         json!({
-            "name":"scrollable_find_similar_images","arguments":{"id":anchor,"space":"Project"}
+            "name":"scrollable_find_similar_images","arguments":{"id":anchor,"space":"Project",
+                "reference_ids":[reference,second],"mode":"composition"}
         }),
     );
     assert_ne!(scoped["result"]["isError"], true, "{scoped}");
@@ -206,6 +433,33 @@ cat "$dir/ranks.json"
         .unwrap();
     assert_eq!(items.len(), 1, "{scoped}");
     assert_eq!(items[0]["id"], kept);
+    assert!(items[0].get("signals").is_none());
+    assert_eq!(
+        scoped["result"]["structuredContent"]["data"]["model"],
+        "scrollable-composition-v1"
+    );
+
+    fs::write(
+        helpers.join("replace.json"),
+        json!({"op":"update","args":{"id":reference,"file":replacement}}).to_string() + "\n",
+    )
+    .unwrap();
+    let stale_reference = mcp(
+        &binary,
+        vault.to_str().unwrap(),
+        "tools/call",
+        json!({
+            "name":"scrollable_find_similar_images","arguments":{"id":anchor,"reference_ids":[reference,second]}
+        }),
+    );
+    assert_eq!(
+        stale_reference["result"]["isError"], true,
+        "{stale_reference}"
+    );
+    assert_eq!(
+        stale_reference["result"]["structuredContent"]["error"]["code"],
+        "conflict"
+    );
 
     fs::write(
         helpers.join("replace.json"),
@@ -291,7 +545,18 @@ fn similar_images_discovery_and_failure_paths() {
         .as_array()
         .unwrap()
         .contains(&json!("id")));
-    for name in ["id", "space", "preference", "limit", "mode"] {
+    let schema = &tool["inputSchema"]["properties"]["reference_ids"];
+    assert_eq!(schema["maxItems"], 19);
+    assert_eq!(schema["uniqueItems"], true);
+    for name in [
+        "id",
+        "space",
+        "exclude_space",
+        "preference",
+        "limit",
+        "mode",
+        "reference_ids",
+    ] {
         assert!(
             tool["inputSchema"]["properties"].get(name).is_some(),
             "missing {name}"
@@ -320,9 +585,32 @@ fn similar_images_discovery_and_failure_paths() {
         (json!({"id":id,"preference":"unknown"}), "invalid_input"),
         (json!({"id":id,"space":" "}), "invalid_input"),
         (json!({"id":id,"space":"Unknown project"}), "not_found"),
+        (json!({"id":id,"exclude_space":" "}), "invalid_input"),
+        (json!({"id":id,"exclude_space":123}), "invalid_input"),
+        (
+            json!({"id":id,"exclude_space":"Unknown project"}),
+            "not_found",
+        ),
         (json!({"id":id,"limit":0}), "invalid_input"),
         (json!({"id":id,"limit":21}), "invalid_input"),
         (json!({"id":id,"mode":"unrecognized"}), "invalid_input"),
+        (json!({"id":id,"reference_ids":"id"}), "invalid_input"),
+        (json!({"id":id,"reference_ids":[id]}), "invalid_input"),
+        (
+            json!({"id":id,"reference_ids":["repeat","repeat"]}),
+            "invalid_input",
+        ),
+        (
+            json!({"id":id,"reference_ids":["bad\nref"]}),
+            "invalid_input",
+        ),
+        (
+            json!({"id":id,"reference_ids":(0..20).map(|i| i.to_string()).collect::<Vec<_>>()}),
+            "invalid_input",
+        ),
+        (json!({"id":id,"reference_ids":["missing"]}), "not_found"),
+        (json!({"id":id,"reference_ids":[trash_id]}), "not_found"),
+        (json!({"id":id,"reference_ids":[note_id]}), "invalid_input"),
         (json!({"id":id,"mode":"composition"}), "unavailable"),
         (json!({"id":id,"unexpected":true}), "invalid_input"),
         (json!({"id":id}), "unavailable"),
@@ -338,6 +626,52 @@ fn similar_images_discovery_and_failure_paths() {
     }
 
     for (args, exit, code) in [
+        (
+            vec!["capture", "similar", id, "--vault", vault, "--reference"],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                id,
+                "--vault",
+                vault,
+                "--reference",
+                id,
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                id,
+                "--vault",
+                vault,
+                "--reference",
+                "unknown",
+                "--reference",
+                "unknown",
+            ],
+            2,
+            "invalid_input",
+        ),
+        (
+            vec![
+                "capture",
+                "similar",
+                id,
+                "--vault",
+                vault,
+                "--reference",
+                "missing",
+            ],
+            3,
+            "not_found",
+        ),
         (
             vec!["capture", "similar", "--vault", vault, "--json"],
             2,

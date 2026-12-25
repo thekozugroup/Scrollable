@@ -168,51 +168,60 @@ struct SyncSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        SettingsPage {
+            SettingsPanel(title: "Library sync", icon: "arrow.triangle.2.circlepath", detail: "") {
                 appearanceChoices("Mode", choices: [
                     (false, "This Mac", "desktopcomputer"), (true, "iCloud", "icloud")
                 ], selection: Binding(get: { coordinator.enabled }, set: { enabled in
                     if enabled != coordinator.enabled { coordinator.setEnabled(enabled) }
                 }))
-                LabeledContent("Status") {
-                    HStack(spacing: 8) {
-                        if coordinator.working { ProgressView().controlSize(.small) }
-                        Text(status)
-                            .foregroundStyle(.secondary)
-                        Button("Sync status", systemImage: "info.circle") { showsStatus.toggle() }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Sync status")
-                            .popover(isPresented: $showsStatus) {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Sync status").font(.headline)
-                                    Text(status)
-                                    Text("Choose a shared folder in iCloud Drive to exchange changes between Macs.")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(16)
-                                .frame(width: 310, alignment: .leading)
+                .padding(.vertical, 8)
+                Divider()
+                HStack(spacing: 8) {
+                    Text("Status").fixedSize()
+                    Spacer(minLength: 4)
+                    if coordinator.working { ProgressView().controlSize(.small) }
+                    Text(status)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Button("Sync status", systemImage: "info.circle") { showsStatus.toggle() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Sync status")
+                        .popover(isPresented: $showsStatus) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Sync status").font(.headline)
+                                Text(status).textSelection(.enabled)
+                                Text("Choose a shared folder in iCloud Drive to exchange changes between Macs.")
+                                    .foregroundStyle(.secondary)
                             }
-                    }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(16)
+                            .frame(width: 310, alignment: .leading)
+                        }
                 }
+                .padding(.vertical, 8).frame(minHeight: 40)
             }
             if coordinator.enabled || coordinator.folder != nil {
-                Section("Shared folder") {
-                    LabeledContent {
-                        Button("Choose Folder…", action: coordinator.chooseFolder)
-                            .disabled(coordinator.working)
-                    } label: {
+                SettingsPanel(title: "Shared folder", icon: "folder", detail: "") {
+                    HStack(spacing: 8) {
                         Text(coordinator.folder?.path ?? "No folder selected")
+                            .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
+                        Spacer(minLength: 4)
+                        Button("Choose Folder…", action: coordinator.chooseFolder)
+                            .fixedSize().disabled(coordinator.working)
                     }
+                    .padding(.vertical, 8).frame(minHeight: 40)
+                    Divider()
                     Button("Sync Now") { Task { await coordinator.syncNow() } }
                         .disabled(!coordinator.enabled || coordinator.working)
+                        .frame(minHeight: 40)
                 }
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
         .onChange(of: model.vault) { _, _ in coordinator.loadSettings() }
     }
 

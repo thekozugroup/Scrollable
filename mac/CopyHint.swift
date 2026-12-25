@@ -330,34 +330,28 @@ struct CopyHintSettings: View {
     @ObservedObject private var controller = CopyHintController.shared
 
     var body: some View {
-        Section {
-            Toggle(isOn: $enabled) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Copy hint")
-                    Text("Offer to save what you copy").foregroundStyle(.secondary)
-                }
-            }.toggleStyle(.switch)
-                .accessibilityLabel("Copy hint")
-                .accessibilityHint("Offer to save what you copy")
+        SettingsPanel(title: "Copy", icon: "doc.on.doc", detail: "") {
+            SettingsSwitch(title: "Copy hint", detail: "Offer to save what you copy", isOn: $enabled)
                 .onChange(of: enabled) { _, _ in controller.configure() }
-            choices("Show as", selection: $placement, options: CopyHintPlacement.allCases.map { ($0.rawValue, $0.label, $0.label) })
-            choices("Trigger", selection: $trigger, options: [("doubleTap", "Double-tap", "Double-tap"), ("shortcut", "Shortcut", "Shortcut")])
-                .onChange(of: trigger) { _, _ in controller.configure() }
-            if trigger == "shortcut" {
-                HStack {
-                    Text("Shortcut")
-                    Spacer()
-                    CopyHintShortcutRecorder(hasShortcut: controller.hasRegisteredShortcut) { code, modifiers in
-                        controller.recordShortcut(code: code, modifiers: modifiers)
-                    }.frame(width: 155, height: 32).disabled(!enabled)
-                }
-            } else {
-                choices("Key", selection: $key, options: CopyHintController.keys)
-            }
-        } header: {
-            Text("Copy")
-        } footer: {
             if enabled {
+                Divider()
+                choices("Show as", selection: $placement, options: CopyHintPlacement.allCases.map { ($0.rawValue, $0.label, $0.label) })
+                Divider()
+                choices("Trigger", selection: $trigger, options: [("doubleTap", "Double-tap", "Double-tap"), ("shortcut", "Shortcut", "Shortcut")])
+                    .onChange(of: trigger) { _, _ in controller.configure() }
+                Divider()
+                if trigger == "shortcut" {
+                    HStack {
+                        Text("Shortcut")
+                        Spacer()
+                        CopyHintShortcutRecorder(hasShortcut: controller.hasRegisteredShortcut) { code, modifiers in
+                            controller.recordShortcut(code: code, modifiers: modifiers)
+                        }.frame(width: 155, height: 32)
+                    }.frame(minHeight: 44)
+                } else {
+                    choices("Key", selection: $key, options: CopyHintController.keys)
+                }
+                Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     if trigger == "shortcut" {
                         if !controller.shortcutStatus.isEmpty { Text(controller.shortcutStatus) }
@@ -367,7 +361,7 @@ struct CopyHintSettings: View {
                         }
                     }
                     Text("Double-tap and Escape require Input Monitoring access. Clicking Capture works without it.")
-                }.foregroundStyle(.secondary)
+                }.foregroundStyle(.secondary).font(.callout).padding(.vertical, 10)
             }
         }
     }
@@ -392,8 +386,7 @@ struct CopyHintSettings: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.5)
+            .padding(.vertical, 6)
         }
     }
 }
