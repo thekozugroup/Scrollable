@@ -50,11 +50,12 @@ struct SimilarCaptureInspector: View {
                                   curation: $curation, model: model, showSingleReference: true)
                     .frame(maxWidth: .infinity)
             }
-            HStack(alignment: .center) {
-                if !expanded {
+            if !expanded {
+                HStack {
+                    Text("Similar captures").font(.callout.weight(.semibold)).lineLimit(2)
                     Spacer(minLength: 4)
                     Button("Expand Results", systemImage: "arrow.up.left.and.arrow.down.right", action: expand)
-                        .labelStyle(.iconOnly)
+                        .labelStyle(.iconOnly).buttonStyle(FrostedIconButtonStyle())
                         .help("Expand results")
                 }
             }
@@ -62,9 +63,18 @@ struct SimilarCaptureInspector: View {
                 VStack(alignment: .leading, spacing: 12) { results }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let matches {
-                let visible = SimilarCaptureSearch.visible(matches, hidingSpace: hidingCurrentSpace ? space : nil)
-                if !visible.isEmpty || selection != nil { footer(visible) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let matches {
+                    let visible = SimilarCaptureSearch.visible(matches, hidingSpace: hidingCurrentSpace ? space : nil)
+                    if !visible.isEmpty || selection != nil {
+                        footer(visible)
+                            .font(.callout.weight(.medium)).lineLimit(1)
+                            .buttonStyle(LibraryPressStyle())
+                            .padding(.horizontal, 12).padding(.vertical, 3)
+                            .background { FrostedSurface(Capsule()) }
+                            .padding(.top, 10).padding(.bottom, 2)
+                    }
+                }
             }
         }
         .padding(14)
@@ -134,37 +144,46 @@ struct SimilarCaptureInspector: View {
         }
     }
 
-    @ViewBuilder
     private func footer(_ visible: [SimilarCaptureSearch.Match]) -> some View {
-            let selected = visible.map(\.id).filter { selection?.contains($0) == true }
-            Divider()
+        let selected = visible.map(\.id).filter { selection?.contains($0) == true }
+        return HStack(spacing: 8) {
             if selection != nil {
-                HStack {
-                    Text(selected.isEmpty ? "Select captures" : "\(selected.count) selected")
-                    Spacer(minLength: 4)
-                    if !visible.isEmpty && selected.count < visible.count {
+                Menu {
+                    if selected.count < visible.count {
                         Button("Select all") { selection = Set(visible.map(\.id)) }
-                    } else if !selected.isEmpty {
-                        Button("Clear") { selection = [] }
                     }
                     if !selected.isEmpty {
-                        Menu("Actions") {
-                            if item.kind == "image" {
-                                ImageSpaceMenu(title: "Add Selected to Space", ids: selected, model: model)
-                            }
-                            selectionActions(selected)
+                        Button("Clear Selection") { selection = [] }
+                        Divider()
+                        if item.kind == "image" {
+                            ImageSpaceMenu(title: "Add Selected to Space", ids: selected, model: model)
                         }
+                        selectionActions(selected)
                     }
-                    Button("Done") { selection = nil }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("\(selected.count) selected")
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }.frame(height: 30).contentShape(Rectangle())
                 }
-                .font(.caption)
+                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .accessibilityLabel("Selection actions").accessibilityValue("\(selected.count) selected")
             } else {
-                HStack {
-                    Button("Show all in library") { showInLibrary(.visual, curation.references) }
-                    Spacer()
-                    Button("Select") { selection = [] }
+                Button { showInLibrary(.visual, curation.references) } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Show all in library").fixedSize()
+                        Text("Show all").fixedSize()
+                        Image(systemName: "square.grid.2x2")
+                    }.frame(height: 30).contentShape(Rectangle())
                 }
+                .accessibilityLabel("Show all in library").help("Show all in library")
             }
+            Spacer(minLength: 0)
+            Button { selection = selection == nil ? [] : nil } label: {
+                Text(selection == nil ? "Select" : "Done").fixedSize()
+                    .frame(height: 30).contentShape(Rectangle())
+            }
+        }
     }
 
     private func matchCard(_ match: SimilarCaptureSearch.Match) -> some View {
@@ -246,7 +265,8 @@ enum SimilarCaptureSearch {
     }
 
     static func visible(_ matches: [Match], hidingSpace: String?) -> [Match] {
-        matches.filter { !$0.isInSpace(hidingSpace) }
+        guard let hidingSpace else { return matches }
+        return matches.filter { !$0.isInSpace(hidingSpace) }
     }
 
     static func matches(for item: Capture, vault: URL, threshold: Double,

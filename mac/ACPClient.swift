@@ -128,6 +128,8 @@ final class ACPClient: ObservableObject {
     private var sequence = 0
     private var prompt = ""
     private var deadline: Task<Void, Never>?
+    private var pendingText = ""
+    private var textFlush: Task<Void, Never>?
     private var finished: (() -> Void)?
     private var turnStart = 0
     @Published private(set) var conversation: ChatHistory.Conversation?
@@ -313,6 +315,7 @@ final class ACPClient: ObservableObject {
                 let options = params["options"] as? [JSON] ?? []
                 let once = options.first { $0["kind"] as? String == "allow_once" }?["optionId"] as? String
                 deadline?.cancel()
+                flushText()
                 approval = Permission(requestID: id, title: call["title"] as? String ?? "Tool request",
                                       detail: Self.pretty(call["rawInput"]), once: once)
             } else if current, method == "session/update", let update = params["update"] as? JSON {
@@ -320,12 +323,13 @@ final class ACPClient: ObservableObject {
                     loadOptions(update)
                 } else if valid {
                     consume(update)
-                    armDeadline()
+                    if textFlush == nil { armDeadline() }
                 }
             }
             return
         }
         guard let pending, payload["id"] as? Int == pending.id else { return }
+        flushText()
         self.pending = nil
         deadline?.cancel()
         let error = payload["error"] as? JSON
@@ -423,15 +427,38 @@ final class ACPClient: ObservableObject {
         return String(String(decoding: data, as: UTF8.self).prefix(4000))
     }
 
+    // Publish the first fragment immediately and flush the rest before any change of speaker or action.
+    private func flushText() {
+        guard !pendingText.isEmpty else { return }
+        textFlush?.cancel()
+        textFlush = nil
+        entries[entries.count - 1].text += pendingText
+        pendingText = ""
+    }
+
     private func consume(_ update: JSON) {
         switch update["sessionUpdate"] as? String {
         case "agent_message_chunk", "agent_thought_chunk":
             guard let content = update["content"] as? JSON, content["type"] as? String == "text",
                   let text = content["text"] as? String, !text.isEmpty else { return }
             let kind: Entry.Kind = update["sessionUpdate"] as? String == "agent_message_chunk" ? .reply : .progress
-            if entries.last?.kind == kind { entries[entries.count - 1].text += text }
-            else { entries.append(Entry(kind: kind, text: text)) }
+            guard entries.last?.kind == kind else {
+                flushText()
+                entries.append(Entry(kind: kind, text: text))
+                return
+            }
+            pendingText += text
+            if pendingText.utf8.count >= 16_384 { flushText(); return }
+            if textFlush == nil {
+                textFlush = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard !Task.isCancelled else { return }
+                    self?.flushText()
+                    self?.armDeadline()
+                }
+            }
         case "plan":
+            flushText()
             let lines = (update["entries"] as? [JSON] ?? []).compactMap { task -> String? in
                 guard let text = task["content"] as? String else { return nil }
                 let status = task["status"] as? String
@@ -440,6 +467,7 @@ final class ACPClient: ObservableObject {
             if let index = entries[turnStart...].firstIndex(where: { $0.kind == .plan }) { entries[index].text = lines }
             else if !lines.isEmpty { entries.append(Entry(kind: .plan, text: lines)) }
         case "tool_call", "tool_call_update":
+            flushText()
             guard let id = update["toolCallId"] as? String else { return }
             let index = entries[turnStart...].firstIndex { $0.toolID == id }
             var entry = index.map { entries[$0] } ?? Entry(kind: .tool, text: "Tool call", toolID: id, status: "pending")
@@ -487,11 +515,13 @@ final class ACPClient: ObservableObject {
     }
 
     private func fail(_ message: String) {
+        flushText()
         entries.append(Entry(kind: .notice, text: message))
         disconnect()
     }
 
     private func finish() {
+        flushText()
         deadline?.cancel()
         pending = nil
         requestedOption = nil
@@ -801,16 +831,22 @@ private final class ACPTransport: @unchecked Sendable {
         DispatchQueue.global(qos: .userInitiated).async {
             var buffer = Data()
             // A fixed-length FileHandle read can block until EOF on a live pipe.
-            while true {
-                let chunk = file.availableData
+            // Scan each byte once, including large tool results split across pipe reads.
+            read: while true {
+                var chunk = file.availableData
                 guard !chunk.isEmpty else { break }
-                buffer.append(chunk)
-                while let end = buffer.firstIndex(of: 10) {
-                    let line = Data(buffer[..<end])
-                    buffer.removeSubrange(...end)
-                    if !line.isEmpty { DispatchQueue.main.async { receive(line) } }
+                while !chunk.isEmpty {
+                    let end = chunk.firstIndex(of: 10) ?? chunk.endIndex
+                    guard end - chunk.startIndex <= 16 * 1024 * 1024 - buffer.count else { break read }
+                    buffer.append(chunk[..<end])
+                    guard end < chunk.endIndex else { break }
+                    if !buffer.isEmpty {
+                        let line = buffer
+                        DispatchQueue.main.async { receive(line) }
+                        buffer = Data()
+                    }
+                    chunk = chunk[(end + 1)...]
                 }
-                if buffer.count > 16 * 1024 * 1024 { break }
             }
             DispatchQueue.main.async { receive(nil) }
         }

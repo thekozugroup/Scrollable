@@ -233,7 +233,8 @@ struct CaptureTaggingBatchStatus: View {
                             .foregroundStyle(.secondary).font(.caption)
                     }
                     if let failure = progress.failure {
-                        Text(failure).foregroundStyle(.secondary).font(.caption).textSelection(.enabled)
+                        Text(failure).foregroundStyle(.secondary).font(.caption).lineLimit(3)
+                            .help(failure).textSelection(.enabled)
                     }
                 }
                 Button(batch.running ? "Cancel" : "Dismiss") {
@@ -241,8 +242,9 @@ struct CaptureTaggingBatchStatus: View {
                 }
             }
             .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .background { FrostedSurface(RoundedRectangle(cornerRadius: 14)) }
             .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
     }
 }

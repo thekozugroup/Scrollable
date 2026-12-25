@@ -117,7 +117,7 @@ struct AgentFixture {
         precondition(chat.entries.first { $0.toolID == "failed" }?.failureMessage == "Too many results.")
         precondition(chat.entries.first { $0.toolID == "a" }?.failureMessage == nil)
         precondition(chat.entries.contains { $0.kind == .plan && $0.text.contains("Styles") })
-        precondition(chat.entries.contains { $0.kind == .progress })
+        precondition(chat.entries.contains { $0.kind == .progress && $0.text == "Comparing palettes" })
         precondition(chat.entries.last?.text == "**Green** 🍏", "\(chat.entries)")
         let badModelStart = chat.entries.count
         send("Bad model")
@@ -342,23 +342,29 @@ struct AgentFixture {
                 case 2:
                     precondition(prompt?.hasSuffix("User request: Bad model") == true)
                     let error = #"{"error":{"code":"model_not_found","message":"Bad model"}}"#
-                    try update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": error]])
+                    for fragment in [String(error.prefix(8)), String(error.dropFirst(8))] {
+                        try update(["sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": fragment]])
+                    }
                     try emit(["id": id, "error": ["code": -32603, "message": "Internal error"]])
                     continue
                 case 3:
                     precondition(prompt?.hasSuffix("User request: Cancel") == true, "Unexpected resend: \(line)")
-                    try update(["sessionUpdate": "agent_thought_chunk",
-                                "content": ["type": "text", "text": "Waiting for cancellation"]])
+                    for fragment in ["Waiting", " for ", "cancellation"] {
+                        try update(["sessionUpdate": "agent_thought_chunk", "content": ["type": "text", "text": fragment]])
+                    }
                     continue
                 default: fatalError("Unexpected prompt: \(line)")
                 }
                 precondition(line.contains("Typography") && line.contains("space-01") && line.contains("asset"))
                 try update(["sessionUpdate":"plan", "entries":[["content":"Styles", "status":"in_progress"]]])
-                try update(["sessionUpdate":"agent_thought_chunk", "content":["type":"text", "text":"Comparing palettes"]])
+                for fragment in ["Comparing", " palettes"] {
+                    try update(["sessionUpdate":"agent_thought_chunk", "content":["type":"text", "text":fragment]])
+                }
                 try update(["sessionUpdate":"tool_call", "toolCallId":"failed", "title":"Search"])
                 try update(["sessionUpdate":"tool_call_update", "toolCallId":"failed", "status":"failed",
                             "rawOutput":["structuredContent":["error":["message":"Too many results."]]]])
-                try update(["sessionUpdate":"tool_call", "toolCallId":"a", "title":"Search"])
+                try update(["sessionUpdate":"tool_call", "toolCallId":"a", "title":"Search",
+                            "rawInput": ["sample": String(repeating: "🟢", count: 64 * 1024)]])
                 try emit(["id": "p", "method":"session/request_permission","params":["sessionId":"one", "toolCall":["title":"Search"],
                                "options":[["kind":"allow_once","optionId":"once"],["kind":"allow_always","optionId":"always"]]]])
                 guard let answer = readLine(), answer.contains("once"), !answer.contains("always") else { fatalError("Permission") }

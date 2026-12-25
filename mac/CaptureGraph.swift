@@ -90,6 +90,7 @@ struct CaptureGraph: View {
                         tool("arrow.up.left.and.arrow.down.right", "Reset View") { resetView() }
                         tool("plus", "Zoom in") { setZoom(zoom * 1.25) }.disabled(zoom >= 6)
                     }
+                    .modifier(LibraryToolbarCapsule(horizontalPadding: 3))
                 }
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 38)
                 graphCanvas
@@ -133,7 +134,7 @@ struct CaptureGraph: View {
     private func tool(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.body).frame(width: 30, height: 30).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+        }.buttonStyle(LibraryPressStyle()).help(title).accessibilityLabel(title)
     }
 
     private var inspector: some View {
@@ -148,6 +149,7 @@ struct CaptureGraph: View {
             } label: {
                 Image(systemName: "list.bullet").frame(width: 30, height: 30)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .modifier(LibraryToolbarCapsule())
                 .accessibilityLabel("Select a capture").help("Select a capture")
             if let node = graph.nodes.first(where: { $0.capture.id == focus }) {
                 if node.capture.kind == "image", let path = node.capture.file {

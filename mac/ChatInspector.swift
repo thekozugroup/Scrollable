@@ -1,13 +1,40 @@
 import SwiftUI
 
+struct ChatBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    static func paper(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(white: 0.12) : Color(red: 0.985, green: 0.989, blue: 0.995)
+    }
+
+    var body: some View {
+        Self.paper(scheme)
+            .overlay(alignment: .top) {
+                if !opaque {
+                    EllipticalGradient(colors: [Color(red: 0.34, green: 0.76, blue: 1).opacity(scheme == .dark ? 0.17 : 0.24),
+                                                Color.indigo.opacity(0.05), .clear],
+                                       center: .topLeading, endRadiusFraction: 1.05)
+                        .frame(height: 265)
+                }
+            }
+            .allowsHitTesting(false)
+    }
+}
+
 struct ChatInspector: View {
     @ObservedObject var chat: ACPClient
     @ObservedObject var model: LibraryModel
     let selection: [String]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var configuration = ACPConfiguration.current
     @State private var configured = false
-    private let suggestions = ["Describe the visual style", "Find similar references", "Suggest groups for this space"]
+    private let suggestions = [
+        (text: "Describe the visual style", icon: "paintpalette"),
+        (text: "Find similar references", icon: "photo.on.rectangle.angled"),
+        (text: "Suggest groups for this space", icon: "square.grid.2x2")
+    ]
     @State private var follow = true
     @State private var showingHistory = false
     @FocusState private var focused: Bool
@@ -22,13 +49,25 @@ struct ChatInspector: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            historyBar
+        Group {
             if !chat.entries.isEmpty { transcript.id(chat.conversation?.id) }
             else { welcome }
-            if let permission = chat.approval { approval(permission) }
+        }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 8)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { historyBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             // Keep the popover anchor alive across agent switches, including setup and loading.
-            composer
+            VStack(spacing: 0) {
+                if let permission = chat.approval { approval(permission) }
+                composer
+            }
+            .background { ScrollEdgeFade(color: ChatBackdrop.paper(scheme), edge: .bottom) }
         }
         .onAppear { refreshAgent() }
         .onChange(of: model.vault) { showingHistory = false }
@@ -58,9 +97,13 @@ struct ChatInspector: View {
                         .lineLimit(1).truncationMode(.tail)
                     Image(systemName: "chevron.down").font(.caption2)
                 }
-                .frame(minHeight: 30).contentShape(Rectangle())
+                .padding(.horizontal, 10).frame(height: 32)
+                .background { FrostedSurface(Capsule(), highlighted: showingHistory) }
+                .contentShape(Capsule())
             }
-            .accessibilityLabel("Chat history").help("View past chats")
+            .accessibilityLabel("Chat history")
+            .accessibilityValue(chat.conversation?.title ?? "")
+            .help(chat.conversation?.title ?? "View past chats")
             .popover(isPresented: $showingHistory, arrowEdge: .bottom) {
                 ChatHistoryList(chat: chat, vault: model.vault) { [vault = model.vault] saved in
                     showingHistory = false
@@ -74,13 +117,15 @@ struct ChatInspector: View {
             }
             Spacer(minLength: 0)
             Button(action: newChat) {
-                Image(systemName: "square.and.pencil").frame(width: 30, height: 30).contentShape(Rectangle())
+                Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .medium))
+                    .frame(width: 32, height: 32).contentShape(Circle())
             }
+            .background { FrostedSurface(Circle()) }
             .accessibilityLabel("New chat").help("New chat")
             .disabled(chat.entries.isEmpty)
         }
-        .buttonStyle(LibraryPressStyle()).foregroundStyle(.secondary)
-        .font(.callout.weight(.medium)).padding(.leading, 14).padding(.trailing, 9).padding(.bottom, 5)
+        .buttonStyle(LibraryPressStyle()).foregroundStyle(.primary)
+        .font(.callout.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 4)
         .disabled(chat.busy)
     }
 
@@ -100,30 +145,49 @@ struct ChatInspector: View {
 
     private var welcome: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .font(.system(size: 27, weight: .light)).foregroundStyle(.secondary)
-                Text(configured ? "Curate with \(configuration.name)" : "Connect \(configuration.name)")
-                    .font(.headline)
+            VStack(spacing: 18) {
+                VStack(spacing: 9) {
+                    AgentBadge(agent: configuration.agent ?? .custom, size: 44)
+                        .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+                    Text(configured ? "Curate with \(configuration.name)" : "Connect \(configuration.name)")
+                        .font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(configured ? "Select captures or open a Space to give your agent context." :
+                            (configuration.setup ?? "Choose a custom ACP adapter in Providers."))
+                        .font(.callout).lineSpacing(2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 250)
+                }
                 if configured {
-                    Text("Select references or open a Space to focus your chat. Enable Organize in Providers to allow changes.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button { addPrompt(suggestion) } label: {
-                            HStack(spacing: 8) {
-                                Text(suggestion).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: "arrow.up.left").font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 4) {
+                        ForEach(suggestions, id: \.text) { suggestion in
+                            Button { addPrompt(suggestion.text) } label: {
+                                HStack(spacing: 9) {
+                                    Image(systemName: suggestion.icon)
+                                        .foregroundStyle(.secondary).frame(width: 17)
+                                    Text(suggestion.text).font(.callout.weight(.medium))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: "arrow.up.left").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 11).padding(.vertical, 11)
+                                .background(.primary.opacity(0.037), in: RoundedRectangle(cornerRadius: 12))
                             }
-                            .padding(10).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-                        }.buttonStyle(LibraryPressStyle()).multilineTextAlignment(.leading)
+                            .buttonStyle(LibraryPressStyle()).multilineTextAlignment(.leading)
+                        }
                     }
+                    .frame(maxWidth: 330)
+                    Button("Manage library access", systemImage: "lock") {
+                        UserDefaults.standard.set("mcp", forKey: "settingsPane")
+                        model.openSettings?()
+                    }
+                    .font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
+                    .help("Review agent permissions in Providers → Library MCP")
                 } else {
-                    Text(configuration.setup ?? "Choose a custom ACP adapter in Providers.")
-                        .font(.callout).foregroundStyle(.secondary)
                     Button("Open Providers…", action: configure).buttonStyle(.borderedProminent).controlSize(.regular)
                 }
             }
-            .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.top, 34).padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center).padding(.horizontal, 14).padding(.top, 28).padding(.bottom, 12)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -139,7 +203,8 @@ struct ChatInspector: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(rows) { row in
                         switch row {
-                        case .message(let entry): ChatMessage(entry: entry)
+                        case .message(let entry):
+                            ChatMessage(entry: entry, agent: configuration.agent ?? .custom)
                         case .activity(let steps):
                             ChatActivity(steps: steps, live: row.id == liveActivity?.id && chat.approval == nil)
                         }
@@ -153,7 +218,7 @@ struct ChatInspector: View {
                     }
                     Color.clear.frame(height: 1).id("end")
                         .onAppear { follow = true }.onDisappear { follow = false }
-                }.padding(.horizontal, 14).padding(.top, 12)
+                }.padding(.horizontal, 14).padding(.top, 16)
             }
             .onAppear { reader.scrollTo("end", anchor: .bottom) }
             .onChange(of: chat.entries.count) { _, _ in
@@ -167,8 +232,16 @@ struct ChatInspector: View {
             }
             .overlay(alignment: .bottom) {
                 if !follow {
-                    Button("Latest", systemImage: "arrow.down") { reader.scrollTo("end", anchor: .bottom) }
-                        .labelStyle(.iconOnly).buttonStyle(.bordered).padding(6)
+                    Button {
+                        follow = true
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { reader.scrollTo("end", anchor: .bottom) }
+                    } label: {
+                        Label("Latest", systemImage: "arrow.down").labelStyle(.iconOnly)
+                            .frame(width: 32, height: 32).contentShape(Circle())
+                    }
+                    .buttonStyle(LibraryPressStyle())
+                    .background { FrostedSurface(Circle()) }
+                    .help("Jump to latest message").padding(6)
                 }
             }
         }
@@ -178,19 +251,28 @@ struct ChatInspector: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Permission required", systemImage: "lock").font(.headline)
             ScrollView {
-                Text(verbatim: permission.title).frame(maxWidth: .infinity, alignment: .leading)
-                if !permission.detail.isEmpty {
-                    Text(verbatim: permission.detail).font(.system(.caption, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: permission.title)
+                    if !permission.detail.isEmpty {
+                        Text(verbatim: permission.detail).font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }.textSelection(.enabled).frame(maxHeight: 108)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+            }
+            .frame(maxHeight: 108)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Deny") { chat.decide(allow: false) }
                 if permission.once != nil {
                     Button("Allow once") { chat.decide(allow: true) }
                 }
             }.controlSize(.small)
-        }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 10)
+        }
+        .padding(12)
+        .background { FrostedSurface(RoundedRectangle(cornerRadius: 15), highlighted: true) }
+        .padding(.horizontal, 10)
     }
 
     private func addPrompt(_ suggestion: String) {
@@ -214,8 +296,8 @@ struct ChatInspector: View {
                 }
             }
             Section("Add to prompt") {
-                ForEach(suggestions, id: \.self) { suggestion in
-                    Button(suggestion) { addPrompt(suggestion) }
+                ForEach(suggestions, id: \.text) { suggestion in
+                    Button(suggestion.text) { addPrompt(suggestion.text) }
                 }
             }
         } label: {
@@ -230,7 +312,7 @@ struct ChatInspector: View {
         VStack(alignment: .leading, spacing: 9) {
             TextField("Work with \(configuration.name)", text: $chat.draft, axis: .vertical)
                 .font(.system(size: 14)).textFieldStyle(.plain)
-                .lineLimit(2...7).focused($focused)
+                .lineLimit(2...(chat.approval == nil ? 7 : 2)).focused($focused)
                 .frame(minHeight: 40, alignment: .topLeading)
                 .padding(.horizontal, 5)
                 .onKeyPress(keys: [.return], phases: .down) { press in
@@ -290,14 +372,9 @@ struct ChatInspector: View {
             .frame(height: 32)
         }
         .padding(.horizontal, 9).padding(.top, 13).padding(.bottom, 8)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(focused ? 0.20 : 0.09))
-        }
-        .shadow(color: .black.opacity(focused ? 0.065 : 0.035), radius: 5, y: 2)
+        .background { FrostedSurface(RoundedRectangle(cornerRadius: 19, style: .continuous), highlighted: focused) }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
-        .padding(.horizontal, 9).padding(.vertical, 10)
+        .padding(10)
     }
 
     private var canSend: Bool { chat.connected && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -334,19 +411,20 @@ private struct ChatHistoryList: View {
     }
 
     var body: some View {
+        let filtered = matches
         VStack(spacing: 8) {
             Text("Chat history").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             TextField("Search chats", text: $query).textFieldStyle(.roundedBorder)
             if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
             if loading {
                 ProgressView().controlSize(.small).padding()
-            } else if matches.isEmpty {
+            } else if filtered.isEmpty {
                 Text(query.isEmpty ? "Completed chats in this library appear here." : "No matching chats.")
                     .foregroundStyle(.secondary).padding(.vertical, 16)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(matches) { saved in
+                        ForEach(filtered) { saved in
                             HStack(spacing: 4) {
                                 Button { open(saved) } label: {
                                     HStack(spacing: 9) {
@@ -373,7 +451,7 @@ private struct ChatHistoryList: View {
                                         in: RoundedRectangle(cornerRadius: 9))
                         }
                     }
-                }.frame(height: min(350, CGFloat(matches.count) * 66))
+                }.frame(height: min(350, CGFloat(filtered.count) * 66))
             }
         }
         .padding(12).frame(width: 314)
@@ -671,6 +749,9 @@ private struct ChatOptionPicker: View {
 
 private struct ChatMessage: View {
     let entry: ACPClient.Entry
+    let agent: ACPAgent
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = false
 
     var body: some View {
@@ -679,25 +760,46 @@ private struct ChatMessage: View {
             VStack(alignment: .trailing, spacing: 5) {
                 if !entry.detail.isEmpty {
                     Text(verbatim: entry.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .padding(.horizontal, 4)
                 }
-                Text(verbatim: entry.text).textSelection(.enabled)
-                    .padding(10).background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
-            }.padding(.leading, 14).frame(maxWidth: .infinity, alignment: .trailing)
+                Text(verbatim: entry.text)
+                    .textSelection(.enabled).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 13).padding(.vertical, 10)
+                    .background(scheme == .dark ? Color(red: 0.14, green: 0.27, blue: 0.36)
+                                               : Color(red: 0.84, green: 0.94, blue: 1),
+                                in: UnevenRoundedRectangle(topLeadingRadius: 17, bottomLeadingRadius: 17,
+                                                          bottomTrailingRadius: 5, topTrailingRadius: 17))
+            }.padding(.leading, 16).frame(maxWidth: .infinity, alignment: .trailing)
         case .reply:
-            VStack(alignment: .leading, spacing: 5) {
-                ChatMarkdown(text: entry.text)
-                Button(copied ? "Copied" : "Copy response", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(entry.text, forType: .string)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    AgentBadge(agent: agent, size: 19)
+                    Text(agent.rawValue).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(entry.text, forType: .string)
+                    } label: {
+                        Label(copied ? "Copied" : "Copy response", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .labelStyle(.iconOnly)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    }
+                    .buttonStyle(LibraryPressStyle()).foregroundStyle(.secondary)
+                    .help(copied ? "Copied" : "Copy response")
+                    .onChange(of: entry.text) { copied = false }
+                    .task(id: copied) {
+                        if copied { try? await Task.sleep(for: .seconds(1)); copied = false }
+                    }
                 }
-                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("Copy response").task(id: copied) {
-                    if copied { try? await Task.sleep(for: .seconds(1)); copied = false }
-                }
+                ChatMarkdown(text: entry.text).equatable()
             }
         case .notice:
             Label { Text(verbatim: entry.text).textSelection(.enabled) } icon: { Image(systemName: "info.circle") }
                 .font(.callout).foregroundStyle(.secondary)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
         case .plan, .tool, .progress:
             EmptyView()
         }
@@ -724,7 +826,7 @@ private struct ChatActivity: View {
                     if live {
                         ProgressView().controlSize(.mini).frame(width: 16)
                     } else {
-                        Image(systemName: "list.bullet").frame(width: 16)
+                        Image(systemName: failures.isEmpty ? "checkmark.circle" : "wrench.and.screwdriver").frame(width: 16)
                     }
                     Text(verbatim: heading).fontWeight(.medium).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 0)
@@ -766,7 +868,7 @@ private struct ChatActivity: View {
                 .transition(.opacity)
             }
         }
-        .background(.primary.opacity(0.033), in: RoundedRectangle(cornerRadius: 11))
+        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -834,7 +936,7 @@ private struct ChatStep: View {
                     } else if entry.kind == .plan {
                         Text(verbatim: entry.text)
                     } else {
-                        ChatMarkdown(text: entry.text)
+                        ChatMarkdown(text: entry.text).equatable()
                     }
                 }
                 .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)

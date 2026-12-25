@@ -51,6 +51,25 @@ for source in "$src"/*.swift; do
     if [ "$(basename "$source")" != ScrollableApp.swift ]; then sources+=("$source"); fi
 done
 
+# Link integration tests to one local build of the app sources. Each executable
+# still runs in its own process with its own bundle, arguments and helper.
+module="$work/native"
+mkdir "$module"
+"${swift[@]}" -enable-testing -module-name PaletteNative -emit-module \
+    -emit-module-path "$module/PaletteNative.swiftmodule" -emit-library \
+    "${sources[@]}" -o "$module/libPaletteNative.dylib"
+build_native_fixture() {
+    local name="$1" output="$2" file target
+    shift 2
+    local files=()
+    for file in "$tests/$name.swift" "$@"; do
+        target="$module/$(basename "$file")"
+        { echo '@testable import PaletteNative'; cat "$file"; } > "$target"
+        files+=("$target")
+    done
+    "${swift[@]}" -I "$module" -L "$module" -lPaletteNative "${files[@]}" -o "$output"
+}
+
 run_library_meaning_fixture() {
     # A separate bundle gives the cancellation fixture its synthetic ranker only.
     meaning_app="$work/LibraryMeaningFixtures.app"
@@ -58,11 +77,9 @@ run_library_meaning_fixture() {
     cp "$helper" "$meaning_app/Contents/Helpers/scrollable"
     cp "$tests/library_meaning_ranker.py" "$meaning_app/Contents/Helpers/scrollable-meaning"
     chmod +x "$meaning_app/Contents/Helpers/scrollable-meaning"
-    "${swift[@]}" "${sources[@]}" "$tests/library_meaning_native_fixture.swift" \
-        -o "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
+    build_native_fixture library_meaning_native_fixture "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
     SCROLLABLE_VAULT="$work/library-meaning-vault" "$meaning_app/Contents/MacOS/library_meaning_native_fixture"
-    "${swift[@]}" "${sources[@]}" "$tests/image_similarity_style_fixture.swift" \
-        -o "$meaning_app/Contents/MacOS/like_this_meaning"
+    build_native_fixture image_similarity_style_fixture "$meaning_app/Contents/MacOS/like_this_meaning"
     "$meaning_app/Contents/MacOS/like_this_meaning" "$work/like-this-meaning" --meaning
 }
 
@@ -85,6 +102,8 @@ run_fixture command_bar_fixtures "$src/LibraryCommandCatalog.swift"
 "$work/command_bar_fixtures"
 run_fixture ai_provider_fixtures "$src/AIProvider.swift"
 "$work/ai_provider_fixtures"
+run_fixture search_cache_fixture -D SCROLLABLE_MEANING_HELPER "$src/LocalSearchIndex.swift"
+"$work/search_cache_fixture" "$work"
 run_fixture library_wall_fixtures "$src/LibraryImages.swift" "$src/LibraryWallGeometry.swift"
 "$work/library_wall_fixtures" "$work"
 run_fixture visual_style_descriptors "$src/VisualStyleDescriptors.swift"
@@ -99,21 +118,20 @@ run_fixture chat_markdown_fixture -D SCROLLABLE_PREVIEW_HELPER "$src/ChatMarkdow
 "$work/chat_markdown_fixture"
 mkdir -p "$work/acp-vault"
 run_acp="$fixture_app/Contents/MacOS/acp_fixture"
-"${swift[@]}" "${sources[@]}" "$tests/acp_fixture.swift" -o "$run_acp"
+build_native_fixture acp_fixture "$run_acp"
 "$run_acp" "$work/acp-vault" "$helper"
 run_batch="$fixture_app/Contents/MacOS/ai_tagging_batch_fixture"
-"${swift[@]}" "${sources[@]}" "$tests/ai_tagging_batch_fixture.swift" -o "$run_batch"
+build_native_fixture ai_tagging_batch_fixture "$run_batch"
 "$run_batch" "$work"
 mkdir "$work/share-pdf"
-"${swift[@]}" "${sources[@]}" "$root/mac-share/ShareDraft.swift" "$tests/share_pdf_fixture.swift" \
-    -o "$fixture_app/Contents/MacOS/share_pdf_fixture"
+build_native_fixture share_pdf_fixture "$fixture_app/Contents/MacOS/share_pdf_fixture" "$root/mac-share/ShareDraft.swift"
 "$fixture_app/Contents/MacOS/share_pdf_fixture" "$work/share-pdf"
 
 
-"${swift[@]}" "${sources[@]}" "$tests/semantic_native_fixtures.swift" -o "$fixture_app/Contents/MacOS/semantic_native_fixtures"
+build_native_fixture semantic_native_fixtures "$fixture_app/Contents/MacOS/semantic_native_fixtures"
 "$fixture_app/Contents/MacOS/semantic_native_fixtures" "$tests/fixtures/semantic-corpus.json" "$work/semantic"
-"${swift[@]}" "${sources[@]}" "$tests/image_similarity_style_fixture.swift" -o "$fixture_app/Contents/MacOS/image_similarity_style_fixture"
-"${swift[@]}" "${sources[@]}" "$tests/image_similarity_multi_anchor_fixture.swift" -o "$fixture_app/Contents/MacOS/image_similarity_multi_anchor_fixture"
+build_native_fixture image_similarity_style_fixture "$fixture_app/Contents/MacOS/image_similarity_style_fixture"
+build_native_fixture image_similarity_multi_anchor_fixture "$fixture_app/Contents/MacOS/image_similarity_multi_anchor_fixture"
 "$fixture_app/Contents/MacOS/image_similarity_multi_anchor_fixture" "$work"
 image_similarity_args=("$work/image-similarity-style")
 if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+=("$helper"); fi
@@ -122,38 +140,38 @@ if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+
 "$work/image_style_relevance" "$work/design-cards"
 "$work/image_style_relevance" "$work/layout-stress-cards" --stress
 run_library_meaning_fixture
-"${swift[@]}" "${sources[@]}" "$tests/text_highlight.swift" -o "$fixture_app/Contents/MacOS/text_highlight"
+build_native_fixture text_highlight "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
 
-"${swift[@]}" "${sources[@]}" "$tests/space_drag_fixture.swift" -o "$fixture_app/Contents/MacOS/space_drag_fixture"
+build_native_fixture space_drag_fixture "$fixture_app/Contents/MacOS/space_drag_fixture"
 SCROLLABLE_VAULT="$work/drag-vault" "$fixture_app/Contents/MacOS/space_drag_fixture" "$work/drag-vault"
 
-"${swift[@]}" "${sources[@]}" "$tests/stack_drag_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_drag_fixture"
+build_native_fixture stack_drag_fixture "$fixture_app/Contents/MacOS/stack_drag_fixture"
 SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_drag_fixture"
-"${swift[@]}" "${sources[@]}" "$tests/stack_keyboard_fixture.swift" -o "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
+build_native_fixture stack_keyboard_fixture "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 SCROLLABLE_VAULT="$work/stack-keyboard-vault" "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 
-"${swift[@]}" "${sources[@]}" "$tests/capture_space_drop_fixture.swift" -o "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
+build_native_fixture capture_space_drop_fixture "$fixture_app/Contents/MacOS/capture_space_drop_fixture"
 SCROLLABLE_VAULT="$work/assign-vault" "$fixture_app/Contents/MacOS/capture_space_drop_fixture" "$work/assign-vault"
 
 run_fixture screenshot_permission_fixture "$src/ScreenshotPermission.swift"
 "$work/screenshot_permission_fixture"
 
-run_fixture screenshot_source_fixture "$src/ContentExtraction.swift" "$src/ScreenshotSource.swift"
+build_native_fixture screenshot_source_fixture "$work/screenshot_source_fixture"
 "$work/screenshot_source_fixture"
 
-run_fixture widget_snapshot_fixture "${sources[@]}"
+build_native_fixture widget_snapshot_fixture "$work/widget_snapshot_fixture"
 "$work/widget_snapshot_fixture" "$work/widget-fixture"
-run_fixture duplicate_space_native_fixture "${sources[@]}"
+build_native_fixture duplicate_space_native_fixture "$work/duplicate_space_native_fixture"
 "$work/duplicate_space_native_fixture"
-run_fixture global_capture_fixture "${sources[@]}"
+build_native_fixture global_capture_fixture "$work/global_capture_fixture"
 "$work/global_capture_fixture"
 
-"${swift[@]}" "${sources[@]}" "$tests/voice_capture_fixture.swift" -o "$fixture_app/Contents/MacOS/voice_capture_fixture"
+build_native_fixture voice_capture_fixture "$fixture_app/Contents/MacOS/voice_capture_fixture"
 mkdir "$work/voice"
 SCROLLABLE_VAULT="$work/voice/vault" "$fixture_app/Contents/MacOS/voice_capture_fixture" "$work/voice"
 
-"${swift[@]}" "${sources[@]}" "$tests/sync_folder_fixture.swift" -o "$fixture_app/Contents/MacOS/sync_folder_fixture"
+build_native_fixture sync_folder_fixture "$fixture_app/Contents/MacOS/sync_folder_fixture"
 mkdir "$work/folder-check"
 for phase in configure replace retry reselect; do
     SCROLLABLE_VAULT="$work/folder-check/vault" "$fixture_app/Contents/MacOS/sync_folder_fixture" "$work/folder-check" "$phase"
@@ -163,15 +181,15 @@ SCROLLABLE_VAULT="$work/stale-check/vault" "$fixture_app/Contents/MacOS/sync_fol
 mkdir "$work/guarded-race"
 SCROLLABLE_VAULT="$work/guarded-race/vault" "$fixture_app/Contents/MacOS/sync_folder_fixture" "$work/guarded-race" guarded-race
 
-"${swift[@]}" "${sources[@]}" "$tests/link_draft_fixtures.swift" -o "$fixture_app/Contents/MacOS/link_draft_fixtures"
+build_native_fixture link_draft_fixtures "$fixture_app/Contents/MacOS/link_draft_fixtures"
 
-"${swift[@]}" "${sources[@]}" "$tests/display_sort_fixtures.swift" -o "$fixture_app/Contents/MacOS/display_sort_fixtures"
-SCROLLABLE_VAULT="$work/sort-vault" "$fixture_app/Contents/MacOS/display_sort_fixtures"
+build_native_fixture display_sort_fixtures "$fixture_app/Contents/MacOS/display_sort_fixtures"
+SCROLLABLE_VAULT="$work/sort-vault" "$fixture_app/Contents/MacOS/display_sort_fixtures" --offscreen-controls
 
-"${swift[@]}" "${sources[@]}" "$tests/onboarding_final_fixture.swift" -o "$fixture_app/Contents/MacOS/onboarding_final"
+build_native_fixture onboarding_final_fixture "$fixture_app/Contents/MacOS/onboarding_final"
 SCROLLABLE_VAULT="$work/Synthetic Library" "$fixture_app/Contents/MacOS/onboarding_final" "$work" "$work/onboarding-final.png"
 
-"${swift[@]}" "${sources[@]}" "$tests/copy_hint_fixtures.swift" -o "$fixture_app/Contents/MacOS/copy_hint_fixtures"
+build_native_fixture copy_hint_fixtures "$fixture_app/Contents/MacOS/copy_hint_fixtures"
 mkdir "$work/copy-hint"
 "$fixture_app/Contents/MacOS/copy_hint_fixtures" "$work/copy-hint"
 "${swift[@]}" -D SCROLLABLE_PREVIEW_HELPER "$root/mac/ContentExtraction.swift" \
@@ -179,7 +197,7 @@ mkdir "$work/copy-hint"
 run_fixture image_preview_fixtures
 "$work/image_preview_fixtures" "$work/scrollable-preview"
 
-run_fixture pdf_roundtrip "${sources[@]}"
+build_native_fixture pdf_roundtrip "$work/pdf_roundtrip"
 "$work/pdf_roundtrip" "$helper" "$work/pdf"
 
 start_server() {

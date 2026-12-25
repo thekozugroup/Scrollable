@@ -5,6 +5,7 @@ import ImageIO
 actor LibraryImages {
     static let shared = LibraryImages()
     static let thumbnailLimit = 640
+    private static let thumbnailSizes = [128, 256, 384, 512, thumbnailLimit]
 
     struct Version: Hashable {
         let device: dev_t
@@ -77,14 +78,17 @@ actor LibraryImages {
 
     static func thumbnailSize(for pixels: CGFloat) -> Int {
         guard pixels.isFinite, pixels > 0 else { return thumbnailLimit }
-        return [128, 256, 384, 512, thumbnailLimit].first { CGFloat($0) >= pixels } ?? thumbnailLimit
+        return thumbnailSizes.first { CGFloat($0) >= pixels } ?? thumbnailLimit
     }
 
     func thumbnail(for path: String, pixelSize: Int = thumbnailLimit) -> CGImage? {
         guard !Task.isCancelled, let version = Version(path: path) else { return nil }
         let size = Self.thumbnailSize(for: CGFloat(pixelSize))
-        let key = "\(size)\u{0}\(path)" as NSString
-        if let cached = thumbnails.object(forKey: key), cached.version == version { return cached.image }
+        func key(_ size: Int) -> NSString { "\(size)\u{0}\(path)" as NSString }
+        // Reuse stops at twice the target because a much larger image can alias when drawn small.
+        for cachedSize in Self.thumbnailSizes where (size...size * 2).contains(cachedSize) {
+            if let cached = thumbnails.object(forKey: key(cachedSize)), cached.version == version { return cached.image }
+        }
         guard let source = Self.source(path),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -94,7 +98,7 @@ actor LibraryImages {
               ] as CFDictionary),
               Version(path: path) == version
         else { return nil }
-        thumbnails.setObject(ThumbnailBox(version, image), forKey: key, cost: image.bytesPerRow * image.height)
+        thumbnails.setObject(ThumbnailBox(version, image), forKey: key(size), cost: image.bytesPerRow * image.height)
         return image
     }
 

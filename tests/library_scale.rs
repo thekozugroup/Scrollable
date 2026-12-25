@@ -35,6 +35,57 @@ fn opened_sort_page_keeps_its_order_as_reader_history_changes() -> anyhow::Resul
 }
 
 #[test]
+fn ordered_library_page_preserves_filters_and_explicit_page_ids() -> anyhow::Result<()> {
+    let root = tempdir()?;
+    let store = Store::open(root.path())?;
+    let mut ids = Vec::new();
+    for (title, kind) in [
+        ("Reference C", "note"),
+        ("Reference A", "note"),
+        ("Reference B", "note"),
+        ("Reference D", "image"),
+        ("Unrelated", "note"),
+    ] {
+        let capture = store.call("save", &json!({"title":title,"kind":kind}))?;
+        ids.push(capture["id"].clone());
+    }
+    let mut args = json!({
+        "query":"Reference", "kind":"note", "sort":"title", "include_ordered_ids":true,
+        "limit":1, "offset":1, "include_search_kinds":true
+    });
+    let page = store.call("library_page", &args)?;
+    assert_eq!(page["items"], store.call("list", &args)?);
+    assert_eq!(page["items"][0]["id"], ids[2]);
+    assert_eq!(page["ordered_ids"], json!([ids[1], ids[2], ids[0]]));
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["counts"]["all"], 5);
+    assert_eq!(page["search_kinds"], json!(["note", "image"]));
+
+    for (limit, offset) in [(0, 0), (60, i64::MAX)] {
+        args["limit"] = json!(limit);
+        args["offset"] = json!(offset);
+        let empty = store.call("library_page", &args)?;
+        assert_eq!(empty["items"], json!([]));
+        assert_eq!(empty["ordered_ids"], page["ordered_ids"]);
+        assert_eq!(empty["total"], page["total"]);
+    }
+    args["limit"] = json!(1001);
+    assert!(store.call("library_page", &args).is_err());
+
+    args["limit"] = json!(60);
+    args["offset"] = json!(0);
+    args["page_ids"] = json!([ids[0], ids[3], ids[0], ids[1]]);
+    let explicit = store.call("library_page", &args)?;
+    assert_eq!(explicit["items"], store.call("list", &args)?);
+    assert_eq!(explicit["items"].as_array().unwrap().len(), 2);
+    assert_eq!(explicit["items"][0]["id"], ids[0]);
+    assert_eq!(explicit["items"][1]["id"], ids[1]);
+    assert_eq!(explicit["ordered_ids"], page["ordered_ids"]);
+    assert_eq!(explicit["total"], page["total"]);
+    Ok(())
+}
+
+#[test]
 fn overview_file_size_uses_the_full_filtered_view() -> anyhow::Result<()> {
     let root = tempdir()?;
     let store = Store::open(root.path())?;
@@ -126,4 +177,15 @@ fn sparse_reference_is_retrievable_beyond_the_first_page() {
         .unwrap();
     assert_eq!(descending[0]["title"], "Reference 00020");
     assert_eq!(descending[19]["title"], "Reference 00001");
+
+    let args =
+        json!({"sort":"opened_asc", "offset":11760, "limit":240, "include_ordered_ids":true});
+    let opened = store.call("library_page", &args).unwrap();
+    let order = opened["ordered_ids"].as_array().unwrap();
+    assert_eq!(opened["total"], 12000);
+    assert_eq!(order.len(), 12000);
+    assert_eq!(opened["items"], store.call("list", &args).unwrap());
+    assert_eq!(opened["items"].as_array().unwrap().len(), 240);
+    assert_eq!(opened["items"][0]["id"], order[11760]);
+    assert_eq!(opened["items"][239]["id"], order[11999]);
 }

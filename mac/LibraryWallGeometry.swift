@@ -107,7 +107,40 @@ enum LibraryWallGeometry {
         return result
     }
 
-    static func visibleIndices(frames: [CGRect], y: Range<CGFloat>) -> [Int] {
-        frames.indices.filter { frames[$0].maxY >= y.lowerBound && frames[$0].minY <= y.upperBound }
+    // Both layouts place tiles in ascending top-edge order. A tall tile can span many rows.
+    struct ViewportIndex {
+        let frames: [CGRect]
+        private let bottomEdges: [CGFloat]
+        private static let block = 32
+        var height: CGFloat { bottomEdges.last ?? 0 }
+
+        init(_ frames: [CGRect]) {
+            self.frames = frames
+            var edges: [CGFloat] = []
+            edges.reserveCapacity(frames.count / Self.block + 1)
+            var bottom: CGFloat = 0
+            for (index, frame) in frames.enumerated() {
+                bottom = max(bottom, frame.maxY)
+                if (index + 1).isMultiple(of: Self.block) || index == frames.count - 1 {
+                    edges.append(bottom)
+                }
+            }
+            bottomEdges = edges
+        }
+
+        func visibleIndices(y: Range<CGFloat>) -> [Int] {
+            var low = 0, high = bottomEdges.count
+            while low < high {
+                let mid = (low + high) / 2
+                if bottomEdges[mid] < y.lowerBound { low = mid + 1 } else { high = mid }
+            }
+            var index = low * Self.block
+            var visible: [Int] = []
+            while index < frames.count, frames[index].minY <= y.upperBound {
+                if frames[index].maxY >= y.lowerBound { visible.append(index) }
+                index += 1
+            }
+            return visible
+        }
     }
 }

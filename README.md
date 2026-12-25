@@ -35,9 +35,13 @@ On first launch, choose a library folder. The default is `~/Library/Application 
 
 The vault’s `files` folder contains managed attachments. Files already referenced by the database remain part of the library even when their names begin with `.tmp-`. New managed files use a `file-` prefix. Back up the whole vault to preserve the database and its attachments together.
 
+Palette stores derived search vectors separately from the originals. It converts older cached vectors to a compact format as you search. If a cache entry is missing or damaged, Palette can rebuild it from the library.
+
 Press **⌘⇧C** in another app to open the capture panel, or **⌘N** in the Library to start a capture. Select multiple files to import them as individual references. Select the resulting captures and use **Add to Spaces** to file them in one or more projects. Open a capture's Info panel to edit its general note and preference.
 
 Click a capture once to select it in the Library. Double-click to open it. The collapsed sidebar keeps destination icons and Space shortcuts available. Batch imports show progress and report how many files were added, already saved, or failed.
+
+Scroll through the Library under the floating controls. For solid buttons, turn on **Reduce transparency** in macOS Accessibility settings. In the image viewer, use the slider below the image to zoom and the arrows beside the slider to fit the image to the window. Press Escape to return to the Library.
 
 In **Settings → Capture → Import**, choose **Keep Original**, **High Quality**, **Balanced**, or **Smaller**. The built-in [OxiMedia](https://github.com/cool-japan/oximedia) Rust encoder compresses compatible opaque PNGs as JPEG. Other supported media can use locally installed FFmpeg. Palette keeps the source format when conversion is unavailable or does not produce a smaller usable file.
 
@@ -117,7 +121,7 @@ For visual inspiration, call `scrollable_get` with capture IDs and `include_imag
 
 To compare a saved image, call `scrollable_find_similar_images` with its `id`, or run `scrollable capture similar ID --vault PATH`. Pass `space` to MCP or `--space NAME|ID` to the CLI to restrict matches to a project. The anchor image can come from anywhere in the library. Both accept a preference filter (`like`, `dislike`, or `neutral`) and a limit. Vision is the default. For layout comparison, pass `mode: "composition"` to MCP or `--mode composition` to the CLI. Results include a capture URI, the comparison model and its distance. Lower distances indicate closer matches within a model.
 
-For layout references, choose **Composition** in the Library's Similar inspector or the image preview. Agents can pass `mode: "composition"` to MCP and `--mode composition` to the CLI. This mode compares the arrangement of contrast and edges. Compare distances within the same mode.
+In Palette, **Similar** combines several visual signals in one ranking. The composition mode in MCP and the CLI isolates the arrangement of contrast and edges.
 
 ## Test
 

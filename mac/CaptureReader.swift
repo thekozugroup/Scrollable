@@ -11,7 +11,12 @@ struct CaptureReader: View {
     var recordsOpen = true
     var navigationItems: [Capture]? = nil
     var peeking = false
-    var mainPane = false
+    struct MainPane {
+        let back: () -> Void
+        let clearance: CGFloat
+        let loading: Bool
+    }
+    var mainPane: MainPane? = nil
     var titleInToolbar = false
     var nextPage: (() -> Void)? = nil
 
@@ -23,15 +28,16 @@ struct CaptureReader: View {
         let neighbors = ReaderNeighbors(id: current.id, in: items)
         let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } } ?? nextPage,
                                       previous: neighbors.previous.map { id in { navigate(id) } })
-        CaptureReaderContent(item: current, actions: actions, peeking: peeking, titleInToolbar: titleInToolbar)
+        CaptureReaderContent(item: current, actions: actions, peeking: peeking,
+                             titleInToolbar: titleInToolbar, mainPane: mainPane)
             .id(ReaderIdentity(item: current.id, vault: model.vault))
             .task(id: ReaderIdentity(item: current.id, vault: model.vault)) {
                 guard recordsOpen, !Task.isCancelled else { return }
-                await model.recordOpen(current.id, refreshOrder: !mainPane)
+                await model.recordOpen(current.id, refreshOrder: mainPane == nil)
             }
-            .focusedSceneValue(\.readerGo, mainPane ? actions : nil)
+            .focusedSceneValue(\.readerGo, mainPane == nil ? nil : actions)
             .background {
-                if mainPane { ReaderArrowKeys(actions: actions) }
+                if mainPane != nil { ReaderArrowKeys(actions: actions) }
             }
             .onChange(of: item.id) { _, _ in selectedID = nil }
             .onChange(of: model.vault) { _, _ in selectedID = nil }
@@ -112,6 +118,7 @@ private struct CaptureReaderContent: View {
     let actions: ReaderGoActions
     let peeking: Bool
     let titleInToolbar: Bool
+    let mainPane: CaptureReader.MainPane?
     @State private var copied = false
     @State private var copiedColor = false
     @State private var showingVoiceNotes = false
@@ -120,20 +127,44 @@ private struct CaptureReaderContent: View {
         VStack(alignment: .leading, spacing: 12) {
             if !titleInToolbar || actions.previous != nil || actions.next != nil {
                 HStack {
+                    if let mainPane {
+                        Button("Back to Library", systemImage: "chevron.left", action: mainPane.back)
+                            .buttonStyle(FrostedIconButtonStyle())
+                            .help("Back to Library")
+                            .keyboardShortcut(.cancelAction)
+                    }
                     if !titleInToolbar {
-                        Text(item.title.isEmpty ? "Untitled Capture" : item.title)
-                            .font(.title2.weight(.semibold))
+                        let title = item.title.isEmpty ? "Untitled Capture" : item.title
+                        Text(title)
+                            .font(mainPane == nil ? .title2.weight(.semibold) : .headline)
+                            .lineLimit(mainPane == nil ? nil : 1)
                             .textSelection(.enabled)
+                            .help(title)
                     }
                     Spacer()
+                    if mainPane?.loading == true {
+                        ProgressView().controlSize(.small).accessibilityLabel("Loading next capture")
+                    }
                     if actions.previous != nil || actions.next != nil {
-                        Button("Previous Capture", systemImage: "chevron.left") { actions.previous?() }
-                            .disabled(actions.previous == nil)
-                        Button("Next Capture", systemImage: "chevron.right") { actions.next?() }
-                            .disabled(actions.next == nil)
+                        HStack(spacing: 0) {
+                            Button { actions.previous?() } label: {
+                                Label("Previous Capture", systemImage: "chevron.left")
+                                    .frame(width: 30, height: 30).contentShape(Rectangle())
+                            }
+                            .disabled(actions.previous == nil).help("Previous Capture")
+                            Button { actions.next?() } label: {
+                                Label("Next Capture", systemImage: "chevron.right")
+                                    .frame(width: 30, height: 30).contentShape(Rectangle())
+                            }
+                            .disabled(actions.next == nil).help("Next Capture")
+                        }
+                        .buttonStyle(LibraryPressStyle())
+                        .modifier(LibraryToolbarCapsule(horizontalPadding: 3))
                     }
                 }
                 .labelStyle(.iconOnly)
+                .padding(.leading, mainPane?.clearance ?? 0)
+                .frame(height: mainPane == nil ? nil : LibraryTitleBar.height)
             }
 
             if let source {
@@ -155,7 +186,8 @@ private struct CaptureReaderContent: View {
 
             content
         }
-        .padding()
+        .padding([.horizontal, .bottom])
+        .padding(.top, mainPane == nil ? 14 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(\.openURL, OpenURLAction { url in
             ContentExtraction.isWebURL(url) ? .systemAction : .discarded
@@ -181,11 +213,7 @@ private struct CaptureReaderContent: View {
             }
         case "image":
             if let file, let image = NSImage(contentsOf: file), image.size.width > 0, image.size.height > 0 {
-                VStack(spacing: 8) {
-                    CaptureImageView(image: image, file: file, vault: model.vault, title: item.title)
-                    ReaderImageInsights(itemID: item.id, file: file, vault: model.vault)
-                        .id(model.vault)
-                }
+                CaptureImageView(image: image, file: file, vault: model.vault, title: item.title, itemID: item.id)
             } else {
                 savedText(emptyMessage: "Image unavailable.")
             }
@@ -390,15 +418,11 @@ private struct CaptureImageView: View {
     let file: URL
     let vault: URL
     let title: String
+    var itemID: String? = nil
     @State private var zoom = 1.0
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack {
-                Slider(value: $zoom, in: 1...4) { Text("Image zoom") }
-                Button("Fit") { zoom = 1 }
-                    .disabled(zoom == 1)
-            }
             GeometryReader { geometry in
                 let fit = min(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
                 ScrollView([.horizontal, .vertical]) {
@@ -412,6 +436,12 @@ private struct CaptureImageView: View {
                         }
                         .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                 }
+            }
+            if let itemID {
+                ReaderImageInsights(itemID: itemID, file: file, vault: vault, zoom: $zoom)
+                    .id(vault)
+            } else {
+                ReaderZoomControls(zoom: $zoom)
             }
         }
     }

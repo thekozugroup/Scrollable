@@ -220,8 +220,10 @@ final class SemanticRanker {
                                 embedding: NLEmbedding) throws -> [[Float]] {
         let fingerprint = SearchFeatureCache.digest(passages.joined(separator: "\u{0}"))
         if let data = cache.read(id: id, fingerprint: fingerprint),
-           let saved = try? PropertyListDecoder().decode([[Float]].self, from: data),
-           !saved.isEmpty, saved.allSatisfy({ $0.count == embedding.dimension && $0.allSatisfy(\.isFinite) }) {
+           let saved = cache.vectors(from: data, id: id, fingerprint: fingerprint,
+                                     dimension: embedding.dimension, maxRows: passages.count, legacy: {
+               try? PropertyListDecoder().decode([[Float]].self, from: $0)
+           }) {
             return saved
         }
         var vectors: [[Float]] = []
@@ -229,11 +231,7 @@ final class SemanticRanker {
             try Task.checkCancellation()
             if let vector = Self.vector(passage, using: embedding) { vectors.append(vector) }
         }
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        if !vectors.isEmpty, let data = try? encoder.encode(vectors) {
-            cache.write(data, id: id, fingerprint: fingerprint)
-        }
+        cache.writeVectors(vectors, id: id, fingerprint: fingerprint)
         return vectors
     }
 

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-struct ChatMarkdown: View {
+struct ChatMarkdown: View, Equatable {
     let text: String
 
     var body: some View {
@@ -71,7 +71,7 @@ struct ChatMarkdown: View {
                                 }
                             }
                             .padding(.vertical, 7)
-                            .background(.primary.opacity(row.isHeader ? 0.065 : 0))
+                            .background(.primary.opacity(row.isHeader ? 0.05 : 0))
                             .overlay(alignment: .top) {
                                 if index > 0 { Divider() }
                             }

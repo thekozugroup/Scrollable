@@ -83,13 +83,16 @@ struct ImageCurationTray: View {
             }
             let images = [anchor] + curation.references + curation.picks
             if images.count > 1 {
-                let ids = images.map(\.id).reduce(into: [String]()) {
-                    if !$0.contains($1) { $0.append($1) }
-                }
+                let ids = Self.uniqueIDs(images)
                 ImageSpaceMenu(title: "Add Collection (\(ids.count)) to Space", ids: ids, model: model)
             }
         }
         .controlSize(.small)
+    }
+
+    private static func uniqueIDs(_ images: [ImageCuration.Image]) -> [String] {
+        var seen = Set<String>()
+        return images.compactMap { seen.insert($0.id).inserted ? $0.id : nil }
     }
 
     private var referenceList: some View {

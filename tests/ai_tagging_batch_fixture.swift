@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import SwiftUI
 import UniformTypeIdentifiers
 
 private final class TaggingResponse: URLProtocol {
@@ -132,6 +133,7 @@ struct TaggingBatchFixture {
         let failure = try await finished()
         precondition(failure.total == 2 && failure.failed == 1 && failure.completed == 1)
         precondition(failure.failure?.contains("billing") == true)
+        try await checkReaderSize(library, image: picture.id)
         TaggingResponse.responses.withLock { TaggingResponse.status = 200 }
 
         precondition(!library.automaticAITaggingEnabled)
@@ -147,6 +149,26 @@ struct TaggingBatchFixture {
         precondition(repeatTags.total == 1 && repeatTags.skipped == 1)
         precondition(TaggingResponse.responses.withLock { TaggingResponse.requests.count } == 5)
         print("Untagged and retag modes, selection, stale eligibility, billing stop and automatic tagging passed.")
+    }
+
+    // Measuring a progress label at zero width must not force a compact window taller.
+    @MainActor
+    static func checkReaderSize(_ library: LibraryModel, image: String) async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let bounds = CGRect(x: 0, y: 0, width: 760, height: 500)
+        let panel = NSPanel(contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+        let host = NSHostingView(rootView: LibraryView(model: library).environmentObject(library))
+        host.frame = bounds
+        panel.contentView = host
+        defer { panel.contentView = nil; panel.close() }
+        library.incomingID = image
+        for _ in 0..<100 where library.incomingID != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        host.layoutSubtreeIfNeeded()
+        precondition(library.incomingID == nil && library.error == nil && library.aiTagging.progress != nil)
+        precondition(!panel.isVisible && !panel.isKeyWindow && host.bounds.size == bounds.size)
     }
 
     @MainActor

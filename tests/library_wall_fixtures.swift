@@ -56,6 +56,34 @@ struct LibraryWallFixtures {
         let missing = await images.thumbnail(for: replaced.path)
         precondition(missing == nil)
 
+        let shared = directory.appendingPathComponent("reuse.jpg")
+        write(shared, width: 1800, height: 600, orientation: 6)
+        let reuse = LibraryImages()
+        let large = await reuse.thumbnail(for: shared.path, pixelSize: 512)!
+        for target in [512, 384, 256] {
+            let reused = await reuse.thumbnail(for: shared.path, pixelSize: target)!
+            precondition(reused === large && reused.height == 512 && reused.width < reused.height)
+        }
+        let tiny = await reuse.thumbnail(for: shared.path, pixelSize: 128)!
+        precondition(tiny.height == 128 && tiny.width < tiny.height)
+        let full = await reuse.thumbnail(for: shared.path)!
+        precondition(full.height == LibraryImages.thumbnailLimit)
+
+        try FileManager.default.removeItem(at: shared)
+        write(shared, width: 900, height: 900, orientation: 1)
+        let rewritten = await reuse.thumbnail(for: shared.path, pixelSize: 384)!
+        precondition(rewritten.width == 384 && rewritten.height == 384)
+
+        let untouched = LibraryImages()
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await untouched.thumbnail(for: shared.path, pixelSize: 512)
+        }.value
+        precondition(cancelled == nil)
+        // A 512 image here would mean the cancelled request had decoded and cached it.
+        let afterCancel = await untouched.thumbnail(for: shared.path, pixelSize: 384)!
+        precondition(afterCancel.height == 384)
+
         for width in [CGFloat(105), 320, 640, 1100] {
             for gap in [CGFloat(4), 32, 44] {
                 for justified in [false, true] {
@@ -81,8 +109,27 @@ struct LibraryWallFixtures {
         let masonry = LibraryWallGeometry.frames(width: 460, tileSize: 155, gap: 20, justified: false,
                                                  aspects: [3, 0.5, 1]) { i, w in w / [3, 0.5, 1][i] }
         precondition(masonry[2].minX == masonry[0].minX && abs(masonry[2].minY - masonry[0].maxY - 20) < 0.001)
-        precondition(LibraryWallGeometry.visibleIndices(frames: masonry, y: 100..<110) == [1, 2])
-        precondition(LibraryWallGeometry.visibleIndices(frames: row, y: 220..<250) == [2])
+        precondition(LibraryWallGeometry.ViewportIndex(masonry).visibleIndices(y: 100..<110) == [1, 2])
+        precondition(LibraryWallGeometry.ViewportIndex(row).visibleIndices(y: 220..<250) == [2])
+        // Compare the scroll index with an exhaustive scan, including block boundaries and tall earlier tiles.
+        for count in [0, 1, 31, 32, 33, 64, 513, 12_000] {
+            let ratios: [CGFloat] = (0..<count).map { $0 == 1 ? 0.015 : CGFloat(1 + $0 % 18) / 5 }
+            for justified in [false, true] {
+                let frames = LibraryWallGeometry.frames(width: 980, tileSize: 143, gap: 16,
+                                                        justified: justified, aspects: ratios) { i, w in
+                    w / ratios[i] + (i.isMultiple(of: 2) ? 36 : 0)
+                }
+                let layout = LibraryWallGeometry.ViewportIndex(frames)
+                precondition(layout.height == (frames.map(\.maxY).max() ?? 0))
+                let edges = frames.prefix(35).map(\.minY) + [-500, 0, layout.height, layout.height + 1]
+                for start in edges {
+                    let window = start..<(start + 800)
+                    let expected = frames.indices.filter { frames[$0].maxY >= start && frames[$0].minY <= window.upperBound }
+                    precondition(layout.visibleIndices(y: window) == expected)
+                }
+            }
+        }
+
         let grid = LibraryWallGeometry.gridColumns(containerWidth: 1056, scale: 100, gap: 32)
         precondition(grid.count == 4 && grid.width == 224)
         let sixImages: [CGFloat] = [1.75, 2 / 3, 1.275, 1, 0.6, 2]

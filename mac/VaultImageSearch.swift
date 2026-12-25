@@ -164,10 +164,11 @@ actor VaultImageSearch {
             var pending: [(id: String, fingerprint: String, image: Data)] = []
             for candidate in inputs[start..<min(start + 8, inputs.count)] {
                 guard let input = try? VisualFeaturePrint.input(id: candidate.id, name: candidate.name,
-                    directory: directory, cache: cache, decode: { data -> [Float]? in
-                        guard let vector = try? JSONDecoder().decode([Float].self, from: data),
-                              EmbeddingGemmaProcess.valid(vector) else { return nil }
-                        return vector
+                    directory: directory, cache: cache, decode: { data, fingerprint -> [Float]? in
+                        cache.vectors(from: data, id: candidate.id, fingerprint: fingerprint,
+                                      dimension: SimilarityModel.dimensions, maxRows: 1, legacy: {
+                            (try? JSONDecoder().decode([Float].self, from: $0)).map { [$0] }
+                        })?.first
                     }) else { continue }
                 switch input {
                 case .cached(let vector):
@@ -186,9 +187,7 @@ actor VaultImageSearch {
                 try Task.checkCancellation()
                 for (entry, vector) in zip(pending, batch) {
                     vectors[entry.id] = vector
-                    if let bytes = try? JSONEncoder().encode(vector) {
-                        cache.write(bytes, id: entry.id, fingerprint: entry.fingerprint)
-                    }
+                    cache.writeVectors([vector], id: entry.id, fingerprint: entry.fingerprint)
                 }
             } catch {
                 try Task.checkCancellation()

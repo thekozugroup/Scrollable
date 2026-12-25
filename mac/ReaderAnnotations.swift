@@ -134,6 +134,7 @@ struct AnnotatedReader<Surface: View>: View {
                 .font(.callout)
             }
             surface(annotations, jump) { _ in }
+                .environment(\.readerHighlightAction, ready && !busy ? highlight : nil)
         }
         .task { await load() }
     }
@@ -198,6 +199,17 @@ struct AnnotatedReader<Surface: View>: View {
         } catch is CancellationError {
         } catch {
             self.error = "Could not load annotations. \(error.localizedDescription)"
+        }
+    }
+
+    private func highlight(_ anchor: ReaderAnchor) {
+        guard let range = anchor.range else { return }
+        mutate(errorPrefix: "Could not highlight text.") {
+            var args: [String: Any] = ["id": itemID, "kind": "highlight", "text": "", "quote": anchor.quote,
+                                       "start": range.location, "length": range.length]
+            args["page"] = anchor.page
+            let data = try await VaultRPC.call("add_annotation", args, vault: vault)
+            annotations.append(try JSONDecoder().decode(ReaderAnnotation.self, from: data))
         }
     }
 

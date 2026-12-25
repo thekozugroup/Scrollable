@@ -1375,7 +1375,24 @@ impl Store {
 
     fn library_page(&self, args: &Map<String, Value>) -> Result<Value> {
         let tx = self.db.unchecked_transaction()?;
-        let items = self.list(args)?;
+        let include_ordered_ids = args.get("include_ordered_ids") == Some(&Value::Bool(true));
+        let (items, ordered_ids) = if include_ordered_ids && !args.contains_key("page_ids") {
+            let (limit, offset) = list_page_bounds(args)?;
+            // Use one ordering pass for the snapshot, its count, and the page of full captures.
+            let ids = self.list_ids(args)?;
+            let start = usize::try_from(offset).unwrap_or(usize::MAX).min(ids.len());
+            let end = start.saturating_add(limit as usize).min(ids.len());
+            let mut statement = tx.prepare(&format!(
+                "SELECT {COLUMNS} FROM json_each(?) p
+                 CROSS JOIN captures c ON c.id = p.value ORDER BY p.key"
+            ))?;
+            let rows = statement.query_map([serde_json::to_string(&ids[start..end])?], |row| {
+                self.capture(row)
+            })?;
+            (rows.collect::<rusqlite::Result<Vec<_>>>()?, Some(ids))
+        } else {
+            (self.list(args)?, None)
+        };
         let spaces = {
             let mut statement = tx.prepare(
                 "SELECT s.name, s.color, s.icon, s.area, count(c.seq), s.sync_id FROM spaces s
@@ -1415,7 +1432,10 @@ impl Store {
         } else {
             Vec::new()
         };
-        let total = self.filtered_count(args)?;
+        let total = match &ordered_ids {
+            Some(ids) => ids.len() as i64,
+            None => self.filtered_count(args)?,
+        };
         let search_counts = if let Some(ids) = args.get("search_ranked_ids") {
             let mut filters = args.clone();
             filters.remove("meaning_only");
@@ -1430,10 +1450,9 @@ impl Store {
         } else {
             None
         };
-        let ordered_ids = if args.get("include_ordered_ids") == Some(&Value::Bool(true)) {
-            Some(self.list_ids(args)?)
-        } else {
-            None
+        let ordered_ids = match ordered_ids {
+            None if include_ordered_ids => Some(self.list_ids(args)?),
+            ids => ids,
         };
         let page = serde_json::json!({"items":items, "total":total,
         "spaces":spaces, "tags":self.call("tags", &empty)?, "areas":areas,
@@ -1580,12 +1599,7 @@ impl Store {
 
     fn list(&self, args: &Map<String, Value>) -> Result<Vec<Capture>> {
         let (mut filter, mut values) = self.capture_filter(args)?;
-        let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
-        ensure!(
-            limit <= MAX_PAGE_SIZE,
-            "limit must be at most {MAX_PAGE_SIZE}"
-        );
-        let offset = page_number(args, "offset", 0)?;
+        let (limit, offset) = list_page_bounds(args)?;
         let order = if let Some(ids) = library_capture_ids(args, "page_ids")? {
             filter.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
             values.push(ids.clone().into());
@@ -2638,6 +2652,15 @@ fn validate_preference(value: &str) -> Result<()> {
         "invalid preference {value}"
     );
     Ok(())
+}
+
+fn list_page_bounds(args: &Map<String, Value>) -> Result<(i64, i64)> {
+    let limit = page_number(args, "limit", DEFAULT_PAGE_SIZE)?;
+    ensure!(
+        limit <= MAX_PAGE_SIZE,
+        "limit must be at most {MAX_PAGE_SIZE}"
+    );
+    Ok((limit, page_number(args, "offset", 0)?))
 }
 
 fn page_number(args: &Map<String, Value>, key: &str, default: i64) -> Result<i64> {

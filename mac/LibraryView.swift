@@ -355,7 +355,7 @@ struct LibraryView: View {
 
     private var displayedSidebarWidth: Double {
         // The previous width cap saved 320 points. Bring that legacy width back to the default.
-        sidebarWidth == 320 ? 220 : min(280, max(180, sidebarWidth))
+        sidebarWidth == 320 ? 220 : min(280, max(LibraryTitleBar.compactControlsWidth, sidebarWidth))
     }
 
     private var sidebarRailWidth: CGFloat { sidebarCollapsed ? 56 : displayedSidebarWidth }
@@ -373,11 +373,6 @@ struct LibraryView: View {
 
     var body: some View {
         libraryContent
-            .overlay(alignment: .bottom) {
-                if directory != .graph && showsImportStatus {
-                    fileImportStatus.padding(.bottom, 55)
-                }
-            }
             .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in chat.reset(keepingDraft: true) }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in chat.shutdown() }
             .onReceive(NotificationCenter.default.publisher(for: ImageClipboard.copied)) { note in
@@ -387,7 +382,7 @@ struct LibraryView: View {
                 if let event = copiedImage {
                     Label("Image copied", systemImage: "checkmark.circle.fill")
                         .font(.callout.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(.background, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                        .background { FrostedSurface(Capsule()) }
                         .padding(.bottom, 62).allowsHitTesting(false)
                         .transition(panelTransition)
                         .task(id: event) {
@@ -401,9 +396,7 @@ struct LibraryView: View {
             .sheet(item: $taggingTarget) { target in
                 CaptureTaggingConfirmation(ids: target.ids, mode: target.mode, library: model, batch: model.aiTagging)
             }
-            .overlay(alignment: .bottomTrailing) {
-                if directory != .graph { CaptureTaggingBatchStatus(batch: model.aiTagging).padding(.bottom, 56) }
-            }
+
             .sheet(item: $similarityWorkspace) { item in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -457,7 +450,7 @@ struct LibraryView: View {
                             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
                                 .onChanged { value in
                                     if dragStart == nil { dragStart = displayedSidebarWidth }
-                                    sidebarWidth = min(280, max(180, (dragStart ?? 220) + value.translation.width))
+                                    sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, (dragStart ?? 220) + value.translation.width))
                                 }.onEnded { _ in dragStart = nil })
                             .onTapGesture(count: 2) { sidebarWidth = 220 }
                     }
@@ -465,57 +458,50 @@ struct LibraryView: View {
                     .accessibilityValue("\(Int(displayedSidebarWidth)) points")
                     .accessibilityAction(named: Text("Reset sidebar width")) { sidebarWidth = 220 }
                     .accessibilityAdjustableAction { direction in
-                        sidebarWidth = min(280, max(180, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
+                        sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
                     }
             }
             if let draft = editor {
-                CaptureEditor(draft: draft, spaces: model.spaceRows,
-                              libraryComposer: libraryNoteComposer,
-                              leadingToolbarClearance: leadingToolbarClearance,
-                              showNoteShortcuts: { showingNoteShortcuts = true },
-                              close: {
-                    if let attachment = draft.attachment {
-                        do { try attachment.discard() }
-                        catch let error as CocoaError where error.code == .fileNoSuchFile {}
-                        catch { model.error = "Could not remove the staged attachment. \(error.localizedDescription)"; return }
+                VStack(spacing: 0) {
+                    CaptureEditor(draft: draft, spaces: model.spaceRows,
+                                  libraryComposer: libraryNoteComposer,
+                                  leadingToolbarClearance: leadingToolbarClearance,
+                                  showNoteShortcuts: { showingNoteShortcuts = true },
+                                  close: {
+                        if let attachment = draft.attachment {
+                            do { try attachment.discard() }
+                            catch let error as CocoaError where error.code == .fileNoSuchFile {}
+                            catch { model.error = "Could not remove the staged attachment. \(error.localizedDescription)"; return }
+                        }
+                        editor = nil
+                    }) { fields in
+                        guard draft.library == nil || model.spaceDragLibrary == draft.library else {
+                            throw LibraryFailure("The active library changed. Reopen the draft before saving.")
+                        }
+                        var fields = fields
+                        if let attachment = draft.attachment {
+                            fields["file"] = try SharedAttachment.resolve(attachment.id).file.path
+                        }
+                        if draft.captureID == nil {
+                            return try await model.saveNewCapture(fields)
+                        }
+                        try await model.persistDraft(fields, id: draft.captureID)
+                        return true
                     }
-                    editor = nil
-                }) { fields in
-                    guard draft.library == nil || model.spaceDragLibrary == draft.library else {
-                        throw LibraryFailure("The active library changed. Reopen the draft before saving.")
-                    }
-                    var fields = fields
-                    if let attachment = draft.attachment {
-                        fields["file"] = try SharedAttachment.resolve(attachment.id).file.path
-                    }
-                    if draft.captureID == nil {
-                        return try await model.saveNewCapture(fields)
-                    }
-                    try await model.persistDraft(fields, id: draft.captureID)
-                    return true
+                    .id(draft.id)
+                    .padding(.top, libraryNoteComposer ? 0 : LibraryTitleBar.height)
+                    taskStatus
                 }
-                .id(draft.id)
-                .padding(.top, libraryNoteComposer ? 0 : LibraryTitleBar.height)
                 .background(librarySurface)
             } else if let reader {
                 let captures = readerCaptures
                 VStack(spacing: 0) {
-                    HStack {
-                        Button("Back to Library", systemImage: "chevron.left") { closeReader() }
-                            .labelStyle(.iconOnly)
-                            .keyboardShortcut(.cancelAction)
-                        Spacer()
-                        if readerPageRequest != nil {
-                            ProgressView().controlSize(.small).accessibilityLabel("Loading next capture")
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.leading, leadingToolbarClearance)
-                    .frame(height: LibraryTitleBar.height)
-                    Divider()
                     CaptureReader(item: reader, onNavigate: stepReader, navigationItems: captures,
-                                  mainPane: true, nextPage: canLoadReaderPage(reader.id, in: captures)
+                                  mainPane: .init(back: closeReader, clearance: leadingToolbarClearance,
+                                                  loading: readerPageRequest != nil),
+                                  nextPage: canLoadReaderPage(reader.id, in: captures)
                                       ? { loadReaderPage(after: reader.id) } : nil)
+                    taskStatus
                 }
                 .background(librarySurface)
             } else if directory == .graph {
@@ -530,34 +516,38 @@ struct LibraryView: View {
                     Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
                     CaptureGraph(model: model) { model.incomingID = $0 }
                         .id(model.vault)
-                    if showsImportStatus { fileImportStatus.padding(.vertical, 4) }
-                    CaptureTaggingBatchStatus(batch: model.aiTagging)
+                    taskStatus
                 }
                 .background(librarySurface)
             } else {
             GeometryReader { geometry in
             HStack(spacing: 0) {
             HSplitView {
-                VStack(spacing: 0) {
-                    header
-                    Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
-                    if directory == .spaces {
-                        spacesDirectory
-                    } else {
-                        ScrollViewReader { scroll in
-                            results
-                                .onChange(of: selection, initial: true) { _, id in
-                                    if let id, layout.wrappedValue == .grid || layout.wrappedValue == .list { scroll.scrollTo(id) }
-                                }
-                        }
-                        if selectingTrash {
-                            trashSelectionBar
-                        } else if model.scope == "trash" {
-                            trashToolbar
-                        } else if selectedIDs.count > 1 {
-                            selectionBar
+                GeometryReader { pane in
+                    Group {
+                        if directory == .spaces {
+                            spacesDirectory
                         } else {
-                            displayBar
+                            ScrollViewReader { scroll in
+                                results(width: pane.size.width)
+                                    .onChange(of: selection, initial: true) { _, id in
+                                        if let id, layout.wrappedValue == .grid || layout.wrappedValue == .list {
+                                            scroll.scrollTo(id)
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .top, spacing: 0) { header }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        VStack(spacing: 0) {
+                            taskStatus
+                            if directory != .spaces {
+                                resultsToolbar
+                                    .frame(maxWidth: .infinity)
+                                    .background { ScrollEdgeFade(color: librarySurface, edge: .bottom) }
+                            }
                         }
                     }
                 }
@@ -583,7 +573,7 @@ struct LibraryView: View {
                             Menu { itemActions(selected) } label: { Label("Capture Actions", systemImage: "ellipsis.circle") }
                                 .menuStyle(.borderlessButton).fixedSize()
                         }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .labelStyle(.iconOnly).buttonStyle(FrostedIconButtonStyle())
                         .padding(.horizontal, 14).frame(height: LibraryTitleBar.height)
                         Divider()
                         CaptureReader(item: selected, onNavigate: { selectOnly($0) }).id(selected.id)
@@ -623,7 +613,13 @@ struct LibraryView: View {
                 .padding(.trailing, 6)
                 .frame(width: sidebarCollapsed ? LibraryTitleBar.compactControlsWidth : sidebarRailWidth,
                        height: LibraryTitleBar.height)
-                .background(sidebarCollapsed ? librarySurface : sidebarSurface)
+                .background {
+                    if sidebarCollapsed {
+                        LinearGradient(stops: [.init(color: librarySurface, location: 0.41),
+                                               .init(color: .clear, location: 0.57)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    } else { sidebarSurface }
+                }
         }
         .coordinateSpace(name: "Library Scene")
         .ignoresSafeArea(.container, edges: .top)
@@ -962,10 +958,12 @@ struct LibraryView: View {
             }
             .keyboardShortcut(shortcuts.keyboardShortcut(for: .toggleSidebar))
             .help(sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar")
+            .modifier(LibraryToolbarCapsule(height: 30))
 
             Spacer(minLength: 0)
             if reader == nil && editor == nil {
                 historyControls.disabled(organization != nil)
+                    .modifier(LibraryToolbarCapsule(height: 30))
             }
         }
         .labelStyle(.iconOnly)
@@ -1112,6 +1110,7 @@ struct LibraryView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Settings")
+                .modifier(LibraryToolbarCapsule(height: 30))
             }
             .sheet(isPresented: Binding(get: { nameAction == .space }, set: { if !$0 { nameAction = nil } })) {
                 NewLibrarySpaceSheet(name: $spaceName, color: $spaceColor, icon: $spaceIcon) { name, color, icon in
@@ -1655,6 +1654,8 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 heading
+                    .padding(.horizontal, 11)
+                    .modifier(LibraryToolbarCapsule())
                 Spacer(minLength: 0)
                 toolbarControls.fixedSize()
             }
@@ -1697,6 +1698,17 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, showingSearch || !textCriteria.isEmpty ? 8 : 0)
+        .background {
+            if showingSearch || filterBarVisible || !textCriteria.isEmpty || model.relatedCaptureFilter != nil {
+                librarySurface
+                    .overlay(alignment: .bottom) {
+                        ScrollEdgeFade(color: librarySurface, edge: .top).frame(height: 12).offset(y: 12)
+                    }
+                    .allowsHitTesting(false)
+            } else {
+                ScrollEdgeFade(color: librarySurface, edge: .top).padding(.bottom, -12)
+            }
+        }
         .animation(panelAnimation, value: showingSearch)
         .animation(panelAnimation, value: filterBarVisible)
         .task(id: searchDraft) {
@@ -1758,7 +1770,7 @@ struct LibraryView: View {
     private var heading: some View {
         let count = directory == .spaces ? model.spaceRows.count : model.totalCount
         return HStack(spacing: 7) {
-            Text(title).font(.headline).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(.headline).lineLimit(1)
             if !model.activeTags.isEmpty {
                 Button("Clear Tag Filter", systemImage: "xmark.circle.fill") { applyTags([]) }
                     .labelStyle(.iconOnly)
@@ -1833,7 +1845,7 @@ struct LibraryView: View {
             ForEach(searchColorOptions.filter { !$0.is_prefix }, content: searchColorAction)
         }
         .padding(7)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+        .background { FrostedSurface(RoundedRectangle(cornerRadius: 12), highlighted: searchFocused) }
     }
 
     private var searchPrompt: String {
@@ -2624,6 +2636,18 @@ struct LibraryView: View {
         model.absoluteDateRange = range
     }
 
+    @ViewBuilder private var resultsToolbar: some View {
+        if selectingTrash {
+            trashSelectionBar
+        } else if model.scope == "trash" {
+            trashToolbar
+        } else if selectedIDs.count > 1 {
+            selectionBar
+        } else {
+            displayBar
+        }
+    }
+
     private var displayBar: some View {
         ZStack {
             HStack(spacing: 0) {
@@ -2704,6 +2728,7 @@ struct LibraryView: View {
                         Label("Undo Shuffle", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
+                    .modifier(LibraryToolbarCapsule())
                     .help("Undo Shuffle")
                 }
                 Spacer()
@@ -2812,7 +2837,7 @@ struct LibraryView: View {
         .frame(minHeight: 22)
     }
 
-    private var results: some View {
+    private func results(width paneWidth: CGFloat) -> some View {
         let mode = layout.wrappedValue
         let items = visibleCaptures
         let tilePercent = LibraryWallGeometry.pinchZoomPercent(from: tileScale.wrappedValue, magnification: tileMagnification)
@@ -2825,50 +2850,48 @@ struct LibraryView: View {
                 emptyResults
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                GeometryReader { geometry in
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            switch mode {
-                            case .list:
-                                LazyVStack(spacing: 0) {
-                                    ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
-                                }
-                            case .grid:
-                                let grid = LibraryWallGeometry.gridColumns(
-                                    containerWidth: geometry.size.width, scale: tilePercent, gap: wallGap
-                                )
-                                let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: wallGap), count: grid.count)
-                                LazyVGrid(columns: columns, spacing: wallGap) {
-                                    ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
-                                }
-                            case .masonry, .justified:
-                                let width = max(1, geometry.size.width - 2 * wallGap)
-                                let aspects = items.map(aspect)
-                                let size = LibraryWallGeometry.tileSize(for: tilePercent)
-                                let frames = LibraryWallGeometry.frames(width: width, tileSize: size, gap: wallGap,
-                                    justified: mode == .justified, aspects: aspects) { index, cellWidth in
-                                    cellWidth / aspects[index] + (showsCardTitle(items[index], mode: mode) ? LibraryWallGeometry.wallCaptionHeight : 0)
-                                }
-                                CaptureWall(items: items, frames: frames, width: width,
-                                            selected: selection) { item, frame in
-                                    let caption = showsCardTitle(item, mode: mode) ? LibraryWallGeometry.wallCaptionHeight : 0
-                                    return captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0,
-                                                       wallArtworkHeight: frame.height - caption)
-                                }
+                ScrollView {
+                    VStack(spacing: 12) {
+                        switch mode {
+                        case .list:
+                            LazyVStack(spacing: 0) {
+                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
                             }
-                            paginationFooter
+                        case .grid:
+                            let grid = LibraryWallGeometry.gridColumns(
+                                containerWidth: paneWidth, scale: tilePercent, gap: wallGap
+                            )
+                            let columns = Array(repeating: GridItem(.fixed(grid.width), spacing: wallGap), count: grid.count)
+                            LazyVGrid(columns: columns, spacing: wallGap) {
+                                ForEach(items) { captureCell($0, mode: mode, stackCount: stacks[$0.id].flatMap { counts[$0] } ?? 0) }
+                            }
+                        case .masonry, .justified:
+                            let width = max(1, paneWidth - 2 * wallGap)
+                            let aspects = items.map(aspect)
+                            let size = LibraryWallGeometry.tileSize(for: tilePercent)
+                            let frames = LibraryWallGeometry.frames(width: width, tileSize: size, gap: wallGap,
+                                justified: mode == .justified, aspects: aspects) { index, cellWidth in
+                                cellWidth / aspects[index] + (showsCardTitle(items[index], mode: mode) ? LibraryWallGeometry.wallCaptionHeight : 0)
+                            }
+                            CaptureWall(items: items, layout: .init(frames), width: width,
+                                        selectedIndex: selection.flatMap { id in items.firstIndex { $0.id == id } }) { item, frame in
+                                let caption = showsCardTitle(item, mode: mode) ? LibraryWallGeometry.wallCaptionHeight : 0
+                                return captureCell(item, mode: mode, stackCount: stacks[item.id].flatMap { counts[$0] } ?? 0,
+                                                   wallArtworkHeight: frame.height - caption)
+                            }
                         }
-                        .padding(.horizontal, mode == .list ? 14 : wallGap)
-                        .padding(.vertical, mode == .list ? 0 : wallGap)
+                        paginationFooter
                     }
-                    .simultaneousGesture(MagnifyGesture()
-                        .updating($tileMagnification) { value, magnification, _ in magnification = value.magnification }
-                        .onEnded { value in
-                            guard mode != .list else { return }
-                            tileScale.wrappedValue = LibraryWallGeometry.pinchZoomPercent(
-                                from: tileScale.wrappedValue, magnification: value.magnification)
-                        }, including: mode == .list ? .none : .all)
+                    .padding(.horizontal, mode == .list ? 14 : wallGap)
+                    .padding(.vertical, mode == .list ? 0 : wallGap)
                 }
+                .simultaneousGesture(MagnifyGesture()
+                    .updating($tileMagnification) { value, magnification, _ in magnification = value.magnification }
+                    .onEnded { value in
+                        guard mode != .list else { return }
+                        tileScale.wrappedValue = LibraryWallGeometry.pinchZoomPercent(
+                            from: tileScale.wrappedValue, magnification: value.magnification)
+                    }, including: mode == .list ? .none : .all)
             }
         }
         .background {
@@ -3181,8 +3204,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.quaternary))
+        .background { FrostedSurface(Capsule()) }
         .padding(.vertical, 8)
     }
 
@@ -3212,8 +3234,7 @@ struct LibraryView: View {
         .disabled(bulkBusy)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.quaternary))
+        .background { FrostedSurface(Capsule()) }
         .padding(.vertical, 8)
     }
 
@@ -3418,13 +3439,15 @@ struct LibraryView: View {
 
     private var trashToolbar: some View {
         let actions = trashOverviewActions
-        return HStack {
-            Spacer()
+        return HStack(spacing: 12) {
             Button("Restore All", action: actions.restore)
+            toolbarDivider
             Button(actions.deleteLabel, role: .destructive, action: actions.delete)
         }
+        .buttonStyle(.borderless)
         .disabled(actions.busy || model.loading || model.scopeCounts["trash", default: 0] == 0)
-        .padding(10)
+        .modifier(LibraryToolbarCapsule(horizontalPadding: 14))
+        .padding(.vertical, 8)
     }
 
     private var trashOverviewActions: LibraryOverview.TrashActions {
@@ -3712,6 +3735,14 @@ struct LibraryView: View {
         pendingFileDrops > 0 || model.fileImportProgress != nil || model.fileImportCompletion != nil
     }
 
+    private var taskStatus: some View {
+        VStack(spacing: 0) {
+            if showsImportStatus { fileImportStatus.padding(.bottom, 8) }
+            CaptureTaggingBatchStatus(batch: model.aiTagging)
+        }
+        .frame(maxWidth: 420)
+    }
+
     private var fileImportStatus: some View {
         HStack(spacing: 10) {
             if let progress = model.fileImportProgress {
@@ -3730,7 +3761,7 @@ struct LibraryView: View {
         .font(.callout)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background { FrostedSurface(RoundedRectangle(cornerRadius: 14)) }
     }
 
     private func captureText(_ value: String, detectSocial: Bool = true) -> Bool {
@@ -4146,34 +4177,47 @@ struct LibraryView: View {
                 let change = direction == .increment ? 10.0 : -10.0
                 inspectorWidth = min(440, max(180, width + change))
             }
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: width < 220 ? 7 : 14) {
-                ForEach(InspectorTab.allCases, id: \.self) { tab in
-                    Button { withAnimation(panelAnimation) { inspectorTab = tab } } label: {
-                        Text(tab.rawValue).font(width < 220 ? .callout.weight(.semibold) : .headline)
-                            .fixedSize().frame(height: 32).contentShape(Rectangle())
+        inspectorContent
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(panelAnimation, value: inspectorTab)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 4) {
+                    HStack(spacing: 0) {
+                        ForEach(InspectorTab.allCases, id: \.self) { tab in
+                            let active = inspectorTab == tab
+                            Button { withAnimation(panelAnimation) { inspectorTab = tab } } label: {
+                                Text(tab.rawValue)
+                                    .font(.system(size: width < 220 ? 12 : 13, weight: .semibold))
+                                    .lineLimit(1).fixedSize()
+                                    .padding(.horizontal, width < 220 ? 5 : 10)
+                                    .frame(height: 28)
+                                    .background(.primary.opacity(active ? 0.085 : 0), in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(LibraryPressStyle())
+                            .foregroundStyle(active ? .primary : .secondary)
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                        }
                     }
-                    .buttonStyle(LibraryPressStyle())
-                    .font(.headline)
-                    .foregroundStyle(inspectorTab == tab ? .primary : .secondary)
-                    .accessibilityAddTraits(inspectorTab == tab ? .isSelected : [])
+                    .padding(3)
+                    .background { FrostedSurface(Capsule()) }
+                    Spacer(minLength: 0)
+                    Button("Close Inspector", systemImage: "xmark") { setInspectorVisible(false) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(FrostedIconButtonStyle())
                 }
-                Spacer(minLength: 0)
-                Button("Close Inspector", systemImage: "xmark") { setInspectorVisible(false) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(InspectorFooterButtonStyle())
+                .padding(.horizontal, width < 220 ? 6 : 10)
+                .frame(height: LibraryTitleBar.height)
+                .background {
+                    if inspectorTab != .chat { ScrollEdgeFade(color: sidebarSurface, edge: .top) }
+                }
             }
-            .padding(.leading, width < 220 ? 8 : 18)
-            .padding(.trailing, 8)
-            .frame(height: LibraryTitleBar.height)
-            inspectorContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(panelAnimation, value: inspectorTab)
-        }
-        .frame(width: width)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(sidebarSurface)
-        .ignoresSafeArea(.container, edges: .top)
+            .frame(width: width)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background {
+                if inspectorTab == .chat { ChatBackdrop() } else { sidebarSurface }
+            }
+            .ignoresSafeArea(.container, edges: .top)
     }
 
     @ViewBuilder
@@ -4336,11 +4380,13 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 20)
-                .padding(.bottom, 28)
+                .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            inspectorFooter(item).background(.primary.opacity(0.035))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                inspectorFooter(item)
+                    .background { ScrollEdgeFade(color: sidebarSurface, edge: .bottom) }
+            }
         }
     }
 
@@ -4522,7 +4568,7 @@ struct LibraryView: View {
             }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(InspectorFooterButtonStyle())
+        .buttonStyle(FrostedIconButtonStyle())
         .padding(.horizontal, 12)
         .frame(height: 58)
     }
@@ -4775,23 +4821,6 @@ struct LibraryPressStyle: ButtonStyle {
             .opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
-    }
-}
-
-private struct InspectorFooterButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .medium))
-            .frame(width: 34, height: 34)
-            .background(.background.opacity(configuration.isPressed ? 0.35 : 0.7), in: Circle())
-            .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
-            .contentShape(Circle())
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
     }
 }
 
@@ -5212,18 +5241,6 @@ enum LibraryTitleBar {
     static let windowControlsSpacing: CGFloat = 23
 }
 
-private struct LibraryToolbarCapsule: ViewModifier {
-    var height: CGFloat = 34
-    var horizontalPadding: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content.padding(.horizontal, horizontalPadding)
-            .frame(minWidth: height, minHeight: height, maxHeight: height)
-            .background(.quaternary.opacity(0.4), in: Capsule())
-            .overlay { Capsule().strokeBorder(.quaternary).allowsHitTesting(false) }
-    }
-}
-
 private struct LibraryFilterChip: ViewModifier {
     let active: Bool
 
@@ -5254,9 +5271,9 @@ enum LibraryLayout: String, Codable, CaseIterable {
 
 private struct CaptureWall<Cell: View>: View {
     let items: [Capture]
-    let frames: [CGRect]
+    let layout: LibraryWallGeometry.ViewportIndex
     let width: CGFloat
-    let selected: Capture.ID?
+    let selectedIndex: Int?
     let cell: (Capture, CGRect) -> Cell
     private let band: CGFloat = 256
     @State private var viewport = Viewport(first: 0, last: 5)
@@ -5267,9 +5284,10 @@ private struct CaptureWall<Cell: View>: View {
     }
 
     var body: some View {
-        let height = frames.map(\.maxY).max() ?? 0
+        let height = layout.height
+        let frames = layout.frames
         let window = CGFloat(max(0, viewport.first - 1)) * band ..< CGFloat(max(1, viewport.last + 2)) * band
-        let tiles = LibraryWallGeometry.visibleIndices(frames: frames, y: window)
+        let tiles = layout.visibleIndices(y: window)
             .map { WallTile(capture: items[$0], frame: frames[$0]) }
         Color.clear
             .frame(width: width, height: height)
@@ -5284,8 +5302,8 @@ private struct CaptureWall<Cell: View>: View {
                 .frame(width: width, height: height, alignment: .topLeading)
             }
             .background(alignment: .topLeading) {
-                if let selected, let index = items.firstIndex(where: { $0.id == selected }), frames.indices.contains(index) {
-                    CaptureWallScrollTarget(id: selected, frame: frames[index])
+                if let index = selectedIndex, frames.indices.contains(index) {
+                    CaptureWallScrollTarget(id: items[index].id, frame: frames[index])
                         .frame(width: 0, height: 0)
                 }
             }
@@ -5310,20 +5328,29 @@ private struct CaptureWallScrollTarget: NSViewRepresentable {
 
     final class Anchor: NSView {
         var target: Capture.ID?
+        var tile: CGRect = .null
+        var revealed: CGRect?
     }
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
-        guard anchor.target != id else { return }
+        guard anchor.target != id || anchor.tile != frame else { return }
+        if anchor.target != id { anchor.revealed = nil }
         anchor.target = id
+        anchor.tile = frame
         DispatchQueue.main.async { [weak anchor] in
-            guard let anchor, anchor.target == id, let scroll = anchor.enclosingScrollView,
+            guard let anchor, anchor.target == id, anchor.tile == frame, let scroll = anchor.enclosingScrollView,
                   let document = scroll.documentView else { return }
             let origin = anchor.convert(CGPoint.zero, to: document)
-            let y = document.isFlipped ? origin.y + frame.minY : origin.y - frame.maxY
-            let rect = CGRect(x: origin.x, y: y, width: 1, height: frame.height)
-            document.scrollToVisible(rect)
+            func position(_ tile: CGRect) -> CGRect {
+                let y = document.isFlipped ? origin.y + tile.minY : origin.y - tile.maxY
+                return CGRect(x: origin.x, y: y, width: 1, height: tile.height)
+            }
+            // Metadata can reflow a selected tile. Avoid pulling it back after a manual scroll.
+            if let previous = anchor.revealed, !scroll.documentVisibleRect.intersects(position(previous)) { return }
+            anchor.revealed = frame
+            document.scrollToVisible(position(frame))
         }
     }
 }

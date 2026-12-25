@@ -1,12 +1,35 @@
 import ImageIO
 import SwiftUI
 
+struct ReaderZoomControls: View {
+    @Binding var zoom: Double
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Slider(value: $zoom, in: 1...4) { Text("Image zoom") }
+                .labelsHidden()
+                .frame(minWidth: 66, idealWidth: 108, maxWidth: 128)
+                .accessibilityValue(zoom.formatted(.percent.precision(.fractionLength(0))))
+            Button { zoom = 1 } label: {
+                Label("Fit image to window", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 28, height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(LibraryPressStyle())
+            .help("Fit image to window")
+            .disabled(zoom == 1)
+        }
+        .modifier(LibraryToolbarCapsule(horizontalPadding: 10))
+    }
+}
+
 struct ReaderImageInsights: View {
     @EnvironmentObject private var model: LibraryModel
     @ObservedObject private var similarityModel = SimilarityModel.shared
     let itemID: String
     let file: URL
     let vault: URL
+    @Binding var zoom: Double
     @State private var colors: [String] = []
     @State private var matches: [ImageReference]?
     @State private var presented: ImageReference?
@@ -22,28 +45,51 @@ struct ReaderImageInsights: View {
     }
     private var modelReady: Bool { useBuiltIn || similarityModel.state == .ready }
 
+    private var palette: some View {
+        HStack(spacing: 4) {
+            ForEach(colors, id: \.self) { hex in
+                if let swatch = CaptureSwatch(hex: "#\(hex)") {
+                    Circle().fill(swatch.color)
+                        .frame(width: 22, height: 22)
+                        .overlay(Circle().strokeBorder(.quaternary))
+                        .accessibilityLabel("Dominant color \(swatch.hex)")
+                        .help(swatch.hex)
+                }
+            }
+        }
+    }
+
+    private var compare: some View {
+        Button {
+            if searching { searchID = nil; return }
+            similarActive = true
+            if modelReady { start() }
+            else { similarityModel.start() }
+        } label: {
+            HStack(spacing: 6) {
+                if searching { ProgressView().controlSize(.small) }
+                else { Image(systemName: "photo.on.rectangle.angled") }
+                Text(searching ? "Cancel" : "Find Similar Images")
+            }
+            .padding(.horizontal, 12).frame(height: 34).contentShape(Capsule())
+        }
+        .buttonStyle(LibraryPressStyle())
+        .modifier(LibraryToolbarCapsule())
+        .disabled(!searching && similarActive && !modelReady)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                ForEach(colors, id: \.self) { hex in
-                    if let swatch = CaptureSwatch(hex: "#\(hex)") {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(swatch.color)
-                            .frame(width: 24, height: 20)
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
-                            .accessibilityLabel("Dominant color \(swatch.hex)")
-                            .help(swatch.hex)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    palette.frame(maxWidth: .infinity, alignment: .leading)
+                    ReaderZoomControls(zoom: $zoom)
+                    compare.fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                Spacer()
-                Button("Find Similar Images", systemImage: "photo.on.rectangle.angled") {
-                    similarActive = true
-                    if modelReady { start() }
-                    else { similarityModel.start() }
+                VStack(spacing: 8) {
+                    HStack { palette; Spacer(); compare }
+                    ReaderZoomControls(zoom: $zoom)
                 }
-                .disabled(searching || (similarActive && !modelReady))
-                if searching { Button("Cancel") { searchID = nil } }
-                if searching { ProgressView().controlSize(.small) }
             }
             if similarActive && !modelReady {
                 SimilarityModelStatus(state: similarityModel.state, cancel: similarityModel.cancel,
