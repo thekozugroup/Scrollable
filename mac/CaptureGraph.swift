@@ -1,562 +1,589 @@
-import Darwin
-import NaturalLanguage
 import SwiftUI
+
+// Keep the user's filters and picks when the reader replaces the canvas.
+final class GraphSession: ObservableObject {
+    enum Mode: String, CaseIterable { case styles = "Styles", captures = "Captures" }
+    @Published var mode = Mode.styles {
+        didSet { if mode != oldValue { comparison = nil } }
+    }
+    @Published var filter = GraphFilter() {
+        didSet {
+            if oldValue != filter { resetFocus(); review = false }
+        }
+    }
+    @Published var space: String? {
+        didSet { if space != oldValue { resetScope() } }
+    }
+    @Published var selected: String? {
+        didSet { comparison = nil }
+    }
+    @Published var picks = [String]() {
+        didSet { if picks != oldValue { comparison = nil } }
+    }
+    var comparison: Task<Void, Never>? {
+        didSet { oldValue?.cancel() }
+    }
+    @Published var camera = GraphCamera()
+    @Published var review = false
+    var readerOrder = [String]()
+    var trail = [String]()
+    var cached: [GraphEntry] = []
+
+    func pick(_ id: String) {
+        if let index = picks.firstIndex(of: id) { picks.remove(at: index) }
+        else { picks.append(id) }
+        if picks.isEmpty { review = false }
+    }
+
+    func toggle(_ trait: String) {
+        if let index = filter.traits.firstIndex(of: trait) { filter.traits.remove(at: index) }
+        else { filter.traits.append(trait) }
+    }
+
+    func focus(_ item: GraphEntry) {
+        if review && filter.apply(to: [item]).isEmpty { filter = GraphFilter() }
+        if let selected, selected != item.id {
+            if let index = trail.firstIndex(of: item.id) { trail.removeSubrange(index...) }
+            else { trail.append(selected) }
+        }
+        selected = item.id
+        mode = .captures
+        review = false
+        camera = GraphCamera()
+    }
+
+    func back() {
+        selected = trail.popLast()
+        camera = GraphCamera()
+    }
+
+    func resetFocus() {
+        selected = nil
+        trail = []
+        camera = GraphCamera()
+    }
+
+    private func resetScope() {
+        cached = []
+        readerOrder = []
+        filter = GraphFilter()
+        picks = []
+        review = false
+        resetFocus()
+    }
+}
 
 struct CaptureGraph: View {
     @ObservedObject var model: LibraryModel
+    @ObservedObject var session: GraphSession
+    let leadingClearance: CGFloat
     let openCapture: (String) -> Void
-    private static let nodeLimit = 240
+    let similar: ([GraphEntry]) -> Void
 
-    @State private var kind = GraphKind.all
-    @State private var space: String? = nil
-    @State private var loadedKind: GraphKind?
-    @State private var loadedSpace: String?
-    @State private var graph = GraphResult()
-    @State private var retry = 0
-    @State private var loading = false
-    @State private var error: String?
-    @State private var selected: String?
-    @State private var hovered: String?
-    @State private var offset = CGSize.zero
-    @State private var dragOrigin = CGSize.zero
-    @State private var zoom: CGFloat = 1
-    @State private var zoomOrigin: CGFloat = 1
-    @State private var nodeOffsets: [String: CGSize] = [:]
-    @State private var velocities: [String: CGSize] = [:]
-    @State private var motion = 0
-    @State private var draggingNode: String?
-    @State private var nodeOrigin = CGSize.zero
-    @State private var dragging = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let themeColors: [Color] = [.blue, .purple, .teal, .orange, .pink, .indigo, .green, .brown]
-
-    private enum GraphKind: String, CaseIterable {
-        case all = "All", images = "Images", text = "Text"
+    private struct Source: Equatable {
+        let vault: URL
+        let space: String?
+        let revision, retry: Int
     }
 
     private struct Request: Equatable {
-        let vault: URL
-        let kind: GraphKind
-        let space: String?
-        let revision: Int
-        let retry: Int
+        let generation: Int
+        let mode: GraphSession.Mode
+        let filter: GraphFilter
+        let selected: String?
     }
 
-    private var focus: String? { draggingNode ?? selected ?? hovered }
+    @State private var retry = 0
+    @State private var catalog = [GraphEntry]()
+    @State private var byID = [String: Int]()
+    @State private var current: Source?
+    @State private var generation = 0
+    @State private var progress = 0
+    @State private var reading = false
+    @State private var overview = GraphOverview()
+    @State private var neighbors = GraphNeighbors()
+    @State private var last: Request?
+    @State private var error: String?
+    @State private var hover: String?
+    @State private var preview: GraphEntry?
+    @State private var boardKey = UUID()
+    @State private var showTopics = false
+    @State private var canvasSize = CGSize.zero
+    @State private var layout = GraphLayout(size: .zero, count: 0, links: [], styles: true)
+
+    private var source: Source {
+        Source(vault: model.vault, space: session.space, revision: model.overviewRevision, retry: retry)
+    }
+
+    private var request: Request {
+        Request(generation: generation, mode: session.mode, filter: session.filter, selected: session.selected)
+    }
+
+    private var styles: Bool { last?.mode == .styles && !overview.topics.isEmpty }
+    private var staleResults: Bool {
+        current?.vault != model.vault || current?.space != session.space ||
+            last?.generation != generation || last?.filter != session.filter || last?.mode != session.mode
+    }
+    private var isLoading: Bool { reading || current != source || request != last }
+    private var selected: GraphEntry? { session.selected.flatMap { entry($0) } }
+    private func entry(_ id: String) -> GraphEntry? { byID[id].map { catalog[$0] } }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Picker("Space", selection: $space) {
+            header
+            filters
+            if let error {
+                placeholder("Couldn’t load this graph", message: error, retry: true)
+            } else if current == nil || last == nil || (reading && overview.entries.isEmpty) {
+                VStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(progress > 0 ? "Reading \(progress.formatted()) captures…" : "Mapping connections…")
+                        .foregroundStyle(.secondary).monospacedDigit()
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if overview.entries.isEmpty && !session.review {
+                placeholder(catalog.isEmpty ? "No captures yet" : "No matching captures",
+                            message: catalog.isEmpty ? "Save inspiration here to see connections." : "Try a different style or search.")
+                if !session.picks.isEmpty { tray.disabled(staleResults) }
+            } else {
+                board.disabled(staleResults).allowsHitTesting(!staleResults)
+                Divider()
+                tray.disabled(staleResults)
+            }
+        }
+        .onChange(of: model.spaceRows.map(\.selector)) { _, rows in
+            if let space = session.space, !rows.contains(space) { session.space = nil }
+        }
+        .onDisappear { session.comparison = nil }
+        .onChange(of: session.filter) { _, _ in hover = nil; preview = nil }
+        .onChange(of: session.mode) { _, mode in
+            if mode == .styles { resetFocus() }
+            session.camera = GraphCamera()
+        }
+        .task(id: source) { await load(source) }
+        .task(id: request) { await update(request) }
+    }
+
+    private func resetFocus() {
+        session.resetFocus()
+        hover = nil
+        preview = nil
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                Text("Similarity Graph").fixedSize()
+                Text("Graph").fixedSize()
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+            }.font(.headline).accessibilityAddTraits(.isHeader)
+            if isLoading && last != nil && error == nil {
+                ProgressView().controlSize(.small).accessibilityLabel("Updating graph")
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Space", selection: $session.space) {
                     Text("Entire Library").tag(nil as String?)
                     ForEach(model.spaceRows, id: \.selector) { row in
                         Text(model.spaceMenuLabel(row)).tag(Optional(row.selector))
                     }
-                }.labelsHidden().frame(maxWidth: 220, alignment: .leading).accessibilityLabel("Filter graph by space")
-                Spacer(minLength: 0)
-                Picker("Capture type", selection: $kind) {
-                    ForEach(GraphKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-            .padding(.horizontal, 16).frame(height: 46)
-            Divider()
-            if graph.nodes.isEmpty {
-                VStack(spacing: 10) {
-                    if loading { ProgressView("Mapping connections…") }
-                    else {
-                        Image(systemName: "point.3.connected.trianglepath.dotted").font(.title)
-                        Text(error ?? "No captures match these filters.").multilineTextAlignment(.center)
-                        if error != nil { Button("Try Again") { retry += 1 } }
-                    }
-                }
-                .foregroundStyle(.secondary).padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(spacing: 12) {
-                    Text(graph.sampled ? "Latest \(graph.nodes.count)" : "\(graph.nodes.count) captures")
-                        .monospacedDigit().fixedSize()
-                    ViewThatFits(in: .horizontal) {
-                        legend(6)
-                        legend(4)
-                        legend(3)
-                        legend(2)
-                        legend(1)
-                        Color.clear.frame(width: 0)
-                    }
-                    Spacer(minLength: 0)
-                    if loading { ProgressView().controlSize(.small) }
-                    HStack(spacing: 0) {
-                        tool("minus", "Zoom out") { setZoom(zoom / 1.25) }.disabled(zoom <= 0.4)
-                        tool("arrow.up.left.and.arrow.down.right", "Reset View") { resetView() }
-                        tool("plus", "Zoom in") { setZoom(zoom * 1.25) }.disabled(zoom >= 6)
-                    }
-                    .modifier(LibraryToolbarCapsule(horizontalPadding: 3))
-                }
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 38)
-                graphCanvas
-                Divider()
-                inspector
-            }
-        }
-        .onChange(of: model.spaceRows.map(\.selector)) { _, spaces in
-            if let space, !spaces.contains(space) { self.space = nil }
-        }
-        .task(id: Request(vault: model.vault, kind: kind, space: space, revision: model.overviewRevision, retry: retry)) {
-            await load()
-        }
-        .task(id: motion) {
-            guard !reduceMotion, draggingNode != nil || !nodeOffsets.isEmpty else { return }
-            var releasedFrames = 0
-            while !Task.isCancelled, releasedFrames < 100 {
-                if draggingNode == nil { releasedFrames += 1 }
-                if !stepMotion() && draggingNode == nil { break }
-                do { try await Task.sleep(for: .milliseconds(16)) }
-                catch { return }
-            }
-            if !Task.isCancelled && draggingNode == nil {
-                nodeOffsets.removeAll()
-                velocities.removeAll()
-            }
-        }
-    }
-
-    private func legend(_ count: Int) -> some View {
-        HStack(spacing: 14) {
-            ForEach(Array(graph.themes.prefix(count)), id: \.self) { theme in
-                HStack(spacing: 5) {
-                    Circle().fill(color(for: theme)).frame(width: 8, height: 8)
-                    Text(theme.capitalized).lineLimit(1)
-                }
-            }
-        }.fixedSize()
-    }
-
-    private func tool(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.body).frame(width: 30, height: 30).contentShape(Rectangle())
-        }.buttonStyle(LibraryPressStyle()).help(title).accessibilityLabel(title)
-    }
-
-    private var inspector: some View {
-        HStack(spacing: 12) {
-            Menu {
-                Picker("Selected capture", selection: $selected) {
-                    Text("Clear selection").tag(nil as String?)
-                    ForEach(graph.nodes, id: \.capture.id) { node in
-                        Text(node.capture.displayTitle).tag(Optional(node.capture.id))
-                    }
                 }.pickerStyle(.inline)
             } label: {
-                Image(systemName: "list.bullet").frame(width: 30, height: 30)
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .modifier(LibraryToolbarCapsule())
-                .accessibilityLabel("Select a capture").help("Select a capture")
-            if let node = graph.nodes.first(where: { $0.capture.id == focus }) {
-                if node.capture.kind == "image", let path = node.capture.file {
-                    CaptureThumbnail(path: path, version: nil).id(path)
-                        .frame(width: 50, height: 50).clipShape(RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 6) {
+                    Image(systemName: session.space == nil ? "tray" : "folder")
+                    Text(session.space.map(model.spaceLabel) ?? "Entire Library").lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(node.capture.displayTitle).font(.headline)
-                    if !node.labels.isEmpty {
-                        Text(node.labels.prefix(4).joined(separator: " · ")).foregroundStyle(.secondary)
-                    }
-                    if let note = node.capture.user_note, !note.isEmpty {
-                        Text(note).foregroundStyle(.secondary).help(note)
-                    }
-                }.lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-                if let selected, selected == node.capture.id {
-                    Button("Open") { openCapture(selected) }.controlSize(.large)
-                    tool("xmark", "Clear selection") { self.selected = nil }
+                .font(.callout.weight(.medium)).padding(.horizontal, 12)
+                .frame(minHeight: 32).contentShape(Capsule())
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .frame(minWidth: 94, maxWidth: 144, alignment: .trailing).layoutPriority(1)
+                .accessibilityLabel("Filter graph by Space")
+            Picker("View", selection: $session.mode) {
+                ForEach(GraphSession.Mode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+        .padding(.leading, leadingClearance).padding(.horizontal, 16).frame(height: LibraryTitleBar.height)
+    }
+
+    @ViewBuilder private var filters: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search graph", text: $session.filter.query)
+                    .textFieldStyle(.plain).onExitCommand { session.filter.query = "" }
+                if !session.filter.query.isEmpty {
+                    Button { session.filter.query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }.buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
+            }
+            .frame(minWidth: 113, maxWidth: 240)
+            .modifier(LibraryToolbarCapsule(horizontalPadding: 11))
+            Menu {
+                Picker("Content", selection: $session.filter.kind) {
+                    ForEach(GraphFilter.Kind.allCases, id: \.self) { kind in Text(kind.rawValue).tag(kind) }
+                }.pickerStyle(.inline)
+            } label: {
+                Label(session.filter.kind == .all ? "All types" : session.filter.kind.rawValue,
+                      systemImage: "line.3.horizontal.decrease")
+                    .padding(.horizontal, 11).frame(height: 32).contentShape(Capsule())
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().modifier(LibraryToolbarCapsule(horizontalPadding: 7))
+            Button { showTopics.toggle() } label: {
+                Label("Style", systemImage: "plus").padding(.horizontal, 10).frame(height: 32).contentShape(Capsule())
+            }.buttonStyle(LibraryPressStyle()).modifier(LibraryToolbarCapsule())
+                .disabled(staleResults || overview.topics.isEmpty).help("Filter by style or topic")
+                .popover(isPresented: $showTopics, arrowEdge: .bottom) {
+                    GraphTopicPicker(topics: overview.topics) { topic in
+                        showTopics = false
+                        session.toggle(topic.id)
+                    }
+                }
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                tool("minus", "Zoom out") { session.camera.zoom(to: session.camera.scale / 1.2) }.disabled(session.camera.scale <= 0.90)
+                tool("arrow.up.left.and.arrow.down.right", "Fit graph") { session.camera = GraphCamera() }
+                tool("plus", "Zoom in") { session.camera.zoom(to: session.camera.scale * 1.2) }.disabled(session.camera.scale >= 2.6)
+            }.modifier(LibraryToolbarCapsule(horizontalPadding: 3)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).frame(height: 44)
+        if !session.filter.traits.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(session.filter.traits, id: \.self) { trait in
+                        Button { session.toggle(trait) } label: {
+                            HStack(spacing: 6) {
+                                Text(trait.capitalized).lineLimit(1)
+                                Image(systemName: "xmark").font(.caption2.bold())
+                            }
+                            .font(.callout.weight(.medium)).padding(.horizontal, 10).frame(height: 26)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        }.buttonStyle(LibraryPressStyle()).accessibilityLabel("Remove \(trait)")
+                    }
+                    if session.filter.traits.count > 1 {
+                        Button("Clear") { session.filter.traits = [] }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    }
+                }.padding(.horizontal, 16)
+            }.frame(height: 34)
+        }
+    }
+
+    private func tool(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                .frame(width: 32, height: 32).contentShape(Rectangle())
+        }.buttonStyle(LibraryPressStyle()).help(label).accessibilityLabel(label)
+    }
+
+    private func placeholder(_ title: String, message: String, retry: Bool = false) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if retry { Button("Try Again") { self.retry += 1 } }
+            else if !catalog.isEmpty { Button("Clear Filters") { session.filter = GraphFilter() } }
+        }
+        .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var board: some View {
+        GeometryReader { geo in
+            let count = styles ? overview.topics.count : neighbors.entries.count
+            if count == 0 {
+                placeholder("No matching captures", message: "Your selection is still available below.")
             } else {
-                Text("Hover to preview · Click to pin · Drag to explore")
-                    .lineLimit(2).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-        }.padding(.horizontal, 16).frame(height: 80)
-    }
-
-    private func setZoom(_ value: CGFloat, pinching: Bool = false) {
-        let next = min(6, max(0.4, value))
-        offset = CGSize(width: offset.width * next / zoom, height: offset.height * next / zoom)
-        zoom = next
-        if !pinching { zoomOrigin = next }
-        hovered = nil
-    }
-
-    private var graphCanvas: some View {
-        GeometryReader { geometry in
-            Canvas { context, size in
-                let points = graph.nodes.map { point($0, size: size) }
-                let active = graph.nodes.firstIndex { $0.capture.id == focus }
-                var neighbors = Set<Int>()
-                for (a, b) in graph.edges {
-                    let linked = a == active || b == active
-                    if linked { neighbors.insert(a); neighbors.insert(b) }
-                    var path = Path()
-                    path.move(to: points[a]); path.addLine(to: points[b])
-                    let ink = linked ? Color.accentColor.opacity(0.68) : .secondary.opacity(active == nil ? 0.20 : 0.07)
-                    context.stroke(path, with: .color(ink), lineWidth: linked ? 1.6 : 0.8)
+                GraphBoard(layout: layout, overview: overview, neighbors: neighbors, styles: styles,
+                           selected: session.selected, kept: Set(session.picks), camera: $session.camera, hover: $hover) { index in
+                    if styles { session.toggle(overview.topics[index].id) }
+                    else { session.focus(neighbors.entries[index]) }
+                } refine: { edge in
+                    session.filter.traits += [overview.topics[edge.from].id, overview.topics[edge.to].id]
+                } keep: { item in
+                    session.pick(item.id)
+                } open: { id in
+                    session.readerOrder = neighbors.entries.map(\.id)
+                    openCapture(id)
                 }
-                let radius = max(2.2, min(8, 8 * sqrt(fit(size).height * fit(size).width) * zoom))
-                func draw(_ i: Int) {
-                    let p = points[i]
-                    let r = i == active ? max(5, radius + 2) : radius
-                    let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
-                    let ink = color(for: graph.nodes[i].theme)
-                    let dim = active != nil && active != i && !neighbors.contains(i)
-                    context.fill(Path(ellipseIn: rect), with: .color(ink.opacity(dim ? 0.24 : 1)))
-                    if i == active || graph.nodes[i].capture.id == hovered {
-                        context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(ink), lineWidth: 1.5)
-                    }
-                }
-                for i in points.indices where i != active { draw(i) }
-                if let active { draw(active) }
-            }
-            .overlay {
-                if !reduceMotion, let selected, let node = graph.nodes.first(where: { $0.capture.id == selected }) {
-                    Circle().stroke(color(for: node.theme), lineWidth: 1.5)
-                        .frame(width: 24, height: 24)
-                        .modifier(GraphPulse()).id(selected)
-                        .position(point(node, size: geometry.size))
-                        .allowsHitTesting(false)
+                .id(boardKey)
+                .onChange(of: geo.size, initial: true) { _, size in
+                    canvasSize = size
+                    layout = GraphLayout(size: size, count: count, links: styles ? overview.links : neighbors.links,
+                                         styles: styles, pinned: last?.selected != nil)
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                guard hypot(value.translation.width, value.translation.height) >= 4 || dragging else { return }
-                if !dragging {
-                    dragging = true
-                    hovered = nil
-                    draggingNode = hit(value.startLocation, size: geometry.size)?.capture.id
-                    nodeOrigin = draggingNode.flatMap { nodeOffsets[$0] } ?? .zero
-                    dragOrigin = offset
-                    if draggingNode != nil && !reduceMotion { motion += 1 }
-                }
-                if let id = draggingNode {
-                    nodeOffsets[id] = CGSize(width: nodeOrigin.width + value.translation.width / zoom,
-                                             height: nodeOrigin.height + value.translation.height / zoom)
-                } else {
-                    offset = CGSize(width: dragOrigin.width + value.translation.width, height: dragOrigin.height + value.translation.height)
-                }
-            }.onEnded { value in
-                if !dragging {
-                    selected = hit(value.startLocation, size: geometry.size)?.capture.id
-                }
-                draggingNode = nil
-                dragging = false
-                hovered = nil
-            })
-            .simultaneousGesture(MagnificationGesture().onChanged { value in
-                setZoom(zoomOrigin * value, pinching: true)
-            }.onEnded { _ in zoomOrigin = zoom })
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let location):
-                    if !dragging { hovered = hit(location, size: geometry.size)?.capture.id }
-                case .ended: hovered = nil
-                }
-            }
-        }.clipped()
-    }
-
-    private func color(for theme: String?) -> Color {
-        guard let theme, let index = graph.themes.firstIndex(of: theme) else { return .secondary }
-        return Self.themeColors[index % Self.themeColors.count]
-    }
-
-    private func resetView() {
-        hovered = nil
-        offset = .zero; zoom = 1; zoomOrigin = 1
-        draggingNode = nil; dragging = false
-        nodeOffsets.removeAll(); velocities.removeAll()
-        motion += 1
-    }
-
-    private func stepMotion() -> Bool {
-        let ids = graph.nodes.map(\.capture.id)
-        let displacements = ids.map { nodeOffsets[$0] ?? .zero }
-        var forces = displacements.map { CGSize(width: -0.037 * $0.width, height: -0.037 * $0.height) }
-        // Limit the total spring force on hubs with many incoming links.
-        var degrees = Array(repeating: 0, count: ids.count)
-        for (a, b) in graph.edges { degrees[a] += 1; degrees[b] += 1 }
-        for (a, b) in graph.edges {
-            let dx = (displacements[b].width - displacements[a].width) * 0.14
-            let dy = (displacements[b].height - displacements[a].height) * 0.14
-            let left = min(1, 6 / CGFloat(degrees[a]))
-            let right = min(1, 6 / CGFloat(degrees[b]))
-            forces[a].width += dx * left; forces[a].height += dy * left
-            forces[b].width -= dx * right; forces[b].height -= dy * right
-        }
-        var moving = false
-        var speeds = velocities, offsets = nodeOffsets
-        for (index, id) in ids.enumerated() where id != draggingNode {
-            let force = forces[index]
-            let old = velocities[id] ?? .zero
-            let next = CGSize(width: (old.width + force.width) * 0.68, height: (old.height + force.height) * 0.68)
-            let delta = CGSize(width: displacements[index].width + next.width, height: displacements[index].height + next.height)
-            if hypot(delta.width, delta.height) + hypot(next.width, next.height) > 0.06 { moving = true }
-            speeds[id] = next
-            offsets[id] = delta
-        }
-        velocities = speeds
-        nodeOffsets = offsets
-        return moving
-    }
-
-    private func fit(_ size: CGSize) -> CGSize {
-        let x = min(2, max(1, size.width - 44) / graph.extent.width)
-        let y = min(2, max(1, size.height - 44) / graph.extent.height)
-        return CGSize(width: x, height: y)
-    }
-
-    private func point(_ node: GraphNode, size: CGSize) -> CGPoint {
-        let delta = nodeOffsets[node.capture.id] ?? .zero
-        let fit = fit(size)
-        return CGPoint(x: size.width / 2 + (node.position.x * fit.width + delta.width) * zoom + offset.width,
-                       y: size.height / 2 + (node.position.y * fit.height + delta.height) * zoom + offset.height)
-    }
-
-    private func hit(_ location: CGPoint, size: CGSize) -> GraphNode? {
-        var closest: GraphNode?
-        var distance: CGFloat = 14
-        for node in graph.nodes {
-            let p = point(node, size: size)
-            let d = hypot(p.x - location.x, p.y - location.y)
-            if d < distance { closest = node; distance = d }
-        }
-        return closest
-    }
-
-    private func load() async {
-        loading = true; error = nil
-        if loadedKind != kind || loadedSpace != space {
-            graph = GraphResult()
-            selected = nil
-            resetView()
-        }
-        loadedKind = kind
-        loadedSpace = space
-        let vault = model.vault
-        let selectedKind = kind
-        let pageSize = Self.nodeLimit + 1
-        var args: [String: Any] = ["scope": "all", "limit": pageSize, "sort": "newest"]
-        if let space { args["space"] = space }
-        if kind == .images { args["kind"] = "image" }
-        do {
-            var eligible: [Capture] = []
-            var offset = 0
-            while eligible.count <= Self.nodeLimit {
-                args["offset"] = offset
-                let data = try await VaultRPC.call("list", args, vault: vault)
-                try Task.checkCancellation()
-                let captures = try JSONDecoder().decode([Capture].self, from: data)
-                eligible.append(contentsOf: selectedKind == .text ? captures.filter { $0.kind != "image" } : captures)
-                guard captures.count == pageSize else { break }
-                offset += captures.count
-            }
-            let sampled = eligible.count > Self.nodeLimit
-            let sample = Array(eligible.prefix(Self.nodeLimit))
-            let task = Task.detached(priority: .utility) {
-                GraphResult.make(captures: sample, vault: vault, images: selectedKind != .text, sampled: sampled)
-            }
-            let result = await withTaskCancellationHandler {
-                await task.value
-            } onCancel: {
-                task.cancel()
-            }
-            try Task.checkCancellation()
-            hovered = nil
-            if let selected, !result.nodes.contains(where: { $0.capture.id == selected }) { self.selected = nil }
-            graph = result; loading = false
-        } catch is CancellationError {
-        } catch {
-            guard !Task.isCancelled else { return }
-            graph = GraphResult()
-            self.error = "Could not load graph: \(error.localizedDescription)"; loading = false
         }
     }
-}
 
-private struct GraphPulse: ViewModifier {
-    @State private var expanded = false
-
-    func body(content: Content) -> some View {
-        content.scaleEffect(expanded ? 1.8 : 0.8)
-            .opacity(expanded ? 0 : 0.8)
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.28)) { expanded = true }
-            }
-    }
-}
-
-private struct GraphNode {
-    let capture: Capture
-    var position: CGPoint
-    let labels: [String]
-    let theme: String?
-}
-
-private struct GraphResult {
-    var nodes: [GraphNode] = []
-    var edges: [(Int, Int)] = []
-    var sampled = false
-    var extent = CGSize(width: 1, height: 1)
-    var themes: [String] = []
-
-    static func make(captures: [Capture], vault: URL, images: Bool, sampled: Bool) -> Self {
-        let directory = vault.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("files", isDirectory: true)
-        let fd = images ? open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) : -1
-        defer { if fd >= 0 { close(fd) } }
-        let styleCache = SearchFeatureCache(vault: vault, namespace: "image-v1-agent-\(ImageSimilarityMode.composition.cacheSuffix)")
-        let embedding = NLEmbedding.sentenceEmbedding(for: .english)
-        let vectorCache = embedding.map { SearchFeatureCache(vault: vault, namespace: "graph-theme-en-r\($0.revision)") }
-        var included: [Capture] = []
-        var styles: [ImageAppearance?] = []
-        var vectors: [[Float]?] = []
-        var labelsByCapture: [[String]] = []
-        for capture in captures where !capture.trashed {
-            if Task.isCancelled { return Self() }
-            var labels = capture.tags
-            var style: ImageAppearance?
-            if capture.kind == "image", fd >= 0, let path = capture.file {
-                let file = URL(fileURLWithPath: path)
-                if file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == directory.path {
-                    style = try? ImageComparisonFeature.managed(id: capture.id, name: file.lastPathComponent,
-                        directory: fd, cache: styleCache, mode: .composition).appearance
-                    labels = (style?.labels ?? []) + labels
+    private var tray: some View {
+        let picks = session.picks.compactMap(entry)
+        let membership = Set(session.picks)
+        let actions = picks.isEmpty ? [selected].compactMap { $0 } : picks
+        let anchored = session.selected != nil && !styles && neighbors.entries.first?.id == session.selected
+        let items = session.review ? picks : (anchored ? neighbors.entries : overview.entries)
+        let hoverItem = preview ?? (!styles ? hover.flatMap(entry) : nil)
+        let topic = styles ? overview.topics.first { $0.id == hover } : nil
+        let count = overview.entries.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if anchored {
+                    tool("arrow.left", session.trail.isEmpty ? "Show all matches" : "Previous reference") { session.back() }
+                        .contextMenu { Button("Show All Matches") { resetFocus() } }
                 }
-            }
-            var seen = Set<String>()
-            labels = labels.map { $0.lowercased() }.filter { !$0.isEmpty && seen.insert($0).inserted }
-            let text: String
-            if style != nil {
-                // Exclude filenames, rejected attributes and preference votes from theme clustering.
-                let image = StyleImage(id: capture.id, name: "", tags: capture.tags, note: capture.user_note,
-                                       description: capture.description, preference: nil)
-                text = StyleLanguage(image).text
-            } else {
-                text = [labels.prefix(8).joined(separator: ", "), String((capture.user_note ?? "").prefix(240)),
-                        capture.title, capture.description ?? "", capture.body, capture.reader_article?.text ?? ""]
-                    .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            let vector: [Float]?
-            if let embedding, let vectorCache, !text.isEmpty {
-                vector = (try? SemanticRanker.vectors(for: [String(text.prefix(512))], id: capture.id,
-                    cache: vectorCache, embedding: embedding))?.first
-            } else { vector = nil }
-            if labels.isEmpty, capture.kind != "image" {
-                labels = keywords(String(text.prefix(512)))
-            }
-            included.append(capture); styles.append(style); vectors.append(vector); labelsByCapture.append(labels)
-        }
-        let labelSets = labelsByCapture.map(Set.init)
-        var neighbors = Array(repeating: [(Int, Double)](), count: included.count)
-        if included.count > 1 {
-            for i in 0..<(included.count - 1) {
-                if Task.isCancelled { return Self() }
-                for j in (i + 1)..<included.count {
-                    let distance: Double
-                    if let a = styles[i], let b = styles[j] {
-                        let visual = a.distance(to: b)
-                        guard visual < 0.4 else { continue }
-                        let affinity = vectors[i].flatMap { x in vectors[j].flatMap { SemanticRanker.cosine(x, $0) } }
-                        // Text can connect visually related images, never bridge unrelated layouts on its own.
-                        distance = visual * (1 - 0.25 * max(0, (affinity ?? 0) - 0.5) * 2)
-                        guard distance < 0.30 else { continue }
+                VStack(alignment: .leading, spacing: 2) {
+                    if let item = hoverItem ?? selected {
+                        Text(item.title).font(.headline)
+                        Text(summary(item, previewing: hoverItem != nil))
+                            .foregroundStyle(.secondary).help(item.source.note ?? item.source.description ?? "")
+                    } else if let topic {
+                        Text(topic.id.capitalized).font(.headline)
+                        Text(connection(topic)).foregroundStyle(.secondary)
                     } else {
-                        let shared = labelSets[i].intersection(labelSets[j]).count
-                        let semantic = vectors[i].flatMap { a in vectors[j].flatMap { SemanticRanker.cosine(a, $0) } }
-                        guard shared > 0 || (semantic ?? 0) >= 0.65 else { continue }
-                        distance = 1 - max(Double(shared) / Double(max(1, min(labelSets[i].count, labelSets[j].count))),
-                                           semantic ?? 0)
+                        Text(reading ? "Reading \(max(progress, count).formatted()) captures…" : (count == 1 ? "1 capture" : "\(count.formatted()) captures")).font(.headline)
+                        if picks.isEmpty {
+                            ViewThatFits(in: .horizontal) {
+                                Text(styles ? "Click a style, or a number on a line to combine two" : "Choose a capture to see its closest connections").fixedSize()
+                                Text(styles ? "Click to combine styles" : "Choose a capture").fixedSize()
+                                EmptyView()
+                            }.foregroundStyle(.secondary)
+                        }
                     }
-                    neighbors[i].append((j, distance)); neighbors[j].append((i, distance))
-                }
-            }
-        }
-        var edges: [(Int, Int)] = []
-        for i in neighbors.indices {
-            for (j, _) in neighbors[i].sorted(by: { $0.1 < $1.1 }).prefix(3) {
-                let edge = (min(i, j), max(i, j))
-                if !edges.contains(where: { $0.0 == edge.0 && $0.1 == edge.1 }) { edges.append(edge) }
-            }
-        }
-        var positions = included.indices.map { i in
-            let angle = Double(i) * 2.399963
-            let radius = 25 * sqrt(Double(i))
-            return CGPoint(x: cos(angle) * radius, y: sin(angle) * radius)
-        }
-        // Bounded force layout makes nearby nodes reflect the strongest local similarities.
-        for _ in 0..<90 {
-            if Task.isCancelled { return Self() }
-            var forces = Array(repeating: CGPoint.zero, count: positions.count)
-            if positions.count > 1 {
-                for i in 0..<(positions.count - 1) {
-                    for j in (i + 1)..<positions.count {
-                        let dx = positions[i].x - positions[j].x, dy = positions[i].y - positions[j].y
-                        let d2 = max(100, dx * dx + dy * dy)
-                        let force = min(3, 900 / d2)
-                        let d = sqrt(d2)
-                        forces[i].x += dx / d * force; forces[i].y += dy / d * force
-                        forces[j].x -= dx / d * force; forces[j].y -= dy / d * force
+                }.lineLimit(1).truncationMode(.tail).font(.caption)
+                Spacer(minLength: 0)
+                if !picks.isEmpty {
+                    HStack(spacing: 0) {
+                        Button { session.review.toggle() } label: {
+                            Text(session.review ? "Show matches" : "\(picks.count) selected").font(.callout.weight(.medium))
+                                .lineLimit(1).fixedSize().padding(.leading, 11).frame(height: 32)
+                        }.buttonStyle(.plain).help("Review your selection")
+                        tool("xmark", "Clear selection") { session.review = false; session.picks = [] }
+                    }.modifier(LibraryToolbarCapsule()).fixedSize()
+                } else if let selected {
+                    if anchored && items.count > 1 {
+                        tool("checkmark.circle", "Select reference and all \(items.count - 1) connections") {
+                            session.picks = items.map(\.id)
+                        }
+                        .modifier(LibraryToolbarCapsule()).disabled(isLoading)
                     }
+                    tool("arrow.up.left.and.arrow.down.right.square", "Open \(selected.title)") {
+                        session.readerOrder = items.map(\.id)
+                        openCapture(selected.id)
+                    }
+                        .modifier(LibraryToolbarCapsule())
+                } else {
+                    Button {
+                        session.picks = items.map(\.id)
+                    } label: {
+                        Label("Select All", systemImage: "checkmark.circle")
+                            .padding(.horizontal, 11).frame(height: 32).contentShape(Capsule())
+                    }.buttonStyle(LibraryPressStyle()).modifier(LibraryToolbarCapsule()).disabled(items.isEmpty || isLoading)
+                        .help("Select all \(items.count) matching captures")
                 }
+                if !actions.isEmpty {
+                    let comparable = (actions.count == 1 && !actions[0].image) ||
+                        (actions.count <= 5_000 && actions.allSatisfy { $0.image && $0.visualIssue == nil })
+                    Button { similar(actions) } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Label("Similar", systemImage: "photo.on.rectangle.angled").fixedSize()
+                            Image(systemName: "photo.on.rectangle.angled").accessibilityLabel("Similar")
+                        }.padding(.horizontal, 10).frame(height: 32).contentShape(Capsule())
+                    }
+                    .buttonStyle(LibraryPressStyle()).modifier(LibraryToolbarCapsule()).disabled(!comparable)
+                    .help(comparable ? "Find similar captures in the library" : "Choose one text capture or up to 5,000 available images")
+                    ImageCurationMenu(target: .collection(actions.map(\.id)), model: model, menuTitle: "Add to Space")
+                        .fixedSize().padding(.horizontal, 3)
+                }
+            }.frame(height: 36).padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(items) { item in
+                        GraphPreview(item: item, selected: item.id == session.selected, kept: membership.contains(item.id),
+                                     focus: { session.focus(item) }, pick: { session.pick(item.id) },
+                                     open: { session.readerOrder = items.map(\.id); openCapture(item.id) })
+                        .onHover { inside in
+                            if inside { preview = item }
+                            else if preview?.id == item.id { preview = nil }
+                        }
+                    }
+                }.padding(.horizontal, 16).padding(.vertical, 3)
             }
-            for (i, j) in edges {
-                let dx = positions[j].x - positions[i].x, dy = positions[j].y - positions[i].y
-                forces[i].x += dx * 0.006; forces[i].y += dy * 0.006
-                forces[j].x -= dx * 0.006; forces[j].y -= dy * 0.006
-            }
-            for i in positions.indices {
-                positions[i].x += forces[i].x - positions[i].x * 0.001
-                positions[i].y += forces[i].y - positions[i].y * 0.001
-            }
+            .frame(height: 76)
+            .id(session.review ? "review" : session.selected ?? "all")
+            .onChange(of: session.review) { _, _ in preview = nil }
         }
-        let extent = positions.reduce(into: CGSize(width: 1, height: 1)) { size, point in
-            size.width = max(size.width, 2 * abs(point.x))
-            size.height = max(size.height, 2 * abs(point.y))
-        }
-        var frequencies: [String: Int] = [:]
-        for labels in labelsByCapture { for label in labels { frequencies[label, default: 0] += 1 } }
-        let primary = labelsByCapture.indices.map { index -> String? in
-            let labels = labelsByCapture[index]
-            let repeated = labels.filter { (frequencies[$0] ?? 0) > 1 }
-            if let style = styles[index] {
-                // Prefer a shared, distinguishing style to a near-universal light/dark label.
-                let specific = repeated.filter { (frequencies[$0] ?? 0) * 3 <= included.count * 2 }
-                if let label = specific.first(where: { !style.labels.contains($0) }) ?? specific.last { return label }
-                return style.labels.first
-            }
-            return labels.max { (frequencies[$0] ?? 0) < (frequencies[$1] ?? 0) }
-        }
-        var themeCounts: [String: Int] = [:]
-        for theme in primary.compactMap({ $0 }) { themeCounts[theme, default: 0] += 1 }
-        let themes = themeCounts.keys.sorted {
-            let lhs = themeCounts[$0, default: 0], rhs = themeCounts[$1, default: 0]
-            return lhs == rhs ? $0 < $1 : lhs > rhs
-        }
-        return Self(nodes: included.indices.map { GraphNode(capture: included[$0], position: positions[$0],
-                        labels: labelsByCapture[$0], theme: primary[$0]) },
-                    edges: edges, sampled: sampled, extent: extent, themes: themes)
+        .padding(.top, 8).padding(.bottom, 10)
+        .background(.primary.opacity(0.018))
     }
 
-    private static func keywords(_ text: String) -> [String] {
-        guard !text.isEmpty else { return [] }
-        let tagger = NLTagger(tagSchemes: [.lexicalClass])
-        tagger.string = text
-        var counts: [String: Int] = [:]
-        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass,
-                             options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, range in
-            let word = text[range].lowercased()
-            if tag == .noun, word.count >= 4 { counts[word, default: 0] += 1 }
-            return true
+    private func summary(_ item: GraphEntry, previewing: Bool) -> String {
+        if let issue = item.visualIssue { return issue }
+        if let reason = neighbors.explanations[item.id] { return reason }
+        if previewing, let note = item.source.note, !note.isEmpty { return note }
+        if item.id == session.selected {
+            let count = max(0, neighbors.entries.count - 1)
+            let label = count == 0 ? "No close connections" : count == 1 ? "1 connection" : "\(count) connections"
+            return neighbors.usedImageVectors ? label + " · EmbeddingGemma" : label
         }
-        return Array(counts.keys.sorted {
-            let lhs = counts[$0, default: 0], rhs = counts[$1, default: 0]
-            return lhs == rhs ? $0 < $1 : lhs > rhs
-        }.prefix(4))
+        return item.traits.isEmpty ? item.source.kind.capitalized : item.traits.prefix(4).joined(separator: " · ").capitalized
+    }
+
+    private func connection(_ topic: GraphTopic) -> String {
+        if let i = overview.topics.firstIndex(where: { $0.id == topic.id }),
+           let link = overview.links.first(where: { $0.from == i || $0.to == i }) {
+            let name = overview.topics[link.from == i ? link.to : link.from].id
+            return "\(link.overlap) of \(topic.count) also match \(name)"
+        }
+        return topic.count == 1 ? "1 capture" : "\(topic.count) captures"
+    }
+
+    private func load(_ key: Source) async {
+        let refresh = current?.vault == key.vault && current?.space == key.space
+        if !refresh {
+            catalog = []; byID = [:]; current = nil; last = nil; hover = nil; preview = nil
+        }
+        progress = 0
+        reading = true
+        error = nil
+        do {
+            if refresh { try await Task.sleep(for: .milliseconds(220)) }
+            let previous = refresh ? catalog : session.cached
+            let entries = try await GraphEntry.load(vault: key.vault, space: key.space, previous: previous, preview: { first in
+                await MainActor.run {
+                    guard !Task.isCancelled, source == key, session.selected == nil, session.picks.isEmpty else { return }
+                    publish(first, key: key)
+                }
+            }, progress: { amount in
+                await MainActor.run { if source == key { progress = amount } }
+            })
+            try Task.checkCancellation()
+            guard key == source else { return }
+            reading = false
+            if refresh && last == request && entries.elementsEqual(catalog, by: {
+                $0.source == $1.source && $0.version == $1.version && ($0.appearance == nil) == ($1.appearance == nil)
+            }) {
+                current = key
+                return
+            }
+            session.cached = entries
+            publish(entries, key: key)
+            if let id = session.selected, byID[id] == nil { resetFocus() }
+            session.trail.removeAll { byID[$0] == nil }
+            if !session.picks.isEmpty { session.picks.removeAll { byID[$0] == nil } }
+            if session.picks.isEmpty { session.review = false }
+        } catch {
+            guard !Task.isCancelled, source == key else { return }
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func publish(_ entries: [GraphEntry], key: Source) {
+        catalog = entries
+        byID = Dictionary(entries.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        current = key
+        generation += 1
+    }
+
+    private func update(_ key: Request) async {
+        guard current == source else { return }
+        let entries = catalog, vault = model.vault
+        do {
+            if last?.filter.query != key.filter.query && last != nil { try await Task.sleep(for: .milliseconds(130)) }
+            let task = Task.detached(priority: .userInitiated) {
+                let filtered = key.filter.apply(to: entries)
+                let overview = GraphOverview(entries: filtered, excluding: key.filter.traits)
+                try Task.checkCancellation()
+                let pinImage = key.selected.flatMap { id in filtered.first { $0.id == id } }?.appearance != nil
+                let local = pinImage ? await SimilarityModel.shared.cachedModel() : nil
+                try Task.checkCancellation()
+                let map = key.mode == .captures || overview.topics.isEmpty
+                    ? try await GraphNeighbors.make(filtered, anchor: key.selected, vault: vault, model: local) : GraphNeighbors()
+                return (overview, map)
+            }
+            let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            try Task.checkCancellation()
+            guard key == request, current == source else { return }
+            hover = nil
+            preview = nil
+            boardKey = UUID()
+            overview = result.0
+            neighbors = result.1
+            last = key
+            let topics = key.mode == .styles && !result.0.topics.isEmpty
+            layout = GraphLayout(size: canvasSize, count: topics ? result.0.topics.count : result.1.entries.count,
+                                 links: topics ? result.0.links : result.1.links, styles: topics, pinned: key.selected != nil)
+        } catch {
+            if !Task.isCancelled && key == request { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct GraphPreview: View {
+    let item: GraphEntry
+    let selected, kept: Bool
+    let focus, pick, open: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Button {
+            if (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.command) { pick() }
+            else if NSApp.currentEvent?.type == .leftMouseUp && NSApp.currentEvent?.clickCount == 2 { open() }
+            else { focus() }
+        } label: {
+            GraphArtwork(item: item)
+                .frame(width: 70, height: 70)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.primary.opacity(0.10)) }
+                .overlay { if selected || kept { shape.inset(by: -2).stroke(Color.accentColor, lineWidth: 2) } }
+                .contentShape(shape)
+        }.buttonStyle(LibraryPressStyle())
+        .accessibilityLabel(item.title)
+        .overlay(alignment: .topTrailing) {
+            Button(action: pick) {
+                Image(systemName: kept ? "checkmark.circle.fill" : "plus.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(kept ? Color.white : Color.primary, kept ? Color.accentColor : Color(nsColor: .controlBackgroundColor))
+                    .font(.system(size: 17, weight: .medium)).shadow(radius: 2)
+                    .frame(width: 27, height: 27).contentShape(Circle())
+            }.buttonStyle(.plain)
+                .opacity(hover || kept ? 1 : 0)
+                .accessibilityLabel(kept ? "Remove \(item.title) from selection" : "Add \(item.title) to selection")
+        }
+        .onHover { hover = $0 }
+        .help(item.help)
+        .contextMenu {
+            Button("Open Capture", action: open)
+            Button(kept ? "Remove from Selection" : "Add to Selection", action: pick)
+        }
+    }
+}
+
+private struct GraphTopicPicker: View {
+    let topics: [GraphTopic]
+    let choose: (GraphTopic) -> Void
+    @State private var search = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find a style or topic", text: $search).textFieldStyle(.plain)
+            }.padding(12)
+            Divider()
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    let matches = search.isEmpty ? topics : topics.filter { $0.id.localizedStandardContains(search) }
+                    if matches.isEmpty { Text("No matching styles").foregroundStyle(.secondary).padding() }
+                    ForEach(matches) { item in
+                        Button { choose(item) } label: {
+                            HStack {
+                                Text(item.id.capitalized).lineLimit(1)
+                                Spacer()
+                                Text(item.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            .padding(.horizontal, 7).frame(height: 28).contentShape(Rectangle())
+                        }.buttonStyle(LibraryPressStyle())
+                    }
+                }.padding(6)
+            }
+        }.frame(width: 254, height: CGFloat(min(10, topics.count)) * 30 + 55)
     }
 }

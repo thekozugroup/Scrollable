@@ -165,6 +165,7 @@ struct LibraryView: View {
     @State private var copiedImage: UUID?
     @State private var inspectorTab: InspectorTab = .info
     @State private var detailsCapture: Capture?
+    @State private var graphSession = GraphSession()
     @State private var similarityWorkspace: SimilarityWorkspace?
     @State private var similarityCuration = ImageCuration()
     @State private var seededSimilarity: SeededSimilarity?
@@ -224,6 +225,7 @@ struct LibraryView: View {
     private struct SimilarityWorkspace: Identifiable {
         let id: UUID
         let item: Capture
+        var graphSpace: String? = nil
     }
 
     private struct SimilaritySelection: Equatable {
@@ -350,10 +352,6 @@ struct LibraryView: View {
         colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.985)
     }
 
-    private var sidebarSurface: Color {
-        colorScheme == .dark ? Color(white: 0.115) : Color(white: 0.955)
-    }
-
     private static let workspaceIcon = "square.stack.3d.up.fill"
 
     private var displayedSidebarWidth: Double {
@@ -444,27 +442,31 @@ struct LibraryView: View {
                 sidebar
             }
             .frame(width: sidebarRailWidth)
-            .background(sidebarSurface)
-            if sidebarCollapsed {
-                Color(nsColor: .separatorColor).frame(width: sidebarSeparatorWidth)
-            } else {
-                sidebarSurface.frame(width: sidebarSeparatorWidth)
-                    .overlay(alignment: .trailing) { Color(nsColor: .separatorColor).frame(width: 1 / displayScale) }
-                    .overlay {
-                        Color.clear.frame(width: 10).contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
-                                .onChanged { value in
-                                    if dragStart == nil { dragStart = displayedSidebarWidth }
-                                    sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, (dragStart ?? 220) + value.translation.width))
-                                }.onEnded { _ in dragStart = nil })
-                            .onTapGesture(count: 2) { sidebarWidth = 220 }
-                    }
-                    .accessibilityLabel("Resize sidebar")
-                    .accessibilityValue("\(Int(displayedSidebarWidth)) points")
-                    .accessibilityAction(named: Text("Reset sidebar width")) { sidebarWidth = 220 }
-                    .accessibilityAdjustableAction { direction in
-                        sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
-                    }
+            .padding(.trailing, sidebarSeparatorWidth)
+            .background { SidebarSurface() }
+            .overlay(alignment: .trailing) {
+                if sidebarCollapsed {
+                    Color(nsColor: .separatorColor).frame(width: sidebarSeparatorWidth)
+                        .padding(.top, LibraryTitleBar.height)
+                } else {
+                    Color.clear.frame(width: sidebarSeparatorWidth)
+                        .overlay(alignment: .trailing) { Color(nsColor: .separatorColor).frame(width: 1 / displayScale) }
+                        .overlay {
+                            Color.clear.frame(width: 10).contentShape(Rectangle())
+                                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("Library Scene"))
+                                    .onChanged { value in
+                                        if dragStart == nil { dragStart = displayedSidebarWidth }
+                                        sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, (dragStart ?? 220) + value.translation.width))
+                                    }.onEnded { _ in dragStart = nil })
+                                .onTapGesture(count: 2) { sidebarWidth = 220 }
+                        }
+                        .accessibilityLabel("Resize sidebar")
+                        .accessibilityValue("\(Int(displayedSidebarWidth)) points")
+                        .accessibilityAction(named: Text("Reset sidebar width")) { sidebarWidth = 220 }
+                        .accessibilityAdjustableAction { direction in
+                            sidebarWidth = min(280, max(LibraryTitleBar.compactControlsWidth, displayedSidebarWidth + (direction == .increment ? 10 : -10)))
+                        }
+                }
             }
             if let draft = editor {
                 VStack(spacing: 0) {
@@ -503,7 +505,8 @@ struct LibraryView: View {
                 VStack(spacing: 0) {
                     CaptureReader(item: reader, onNavigate: stepReader, navigationItems: captures,
                                   mainPane: .init(back: closeReader, clearance: leadingToolbarClearance,
-                                                  loading: readerPageRequest != nil),
+                                                  loading: readerPageRequest != nil,
+                                                  graphOrder: directory == .graph ? graphSession.readerOrder : nil),
                                   nextPage: canLoadReaderPage(reader.id, in: captures)
                                       ? { loadReaderPage(after: reader.id) } : nil)
                     taskStatus
@@ -511,16 +514,9 @@ struct LibraryView: View {
                 .background(librarySurface)
             } else if directory == .graph {
                 VStack(spacing: 0) {
-                    HStack {
-                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.leading, leadingToolbarClearance)
-                    .frame(height: LibraryTitleBar.height)
-                    Color(nsColor: .separatorColor).frame(height: 1 / displayScale)
-                    CaptureGraph(model: model) { model.incomingID = $0 }
-                        .id(model.vault)
+                    CaptureGraph(model: model, session: graphSession, leadingClearance: leadingToolbarClearance,
+                                 openCapture: { model.incomingID = $0 }, similar: showGraphSimilar)
+                        .id(model.spaceDragLibrary)
                     taskStatus
                 }
                 .background(librarySurface)
@@ -611,19 +607,14 @@ struct LibraryView: View {
         libraryLayout
         .focusedSceneValue(\.libraryGo, editor == nil && reader == nil && organization == nil ? goActions : nil)
         .overlayPreferenceValue(AddFilterAnchor.self, filterOverlay)
-        .background(librarySurface)
         .overlay(alignment: .topLeading) {
             sidebarControls
                 .padding(.leading, LibraryTitleBar.sidebarControlsLeading)
                 .padding(.trailing, 6)
                 .frame(width: sidebarCollapsed ? LibraryTitleBar.compactControlsWidth : sidebarRailWidth,
                        height: LibraryTitleBar.height)
-                .background {
-                    if sidebarCollapsed {
-                        LinearGradient(stops: [.init(color: librarySurface, location: 0.41),
-                                               .init(color: .clear, location: 0.57)],
-                                       startPoint: .leading, endPoint: .trailing)
-                    } else { sidebarSurface }
+                .background(alignment: .leading) {
+                    if sidebarCollapsed { librarySurface.frame(width: LibraryTitleBar.sidebarControlsLeading) }
                 }
         }
         .coordinateSpace(name: "Library Scene")
@@ -847,6 +838,7 @@ struct LibraryView: View {
             if ids.count > 1, showsInspectorPane, inspectorTab != .chat { inspectorTab = .similar }
         }
         .onChange(of: model.vault) { _, _ in
+            graphSession = GraphSession()
             peekHover.id = nil
             clearTextCriteria()
             closeSearch()
@@ -984,6 +976,8 @@ struct LibraryView: View {
                 .padding(.leading, 8).padding(.trailing, 4)
                 .popover(isPresented: $createPicker, arrowEdge: .trailing) { capturePicker }
             sidebarDestinations
+            Divider().padding(.trailing, sidebarCollapsed ? 0 : -4)
+            workspaceControls
         }
     }
 
@@ -1085,64 +1079,64 @@ struct LibraryView: View {
             .padding(.leading, 8)
             .padding(.trailing, 4)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            let layout = sidebarCollapsed ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
-            layout {
-                Menu {
-                    Button("Show Library Folder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([model.vault])
-                    }
-                    Button("Open Library Folder…", action: model.chooseVault)
-                    Button("Choose Library Icon…", systemImage: "square.grid.2x2") { showingLibraryIconPicker = true }
-                    Divider()
-                    Button("Import Files…", action: model.importFiles)
-                    Divider()
-                    Button("What's new") { showingReleaseNotes = true }
-                } label: {
-                    let name = model.vault.lastPathComponent
-                    destinationLabel(name == "Library" ? "Palette" : name,
-                                     icon: libraryIcon.wrappedValue ?? Self.workspaceIcon, active: false,
-                                     trailingInset: 0) { EmptyView() }
+    }
+
+    private var workspaceControls: some View {
+        let layout = sidebarCollapsed ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
+            Menu {
+                Button("Show Library Folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([model.vault])
                 }
-                .menuStyle(.button)
-                .buttonStyle(LibraryPressStyle())
-                .menuIndicator(.hidden)
-                .help("Workspace · \(model.vault.lastPathComponent)")
-                .accessibilityLabel("Workspace · \(model.vault.lastPathComponent)")
-                Button { model.openSettings?() } label: {
-                    Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Settings")
-                .modifier(LibraryToolbarCapsule(height: 30))
+                Button("Open Library Folder…", action: model.chooseVault)
+                Button("Choose Library Icon…", systemImage: "square.grid.2x2") { showingLibraryIconPicker = true }
+                Divider()
+                Button("Import Files…", action: model.importFiles)
+                Divider()
+                Button("What's new") { showingReleaseNotes = true }
+            } label: {
+                let name = model.vault.lastPathComponent
+                destinationLabel(name == "Library" ? "Palette" : name,
+                                 icon: libraryIcon.wrappedValue ?? Self.workspaceIcon, active: false,
+                                 trailingInset: 0) { EmptyView() }
             }
-            .sheet(isPresented: Binding(get: { nameAction == .space }, set: { if !$0 { nameAction = nil } })) {
-                NewLibrarySpaceSheet(name: $spaceName, color: $spaceColor, icon: $spaceIcon) { name, color, icon in
-                    model.addSpace(name, color: color, icon: icon)
-                    nameAction = nil
-                }
+            .menuStyle(.button)
+            .buttonStyle(LibraryPressStyle())
+            .menuIndicator(.hidden)
+            .help("Workspace · \(model.vault.lastPathComponent)")
+            .accessibilityLabel("Workspace · \(model.vault.lastPathComponent)")
+            Button { model.openSettings?() } label: {
+                Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
-            .sheet(isPresented: $showingLibraryIconPicker) {
-                LibraryIconSheet(title: "Library Icon", defaultIcon: Self.workspaceIcon, selection: libraryIcon)
-            }
-            .sheet(isPresented: $showingSpaceIconPicker) {
-                LibraryIconSheet(title: "Space Icon", defaultIcon: "folder.fill", selection: Binding(
-                    get: { model.spaceRows.first { $0.selector == spaceIconTarget }?.icon },
-                    set: { icon in
-                        guard let current = model.spaceRows.first(where: { $0.selector == spaceIconTarget }) else { return }
-                        model.updateSpaceAppearance(current.selector, color: current.color, icon: icon)
-                    }
-                ))
-            }
-            .padding(.leading, 8)
-            .padding(.trailing, 4)
-            .frame(maxWidth: .infinity)
-            .frame(height: sidebarCollapsed ? 68 : 52)
-            .background(sidebarSurface)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help("Settings")
+            .modifier(LibraryToolbarCapsule(height: 30))
         }
+        .sheet(isPresented: Binding(get: { nameAction == .space }, set: { if !$0 { nameAction = nil } })) {
+            NewLibrarySpaceSheet(name: $spaceName, color: $spaceColor, icon: $spaceIcon) { name, color, icon in
+                model.addSpace(name, color: color, icon: icon)
+                nameAction = nil
+            }
+        }
+        .sheet(isPresented: $showingLibraryIconPicker) {
+            LibraryIconSheet(title: "Library Icon", defaultIcon: Self.workspaceIcon, selection: libraryIcon)
+        }
+        .sheet(isPresented: $showingSpaceIconPicker) {
+            LibraryIconSheet(title: "Space Icon", defaultIcon: "folder.fill", selection: Binding(
+                get: { model.spaceRows.first { $0.selector == spaceIconTarget }?.icon },
+                set: { icon in
+                    guard let current = model.spaceRows.first(where: { $0.selector == spaceIconTarget }) else { return }
+                    model.updateSpaceAppearance(current.selector, color: current.color, icon: icon)
+                }
+            ))
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .frame(maxWidth: .infinity)
+        .frame(height: sidebarCollapsed ? 68 : 52)
     }
 
     private func destination(_ name: String, icon: String, active: Bool, count: Int? = nil, iconColor: Color? = nil, action: @escaping () -> Void) -> some View {
@@ -1419,6 +1413,7 @@ struct LibraryView: View {
         closeReader()
         clearRelatedResults()
         if next != previous {
+            if next.directory != .graph { graphSession.cached = [] }
             showingFilterType = false
             showingFilterSpace = false
             showingFilterColor = false
@@ -1600,6 +1595,10 @@ struct LibraryView: View {
     }
 
     private func stepReader(_ id: Capture.ID) {
+        if directory == .graph {
+            model.incomingID = id
+            return
+        }
         guard let capture = readerCaptures.first(where: { $0.id == id }) else { return }
         readerPageRequest = nil
         if openStack?.members.contains(id) != true { selectOnly(id) }
@@ -1607,7 +1606,7 @@ struct LibraryView: View {
     }
 
     private func canLoadReaderPage(_ id: Capture.ID, in captures: [Capture], peeking: Bool = false) -> Bool {
-        readerPageRequest == nil && model.hasMore && !model.loading
+        directory != .graph && readerPageRequest == nil && model.hasMore && !model.loading
             && (peeking || openStack?.members.contains(id) != true) && captures.last?.id == id
     }
 
@@ -1633,6 +1632,10 @@ struct LibraryView: View {
 
     private func closeReader() {
         guard reader != nil else { return }
+        if directory == .graph {
+            if let pending = model.incomingID, graphSession.readerOrder.contains(pending) { model.incomingID = nil }
+            graphSession.readerOrder = []
+        }
         readerPageRequest = nil
         reader = nil
         if !showingTagBrowser { resultsFocused = true }
@@ -4217,7 +4220,7 @@ struct LibraryView: View {
                 let change = direction == .increment ? 10.0 : -10.0
                 inspectorWidth = min(440, max(180, width + change))
             }
-        inspectorContent
+        ZStack { inspectorContent }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(panelAnimation, value: inspectorTab)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -4248,15 +4251,10 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, width < 220 ? 6 : 10)
                 .frame(height: LibraryTitleBar.height)
-                .background {
-                    if inspectorTab != .chat { ScrollEdgeFade(color: sidebarSurface, edge: .top) }
-                }
             }
             .frame(width: width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background {
-                if inspectorTab == .chat { ChatBackdrop() } else { sidebarSurface }
-            }
+            .background { SidebarSurface() }
             .ignoresSafeArea(.container, edges: .top)
     }
 
@@ -4351,11 +4349,39 @@ struct LibraryView: View {
         }
     }
 
+    private func showGraphSimilar(_ items: [GraphEntry]) {
+        guard let first = items.first else { return }
+        let vault = model.vault, library = model.spaceDragLibrary
+        let space = graphSession.space
+        graphSession.comparison = Task {
+            do {
+                let data = try await VaultRPC.call("read", ["id": first.id], vault: vault)
+                guard !Task.isCancelled, model.spaceDragLibrary == library, directory == .graph,
+                      reader == nil, similarityWorkspace == nil else { return }
+                let item = try JSONDecoder().decode(Capture.self, from: data)
+                guard !item.trashed else { throw LibraryFailure("This capture is in Trash.") }
+                let references = try items.dropFirst().map { entry -> ImageCuration.Image in
+                    guard item.kind == "image", let path = entry.source.file else {
+                        throw LibraryFailure("Select only available images to use several references.")
+                    }
+                    return .init(id: entry.id, title: entry.title, file: URL(fileURLWithPath: path))
+                }
+                similarityCuration = ImageCuration(references: references)
+                similarityWorkspace = SimilarityWorkspace(id: library, item: item, graphSpace: space)
+            } catch {
+                if !Task.isCancelled, model.spaceDragLibrary == library, directory == .graph, reader == nil {
+                    model.error = error.localizedDescription
+                }
+            }
+        }
+    }
+
     private func similarityResults(_ item: Capture, expanded: Bool) -> some View {
         let library = model.spaceDragLibrary
+        let scope = directory == .graph ? similarityWorkspace?.graphSpace : model.space
         return SimilarCaptureInspector(
             item: item, vault: model.vault, threshold: model.meaningThreshold, dateRevision: model.captureDateRevision,
-            libraryRevision: model.generation, space: model.space, spaceName: model.space.map(model.spaceLabel),
+            libraryRevision: model.generation, space: scope, spaceName: scope.map(model.spaceLabel),
             openCapture: { id in
                 guard library == model.spaceDragLibrary else { return }
                 similarityWorkspace = nil
@@ -4440,7 +4466,6 @@ struct LibraryView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 inspectorFooter(item)
-                    .background { ScrollEdgeFade(color: sidebarSurface, edge: .bottom) }
             }
         }
     }

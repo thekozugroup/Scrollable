@@ -90,7 +90,7 @@ actor VaultImageSearch {
         try Task.checkCancellation()
         var ordered = try ranker.results()
         if let model, !ordered.isEmpty {
-            let cache = SearchFeatureCache(vault: vault, namespace: "image-embedding-gemma2-q8-r1", root: cacheRoot)
+            let cache = imageVectorCache(vault)
             let sources = inputs.anchors.sorted { $0.id < $1.id }
             let embeddings = try await Self.embeddings(sources + ordered.map(\.candidate), directory: descriptor, cache: cache, model: model)
             ordered = try Self.applyingEmbeddings(embeddings, sources: sources, to: ordered, limit: limit)
@@ -154,6 +154,20 @@ actor VaultImageSearch {
             reranked.insert(result, id: id, distance: result.distance, preferred: result.preferred)
         }
         return reranked.values
+    }
+
+    private func imageVectorCache(_ vault: URL) -> SearchFeatureCache {
+        SearchFeatureCache(vault: vault, namespace: "image-embedding-gemma2-q8-r1", root: cacheRoot)
+    }
+
+    func graphVectors(_ images: [StyleImage], vault: URL, model: EmbeddingGemmaProcess) async throws -> [String: [Float]] {
+        let directory = vault.resolvingSymlinksInPath().appendingPathComponent("files", isDirectory: true)
+        let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard fd >= 0 else { return [:] }
+        defer { close(fd) }
+        let raw = try await Self.embeddings(images, directory: fd, cache: imageVectorCache(vault), model: model)
+        let vectors = raw.compactMapValues(EmbeddingGemmaProcess.normalized)
+        return vectors.count == images.count ? vectors : [:]
     }
 
     private static func embeddings(_ inputs: [StyleImage], directory: Int32, cache: SearchFeatureCache,

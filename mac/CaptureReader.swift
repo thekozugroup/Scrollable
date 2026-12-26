@@ -15,6 +15,8 @@ struct CaptureReader: View {
         let back: () -> Void
         let clearance: CGFloat
         let loading: Bool
+        var graphOrder: [String]? = nil
+        var backTitle: String { graphOrder == nil ? "Back to Library" : "Back to Graph" }
     }
     var mainPane: MainPane? = nil
     var titleInToolbar = false
@@ -25,7 +27,8 @@ struct CaptureReader: View {
     var body: some View {
         let items = navigationItems ?? model.items
         let current = selectedID.flatMap { id in items.first { $0.id == id } } ?? item
-        let neighbors = ReaderNeighbors(id: current.id, in: items)
+        let neighbors = mainPane?.graphOrder.map { ReaderNeighbors(id: current.id, order: $0) }
+            ?? ReaderNeighbors(id: current.id, in: items)
         let actions = ReaderGoActions(next: neighbors.next.map { id in { navigate(id) } } ?? nextPage,
                                       previous: neighbors.previous.map { id in { navigate(id) } })
         CaptureReaderContent(item: current, actions: actions, peeking: peeking,
@@ -106,9 +109,13 @@ struct ReaderNeighbors {
     let next: Capture.ID?
 
     init(id: Capture.ID, in items: [Capture]) {
-        let index = items.firstIndex { $0.id == id }
-        previous = index.flatMap { $0 > 0 ? items[$0 - 1].id : nil }
-        next = index.flatMap { $0 + 1 < items.count ? items[$0 + 1].id : nil }
+        self.init(id: id, order: items.lazy.map(\.id))
+    }
+
+    init<C: RandomAccessCollection>(id: Capture.ID, order: C) where C.Element == Capture.ID, C.Index == Int {
+        let index = order.firstIndex(of: id)
+        previous = index.flatMap { $0 > order.startIndex ? order[$0 - 1] : nil }
+        next = index.flatMap { $0 + 1 < order.endIndex ? order[$0 + 1] : nil }
     }
 }
 
@@ -128,9 +135,9 @@ private struct CaptureReaderContent: View {
             if !titleInToolbar || actions.previous != nil || actions.next != nil {
                 HStack {
                     if let mainPane {
-                        Button("Back to Library", systemImage: "chevron.left", action: mainPane.back)
+                        Button(mainPane.backTitle, systemImage: "chevron.left", action: mainPane.back)
                             .buttonStyle(FrostedIconButtonStyle())
-                            .help("Back to Library")
+                            .help(mainPane.backTitle)
                             .keyboardShortcut(.cancelAction)
                     }
                     if !titleInToolbar {

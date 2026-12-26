@@ -142,6 +142,8 @@ if [ -x "$(dirname "$helper")/scrollable-meaning" ]; then image_similarity_args+
 "$work/image_style_relevance" "$work/layout-stress-cards" --stress
 build_native_fixture style_context_fixture "$work/style_context_fixture"
 "$work/style_context_fixture" "$work"
+build_native_fixture graph_fixture "$fixture_app/Contents/MacOS/graph_fixture"
+"$fixture_app/Contents/MacOS/graph_fixture" "$work"
 run_library_meaning_fixture
 build_native_fixture text_highlight "$fixture_app/Contents/MacOS/text_highlight"
 SCROLLABLE_VAULT="$work/text-vault" "$fixture_app/Contents/MacOS/text_highlight" "$work/text-vault"
@@ -151,6 +153,8 @@ SCROLLABLE_VAULT="$work/drag-vault" "$fixture_app/Contents/MacOS/space_drag_fixt
 
 build_native_fixture stack_drag_fixture "$fixture_app/Contents/MacOS/stack_drag_fixture"
 SCROLLABLE_VAULT="$work/stack-drag-vault" "$fixture_app/Contents/MacOS/stack_drag_fixture"
+build_native_fixture sidebar_fixture "$fixture_app/Contents/MacOS/sidebar_fixture"
+SCROLLABLE_VAULT="$work/sidebar-vault" "$fixture_app/Contents/MacOS/sidebar_fixture"
 build_native_fixture stack_keyboard_fixture "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 SCROLLABLE_VAULT="$work/stack-keyboard-vault" "$fixture_app/Contents/MacOS/stack_keyboard_fixture"
 

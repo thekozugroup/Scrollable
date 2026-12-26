@@ -1,33 +1,10 @@
 import SwiftUI
 
-struct ChatBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-
-    static func paper(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(white: 0.12) : Color(red: 0.985, green: 0.989, blue: 0.995)
-    }
-
-    var body: some View {
-        Self.paper(scheme)
-            .overlay(alignment: .top) {
-                if !opaque {
-                    EllipticalGradient(colors: [Color(red: 0.34, green: 0.76, blue: 1).opacity(scheme == .dark ? 0.17 : 0.24),
-                                                Color.indigo.opacity(0.05), .clear],
-                                       center: .topLeading, endRadiusFraction: 1.05)
-                        .frame(height: 265)
-                }
-            }
-            .allowsHitTesting(false)
-    }
-}
-
 struct ChatInspector: View {
     @ObservedObject var chat: ACPClient
     @ObservedObject var model: LibraryModel
     let selection: [String]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
     @State private var configuration = ACPConfiguration.current
     @State private var configured = false
     private let suggestions = [
@@ -49,25 +26,17 @@ struct ChatInspector: View {
     }
 
     var body: some View {
-        Group {
-            if !chat.entries.isEmpty { transcript.id(chat.conversation?.id) }
-            else { welcome }
-        }
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 8)
+        VStack(spacing: 0) {
+            historyBar
+            Group {
+                if !chat.entries.isEmpty { transcript.id(chat.conversation?.id) }
+                else { welcome }
             }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) { historyBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            if let permission = chat.approval { approval(permission) }
             // Keep the popover anchor alive across agent switches, including setup and loading.
-            VStack(spacing: 0) {
-                if let permission = chat.approval { approval(permission) }
-                composer
-            }
-            .background { ScrollEdgeFade(color: ChatBackdrop.paper(scheme), edge: .bottom) }
+            composer
         }
         .onAppear { refreshAgent() }
         .onChange(of: model.vault) { showingHistory = false }
@@ -93,8 +62,14 @@ struct ChatInspector: View {
             Button { showingHistory = true } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "clock.arrow.circlepath").frame(width: 18)
-                    Text(verbatim: chat.conversation?.title ?? "Chat history")
-                        .lineLimit(1).truncationMode(.tail)
+                    if let title = chat.conversation?.title {
+                        Text(verbatim: title).lineLimit(1).truncationMode(.tail)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            Text("Chat history").fixedSize()
+                            Text("History").fixedSize()
+                        }
+                    }
                     Image(systemName: "chevron.down").font(.caption2)
                 }
                 .padding(.horizontal, 10).frame(height: 32)
@@ -765,8 +740,7 @@ private struct ChatMessage: View {
                 Text(verbatim: entry.text)
                     .textSelection(.enabled).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 13).padding(.vertical, 10)
-                    .background(scheme == .dark ? Color(red: 0.14, green: 0.27, blue: 0.36)
-                                               : Color(red: 0.84, green: 0.94, blue: 1),
+                    .background(.primary.opacity(scheme == .dark ? 0.12 : 0.075),
                                 in: UnevenRoundedRectangle(topLeadingRadius: 17, bottomLeadingRadius: 17,
                                                           bottomTrailingRadius: 5, topTrailingRadius: 17))
             }.padding(.leading, 16).frame(maxWidth: .infinity, alignment: .trailing)

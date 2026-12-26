@@ -134,8 +134,8 @@ struct StyleLanguage {
         "gradient": "gradients", "hairline": "hairlines"
     ]
 
-    static func traitNames(_ terms: Set<String>) -> [String] {
-        return designTerms.lazy.filter(terms.contains).prefix(3).map { names[$0] ?? $0 }
+    static func traitNames(_ terms: Set<String>, limit: Int = 3) -> [String] {
+        return designTerms.lazy.filter(terms.contains).prefix(limit).map { names[$0] ?? $0 }
     }
 
     func affinity(with evidence: Set<String>) -> Double? {

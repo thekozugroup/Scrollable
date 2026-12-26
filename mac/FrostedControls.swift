@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Sample the desktop behind the window rather than blurring captures inside the library.
+struct SidebarSurface: View {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Group {
+            if opaque || contrast == .increased {
+                Color(nsColor: .windowBackgroundColor)
+            } else {
+                SidebarMaterial()
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private struct SidebarMaterial: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView {
+            let view = NSVisualEffectView()
+            view.material = .sidebar
+            view.blendingMode = .behindWindow
+            view.state = .followsWindowActiveState
+            return view
+        }
+
+        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    }
+}
+
 /// Frost only the control. The gaps between controls stay transparent to scrolling and clicks.
 struct FrostedSurface<Outline: InsettableShape>: View {
     let shape: Outline

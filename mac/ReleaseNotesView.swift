@@ -28,7 +28,7 @@ struct ReleaseNotesView: View {
                         }
                         Text(release.title ?? "Palette \(release.version)").font(.title2.weight(.semibold))
                         if let body = release.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(verbatim: body).textSelection(.enabled)
+                            ChatMarkdown(text: body)
                         }
                     } else if let error {
                         Text(error).foregroundStyle(.secondary)

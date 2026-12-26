@@ -209,6 +209,7 @@ struct ImageCurationMenu: View {
 
     let target: Target
     @ObservedObject var model: LibraryModel
+    var menuTitle: String? = nil
     @State private var saving = false
     @State private var filed: String?
     @State private var newSpaceIDs: [String] = []
@@ -239,7 +240,7 @@ struct ImageCurationMenu: View {
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             case .collection(let ids):
-                Menu(filed ?? "Add Collection (\(ids.count)) to Space") { destinations }
+                Menu(filed ?? menuTitle ?? "Add Collection (\(ids.count)) to Space") { destinations }
             }
         }
         .modifier(NewSpaceForCaptures(ids: $newSpaceIDs) { ids, name in

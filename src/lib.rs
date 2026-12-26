@@ -124,6 +124,12 @@ use tempfile::NamedTempFile;
 const DEFAULT_PAGE_SIZE: i64 = 100;
 const MAX_PAGE_SIZE: i64 = 1000;
 
+const STYLE_CONTEXT: &str = "substr(c.user_note,1,1024),
+    (SELECT substr(description,1,512) FROM capture_source_metadata WHERE capture_id = c.id),
+    (SELECT json_group_array(tag) FROM
+        (SELECT substr(value,1,100) AS tag FROM json_each(c.tags)
+         WHERE type = 'text' ORDER BY key LIMIT 32))";
+
 const COLUMNS: &str = "c.id, c.title, c.kind, c.body, c.url, c.tags,
     c.preference, c.favorite, c.inbox, c.trashed, c.created_at, c.file, c.triage, c.due_at,
     (SELECT json_group_array(space) FROM
@@ -542,6 +548,7 @@ impl Store {
             "list" => serde_json::to_value(self.list(args)?).map_err(Into::into),
             "quick_search" => self.quick_search(args),
             "list_ids" => serde_json::to_value(self.list_ids(args)?).map_err(Into::into),
+            "graph_inputs" => self.graph_inputs(args),
             "read_batch" => self.read_batch(args),
             "space_counts" => {
                 let mut statement = self.db.prepare(
@@ -1725,6 +1732,56 @@ impl Store {
         )
     }
 
+    fn is_managed_image(&self, name: &str) -> bool {
+        !name.contains(['/', '\\', ':'])
+            && !name.chars().any(char::is_control)
+            && Path::new(name).file_name().is_some()
+            && self
+                .files
+                .join(name)
+                .symlink_metadata()
+                .is_ok_and(|info| info.is_file())
+    }
+
+    /// Page by sequence so imports between reads cannot duplicate or skip older references.
+    /// The graph never needs full documents, annotation bodies, author lists or attachments.
+    fn graph_inputs(&self, args: &Map<String, Value>) -> Result<Value> {
+        let cursor = optional_integer(args, "before")?.unwrap_or(i64::MAX);
+        ensure!(cursor > 0, "invalid graph cursor");
+        let mut values = vec![SqlValue::Integer(cursor)];
+        let scope = if let Some(space) = optional(args, "space")? {
+            values.push(resolve_space_selector(&self.db, space, false)?.into());
+            "AND c.seq IN (SELECT capture FROM capture_spaces WHERE space = ?)"
+        } else {
+            ""
+        };
+        let mut query = self.db.prepare(&format!(
+            "SELECT c.seq, c.id, lower(c.kind), substr(c.title,1,180),
+                    CASE WHEN lower(c.kind) = 'image' THEN c.file ELSE NULL END,
+                    CASE WHEN lower(c.kind) IN ('link', 'url', 'web', 'article') THEN substr(c.body,1,256) || ' ' ||
+                      coalesce((SELECT substr(text,1,255) FROM reader_articles WHERE capture_id=c.id AND source_url=c.url),'')
+                      WHEN lower(c.kind) != 'image' THEN substr(c.body,1,512) ELSE '' END,
+                    {STYLE_CONTEXT}
+             FROM captures c WHERE c.trashed = 0 AND c.seq < ? {scope}
+             ORDER BY c.seq DESC LIMIT 512"
+        ))?;
+        let files = self
+            .files
+            .symlink_metadata()
+            .is_ok_and(|info| info.is_dir());
+        let rows = query.query_map(params_from_iter(values), |row| {
+            let file: Option<String> = row.get(4)?;
+            Ok(serde_json::json!({
+                "seq":row.get::<_,i64>(0)?, "id":row.get::<_,String>(1)?,
+                "kind":row.get::<_,String>(2)?, "title":row.get::<_,String>(3)?,
+                "file":file.filter(|name| files && self.is_managed_image(name)).map(|name| self.files.join(name)),
+                "excerpt":row.get::<_,String>(5)?, "note":row.get::<_,Option<String>>(6)?,
+                "description":row.get::<_,Option<String>>(7)?, "tags":json_strings(row,8)?
+            }))
+        })?;
+        Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
+    }
+
     /// Copy active managed references and matching candidates from the same read snapshot.
     pub fn image_similarity_inputs(
         &self,
@@ -1769,11 +1826,7 @@ impl Store {
         );
         let read = |selection: &str, params: Vec<SqlValue>| -> Result<Vec<ImageSimilarityInput>> {
             let mut query = tx.prepare(&format!(
-                "SELECT c.id, c.file, c.preference, substr(c.user_note,1,1024),
-                    (SELECT substr(description,1,512) FROM capture_source_metadata WHERE capture_id = c.id),
-                    (SELECT json_group_array(tag) FROM
-                        (SELECT substr(value,1,100) AS tag FROM json_each(c.tags)
-                         WHERE type = 'text' ORDER BY key LIMIT 32))
+                "SELECT c.id, c.file, c.preference, {STYLE_CONTEXT}
                  FROM captures c {selection}"
             ))?;
             let rows = query.query_map(params_from_iter(params), |row| {
@@ -1789,15 +1842,7 @@ impl Store {
             let mut inputs = Vec::new();
             for row in rows {
                 let input = row?;
-                if !input.name.contains(['/', '\\', ':'])
-                    && !input.name.chars().any(char::is_control)
-                    && Path::new(&input.name).file_name().is_some()
-                    && self
-                        .files
-                        .join(&input.name)
-                        .symlink_metadata()
-                        .is_ok_and(|info| info.is_file())
-                {
+                if self.is_managed_image(&input.name) {
                     inputs.push(input);
                 }
             }

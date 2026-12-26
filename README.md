@@ -90,7 +90,11 @@ Provider artwork comes from [Lobe Icons](https://github.com/lobehub/lobe-icons) 
 
 Library search uses words and on-device meaning by default. Meaning can find related concepts in saved text, notes, tags, and image subjects identified by macOS Vision. Palette caches image labels and embeddings locally and reuses them in future searches. Best Match puts word matches first and adds up to 200 locally ranked meaning matches. Use **Settings → Providers → Search → Use in library search** to switch to words only. If local embeddings are unavailable, search falls back to words.
 
-Open **Similarity Graph** from the sidebar to explore themes across images and text. Filter by Space or capture type. Image connections combine palette, contrast, texture and composition with style terms from notes, tags and descriptions. Dragging a node pulls its neighbors before they settle.
+Open **Similarity Graph** (⌘2) to explore your whole library or one Space. Search by name, note or tag, then narrow the results by content type.
+
+- In **Styles**, click a stack to filter by that style. The number between two stacks counts captures with both traits. Click it to see the overlap. **+ Style** lists the other available filters.
+- In **Captures**, click a thumbnail to see its closest connections. Image matches combine layout, palette and texture with style cues from notes, tags and descriptions. Palette uses the local EmbeddingGemma model when available. Hover over a match for the reason. Drag to move connected items or pinch to zoom.
+- The canvas shows a sample. The strip below it lets you browse all matches or the focused group. Command-click or use **+** to keep individual captures across filters. Use the checkmark beside a focused capture to select its whole group. **Similar** searches from those references and **Add to Space** saves the selection. Changing Spaces clears the selection.
 
 After saving a capture, use its receipt to file it into a Space, add a general note or tags, or pin it. A repeated link save adds tags and Spaces to the existing capture and preserves its saved context.
 

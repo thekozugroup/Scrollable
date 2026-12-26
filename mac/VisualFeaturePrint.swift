@@ -25,7 +25,7 @@ struct ImageComparisonFeature {
                                                                         from: archive) else { return nil }
             observation = decoded
         } else {
-            guard stored.observation == nil else { return nil }
+            // Appearance is identical in both caches. Graphs do not need to unarchive Vision observations.
             observation = nil
         }
         self.init(appearance: stored.appearance, observation: observation, digest: stored.digest)
@@ -59,9 +59,9 @@ struct ImageComparisonFeature {
     func matchesOriginal(of candidate: Self) -> Bool { digest == candidate.digest }
 
     static func managed(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
-                        mode: ImageSimilarityMode) throws -> Self {
+                        mode: ImageSimilarityMode, fallback: SearchFeatureCache? = nil) throws -> Self {
         try VisualFeaturePrint.cached(id: id, name: name, directory: directory, cache: cache,
-                                      decode: { Self(data: $0, mode: mode) }) { bitmap, bytes in
+                                      fallback: fallback, decode: { Self(data: $0, mode: mode) }) { bitmap, bytes in
             let appearance = try ImageAppearance.make(bitmap)
             let observation = mode == .visual ? try VisualFeaturePrint.observation(bitmap) : nil
             let digest = Data(SHA256.hash(data: bytes))
@@ -111,7 +111,7 @@ enum VisualFeaturePrint {
     }
 
     static func input<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
-                         decode: (Data, String) -> T?) throws -> FeatureInput<T> {
+                         fallback: SearchFeatureCache? = nil, decode: (Data, String) -> T?) throws -> FeatureInput<T> {
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
             throw CocoaError(.fileReadNoPermission)
         }
@@ -125,6 +125,7 @@ enum VisualFeaturePrint {
               info.st_size > 0, info.st_size <= limit else { throw CocoaError(.fileReadUnknown) }
         let fingerprint = SearchFeatureCache.digest("\(name)\u{0}\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)")
         if let bytes = cache.read(id: id, fingerprint: fingerprint), let value = decode(bytes, fingerprint) { return .cached(value) }
+        if let bytes = fallback?.read(id: id, fingerprint: fingerprint), let value = decode(bytes, fingerprint) { return .cached(value) }
         guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit,
               let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -136,8 +137,8 @@ enum VisualFeaturePrint {
     }
 
     static func cached<T>(id: String, name: String, directory: Int32, cache: SearchFeatureCache,
-                          decode: (Data) -> T?, generate: (CGImage, Data) throws -> (T, Data?)) throws -> T {
-        switch try input(id: id, name: name, directory: directory, cache: cache, decode: { data, _ in decode(data) }) {
+                          fallback: SearchFeatureCache? = nil, decode: (Data) -> T?, generate: (CGImage, Data) throws -> (T, Data?)) throws -> T {
+        switch try input(id: id, name: name, directory: directory, cache: cache, fallback: fallback, decode: { data, _ in decode(data) }) {
         case .cached(let value):
             return value
         case .image(let bitmap, let bytes, let fingerprint):

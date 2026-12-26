@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import NaturalLanguage
 
@@ -170,25 +171,28 @@ final class SemanticRanker {
         return score > 0.5 ? score - 0.4 : min(0, score - 0.5)
     }
 
-    func shortlistScore(_ document: SemanticDocument) -> Double? {
+    func wordSimilarity(_ tokens: Set<String>) -> Double? {
         guard let wordModel, let queryCentroid else { return nil }
-        func similarity(_ tokens: [String]) -> Double? {
-            let vectors = Set(tokens).sorted().compactMap { token -> [Float]? in
-                if let saved = wordVectors[token] { return saved.isEmpty ? nil : saved }
-                let generated = Self.vector(token, using: wordModel)
-                if wordVectors.count < 4_096 { wordVectors[token] = generated ?? [] }
-                return generated
-            }
-            return Self.centroid(vectors).flatMap { Self.cosine(queryCentroid, $0) }
+        let vectors = tokens.sorted().compactMap { token -> [Float]? in
+            if let saved = wordVectors[token] { return saved.isEmpty ? nil : saved }
+            let generated = Self.vector(token, using: wordModel)
+            if wordVectors.count < 4_096 { wordVectors[token] = generated ?? [] }
+            return generated
         }
+        guard let vector = Self.centroid(vectors), vector.count == queryCentroid.count else { return nil }
+        return Double(min(1, max(-1, vDSP.dot(queryCentroid, vector))))
+    }
+
+    func shortlistScore(_ document: SemanticDocument) -> Double? {
+        guard wordModel != nil, queryCentroid != nil else { return nil }
         let passages = passages(for: document)
-        let combined = similarity(passages.flatMap(Self.words))
+        let combined = wordSimilarity(Set(passages.flatMap(Self.words)))
         guard document.user_note != nil || document.body_passages != nil ||
                 document.pdf_passages != nil || document.article_passages != nil || document.image_file != nil else {
             return combined
         }
         // A relevant passage can disappear in the centroid of unrelated text.
-        return passages.compactMap { similarity(Self.words($0)) }.max().map {
+        return passages.compactMap { wordSimilarity(Set(Self.words($0))) }.max().map {
             max($0, combined ?? $0)
         } ?? combined
     }
@@ -197,11 +201,11 @@ final class SemanticRanker {
         guard let first = vectors.first else { return nil }
         var sum = first
         for vector in vectors.dropFirst() where vector.count == sum.count {
-            for i in sum.indices { sum[i] += vector[i] }
+            vDSP.add(sum, vector, result: &sum)
         }
-        let norm = sqrt(sum.reduce(Float.zero) { $0 + $1 * $1 })
+        let norm = sqrt(vDSP.sumOfSquares(sum))
         guard norm > 0, norm.isFinite else { return nil }
-        return sum.map { $0 / norm }
+        return vDSP.divide(sum, norm)
     }
 
     static func embedding(for sample: String, embeddingForLanguage: (NLLanguage) -> NLEmbedding?) -> (NLLanguage, NLEmbedding)? {

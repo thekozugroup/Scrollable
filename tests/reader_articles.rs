@@ -12,6 +12,12 @@ fn article_is_atomic_separate_searchable_and_survives_backup_replica() -> Result
     let saved = store.call("save", &json!({"title":"Link", "kind":"link", "url":"https://example.com/start", "body":"My personal note", "reader_article":article}))?;
     let id = &saved["id"];
     assert_eq!(store.call("reader_article", &json!({"id":id}))?, article);
+    let graph = store.call("graph_inputs", &json!({}))?;
+    assert_eq!(graph[0]["id"], *id);
+    assert_eq!(
+        graph[0]["excerpt"],
+        "My personal note Quetzalcoatl extracted article"
+    );
     assert_eq!(
         store.call("read", &json!({"id":id}))?["body"],
         "My personal note"
@@ -98,6 +104,9 @@ fn existing_web_capture_kinds_accept_reader_content() -> Result<()> {
         let saved = store.call("save", &json!({"title":"Web reference","kind":kind,"url":"https://example.com/start","reader_article":{"source_url":"https://example.com/start","final_url":"https://example.com/page","text":"Paper swatches"}}))?;
         let article = store.call("reader_article", &json!({"id":saved["id"]}))?;
         assert_eq!(article["text"], "Paper swatches");
+        let graph = store.call("graph_inputs", &json!({}))?;
+        assert_eq!(graph[0]["id"], saved["id"]);
+        assert_eq!(graph[0]["excerpt"].as_str().unwrap().trim(), "Paper swatches");
     }
     Ok(())
 }
