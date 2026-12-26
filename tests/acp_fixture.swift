@@ -11,7 +11,8 @@ struct AgentFixture {
         let config = ACPConfiguration(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path,
                                       arguments: ["--agent"])
         let vault = URL(fileURLWithPath: CommandLine.arguments[1])
-        let chat = ACPClient(historyRoot: vault.appendingPathComponent("history"))
+        let historyRoot = vault.appendingPathComponent("history")
+        let chat = ACPClient(historyRoot: historyRoot)
         let helper = URL(fileURLWithPath: CommandLine.arguments[2])
         let suite = "Scrollable.ACPFixture." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -103,7 +104,14 @@ struct AgentFixture {
             chat.send(message, configuration: config, vault: vault, helper: helper,
                       ids: ["asset"], space: "Typography", spaceSelector: "space-01") { completed += 1 }
         }
+        // A file in place of the history directory makes the first save fail on any account.
+        try Data().write(to: historyRoot, options: .withoutOverwriting)
         send("Compare")
+        chat.reset(keepingDraft: true)
+        precondition(chat.interruptionBlocker != nil)
+        chat.libraryWindowOpen = false
+        precondition(chat.runningTurn)
+        chat.libraryWindowOpen = true
         for _ in 0..<500 {
             if let permission = chat.approval {
                 precondition(permission.once == "once")
@@ -119,6 +127,13 @@ struct AgentFixture {
         precondition(chat.entries.contains { $0.kind == .plan && $0.text.contains("Styles") })
         precondition(chat.entries.contains { $0.kind == .progress && $0.text == "Comparing palettes" })
         precondition(chat.entries.last?.text == "**Green** 🍏", "\(chat.entries)")
+        precondition(chat.historySaveError != nil && chat.interruptionBlocker != nil)
+        chat.reset()
+        send("Bad model")
+        precondition(!chat.busy && chat.conversation?.turns.count == 1)
+        try FileManager.default.removeItem(at: historyRoot)
+        chat.saveConversation()
+        precondition(chat.historySaveError == nil && chat.interruptionBlocker == nil)
         let badModelStart = chat.entries.count
         send("Bad model")
         try await waitUntilIdle()
@@ -165,10 +180,26 @@ struct AgentFixture {
             try await waitUntilIdle()
             precondition(chat.connected && chat.entries.count == 4)
             send(session == "one" ? "Native" : "Fallback")
+            if session == "expired" { chat.libraryWindowOpen = false }
             try await waitUntilIdle()
             precondition(chat.entries.last?.text == "Continued")
+            precondition(chat.connected == chat.libraryWindowOpen)
+            chat.libraryWindowOpen = true
         }
+        // Discarding an unsaved reply leaves the on-disk conversation intact.
         chat.reset()
+        let blocked = ACPClient(historyRoot: store.directory.appendingPathComponent(saved[0].id.uuidString + ".json"))
+        blocked.reopen(saved[0], configuration: config, vault: vault, helper: helper)
+        for _ in 0..<500 where blocked.busy { try await Task.sleep(for: .milliseconds(20)) }
+        blocked.send("Continue", configuration: config, vault: vault, helper: helper,
+                     ids: ["asset"], space: "Typography", spaceSelector: "space-01") {}
+        for _ in 0..<500 where blocked.busy { try await Task.sleep(for: .milliseconds(20)) }
+        precondition(blocked.historySaveError != nil)
+        blocked.draft = "Next question"
+        blocked.discardUnsavedChat()
+        precondition(blocked.draft == "Next question" && blocked.conversation == nil && blocked.interruptionBlocker == nil)
+        let retained = try store.conversations()
+        precondition(retained.count == 1 && retained[0].turns.count == 3)
         try store.delete(saved[0].id)
         let remaining = try store.conversations()
         precondition(remaining.isEmpty)

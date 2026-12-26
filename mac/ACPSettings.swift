@@ -202,6 +202,7 @@ struct AgentBadge: View {
 
 
 struct ACPSettings: View {
+    @ObservedObject var chat: ACPClient
     @AppStorage(ACPConfiguration.preference) private var saved = Data()
     @State private var executable = ""
     @State private var arguments = ""
@@ -212,6 +213,9 @@ struct ACPSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if let blocker = chat.interruptionBlocker {
+                Label(blocker, systemImage: "info.circle").foregroundStyle(.secondary)
+            }
             SettingsPanel(title: "Chat agent (ACP)", icon: "bubble.left.and.bubble.right",
                           detail: "Use the agent’s own sign-in. Switching starts a new chat. The agent runs as your Mac user and can send library content to its provider.") {
                 ForEach([ACPAgent.codex, .claude, .antigravity], id: \.self) { agent in
@@ -258,6 +262,7 @@ struct ACPSettings: View {
             if selected == .custom { customFields }
             if let error { Text(error).foregroundStyle(.red) }
         }
+        .disabled(chat.interruptionBlocker != nil)
         .onAppear { load(ACPConfiguration.decode(saved)); refresh() }
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in refresh() }
     }

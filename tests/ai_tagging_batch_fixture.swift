@@ -111,7 +111,15 @@ struct TaggingBatchFixture {
         let selected = try await CaptureTaggingPlan.prepare(selection: selection, mode: .untagged, vault: vault)
         precondition(selected.ids == [picture.id])
         library.aiTagging.start(selected, in: library)
+        precondition(library.libraryChangeBlocker != nil)
+        do {
+            try library.switchVault(vault.appendingPathComponent("Other"))
+            preconditionFailure("A library switch interrupted tagging.")
+        } catch {
+            precondition(library.vault == vault && library.aiTagging.running)
+        }
         let first = try await finished()
+        precondition(library.libraryChangeBlocker == nil)
         precondition(first.total == 1 && first.tagged == 1 && first.described == 0 && first.failed == 0)
         let beforeOptIn = try await read(picture.id)
         precondition(beforeOptIn.description == nil)

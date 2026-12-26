@@ -9,6 +9,18 @@ enum SidebarFixture {
         let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: true)
         let model = LibraryModel()
+        model.chat.draft = "Unsent"
+        model.chat.libraryWindowOpen = false
+        precondition(model.libraryChangeBlocker != nil && model.chat.draft == "Unsent")
+        let previous = model.vault
+        do {
+            try model.switchVault(previous.appendingPathComponent("Other"))
+            preconditionFailure("Switching should preserve the draft in its original library.")
+        } catch {
+            precondition(model.vault == previous && model.chat.draft == "Unsent")
+        }
+        model.chat.draft = ""
+        precondition(model.libraryChangeBlocker == nil)
         let suite = "PaletteTests.\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

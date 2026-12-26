@@ -447,7 +447,21 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var fileImportProgress: FileImportProgress?
     @Published private(set) var fileImportCompletion: FileImportCompletion?
     private var fileImportTask: Task<Void, Never>?
+    private var queuedImports = 0
+    @Published var pendingFileDrops = 0
     let aiTagging = CaptureTaggingBatch()
+    let chat = ACPClient()
+
+    var libraryChangeBlocker: String? {
+        if aiTagging.running { return "Wait for AI tagging to finish." }
+        if pendingFileDrops > 0 || queuedImports > 0 { return "Wait for file imports to finish." }
+        if let blocker = chat.interruptionBlocker { return blocker }
+        if !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Send or clear your unsent chat message first."
+        }
+        return nil
+    }
+
     private static let automaticAIKey = "captureTagging.automaticByLibrary"
     var automaticAITaggingEnabled: Bool {
         get {
@@ -506,12 +520,14 @@ final class LibraryModel: ObservableObject {
     }
 
     func switchVault(_ url: URL) throws {
+        if let blocker = libraryChangeBlocker { throw LibraryFailure(blocker) }
         if vault != url {
             do { try WidgetBridge.shared.clear() }
             catch { throw LibraryFailure("Could not clear widget data: \(error.localizedDescription)") }
             incomingID = nil
+            chat.reset()
+            resetSortForNavigation()
         }
-        if vault != url { resetSortForNavigation() }
         presentCaptureReceipt?(nil)
         incomingReceipt = nil
         fileImportProgress = nil
@@ -1098,7 +1114,9 @@ final class LibraryModel: ObservableObject {
         let format = ImageImportFormat.current
         let previous = fileImportTask
         let total = urls.count + providerFailures
+        queuedImports += 1
         let task = Task {
+            defer { queuedImports -= 1 }
             await previous?.value
             guard total > 0 else { return }
             let batch = total > 1 || providerFailures > 0

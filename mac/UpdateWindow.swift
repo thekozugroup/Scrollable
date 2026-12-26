@@ -45,6 +45,7 @@ struct UpdateSettings: View {
 
 @MainActor
 struct UpdateWindow: View {
+    let model: LibraryModel
     @Environment(\.openURL) private var openURL
     @State private var release: UpdateRelease?
     @State private var checked = false
@@ -118,6 +119,7 @@ struct UpdateWindow: View {
 
     private func install(_ artifact: UpdateRelease.Artifact, version: UpdateVersion) {
         guard operation == nil else { return }
+        if let blocker = model.libraryChangeBlocker { failure = blocker; return }
         failure = nil
         status = "Downloading and verifying…"
         operation = Task {
@@ -139,6 +141,8 @@ struct UpdateWindow: View {
                     try UpdateInstaller.prepare(archive, in: directory, current: app, version: version)
                 }.value
                 try Task.checkCancellation()
+                // A new import, tag batch or chat can start during the download.
+                if let blocker = model.libraryChangeBlocker { failure = blocker; return }
                 let helper = Process()
                 helper.executableURL = app.appendingPathComponent(UpdateInstaller.helperPath)
                 helper.arguments = [app.path, directory.path, String(ProcessInfo.processInfo.processIdentifier),

@@ -331,7 +331,7 @@ struct ScrollableSettings: View {
 
             SettingsPage {
                 switch providersSection {
-                case .agent: ACPSettings()
+                case .agent: ACPSettings(chat: model.chat)
                 case .mcp: AgentSettings(model: model)
                 case .tagging: CaptureAITaggingSettings(library: model)
                 case .meaning: SearchSettings(model: model, open: openMeaningSearch)

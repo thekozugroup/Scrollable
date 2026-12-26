@@ -206,7 +206,7 @@ struct ScrollableApp: App {
         }
 
         Window("Palette Updates", id: "updates") {
-            UpdateWindow()
+            UpdateWindow(model: model)
         }
         .windowResizability(.contentSize)
 

@@ -133,6 +133,14 @@ final class ACPClient: ObservableObject {
     private var finished: (() -> Void)?
     private var turnStart = 0
     @Published private(set) var conversation: ChatHistory.Conversation?
+    @Published private(set) var historySaveError: String?
+
+    var interruptionBlocker: String? {
+        if runningTurn { return "Wait for the chat reply to finish." }
+        if historySaveError != nil { return "Open Chat to retry saving the reply or discard it." }
+        return nil
+    }
+
     private var turnContext = ""
     private var needsRecap = false
     private let historyRoot: URL
@@ -144,7 +152,7 @@ final class ACPClient: ObservableObject {
     }
 
     func reopen(_ saved: ChatHistory.Conversation, configuration: ACPConfiguration, vault: URL, helper: URL) {
-        guard !busy, saved.agent == configuration.name else { return }
+        guard !busy, historySaveError == nil, saved.agent == configuration.name else { return }
         reset(keepingDraft: true)
         self.vault = vault
         command = configuration
@@ -157,19 +165,34 @@ final class ACPClient: ObservableObject {
     }
 
     private func saveTurn(_ answer: String) {
-        guard let vault, let command, turnStart > 0, !answer.isEmpty else { return }
+        guard let command, turnStart > 0, !answer.isEmpty else { return }
         let user = entries[turnStart - 1]
         var chat = conversation ?? ChatHistory.Conversation(agent: command.name)
         chat.turns.append(.init(question: user.text, answer: answer, label: user.detail, context: turnContext))
         chat.updated = .now
         chat.sessionID = command.agent == nil || command.agent == .custom ? nil : sessionID
         conversation = chat
-        do { try history(for: vault).save(chat) }
-        catch { entries.append(Entry(kind: .notice, text: "Couldn’t save chat history. \(error.localizedDescription)")) }
+        saveConversation()
+    }
+
+    func saveConversation() {
+        guard let vault, let conversation else { return }
+        do {
+            try history(for: vault).save(conversation)
+            historySaveError = nil
+        } catch {
+            historySaveError = error.localizedDescription
+        }
+    }
+
+    func discardUnsavedChat() {
+        guard historySaveError != nil else { return }
+        historySaveError = nil
+        reset(keepingDraft: true)
     }
 
     func prepare(configuration: ACPConfiguration, vault: URL, helper: URL) {
-        guard !busy, configuration.isConfigured else { return }
+        guard !busy, historySaveError == nil, configuration.isConfigured else { return }
         if self.vault != vault || command != configuration { reset(keepingDraft: self.vault == nil || self.vault == vault) }
         guard connection == nil else { return }
         self.vault = vault
@@ -180,7 +203,7 @@ final class ACPClient: ObservableObject {
     func send(_ text: String, configuration: ACPConfiguration, vault: URL, helper: URL,
               ids: [String], space: String?, spaceSelector: String? = nil, onFinish: @escaping () -> Void) {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !question.isEmpty else { return }
+        guard !busy, historySaveError == nil, !question.isEmpty else { return }
         guard configuration.isConfigured else {
             entries.append(Entry(kind: .notice, text: configuration.setup ?? "Check your agent connection in Providers."))
             return
@@ -500,6 +523,13 @@ final class ACPClient: ObservableObject {
         fail("Stopped. A new session will start with your next message.")
     }
 
+    var libraryWindowOpen = true {
+        didSet {
+            // Leave an active chat connected until its current reply has been saved.
+            if !libraryWindowOpen, !runningTurn { disconnect() }
+        }
+    }
+
     func shutdown() {
         finished = nil
         connection?.close(immediately: true)
@@ -507,6 +537,7 @@ final class ACPClient: ObservableObject {
     }
 
     func reset(keepingDraft: Bool = false) {
+        guard interruptionBlocker == nil else { return }
         disconnect()
         entries = []
         conversation = nil
@@ -533,17 +564,22 @@ final class ACPClient: ObservableObject {
         prompt = ""
         let callback = finished
         finished = nil
+        if !libraryWindowOpen, connection != nil { closeConnection() }
         callback?()
     }
 
     private func disconnect() {
+        closeConnection()
+        finish()
+    }
+
+    private func closeConnection() {
         connection?.close()
         connection = nil
         sessionID = nil
         connected = false
         modelOption = nil
         effortOption = nil
-        finish()
     }
 }
 

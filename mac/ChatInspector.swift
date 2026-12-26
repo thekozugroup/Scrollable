@@ -14,6 +14,7 @@ struct ChatInspector: View {
     ]
     @State private var follow = true
     @State private var showingHistory = false
+    @State private var discardConfirmation = false
     @FocusState private var focused: Bool
     private struct SessionKey: Equatable {
         let agent: ACPConfiguration
@@ -35,8 +36,12 @@ struct ChatInspector: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             if let permission = chat.approval { approval(permission) }
-            // Keep the popover anchor alive across agent switches, including setup and loading.
-            composer
+            if let error = chat.historySaveError {
+                saveWarning(error)
+            } else {
+                // Keep the popover anchor alive across agent switches, including setup and loading.
+                composer
+            }
         }
         .onAppear { refreshAgent() }
         .onChange(of: model.vault) { showingHistory = false }
@@ -47,6 +52,31 @@ struct ChatInspector: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshAgent() }
         .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in
             refreshAgent()
+        }
+    }
+
+    private func saveWarning(_ error: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Reply not saved", systemImage: "exclamationmark.triangle")
+                .font(.callout.weight(.semibold))
+            Text(error).font(.callout).foregroundStyle(.secondary)
+                .lineLimit(3).help(error).textSelection(.enabled)
+            HStack {
+                Button("Retry", action: chat.saveConversation)
+                Button("Discard…") { discardConfirmation = true }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .padding(10)
+        .alert("Discard the unsaved reply?", isPresented: $discardConfirmation) {
+            Button("Discard", role: .destructive) {
+                chat.discardUnsavedChat()
+                prepareAgent()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Previously saved messages stay in Chat history.")
         }
     }
 
@@ -101,7 +131,7 @@ struct ChatInspector: View {
         }
         .buttonStyle(LibraryPressStyle()).foregroundStyle(.primary)
         .font(.callout.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 4)
-        .disabled(chat.busy)
+        .disabled(chat.busy || chat.historySaveError != nil)
     }
 
     private func refreshAgent() {

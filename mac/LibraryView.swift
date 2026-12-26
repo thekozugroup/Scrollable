@@ -161,7 +161,6 @@ struct LibraryView: View {
         case chat = "Chat"
     }
     // Only ChatInspector observes streaming messages. Keep the wall independent of token updates.
-    @State private var chat = ACPClient()
     @State private var copiedImage: UUID?
     @State private var inspectorTab: InspectorTab = .info
     @State private var detailsCapture: Capture?
@@ -171,7 +170,6 @@ struct LibraryView: View {
     @State private var seededSimilarity: SeededSimilarity?
     @State private var captureDetailsExpanded = true
     @State private var sidebarCollapsed = false
-    @State private var pendingFileDrops = 0
     @AppStorage("librarySidebarWidth") private var sidebarWidth = 220.0
     @AppStorage("libraryInspectorWidth") private var inspectorWidth = 250.0
     @State private var dragStart: Double?
@@ -374,8 +372,10 @@ struct LibraryView: View {
 
     var body: some View {
         libraryContent
-            .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in chat.reset(keepingDraft: true) }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in chat.shutdown() }
+            .onReceive(NotificationCenter.default.publisher(for: ACPConfiguration.didChangeNotification)) { _ in model.chat.reset(keepingDraft: true) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.chat.shutdown() }
+            .onAppear { model.chat.libraryWindowOpen = true }
+            .onDisappear { model.chat.libraryWindowOpen = false }
             .onReceive(NotificationCenter.default.publisher(for: ImageClipboard.copied)) { note in
                 if note.object as? LibraryModel === model { copiedImage = UUID() }
             }
@@ -851,7 +851,6 @@ struct LibraryView: View {
             opensBesideLibrary = false
             detailsCapture = nil
             taggingTarget = nil
-            chat.reset()
             stackSelectionOrder = []
             showingLibraryIconPicker = false
             showingSpaceIconPicker = false
@@ -3712,7 +3711,7 @@ struct LibraryView: View {
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         if !fileProviders.isEmpty {
             accepted = true
-            pendingFileDrops += 1
+            model.pendingFileDrops += 1
             var remaining = fileProviders.count
             var urls = [URL?](repeating: nil, count: remaining)
             for (index, provider) in fileProviders.enumerated() {
@@ -3722,7 +3721,7 @@ struct LibraryView: View {
                         urls[index] = loaded?.isFileURL == true ? loaded : nil
                         remaining -= 1
                         guard remaining == 0 else { return }
-                        pendingFileDrops -= 1
+                        model.pendingFileDrops -= 1
                         guard model.vault == vault, model.space == space else { return }
                         let files = urls.compactMap { $0 }
                         model.importFiles(files, filePickerSource: true, providerFailures: urls.count - files.count)
@@ -3775,7 +3774,7 @@ struct LibraryView: View {
     }
 
     private var showsImportStatus: Bool {
-        pendingFileDrops > 0 || model.fileImportProgress != nil || model.fileImportCompletion != nil
+        model.pendingFileDrops > 0 || model.fileImportProgress != nil || model.fileImportCompletion != nil
     }
 
     private var taskStatus: some View {
@@ -3793,7 +3792,7 @@ struct LibraryView: View {
                     Text("Importing files · \(progress.completed) of \(progress.total)")
                 }
                 .frame(width: 240)
-            } else if pendingFileDrops > 0 {
+            } else if model.pendingFileDrops > 0 {
                 ProgressView("Reading dropped files…").controlSize(.small)
             } else if let completion = model.fileImportCompletion {
                 Label(completion.message, systemImage: completion.failed == 0 ? "checkmark.circle" : "exclamationmark.circle")
@@ -4261,7 +4260,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var inspectorContent: some View {
         if inspectorTab == .chat {
-            ChatInspector(chat: chat, model: model, selection: selectedIDs.sorted())
+            ChatInspector(chat: model.chat, model: model, selection: selectedIDs.sorted())
                 .transition(panelTransition)
         } else if inspectorTab == .info {
             if let item = selected {

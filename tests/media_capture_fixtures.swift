@@ -416,11 +416,18 @@ struct MediaCaptureFixtures {
         let text = directory.appendingPathComponent("Original source.txt")
         try FileManager.default.copyItem(at: png, to: image)
         try "Synthetic text attachment".write(to: text, atomically: true, encoding: .utf8)
-        await model.importFiles([image, text], filePickerSource: true).value
-        precondition(model.fileImportProgress == nil)
+        model.pendingFileDrops = 1
+        precondition(model.libraryChangeBlocker != nil)
+        model.pendingFileDrops = 0
+        let batch = model.importFiles([image, text], filePickerSource: true)
+        precondition(model.libraryChangeBlocker != nil)
+        await batch.value
+        precondition(model.fileImportProgress == nil && model.libraryChangeBlocker == nil)
         precondition(model.fileImportCompletion == FileImportCompletion(added: 2, reused: 0, failed: 0))
-        await model.importFiles([pdf]).value
-        precondition(model.error == nil)
+        let single = model.importFiles([pdf])
+        precondition(model.libraryChangeBlocker != nil)
+        await single.value
+        precondition(model.error == nil && model.libraryChangeBlocker == nil)
 
         let imported = try await captures(vault: vault)
         precondition(imported.count == 3)
