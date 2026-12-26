@@ -24,6 +24,8 @@ enum GraphFixture {
         precondition(cafe.count == 1 && cafe[0].title == "Café")
         precondition(cafe[0].traits.contains("grid") && !cafe[0].traits.contains("gradients"))
         precondition(!cafe[0].traits.contains("horse"))
+        precondition(GraphFilter.Kind.classify("url") == .links && GraphFilter.Kind.classify("article") == .links)
+        precondition(GraphFilter.Kind.classify("video") == .other && GraphFilter.Kind.classify("pdf") == .text)
         let note = GraphFilter(kind: .text).apply(to: all)
         precondition(note.count == 1 && note[0].title == "Research")
         let overview = GraphOverview(entries: all)
@@ -102,6 +104,8 @@ enum GraphFixture {
         }
         let sample = try await GraphNeighbors.make(items, anchor: nil, vault: vault)
         precondition(sample.entries.count == GraphNeighbors.maximum && sample.entries.last?.id == items.last?.id)
+        let four = GraphLayout(size: CGSize(width: 492, height: 225), count: 4, links: [], styles: false, pinned: true)
+        precondition(four.centers.count == 4)
         for w in [390, 492, 640, 900, 1440] {
             for h in [179, 227, 259, 320, 490, 720] {
                 for mode in 0..<3 {

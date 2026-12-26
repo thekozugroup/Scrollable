@@ -147,7 +147,18 @@ struct GraphEntry: Identifiable, Sendable {
 }
 
 struct GraphFilter: Equatable {
-    enum Kind: String, CaseIterable { case all = "All", images = "Images", text = "Text" }
+    enum Kind: String, CaseIterable {
+        case all = "All", images = "Images", text = "Text", links = "Links", other = "Other"
+
+        static func classify(_ kind: String) -> Kind {
+            switch kind {
+            case "image": .images
+            case "note", "text", "quote", "code", "markdown", "pdf": .text
+            case "link", "url", "web", "article", "social", "product": .links
+            default: .other
+            }
+        }
+    }
     var kind = Kind.all
     var query = ""
     var traits: [String] = []
@@ -155,7 +166,7 @@ struct GraphFilter: Equatable {
     func apply(to entries: [GraphEntry]) -> [GraphEntry] {
         let terms = GraphEntry.normalized(query).split(whereSeparator: \.isWhitespace).map(String.init)
         return entries.filter { entry in
-            (kind == .all || (kind == .images) == entry.image)
+            (kind == .all || kind == Kind.classify(entry.source.kind))
                 && traits.allSatisfy(entry.traits.contains)
                 && terms.allSatisfy { entry.searchable.contains($0) }
         }

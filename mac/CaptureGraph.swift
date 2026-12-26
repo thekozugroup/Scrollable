@@ -143,11 +143,11 @@ struct CaptureGraph: View {
             } else if overview.entries.isEmpty && !session.review {
                 placeholder(catalog.isEmpty ? "No captures yet" : "No matching captures",
                             message: catalog.isEmpty ? "Save inspiration here to see connections." : "Try a different style or search.")
-                if !session.picks.isEmpty { tray.disabled(staleResults) }
+                if !session.picks.isEmpty { tray.disabled(staleResults).allowsHitTesting(!staleResults) }
             } else {
                 board.disabled(staleResults).allowsHitTesting(!staleResults)
                 Divider()
-                tray.disabled(staleResults)
+                tray.disabled(staleResults).allowsHitTesting(!staleResults)
             }
         }
         .onChange(of: model.spaceRows.map(\.selector)) { _, rows in
@@ -484,11 +484,12 @@ struct CaptureGraph: View {
     private func update(_ key: Request) async {
         guard current == source else { return }
         let entries = catalog, vault = model.vault
+        let existing = last?.generation == key.generation && last?.filter == key.filter ? overview : nil
         do {
             if last?.filter.query != key.filter.query && last != nil { try await Task.sleep(for: .milliseconds(130)) }
             let task = Task.detached(priority: .userInitiated) {
-                let filtered = key.filter.apply(to: entries)
-                let overview = GraphOverview(entries: filtered, excluding: key.filter.traits)
+                let overview = existing ?? GraphOverview(entries: key.filter.apply(to: entries), excluding: key.filter.traits)
+                let filtered = overview.entries
                 try Task.checkCancellation()
                 let pinImage = key.selected.flatMap { id in filtered.first { $0.id == id } }?.appearance != nil
                 let local = pinImage ? await SimilarityModel.shared.cachedModel() : nil

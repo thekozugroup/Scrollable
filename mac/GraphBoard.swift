@@ -126,6 +126,12 @@ struct GraphLayout {
         var nodes = [center]
         guard maxX > 89, maxY > 0 else { return nodes }
         if maxY < 100 {
+            if count == 4, maxY >= 52 {
+                let x = min(maxX, 174)
+                return nodes + [CGPoint(x: center.x - x, y: center.y),
+                                CGPoint(x: center.x + x, y: center.y - maxY * 0.92),
+                                CGPoint(x: center.x + x, y: center.y + maxY * 0.92)]
+            }
             // Pair the two sides in short windows where a full circle would obscure the center.
             let pairs = min((count - 1) / 2, maxY >= 52 ? 2 : 1)
             let x = min(maxX, 174)
@@ -164,26 +170,24 @@ struct GraphArtwork: View {
     var tint: Color = .secondary
 
     var body: some View {
-        if let file = item.source.file {
+        if let file = item.source.file, item.visualIssue == nil {
             CaptureThumbnail(path: file, version: item.version).id(file)
                 .background(Color(nsColor: .controlBackgroundColor))
         } else {
-            ZStack {
-                tint.opacity(0.12)
-                Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 3) {
+                Image(systemName: item.visualIssue == nil ? LibraryCaptureTypes.icon(for: item.source.kind) : "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(tint).layoutPriority(1)
+                Text(verbatim: item.title)
+                    .font(.system(size: 10, weight: .medium))
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3).minimumScaleFactor(0.90)
+                    .foregroundStyle(.primary)
             }
-        }
-    }
-
-    private var symbol: String {
-        switch item.source.kind {
-        case "link": "link"
-        case "image": "photo"
-        case "note", "text": "note.text"
-        case "pdf": "doc.richtext"
-        case "video": "film"
-        case "audio": "waveform"
-        default: "doc"
+            .padding(6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(tint.opacity(0.10))
+            .accessibilityHidden(true)
         }
     }
 }
